@@ -92,6 +92,10 @@ class Session {
 
   get won() { return this.solution.every((n, i) => n === this.step.values[i]); }
 
+  reset(): Session {
+    return new Session(this.entry, this.seed);
+  }
+
   input(n: Cell, applyHint = false): boolean {
     const { selected: i, values, notes } = this.step;
     if (this.clues[i] || this.won) return false;

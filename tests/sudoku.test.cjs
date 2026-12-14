@@ -34,6 +34,20 @@ test('custom seeds reproduce clues, solution and difficulty independent of progr
   assert.equal(Session.fromSeed('é').entry,Session.fromSeed('e\u0301').entry);
 });
 
+test('reset returns a pristine session with the same seed, clues and ratings', () => {
+  const game = Session.fromSeed('复盘');
+  game.input(game.solution[game.step.selected]);
+  game.step.selected = game.step.values.indexOf(0);
+  game.pencil = true;
+  game.input(2);
+  game.elapsed = 24680;
+  const replay = game.reset();
+  assert.equal(replay.entry,game.entry);
+  assert.deepEqual(replay,Session.fromSeed('复盘'));
+  const saved = JSON.stringify(replay);
+  assert.equal(JSON.stringify(Session.restore(JSON.parse(saved))),saved);
+});
+
 test('all rated puzzles are unique, solvable and consistent with the independent solver', () => {
   assert.ok(bank.length >= 3);
   assert.equal(new Set(bank.map(p => p[0])).size, bank.length);
