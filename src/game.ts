@@ -1,16 +1,47 @@
-function sudokuGame(): Game {
+// Draw the same boundaries on the live board and the lobby thumbnail.
+function drawRegions(target: HTMLElement, regions: string | undefined) {
+  if (target.dataset.regions === regions) return;
+  target.querySelector('.region-lines')?.remove();
+  target.classList.toggle('jigsaw', !!regions);
+  if (!regions) {
+    delete target.dataset.regions;
+    return;
+  }
+  target.dataset.regions = regions;
+  let lines = '';
+  for (let i = 0; i < 81; i++) {
+    const x = Sudoku.col(i), y = Sudoku.row(i);
+    if (x < 8 && regions[i] !== regions[i+1]) lines += `M${x+1} ${y}v1`;
+    if (y < 8 && regions[i] !== regions[i+9]) lines += `M${x} ${y+1}h1`;
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'region-lines');
+  svg.setAttribute('viewBox', '0 0 9 9');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', lines);
+  svg.append(path);
+  target.append(svg);
+}
+
+function sudokuGames(): Game[] {
   const levels = ['easy','medium','hard'] as const;
   const root = get('#sudoku');
   const board = get('#board');
   const pad = get('#pad');
   const reason = get('#reason');
   const timer = get('#sudoku time');
-  const key = 'sudoku.v1';
-  let game = Session.restore(read(key)) ?? Session.fresh(1);
+  const variants = ['sudoku', 'jigsaw'] as const;
+  function loadGame(id: Variant) {
+    return Session.restore(read(id + '.v1'), id) ?? Session.fresh(1, undefined, id);
+  }
+  const sessions = { sudoku: loadGame('sudoku'), jigsaw: loadGame('jigsaw') };
+  let variant: Variant = 'sudoku';
+  let game = sessions[variant];
   let suggestion: Hint | null = null;
   let active = false;
   let last = performance.now();
-  const persist = () => save(key, game);
+  const persist = () => save(variant + '.v1', game);
   const level = () => difficultyOf(game.entry);
   const clockText = () => {
     const seconds = Math.floor(game.elapsed / 1000);
@@ -32,7 +63,8 @@ function sudokuGame(): Game {
   window.addEventListener('pagehide', () => { if (active) persist(); });
 
   function locationText(i: number) {
-    return t.at.replace('{r}', String(Sudoku.row(i)+1)).replace('{c}', String(Sudoku.col(i)+1));
+    const at = t.at.replace('{r}', String(Sudoku.row(i)+1)).replace('{c}', String(Sudoku.col(i)+1));
+    return variant === 'sudoku' ? at : at + ' · ' + t.region.replace('{g}', String(game.rules.box(i)+1));
   }
 
   const cells = Array.from({length: 81}, (_, i) => {
@@ -85,24 +117,36 @@ function sudokuGame(): Game {
 
   function render() {
     const { selected, notes, values } = game.step;
-    label('board', t.board);
+    drawRegions(board, game.entry[4]);
+    label('board', variant === 'jigsaw' ? t.jigsaw : t.board);
     label('difficulty', t.difficulty + ' · ' + t[levels[level()]]);
     label('pause', t.pause);
     label('dismiss', t.close);
     label('ratings', t.ratings + ' · ' + ratingText());
     get('#difficulty span').textContent = t[levels[level()]];
     timer.textContent = clockText();
-    get('#se').textContent = game.entry[1].toFixed(1);
-    get('#hd').textContent = String(game.entry[2]);
-    get('#rp').textContent = String(game.entry[3]);
+    const names = ratingNames();
+    const scores = ratingValues(game.entry);
+    const stats = get('#ratings');
+    stats.replaceChildren(...names.map((name,i) => {
+      const column = document.createElement('span');
+      const value = document.createElement('b');
+      value.textContent = scores[i]!;
+      column.append(name,value);
+      return column;
+    }));
     for (const id of ['notes','autoNotes','undo','erase','hint','newGame','reset'] as const) get('#'+id+' span').textContent = t[id];
     button('autoNotes').title = t.autoHelp;
-    button('autoNotes').disabled = notes.every((mask,i) => mask === Sudoku.candidateMask(values,i));
+    button('autoNotes').disabled = notes.every((mask,i) => mask === game.rules.candidateMask(values,i));
     for (const [i, cell] of cells.entries()) {
       const n = values[i];
       const fixed = game.clues[i];
       const classes = ['cell'];
-      if (Sudoku.peers[selected]!.includes(i)) classes.push('peer');
+      if (variant === 'jigsaw') {
+        classes.push('region-' + game.rules.box(i));
+        if (game.rules.box(i) === game.rules.box(selected)) classes.push('same-region');
+      }
+      if (game.rules.peers[selected]!.includes(i)) classes.push('peer');
       if (n && values[selected] === n) classes.push('match');
       if (selected === i) classes.push('selected');
       if (!fixed && n) classes.push(n === game.solution[i] ? 'entered' : 'bad');
@@ -138,9 +182,15 @@ function sudokuGame(): Game {
     if (suggestion) renderHint(suggestion);
   }
 
+  function ratingNames() {
+    return variant === 'sudoku' ? ['SE','HoDoKu','ratepuzzle'] : [t.singlesCount,t.hiddenCount,t.trialsCount];
+  }
+  function ratingValues(entry: Entry) {
+    return [entry.length === 4 ? entry[1].toFixed(1) : String(entry[1]), String(entry[2]), String(entry[3])];
+  }
   function ratingText() {
-    const [,se,hd,rp] = game.entry;
-    return 'SE ' + se.toFixed(1) + ' · HoDoKu ' + hd + ' · ratepuzzle ' + rp;
+    const scores = ratingValues(game.entry);
+    return ratingNames().map((name,i) => name + ' ' + scores[i]).join(' · ');
   }
   function showSeed() {
     const row = document.createElement('div');
@@ -151,7 +201,7 @@ function sudokuGame(): Game {
     content.append(row);
   }
   function startPuzzle(next: Session) {
-    game = next;
+    game = sessions[variant] = next;
     suggestion = null;
     last = performance.now();
     closeModal();
@@ -165,7 +215,7 @@ function sudokuGame(): Game {
     const ratings = document.createElement('div');
     ratings.className = 'puzzle-options';
     const header = document.createElement('div');
-    for (const title of [t.difficulty, 'SE', 'HoDoKu', 'ratepuzzle']) {
+    for (const title of [t.difficulty, ...ratingNames()]) {
       const label = document.createElement('span');
       label.textContent = title;
       header.append(label);
@@ -193,10 +243,9 @@ function sudokuGame(): Game {
       field.placeholder = puzzle.seed;
       options.forEach((el, i) => {
         const choice = visibleChoice(i);
-        const [,se,hd,rp] = choice.entry;
         el.setAttribute('aria-pressed', String(next === choice));
         el.replaceChildren();
-        for (const value of [t[levels[difficultyOf(choice.entry)]], se.toFixed(1), hd, rp]) {
+        for (const value of [t[levels[difficultyOf(choice.entry)]], ...ratingValues(choice.entry)]) {
           const span = document.createElement('span');
           span.textContent = String(value);
           el.append(span);
@@ -224,7 +273,7 @@ function sudokuGame(): Game {
     field.setAttribute('aria-describedby', help.id);
     content.append(help);
     field.oninput = () => {
-      const entered = Session.fromSeed(field.value);
+      const entered = Session.fromSeed(field.value, variant);
       selectPuzzle(entered ?? candidates[difficultyOf(next.entry)]!, true);
     };
     if (game.history.length && !game.won) paragraph(t.confirm);
@@ -246,7 +295,7 @@ function sudokuGame(): Game {
     modal(t.ratings);
     showSeed();
     paragraph(ratingText());
-    paragraph(t.scoring);
+    paragraph(variant === 'jigsaw' ? t.jigsawScoring : t.scoring);
   };
   button('pause').onclick = () => {
     modal(t.paused, true);
@@ -267,7 +316,7 @@ function sudokuGame(): Game {
     persist();
   };
   button('hint').onclick = () => {
-    suggestion = suggestion ? null : Sudoku.hint(game.step.values, game.solution, game.step.selected);
+    suggestion = suggestion ? null : game.rules.hint(game.step.values, game.solution, game.step.selected);
     if (suggestion) {
       game.step.selected = suggestion.i;
       game.started = true;
@@ -306,32 +355,40 @@ function sudokuGame(): Game {
     event.preventDefault();
   });
 
-  function preview() {
+  function preview(session: Session) {
     const sample = document.createElement('div');
     sample.className = 'preview';
     sample.setAttribute('aria-hidden','true');
-    const puzzle = game.started && !game.won ? game.step.values : bank[0]![0].split('').map(Number);
+    const puzzle = session.won ? session.clues : session.step.values;
+    const map = session.entry[4];
     puzzle.forEach((n,i) => {
       const cell = document.createElement('span');
-      cell.className = 'cell' + (i === 40 ? ' selected' : Sudoku.peers[40]!.includes(i) ? ' peer' : '');
+      cell.className = map ? 'cell region-' + map[i] :
+        'cell' + (i === 40 ? ' selected' : Sudoku.peers[40]!.includes(i) ? ' peer' : '');
       cell.textContent = n ? String(n) : '';
       sample.append(cell);
     });
+    drawRegions(sample, map);
     return sample;
   }
-  return {
-    id: 'sudoku', title: () => t.title, category: () => t.category, description: () => t.intro,
-    resumable: () => game.started && !game.won, preview,
+  return variants.map(id => ({
+    id, view: 'sudoku', title: () => id === 'jigsaw' ? t.jigsaw : t.title, category: () => t.category,
+    description: () => id === 'jigsaw' ? t.jigsawIntro : t.intro,
+    resumable: () => sessions[id].started && !sessions[id].won,
+    preview: () => preview(sessions[id]),
     render: () => {
-      if (!active && game.won) { game = Session.fresh(level(),game.entry); persist(); }
+      variant = id;
+      game = sessions[id];
+      if (!active && game.won) { game = sessions[id] = Session.fresh(level(),game.entry); persist(); }
       active = true;
       last = performance.now();
       render();
     },
-    leave: () => { tick(); active = false; persist(); },
+    leave: () => { tick(); active = false; suggestion = null; persist(); },
     help: () => {
       modal(t.help);
-      [t.rules,t.pencil,t.autoHelp,t.scoring,t.keys].forEach(paragraph);
+      const jigsaw = id === 'jigsaw';
+      [jigsaw ? t.jigsawRules : t.rules,t.pencil,t.autoHelp,jigsaw ? t.jigsawScoring : t.scoring,t.keys].forEach(paragraph);
     }
-  };
+  }));
 }

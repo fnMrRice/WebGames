@@ -103,6 +103,7 @@ dialog.onclick = e => {
 
 interface Game {
   id: string;
+  view?: string;
   title: () => string;
   category: () => string;
   description: () => string;
@@ -170,7 +171,11 @@ function launch(games: readonly Game[]) {
     closeModal();
     current?.leave();
     current = games.find(game => game.id === location.hash.slice(1));
-    for (const game of games) get('#' + game.id).hidden = game !== current;
+    const view = current?.view ?? current?.id;
+    for (const game of games) {
+      const id = game.view ?? game.id;
+      get('#' + id).hidden = id !== view;
+    }
     render();
     window.scrollTo(0,0);
   }

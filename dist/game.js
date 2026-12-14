@@ -1350,6 +1350,10 @@ const english = {
     help: 'How to play', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
     difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
     ratings: 'Puzzle ratings', time: 'Time',
+    jigsaw: 'Jigsaw Sudoku', jigsawIntro: 'Follow the bold borders. Each irregular region needs all nine digits, just like each row and column.',
+    jigsawRules: 'Fill each row, column and outlined region with 1–9 exactly once. Each region consists of nine edge-connected cells. Colors may repeat. Regions are numbered by their first cell in reading order.',
+    jigsawScoring: 'Counts show how many naked singles, hidden singles and trial steps the solver uses in reading order. Easy needs only naked singles. Medium also needs hidden singles. Hard requires testing alternatives.',
+    singlesCount: 'Single', hiddenCount: 'Hidden', trialsCount: 'Trial', region: 'Region {g}',
     seed: 'Seed', currentSeed: 'Current seed', shuffle: 'Shuffle',
     seedHelp: 'Enter a seed to match its puzzle and difficulty.',
     autoNotes: 'Auto', autoHelp: 'Auto fills all empty cells with candidates allowed by the current grid. Undo restores your previous notes in one step.',
@@ -1381,6 +1385,10 @@ const messages = {
         help: '玩法说明', soundOn: '开启音效', soundOff: '关闭音效',
         difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
         ratings: '题目难度评分', time: '用时',
+        jigsaw: '异形数独', jigsawIntro: '沿着粗线找出不规则的宫。每行、每列和每个宫都要填入 1 至 9。',
+        jigsawRules: '每行、每列和每个粗线围成的宫都要填入 1–9，数字不能重复。每宫有 9 个上下左右相连的格子。颜色可能重复，请以粗线为界。宫按首格从上到下、从左到右编号。',
+        jigsawScoring: '三项数字是按固定顺序解题时，唯一候选数、唯一位置和反证法各自的使用次数。简单只用唯一候选数，中等还需寻找唯一位置，困难需用反证法排除候选数。',
+        singlesCount: '唯一候选', hiddenCount: '唯一位置', trialsCount: '反证', region: '第 {g} 宫',
         seed: '种子 Seed', currentSeed: '当前种子', shuffle: '换一组',
         seedHelp: '输入相同种子可复现同一题，难度会自动匹配。',
         autoNotes: '一键草稿', autoHelp: '一键草稿会按当前棋盘重新标出所有空格的候选数。撤回一次即可恢复原来的草稿。',
@@ -1410,6 +1418,10 @@ const messages = {
         help: '玩法說明', soundOn: '開啟音效', soundOff: '關閉音效',
         difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
         ratings: '題目難度評分', time: '用時',
+        jigsaw: '異形數獨', jigsawIntro: '沿著粗線找出不規則的宮。每一橫列、直行和宮內都要填入 1 至 9。',
+        jigsawRules: '每一橫列、直行和粗線圍成的宮都要填入 1–9，數字不能重複。每宮有 9 個上下左右相連的格子。顏色可能重複，請以粗線為界。宮按首格從上到下、從左到右編號。',
+        jigsawScoring: '三項數字是按固定順序解題時，唯一候選數、唯一位置和反證法的使用次數。簡單只用唯一候選數，中等還需尋找唯一位置，困難需用反證法排除候選數。',
+        singlesCount: '唯一候選', hiddenCount: '唯一位置', trialsCount: '反證', region: '第 {g} 宮',
         seed: '種子 Seed', currentSeed: '目前種子', shuffle: '換一組',
         seedHelp: '輸入相同種子可重現同一題，難度會自動配對。',
         autoNotes: '一鍵草稿', autoHelp: '一鍵草稿會依目前的盤面重新標出所有空格的候選數。按一次復原即可恢復原來的草稿。',
@@ -1439,6 +1451,10 @@ const messages = {
         help: '遊び方', soundOn: '音をオン', soundOff: '音をオフ',
         difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
         ratings: '問題の難易度評価', time: '時間',
+        jigsaw: 'ジグソー数独', jigsawIntro: '太線で囲まれた不規則なブロックと各行、各列に 1 から 9 を一度ずつ入れましょう。',
+        jigsawRules: '各行、各列、太線で囲まれた各ブロックに 1–9 を一度ずつ入れます。各ブロックは上下左右につながる 9 マスです。同じ色でも太線で区別し、最初のマスが現れる順に上から左から数えます。',
+        jigsawScoring: '左から順に、固定の解法で使った唯一の候補、唯一の位置、背理法の回数です。初級は候補だけ、中級は位置も使い、上級では背理法も使います。',
+        singlesCount: '候補', hiddenCount: '位置', trialsCount: '背理法', region: '第 {g} ブロック',
         seed: 'シード', currentSeed: '現在のシード', shuffle: '入れ替え',
         seedHelp: '同じシードを入力すると同じ問題と難易度になります。',
         autoNotes: '自動メモ', autoHelp: '自動メモは現在の盤面からすべての空きマスの候補を計算します。「戻す」を一度押せば以前のメモに戻ります。',
@@ -1887,8 +1903,11 @@ function launch(games) {
         closeModal();
         current?.leave();
         current = games.find(game => game.id === location.hash.slice(1));
-        for (const game of games)
-            get('#' + game.id).hidden = game !== current;
+        const view = current?.view ?? current?.id;
+        for (const game of games) {
+            const id = game.view ?? game.id;
+            get('#' + id).hidden = id !== view;
+        }
         render();
         window.scrollTo(0, 0);
     }
@@ -2216,19 +2235,52 @@ function minesGame() {
         }
     };
 }
-function sudokuGame() {
+// Draw the same boundaries on the live board and the lobby thumbnail.
+function drawRegions(target, regions) {
+    if (target.dataset.regions === regions)
+        return;
+    target.querySelector('.region-lines')?.remove();
+    target.classList.toggle('jigsaw', !!regions);
+    if (!regions) {
+        delete target.dataset.regions;
+        return;
+    }
+    target.dataset.regions = regions;
+    let lines = '';
+    for (let i = 0; i < 81; i++) {
+        const x = Sudoku.col(i), y = Sudoku.row(i);
+        if (x < 8 && regions[i] !== regions[i + 1])
+            lines += `M${x + 1} ${y}v1`;
+        if (y < 8 && regions[i] !== regions[i + 9])
+            lines += `M${x} ${y + 1}h1`;
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'region-lines');
+    svg.setAttribute('viewBox', '0 0 9 9');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', lines);
+    svg.append(path);
+    target.append(svg);
+}
+function sudokuGames() {
     const levels = ['easy', 'medium', 'hard'];
     const root = get('#sudoku');
     const board = get('#board');
     const pad = get('#pad');
     const reason = get('#reason');
     const timer = get('#sudoku time');
-    const key = 'sudoku.v1';
-    let game = Session.restore(read(key)) ?? Session.fresh(1);
+    const variants = ['sudoku', 'jigsaw'];
+    function loadGame(id) {
+        return Session.restore(read(id + '.v1'), id) ?? Session.fresh(1, undefined, id);
+    }
+    const sessions = { sudoku: loadGame('sudoku'), jigsaw: loadGame('jigsaw') };
+    let variant = 'sudoku';
+    let game = sessions[variant];
     let suggestion = null;
     let active = false;
     let last = performance.now();
-    const persist = () => save(key, game);
+    const persist = () => save(variant + '.v1', game);
     const level = () => difficultyOf(game.entry);
     const clockText = () => {
         const seconds = Math.floor(game.elapsed / 1000);
@@ -2251,7 +2303,8 @@ function sudokuGame() {
     window.addEventListener('pagehide', () => { if (active)
         persist(); });
     function locationText(i) {
-        return t.at.replace('{r}', String(Sudoku.row(i) + 1)).replace('{c}', String(Sudoku.col(i) + 1));
+        const at = t.at.replace('{r}', String(Sudoku.row(i) + 1)).replace('{c}', String(Sudoku.col(i) + 1));
+        return variant === 'sudoku' ? at : at + ' · ' + t.region.replace('{g}', String(game.rules.box(i) + 1));
     }
     const cells = Array.from({ length: 81 }, (_, i) => {
         const cell = document.createElement('button');
@@ -2302,25 +2355,38 @@ function sudokuGame() {
     }
     function render() {
         const { selected, notes, values } = game.step;
-        label('board', t.board);
+        drawRegions(board, game.entry[4]);
+        label('board', variant === 'jigsaw' ? t.jigsaw : t.board);
         label('difficulty', t.difficulty + ' · ' + t[levels[level()]]);
         label('pause', t.pause);
         label('dismiss', t.close);
         label('ratings', t.ratings + ' · ' + ratingText());
         get('#difficulty span').textContent = t[levels[level()]];
         timer.textContent = clockText();
-        get('#se').textContent = game.entry[1].toFixed(1);
-        get('#hd').textContent = String(game.entry[2]);
-        get('#rp').textContent = String(game.entry[3]);
+        const names = ratingNames();
+        const scores = ratingValues(game.entry);
+        const stats = get('#ratings');
+        stats.replaceChildren(...names.map((name, i) => {
+            const column = document.createElement('span');
+            const value = document.createElement('b');
+            value.textContent = scores[i];
+            column.append(name, value);
+            return column;
+        }));
         for (const id of ['notes', 'autoNotes', 'undo', 'erase', 'hint', 'newGame', 'reset'])
             get('#' + id + ' span').textContent = t[id];
         button('autoNotes').title = t.autoHelp;
-        button('autoNotes').disabled = notes.every((mask, i) => mask === Sudoku.candidateMask(values, i));
+        button('autoNotes').disabled = notes.every((mask, i) => mask === game.rules.candidateMask(values, i));
         for (const [i, cell] of cells.entries()) {
             const n = values[i];
             const fixed = game.clues[i];
             const classes = ['cell'];
-            if (Sudoku.peers[selected].includes(i))
+            if (variant === 'jigsaw') {
+                classes.push('region-' + game.rules.box(i));
+                if (game.rules.box(i) === game.rules.box(selected))
+                    classes.push('same-region');
+            }
+            if (game.rules.peers[selected].includes(i))
                 classes.push('peer');
             if (n && values[selected] === n)
                 classes.push('match');
@@ -2360,9 +2426,15 @@ function sudokuGame() {
         if (suggestion)
             renderHint(suggestion);
     }
+    function ratingNames() {
+        return variant === 'sudoku' ? ['SE', 'HoDoKu', 'ratepuzzle'] : [t.singlesCount, t.hiddenCount, t.trialsCount];
+    }
+    function ratingValues(entry) {
+        return [entry.length === 4 ? entry[1].toFixed(1) : String(entry[1]), String(entry[2]), String(entry[3])];
+    }
     function ratingText() {
-        const [, se, hd, rp] = game.entry;
-        return 'SE ' + se.toFixed(1) + ' · HoDoKu ' + hd + ' · ratepuzzle ' + rp;
+        const scores = ratingValues(game.entry);
+        return ratingNames().map((name, i) => name + ' ' + scores[i]).join(' · ');
     }
     function showSeed() {
         const row = document.createElement('div');
@@ -2373,7 +2445,7 @@ function sudokuGame() {
         content.append(row);
     }
     function startPuzzle(next) {
-        game = next;
+        game = sessions[variant] = next;
         suggestion = null;
         last = performance.now();
         closeModal();
@@ -2387,7 +2459,7 @@ function sudokuGame() {
         const ratings = document.createElement('div');
         ratings.className = 'puzzle-options';
         const header = document.createElement('div');
-        for (const title of [t.difficulty, 'SE', 'HoDoKu', 'ratepuzzle']) {
+        for (const title of [t.difficulty, ...ratingNames()]) {
             const label = document.createElement('span');
             label.textContent = title;
             header.append(label);
@@ -2416,10 +2488,9 @@ function sudokuGame() {
             field.placeholder = puzzle.seed;
             options.forEach((el, i) => {
                 const choice = visibleChoice(i);
-                const [, se, hd, rp] = choice.entry;
                 el.setAttribute('aria-pressed', String(next === choice));
                 el.replaceChildren();
-                for (const value of [t[levels[difficultyOf(choice.entry)]], se.toFixed(1), hd, rp]) {
+                for (const value of [t[levels[difficultyOf(choice.entry)]], ...ratingValues(choice.entry)]) {
                     const span = document.createElement('span');
                     span.textContent = String(value);
                     el.append(span);
@@ -2448,7 +2519,7 @@ function sudokuGame() {
         field.setAttribute('aria-describedby', help.id);
         content.append(help);
         field.oninput = () => {
-            const entered = Session.fromSeed(field.value);
+            const entered = Session.fromSeed(field.value, variant);
             selectPuzzle(entered ?? candidates[difficultyOf(next.entry)], true);
         };
         if (game.history.length && !game.won)
@@ -2472,7 +2543,7 @@ function sudokuGame() {
         modal(t.ratings);
         showSeed();
         paragraph(ratingText());
-        paragraph(t.scoring);
+        paragraph(variant === 'jigsaw' ? t.jigsawScoring : t.scoring);
     };
     button('pause').onclick = () => {
         modal(t.paused, true);
@@ -2495,7 +2566,7 @@ function sudokuGame() {
         persist();
     };
     button('hint').onclick = () => {
-        suggestion = suggestion ? null : Sudoku.hint(game.step.values, game.solution, game.step.selected);
+        suggestion = suggestion ? null : game.rules.hint(game.step.values, game.solution, game.step.selected);
         if (suggestion) {
             game.step.selected = suggestion.i;
             game.started = true;
@@ -2547,41 +2618,49 @@ function sudokuGame() {
             return;
         event.preventDefault();
     });
-    function preview() {
+    function preview(session) {
         const sample = document.createElement('div');
         sample.className = 'preview';
         sample.setAttribute('aria-hidden', 'true');
-        const puzzle = game.started && !game.won ? game.step.values : bank[0][0].split('').map(Number);
+        const puzzle = session.won ? session.clues : session.step.values;
+        const map = session.entry[4];
         puzzle.forEach((n, i) => {
             const cell = document.createElement('span');
-            cell.className = 'cell' + (i === 40 ? ' selected' : Sudoku.peers[40].includes(i) ? ' peer' : '');
+            cell.className = map ? 'cell region-' + map[i] :
+                'cell' + (i === 40 ? ' selected' : Sudoku.peers[40].includes(i) ? ' peer' : '');
             cell.textContent = n ? String(n) : '';
             sample.append(cell);
         });
+        drawRegions(sample, map);
         return sample;
     }
-    return {
-        id: 'sudoku', title: () => t.title, category: () => t.category, description: () => t.intro,
-        resumable: () => game.started && !game.won, preview,
+    return variants.map(id => ({
+        id, view: 'sudoku', title: () => id === 'jigsaw' ? t.jigsaw : t.title, category: () => t.category,
+        description: () => id === 'jigsaw' ? t.jigsawIntro : t.intro,
+        resumable: () => sessions[id].started && !sessions[id].won,
+        preview: () => preview(sessions[id]),
         render: () => {
+            variant = id;
+            game = sessions[id];
             if (!active && game.won) {
-                game = Session.fresh(level(), game.entry);
+                game = sessions[id] = Session.fresh(level(), game.entry);
                 persist();
             }
             active = true;
             last = performance.now();
             render();
         },
-        leave: () => { tick(); active = false; persist(); },
+        leave: () => { tick(); active = false; suggestion = null; persist(); },
         help: () => {
             modal(t.help);
-            [t.rules, t.pencil, t.autoHelp, t.scoring, t.keys].forEach(paragraph);
+            const jigsaw = id === 'jigsaw';
+            [jigsaw ? t.jigsawRules : t.rules, t.pencil, t.autoHelp, jigsaw ? t.jigsawScoring : t.scoring, t.keys].forEach(paragraph);
         }
-    };
+    }));
 }
 // The order here is also the order of the cards in the lobby.
 const games = [
-    sudokuGame(),
+    ...sudokuGames(),
     minesGame(),
 ];
 launch(games);
