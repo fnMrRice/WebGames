@@ -1,11 +1,17 @@
 namespace Mines {
   export const sizes = [10, 16, 20, 24, 32] as const;
+  export const minSide = 5;
+  export const maxSide = 1000;
+  export const maxNoGuessSide = 32;
   export const levels = ['easy', 'medium', 'hard'] as const;
-  export type Size = typeof sizes[number];
+  export type Size = number;
   export type Difficulty = typeof levels[number];
   export type Mode = 'normal' | 'expert';
   export const density = { easy: .12, medium: .16, hard: .20 };
-  export const mineCount = (side: Size, level: Difficulty) => Math.round(side * side * density[level]);
+  export const isValidSide = (n: unknown): n is number =>
+    typeof n === 'number' && Number.isInteger(n) && n >= minSide && n <= maxSide;
+  export const mineCount = (side: Size, level: Difficulty) =>
+    Math.max(1, Math.min(side * side - 9, Math.round(side * side * density[level])));
   type Clue = { area: number[]; count: number };
 
   function createBoard(side: Size, level: Difficulty) {
@@ -208,7 +214,8 @@ namespace Mines {
 
     static restore(data: unknown) {
       if (!isObject(data) || (data.mode !== 'normal' && data.mode !== 'expert')) return;
-      const side = sizes.find(n => n === (data.side === undefined ? 10 : data.side));
+      const rawSide = data.side === undefined ? 10 : data.side;
+      const side = isValidSide(rawSide) && rawSide <= maxNoGuessSide ? rawSide : undefined;
       const level = levels.find(l => l === (data.level === undefined ? 'medium' : data.level));
       if (!side || !level) return;
       const game = new Game(data.mode, side, level);
@@ -265,5 +272,154 @@ namespace Mines {
       expand(this.layout, this.open, targets, this.flags);
       if (this.won) for (const j of this.layout) this.flags.add(j);
     }
+    get cellCount() { return this.board.cells.length; }
+    get openCount() { return this.open.size; }
+    get flagCount() { return this.flags.size; }
+    isOpen(i: number) { return this.open.has(i); }
+    isFlag(i: number) { return this.flags.has(i); }
+    isMine(i: number) { return this.layout.has(i); }
+  }
+
+  export class LargeGame {
+    readonly board: { side: number; level: Difficulty; total: number };
+    readonly cellCount: number;
+    private readonly mines: Uint8Array;
+    private readonly clues: Uint8Array;
+    private readonly opened: Uint8Array;
+    private readonly flagged: Uint8Array;
+    private generated = false;
+    benchmark = 0;
+    openCount = 0;
+    flagCount = 0;
+    hit = -1;
+    guessed = false;
+
+    constructor(readonly mode: Mode, side: number, level: Difficulty = 'medium') {
+      const total = mineCount(side, level);
+      this.board = { side, level, total };
+      this.cellCount = side * side;
+      this.mines = new Uint8Array(this.cellCount);
+      this.clues = new Uint8Array(this.cellCount);
+      this.opened = new Uint8Array(this.cellCount);
+      this.flagged = new Uint8Array(this.cellCount);
+    }
+    fresh() { return new LargeGame(this.mode, this.board.side, this.board.level); }
+    get won() { return this.openCount === this.cellCount - this.board.total; }
+    get over() { return this.hit >= 0 || this.won; }
+    isOpen(i: number) { return this.opened[i] === 1; }
+    isFlag(i: number) { return this.flagged[i] === 1; }
+    isMine(i: number) { return this.mines[i] === 1; }
+    clue(i: number) { return this.clues[i] ?? 0; }
+
+    private generate(first: number) {
+      const { side, total } = this.board;
+      const fx = first % side, fy = Math.floor(first / side);
+      const n = this.cellCount;
+      let placed = 0;
+      // Fast rejection sampling avoids allocating a 1M-element pool array.
+      while (placed < total) {
+        const idx = Math.floor(Math.random() * n);
+        if (this.mines[idx]) continue;
+        const x = idx % side, y = Math.floor(idx / side);
+        if (Math.abs(x - fx) <= 1 && Math.abs(y - fy) <= 1) continue;
+        this.mines[idx] = 1;
+        placed++;
+        const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+        const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+        for (let r = r0; r <= r1; r++) {
+          const row = r * side;
+          for (let c = c0; c <= c1; c++) {
+            const j = row + c;
+            if (j !== idx) this.clues[j] = this.clues[j]! + 1;
+          }
+        }
+      }
+      this.generated = true;
+    }
+
+    flag(i: number) {
+      if (this.over || i < 0 || i >= this.cellCount || this.opened[i]) return;
+      if (this.flagged[i]) {
+        this.flagged[i] = 0;
+        this.flagCount--;
+      } else if (this.flagCount < this.board.total) {
+        this.flagged[i] = 1;
+        this.flagCount++;
+      }
+    }
+
+    reveal(i: number) {
+      if (this.over || i < 0 || i >= this.cellCount || this.flagged[i]) return;
+      const { side } = this.board;
+      const targets: number[] = [];
+      if (this.opened[i]) {
+        const x = i % side, y = Math.floor(i / side);
+        const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+        const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+        let flagsAround = 0;
+        for (let r = r0; r <= r1; r++) {
+          const row = r * side;
+          for (let c = c0; c <= c1; c++) {
+            const j = row + c;
+            if (j !== i && this.flagged[j]) flagsAround++;
+          }
+        }
+        if (flagsAround !== this.clues[i]) return;
+        for (let r = r0; r <= r1; r++) {
+          const row = r * side;
+          for (let c = c0; c <= c1; c++) {
+            const j = row + c;
+            if (j !== i && !this.opened[j] && !this.flagged[j]) targets.push(j);
+          }
+        }
+      } else {
+        targets.push(i);
+      }
+      if (!this.generated) this.generate(i);
+      for (const j of targets) {
+        if (this.mines[j]) {
+          this.hit = j;
+          return;
+        }
+      }
+      const queue: number[] = [];
+      for (const j of targets) {
+        if (!this.opened[j] && !this.flagged[j]) {
+          this.opened[j] = 1;
+          this.openCount++;
+          if (this.clues[j] === 0) queue.push(j);
+        }
+      }
+      for (let head = 0; head < queue.length; head++) {
+        const cur = queue[head]!;
+        const x = cur % side, y = Math.floor(cur / side);
+        const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+        const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+        for (let r = r0; r <= r1; r++) {
+          const row = r * side;
+          for (let c = c0; c <= c1; c++) {
+            const j = row + c;
+            if (!this.opened[j] && !this.flagged[j] && !this.mines[j]) {
+              this.opened[j] = 1;
+              this.openCount++;
+              if (this.clues[j] === 0) queue.push(j);
+            }
+          }
+        }
+      }
+      if (this.won) {
+        for (let j = 0; j < this.cellCount; j++) {
+          if (this.mines[j] && !this.flagged[j]) {
+            this.flagged[j] = 1;
+            this.flagCount++;
+          }
+        }
+      }
+    }
+  }
+
+  export type AnyGame = Game | LargeGame;
+  export function create(mode: Mode, side: number = 10, level: Difficulty = 'medium'): AnyGame {
+    return side > maxNoGuessSide ? new LargeGame(mode, side, level) : new Game(mode, side, level);
   }
 }

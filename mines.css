@@ -3,8 +3,30 @@
   grid-template-rows:auto 1fr; gap:calc(var(--size)*.03) var(--gap);
 }
 body.cover #mineBoard { visibility:hidden }
-#mineWindow { height:100%; overflow:auto; overscroll-behavior:contain; border-radius:10px; touch-action:pan-x pan-y }
+#mines .paper { position:relative }
+#mineWindow { position:relative; height:100%; overflow:auto; overscroll-behavior:contain; border-radius:10px; touch-action:pan-x pan-y }
 #mineWindow.dragging,#mineWindow.dragging * { cursor:grabbing !important }
+#mineCanvas {
+  position:absolute; top:0; left:0; display:block;
+  pointer-events:none; z-index:2;
+}
+#mineBoard.canvas-mode { background:transparent; gap:0; padding:0; display:block }
+#mineOverlay {
+  position:absolute; left:50%; bottom:20px; transform:translateX(-50%); z-index:6;
+  display:flex; align-items:center; gap:12px; padding:8px 10px 8px 16px;
+  border-radius:16px; background:color-mix(in srgb,var(--surface) 92%,transparent);
+  border:1px solid color-mix(in srgb,var(--line) 65%,transparent);
+  box-shadow:0 10px 30px rgb(0 0 0 / .22); backdrop-filter:blur(8px);
+}
+#mineOverlay.lost #mineOutcome { color:var(--red) }
+#mineOutcome { font-weight:700; font-size:15px; color:var(--accent); white-space:nowrap }
+#mineFloatRestart { height:36px; padding:0 14px; font-size:14px; border-radius:10px; gap:6px; white-space:nowrap }
+#mineFloatRestart svg { width:17px }
+@keyframes mineOverlayIn {
+  0% { opacity:0; transform:translate(-50%,14px) scale(.96) }
+  100% { opacity:1; transform:translate(-50%,0) scale(1) }
+}
+#mines:not(.no-anim) #mineOverlay:not([hidden]) { animation:mineOverlayIn .22s cubic-bezier(.2,.8,.2,1) both }
 #mineBoard,.mine-preview {
   display:grid; grid-template:repeat(var(--side,10),1fr)/repeat(var(--side,10),1fr);
   gap:1px; padding:1px; border-radius:8px; overflow:hidden;
@@ -102,8 +124,18 @@ body.cover #mineBoard { visibility:hidden }
 .mine-tools { display:flex; align-items:center; gap:6px }
 #mineSetup { color:var(--accent); font-weight:600; background:var(--wash); padding:0 9px }
 #mineRating b { color:var(--ink); font-variant-numeric:tabular-nums }
-#mineOptions { height:34px; background:var(--key); color:var(--accent); padding:0 10px; font-weight:600 }
-#mineOptions svg { width:19px }
+#mineRestart,#mineOptions { height:34px; background:var(--key); color:var(--accent) }
+#mineRestart { width:34px }
+#mineOptions { padding:0 10px; font-weight:600 }
+#mineRestart svg,#mineOptions svg { width:19px }
+.mine-custom-size { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:14px; font-weight:600 }
+.mine-custom-size input {
+  width:96px; height:38px; padding:0 10px; border-radius:10px; border:1px solid var(--line);
+  background:var(--key); color:var(--ink); font:600 15px "Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums; text-align:center;
+}
+.mine-custom-size input:focus { outline:2px solid var(--accent); outline-offset:1px }
+.mine-large-note { font-size:13px; color:var(--muted); line-height:1.5 }
 .mine-help-section { display:grid; gap:6px }
 .mine-help-section h3 { margin:4px 0 0; font-size:15px; color:var(--accent) }
 .mine-pref { display:grid; gap:10px }
@@ -138,7 +170,7 @@ body.cover #mineBoard { visibility:hidden }
 .mine-actions button[aria-pressed=true] { color:var(--accent); background:var(--wash); box-shadow:inset 0 0 0 2px var(--accent) }
 @media(hover:hover) {
   button.mine-tile.covered:hover:not(:disabled) { background:var(--selected) }
-  .mine-actions button:hover:not(:disabled),.mine-switch button:hover,#minePause:hover,#mineOptions:hover { background:var(--match) }
+  .mine-actions button:hover:not(:disabled),.mine-switch button:hover,#minePause:hover,#mineRestart:hover,#mineOptions:hover { background:var(--match) }
 }
 @media(min-width:861px) {
   body:has(#mines:not([hidden])) {

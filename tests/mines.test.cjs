@@ -177,3 +177,24 @@ test('restore preserves play and rejects corrupted saves', () => {
   assert.equal(M.Game.restore({ ...data, flags: [44] }), undefined);
   assert.equal(M.Game.restore({ ...data, layout: [101] }), undefined);
 });
+
+test('custom large boards up to 1000x1000 generate safely and support reveal and flag', () => {
+  const game = M.create('normal', 1000, 'medium');
+  assert.equal(game.board.side, 1000);
+  assert.equal(game.cellCount, 1_000_000);
+  assert.equal(game.board.total, 160_000);
+  const center = 500 * 1000 + 500;
+  game.reveal(center);
+  assert.equal(game.hit, -1);
+  assert.equal(game.clue(center), 0);
+  assert.ok(game.openCount >= 9);
+  const covered = center + 50;
+  if (!game.isOpen(covered)) {
+    game.flag(covered);
+    assert.ok(game.isFlag(covered));
+    assert.equal(game.flagCount, 1);
+    game.flag(covered);
+    assert.ok(!game.isFlag(covered));
+    assert.equal(game.flagCount, 0);
+  }
+});

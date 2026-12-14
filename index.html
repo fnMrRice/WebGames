@@ -104,7 +104,16 @@
     </section>
   </main>
   <main id="mines" hidden>
-    <div class="panel paper"><div id="mineWindow"><div id="mineBoard" role="group"></div></div></div>
+    <div class="panel paper">
+      <div id="mineWindow">
+        <div id="mineBoard" role="group"></div>
+      </div>
+      <canvas id="mineCanvas" hidden></canvas>
+      <div id="mineOverlay" hidden>
+        <span id="mineOutcome"></span>
+        <button class="primary" id="mineFloatRestart"><svg><use href="#restart"/></svg><span></span></button>
+      </div>
+    </div>
     <div class="mine-bar">
       <section class="panel mine-settings">
         <div class="mine-switch">
@@ -115,6 +124,7 @@
           <button id="mineSetup"><span></span><svg class="down"><use href="#chevron"/></svg></button>
           <button id="mineRating">3BV <b>—</b></button>
           <div class="mine-tools">
+            <button id="mineRestart"><svg><use href="#restart"/></svg></button>
             <button id="mineOptions"><svg><use href="#gear"/></svg><span></span></button>
           </div>
         </div>

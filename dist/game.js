@@ -1429,9 +1429,13 @@ class SudokuRecords {
 var Mines;
 (function (Mines) {
     Mines.sizes = [10, 16, 20, 24, 32];
+    Mines.minSide = 5;
+    Mines.maxSide = 1000;
+    Mines.maxNoGuessSide = 32;
     Mines.levels = ['easy', 'medium', 'hard'];
     Mines.density = { easy: .12, medium: .16, hard: .20 };
-    Mines.mineCount = (side, level) => Math.round(side * side * Mines.density[level]);
+    Mines.isValidSide = (n) => typeof n === 'number' && Number.isInteger(n) && n >= Mines.minSide && n <= Mines.maxSide;
+    Mines.mineCount = (side, level) => Math.max(1, Math.min(side * side - 9, Math.round(side * side * Mines.density[level])));
     function createBoard(side, level) {
         const total = Mines.mineCount(side, level);
         const cells = Array.from({ length: side * side }, (_, i) => i);
@@ -1665,7 +1669,8 @@ var Mines;
         static restore(data) {
             if (!isObject(data) || (data.mode !== 'normal' && data.mode !== 'expert'))
                 return;
-            const side = Mines.sizes.find(n => n === (data.side === undefined ? 10 : data.side));
+            const rawSide = data.side === undefined ? 10 : data.side;
+            const side = Mines.isValidSide(rawSide) && rawSide <= Mines.maxNoGuessSide ? rawSide : undefined;
             const level = Mines.levels.find(l => l === (data.level === undefined ? 'medium' : data.level));
             if (!side || !level)
                 return;
@@ -1734,8 +1739,167 @@ var Mines;
                 for (const j of this.layout)
                     this.flags.add(j);
         }
+        get cellCount() { return this.board.cells.length; }
+        get openCount() { return this.open.size; }
+        get flagCount() { return this.flags.size; }
+        isOpen(i) { return this.open.has(i); }
+        isFlag(i) { return this.flags.has(i); }
+        isMine(i) { return this.layout.has(i); }
     }
     Mines.Game = Game;
+    class LargeGame {
+        mode;
+        board;
+        cellCount;
+        mines;
+        clues;
+        opened;
+        flagged;
+        generated = false;
+        benchmark = 0;
+        openCount = 0;
+        flagCount = 0;
+        hit = -1;
+        guessed = false;
+        constructor(mode, side, level = 'medium') {
+            this.mode = mode;
+            const total = Mines.mineCount(side, level);
+            this.board = { side, level, total };
+            this.cellCount = side * side;
+            this.mines = new Uint8Array(this.cellCount);
+            this.clues = new Uint8Array(this.cellCount);
+            this.opened = new Uint8Array(this.cellCount);
+            this.flagged = new Uint8Array(this.cellCount);
+        }
+        fresh() { return new LargeGame(this.mode, this.board.side, this.board.level); }
+        get won() { return this.openCount === this.cellCount - this.board.total; }
+        get over() { return this.hit >= 0 || this.won; }
+        isOpen(i) { return this.opened[i] === 1; }
+        isFlag(i) { return this.flagged[i] === 1; }
+        isMine(i) { return this.mines[i] === 1; }
+        clue(i) { return this.clues[i] ?? 0; }
+        generate(first) {
+            const { side, total } = this.board;
+            const fx = first % side, fy = Math.floor(first / side);
+            const n = this.cellCount;
+            let placed = 0;
+            // Fast rejection sampling avoids allocating a 1M-element pool array.
+            while (placed < total) {
+                const idx = Math.floor(Math.random() * n);
+                if (this.mines[idx])
+                    continue;
+                const x = idx % side, y = Math.floor(idx / side);
+                if (Math.abs(x - fx) <= 1 && Math.abs(y - fy) <= 1)
+                    continue;
+                this.mines[idx] = 1;
+                placed++;
+                const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+                const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+                for (let r = r0; r <= r1; r++) {
+                    const row = r * side;
+                    for (let c = c0; c <= c1; c++) {
+                        const j = row + c;
+                        if (j !== idx)
+                            this.clues[j] = this.clues[j] + 1;
+                    }
+                }
+            }
+            this.generated = true;
+        }
+        flag(i) {
+            if (this.over || i < 0 || i >= this.cellCount || this.opened[i])
+                return;
+            if (this.flagged[i]) {
+                this.flagged[i] = 0;
+                this.flagCount--;
+            }
+            else if (this.flagCount < this.board.total) {
+                this.flagged[i] = 1;
+                this.flagCount++;
+            }
+        }
+        reveal(i) {
+            if (this.over || i < 0 || i >= this.cellCount || this.flagged[i])
+                return;
+            const { side } = this.board;
+            const targets = [];
+            if (this.opened[i]) {
+                const x = i % side, y = Math.floor(i / side);
+                const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+                const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+                let flagsAround = 0;
+                for (let r = r0; r <= r1; r++) {
+                    const row = r * side;
+                    for (let c = c0; c <= c1; c++) {
+                        const j = row + c;
+                        if (j !== i && this.flagged[j])
+                            flagsAround++;
+                    }
+                }
+                if (flagsAround !== this.clues[i])
+                    return;
+                for (let r = r0; r <= r1; r++) {
+                    const row = r * side;
+                    for (let c = c0; c <= c1; c++) {
+                        const j = row + c;
+                        if (j !== i && !this.opened[j] && !this.flagged[j])
+                            targets.push(j);
+                    }
+                }
+            }
+            else {
+                targets.push(i);
+            }
+            if (!this.generated)
+                this.generate(i);
+            for (const j of targets) {
+                if (this.mines[j]) {
+                    this.hit = j;
+                    return;
+                }
+            }
+            const queue = [];
+            for (const j of targets) {
+                if (!this.opened[j] && !this.flagged[j]) {
+                    this.opened[j] = 1;
+                    this.openCount++;
+                    if (this.clues[j] === 0)
+                        queue.push(j);
+                }
+            }
+            for (let head = 0; head < queue.length; head++) {
+                const cur = queue[head];
+                const x = cur % side, y = Math.floor(cur / side);
+                const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+                const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+                for (let r = r0; r <= r1; r++) {
+                    const row = r * side;
+                    for (let c = c0; c <= c1; c++) {
+                        const j = row + c;
+                        if (!this.opened[j] && !this.flagged[j] && !this.mines[j]) {
+                            this.opened[j] = 1;
+                            this.openCount++;
+                            if (this.clues[j] === 0)
+                                queue.push(j);
+                        }
+                    }
+                }
+            }
+            if (this.won) {
+                for (let j = 0; j < this.cellCount; j++) {
+                    if (this.mines[j] && !this.flagged[j]) {
+                        this.flagged[j] = 1;
+                        this.flagCount++;
+                    }
+                }
+            }
+        }
+    }
+    Mines.LargeGame = LargeGame;
+    function create(mode, side = 10, level = 'medium') {
+        return side > Mines.maxNoGuessSide ? new LargeGame(mode, side, level) : new Game(mode, side, level);
+    }
+    Mines.create = create;
 })(Mines || (Mines = {}));
 var Hexcells;
 (function (Hexcells) {
@@ -5088,6 +5252,8 @@ const mineText = {
         result: '已翻开所有安全格。', exploded: '红色格子是踩到的雷，叉号表示插错的旗。',
         changed: '根据当时的数字和总雷数，这一格可能有雷。专家模式已将它变为雷。',
         sizes: ['小', '中', '大', '特大', '巨无霸'], size: '棋盘大小', setup: '棋盘与难度', zoom: '放大棋盘', fit: '显示全盘',
+        restart: '快速重开', customSize: '自定义大小（5–1000）',
+        largeNote: '超过 32×32 的超大棋盘采用极速随机布雷与画布渲染，最高支持 1000×1000。',
         settings: '扫雷设置', modeTitle: '游戏模式', swapButtons: '交换左右键',
         swapHelp: '默认左键翻开、右键插旗；开启后改为左键插旗、右键翻开。',
         tapAction: '点击行为', tapHelp: '设置点击格子时的默认操作，可选择翻开或标记。',
@@ -5111,6 +5277,8 @@ const mineText = {
         result: '已翻開所有安全格。', exploded: '紅色格子是踩到的地雷，叉號代表插錯的旗。',
         changed: '根據當時的數字和地雷總數，這一格可能有雷。專家模式已將它變成地雷。',
         sizes: ['小', '中', '大', '特大', '巨無霸'], size: '棋盤大小', setup: '棋盤與難度', zoom: '放大棋盤', fit: '顯示全盤',
+        restart: '快速重開', customSize: '自訂大小（5–1000）',
+        largeNote: '超過 32×32 的超大棋盤採用極速隨機布雷與畫布渲染，最高支援 1000×1000。',
         settings: '踩地雷設定', modeTitle: '遊戲模式', swapButtons: '交換左右鍵',
         swapHelp: '預設左鍵翻開、右鍵插旗；開啟後改為左鍵插旗、右鍵翻開。',
         tapAction: '點擊行為', tapHelp: '設定點擊格子時的預設操作，可選擇翻開或標記。',
@@ -5134,6 +5302,8 @@ const mineText = {
         result: 'You uncovered every safe tile.', exploded: 'Red marks the mine you hit. Crosses show incorrect flags.',
         changed: 'The clues and mine total allowed a mine here, so Expert mode placed one on this tile.',
         sizes: ['Small', 'Medium', 'Large', 'XL', 'Giant'], size: 'Board size', setup: 'Board & difficulty', zoom: 'Zoom in', fit: 'Fit board',
+        restart: 'Quick restart', customSize: 'Custom size (5–1000)',
+        largeNote: 'Boards above 32×32 use fast random mine placement and canvas rendering, up to 1000×1000.',
         settings: 'Minesweeper settings', modeTitle: 'Game mode', swapButtons: 'Swap mouse buttons',
         swapHelp: 'Default: left-click reveals, right-click flags. When enabled, left-click flags and right-click reveals.',
         tapAction: 'Click / tap action', tapHelp: 'Choose what clicking or tapping a tile does by default: reveal or flag.',
@@ -5157,6 +5327,8 @@ const mineText = {
         result: '安全なマスをすべて開きました。', exploded: '赤は踏んだ地雷、× は間違った旗です。',
         changed: '数字と地雷の総数からこのマスに地雷がある可能性が残っていたため、地雷に変わりました。',
         sizes: ['小', '中', '大', '特大', '超特大'], size: '盤面サイズ', setup: '盤面と難易度', zoom: '拡大する', fit: '全体を表示',
+        restart: 'すぐやり直す', customSize: 'カスタムサイズ（5–1000）',
+        largeNote: '32×32 を超える超大型盤面は高速ランダム配置とキャンバス描画を使用します（最大 1000×1000）。',
         settings: 'マインスイーパー設定', modeTitle: 'ゲームモード', swapButtons: '左右ボタンを入れ替える',
         swapHelp: '初期設定は左クリックで開き、右クリックで旗を立てます。オンにすると左で旗、右で開きます。',
         tapAction: 'クリック・タップ操作', tapHelp: 'マスをクリックまたはタップしたときの初期動作を「開く」または「旗」から選びます。',
@@ -6379,6 +6551,8 @@ function minesGame() {
     const root = get('#mines');
     const board = get('#mineBoard');
     const viewport = get('#mineWindow');
+    const canvas = get('#mineCanvas');
+    const ctx = canvas.getContext('2d');
     const tiles = [];
     const timer = get('#mines time');
     const progress = get('#mines progress');
@@ -6395,7 +6569,8 @@ function minesGame() {
     const defaultTile = 38;
     const defaultMarking = () => tapFlag;
     const restored = isObject(saved) && Mines.Game.restore(saved.game);
-    let game = restored || new Mines.Game('normal');
+    let game = restored || Mines.create('normal');
+    const isCanvasMode = () => game.board.side > Mines.maxNoGuessSide;
     let elapsed = restored && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
         ? Math.max(0, saved.elapsed) : 0;
     let last = performance.now();
@@ -6406,6 +6581,11 @@ function minesGame() {
     let zoomLast = 0;
     let zoomX;
     let zoomY;
+    let canvasFrame = 0;
+    let hoverTile = -1;
+    let tapTile = -1;
+    let tapX = 0;
+    let tapY = 0;
     let suppressClickUntil = 0;
     let suppressMouseUntil = 0;
     let downTile = -1;
@@ -6420,10 +6600,12 @@ function minesGame() {
     let animOrigin = 0;
     let animHit = false;
     let animWin = false;
-    let focus = restored && typeof saved.focus === 'number' && game.board.cells.includes(saved.focus)
-        ? saved.focus : game.open.values().next().value ?? 0;
-    const resumable = () => !game.over && !!(game.open.size || game.flags.size);
+    let focus = restored && typeof saved.focus === 'number' && saved.focus >= 0 && saved.focus < game.cellCount
+        ? saved.focus : restored ? restored.open.values().next().value ?? 0 : 0;
+    const resumable = () => !game.over && !!(game.openCount || game.flagCount);
     function persist() {
+        if (!(game instanceof Mines.Game))
+            return;
         save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
     }
     function showTime() {
@@ -6432,7 +6614,7 @@ function minesGame() {
     }
     function tick() {
         const now = performance.now();
-        if (game.open.size && !game.over && !root.hidden && !document.hidden && !dialog.open) {
+        if (game.openCount && !game.over && !root.hidden && !document.hidden && !dialog.open) {
             elapsed += now - last;
             showTime();
         }
@@ -6447,29 +6629,33 @@ function minesGame() {
     window.addEventListener('pagehide', () => { if (!root.hidden)
         persist(); });
     function move(i, flag) {
-        if (game.over || dialog.open)
+        if (game.over || dialog.open || i < 0 || i >= game.cellCount)
             return;
         tick();
         focus = i;
-        const prevOpen = animations ? new Set(game.open) : undefined;
-        const prevFlags = animations ? new Set(game.flags) : undefined;
+        const domGame = game instanceof Mines.Game ? game : undefined;
+        const prevOpen = animations && domGame ? new Set(domGame.open) : undefined;
+        const prevFlags = animations && domGame ? new Set(domGame.flags) : undefined;
         const prevWon = game.won;
         const prevHit = game.hit;
-        const before = game.open.size, flags = game.flags.size;
+        const before = game.openCount, flags = game.flagCount;
         if (flag)
             game.flag(i);
         else
             game.reveal(i);
-        if (animations && prevOpen && prevFlags) {
+        if (animations && domGame && prevOpen && prevFlags) {
             animOrigin = i;
-            for (const cell of game.open)
+            for (const cell of domGame.open)
                 if (!prevOpen.has(cell))
                     animOpen.add(cell);
-            for (const cell of game.flags)
+            for (const cell of domGame.flags)
                 if (!prevFlags.has(cell))
                     animFlags.add(cell);
             animHit = prevHit < 0 && game.hit >= 0;
             animWin = !prevWon && game.won;
+        }
+        else if (animations) {
+            animHit = prevHit < 0 && game.hit >= 0;
         }
         if (game.hit >= 0)
             tone(135);
@@ -6477,15 +6663,28 @@ function minesGame() {
             tone(660);
             tone(880, .13);
         }
-        else if (game.open.size !== before)
+        else if (game.openCount !== before)
             tone(520);
-        else if (game.flags.size !== flags)
+        else if (game.flagCount !== flags)
             tone(360);
         render();
         persist();
     }
-    function tileIndex(target) {
-        const el = target instanceof Element ? target.closest('.mine-tile') : null;
+    function tileAtPoint(clientX, clientY) {
+        const bRect = board.getBoundingClientRect();
+        if (clientX < bRect.left || clientX >= bRect.right || clientY < bRect.top || clientY >= bRect.bottom)
+            return -1;
+        const { side } = game.board;
+        const col = Math.floor((clientX - bRect.left) / (bRect.width / side));
+        const row = Math.floor((clientY - bRect.top) / (bRect.height / side));
+        if (col < 0 || col >= side || row < 0 || row >= side)
+            return -1;
+        return row * side + col;
+    }
+    function tileIndex(event) {
+        if (isCanvasMode())
+            return tileAtPoint(event.clientX, event.clientY);
+        const el = event.target instanceof Element ? event.target.closest('.mine-tile') : null;
         return el && el.dataset.i !== undefined ? Number(el.dataset.i) : -1;
     }
     function resetMouseState() {
@@ -6517,21 +6716,35 @@ function minesGame() {
             return;
         }
         if (!bothDragging) {
-            downTile = tileIndex(event.target);
+            downTile = tileIndex(event);
             downButton = event.button;
         }
     });
     window.addEventListener('mousemove', event => {
-        if (!bothDragging)
-            return;
-        if ((event.buttons & 3) !== 3) {
-            viewport.classList.remove('dragging');
+        if (bothDragging) {
+            if ((event.buttons & 3) !== 3) {
+                viewport.classList.remove('dragging');
+                return;
+            }
+            viewport.scrollLeft -= event.clientX - dragX;
+            viewport.scrollTop -= event.clientY - dragY;
+            dragX = event.clientX;
+            dragY = event.clientY;
             return;
         }
-        viewport.scrollLeft -= event.clientX - dragX;
-        viewport.scrollTop -= event.clientY - dragY;
-        dragX = event.clientX;
-        dragY = event.clientY;
+        if (isCanvasMode() && !root.hidden && !dialog.open) {
+            const next = tileAtPoint(event.clientX, event.clientY);
+            if (next !== hoverTile) {
+                hoverTile = next;
+                scheduleCanvas();
+            }
+        }
+    });
+    viewport.addEventListener('mouseleave', () => {
+        if (hoverTile !== -1) {
+            hoverTile = -1;
+            scheduleCanvas();
+        }
     });
     window.addEventListener('mouseup', event => {
         if (performance.now() < suppressMouseUntil)
@@ -6555,7 +6768,7 @@ function minesGame() {
         }
         if (pressedTile >= 0 && pressedButton === event.button) {
             suppressClickUntil = performance.now() + 120;
-            if (tileIndex(event.target) === pressedTile) {
+            if (tileIndex(event) === pressedTile) {
                 move(pressedTile, pressedButton === 2 ? !swapButtons : marking);
             }
         }
@@ -6587,8 +6800,10 @@ function minesGame() {
         panFrame = requestAnimationFrame(stepPan);
     }
     function moveFocus(dir) {
+        if (isCanvasMode())
+            return;
         const delta = { left: -1, right: 1, up: -game.board.side, down: game.board.side }[dir];
-        const next = (focus + delta + game.board.cells.length) % game.board.cells.length;
+        const next = (focus + delta + game.cellCount) % game.cellCount;
         if (tiles[focus])
             tiles[focus].tabIndex = -1;
         focus = next;
@@ -6662,8 +6877,9 @@ function minesGame() {
     }
     function reset(mode, side = game.board.side, level = game.board.level) {
         closeModal();
-        game = new Mines.Game(mode, side, level);
+        game = Mines.create(mode, side, level);
         elapsed = focus = 0;
+        hoverTile = -1;
         marking = defaultMarking();
         stopZoom();
         zoom = targetZoom = 1;
@@ -6706,12 +6922,39 @@ function minesGame() {
                 return el;
             });
         }
-        const sizes = options(m.size, m.sizes, i => { side = Mines.sizes[i]; });
+        const sizes = options(m.size, m.sizes, i => { side = Mines.sizes[i]; customInput.value = String(side); });
+        const customRow = document.createElement('label');
+        customRow.className = 'mine-custom-size';
+        const customInput = document.createElement('input');
+        customInput.type = 'number';
+        customInput.min = String(Mines.minSide);
+        customInput.max = String(Mines.maxSide);
+        customInput.step = '1';
+        customInput.inputMode = 'numeric';
+        customInput.value = String(side);
+        customInput.oninput = () => {
+            const n = Math.floor(customInput.valueAsNumber);
+            if (Number.isFinite(n) && n >= Mines.minSide && n <= Mines.maxSide) {
+                side = n;
+                update();
+            }
+        };
+        customInput.onblur = () => {
+            const n = Math.floor(customInput.valueAsNumber);
+            side = Number.isFinite(n) ? Math.min(Mines.maxSide, Math.max(Mines.minSide, n)) : game.board.side;
+            customInput.value = String(side);
+            update();
+        };
+        customRow.append(m.customSize, customInput);
+        content.append(customRow);
         const levels = options(t.difficulty, Mines.levels.map(l => t[l]), i => { level = Mines.levels[i]; });
         const summary = document.createElement('p');
         summary.className = 'mine-summary';
         summary.setAttribute('aria-live', 'polite');
-        content.append(summary);
+        const largeNote = document.createElement('p');
+        largeNote.className = 'mine-large-note';
+        largeNote.textContent = m.largeNote;
+        content.append(summary, largeNote);
         function update() {
             sizes.forEach((el, i) => {
                 const n = Mines.sizes[i];
@@ -6724,13 +6967,20 @@ function minesGame() {
                 el.querySelector('small').textContent = m.mines.replace('{n}', String(Mines.mineCount(side, l)));
             });
             summary.textContent = describe(side, level);
+            largeNote.hidden = side <= Mines.maxNoGuessSide;
         }
         update();
         if (resumable())
             paragraph(t.confirm);
-        action(t.start + ' · ' + m[game.mode], () => reset(game.mode, side, level));
+        action(t.start + ' · ' + m[game.mode], () => {
+            const n = Math.floor(customInput.valueAsNumber);
+            if (Number.isFinite(n))
+                side = Math.min(Mines.maxSide, Math.max(Mines.minSide, n));
+            reset(game.mode, side, level);
+        });
     }
     button('mineSetup').onclick = button('mineNew').onclick = configure;
+    button('mineRestart').onclick = button('mineFloatRestart').onclick = () => reset(game.mode, game.board.side, game.board.level);
     button('mineRating').onclick = () => {
         const m = text();
         modal(m.rating);
@@ -6743,13 +6993,13 @@ function minesGame() {
         if (!isDesktopLayout())
             return 1;
         const fit = Math.min(viewport.clientWidth || 320, viewport.clientHeight || 320) / (game.board.side * defaultTile);
-        return Math.min(1, Math.max(0.35, fit));
+        return Math.min(1, Math.max(isCanvasMode() ? 0.12 : 0.35, fit));
     }
     function maxZoom() {
         if (isDesktopLayout())
             return 3;
         const width = viewport.clientWidth || 320;
-        return Math.min(6, Math.max(3, (game.board.side * 48) / width));
+        return Math.min(isCanvasMode() ? 80 : 6, Math.max(3, (game.board.side * 48) / width));
     }
     function stopZoom() {
         if (zoomFrame) {
@@ -6782,6 +7032,8 @@ function minesGame() {
             viewport.scrollLeft = rx * board.offsetWidth - ox;
             viewport.scrollTop = ry * board.offsetHeight - oy;
         }
+        if (isCanvasMode())
+            scheduleCanvas();
     }
     function stepZoom(now) {
         const dt = Math.min(0.05, (now - zoomLast) / 1000);
@@ -6830,8 +7082,15 @@ function minesGame() {
         suppressMouseUntil = performance.now() + 600;
         if (event.touches.length === 2) {
             stopZoom();
+            tapTile = -1;
             pinchDist = touchDist(event.touches[0], event.touches[1]);
             pinchZoom = zoom;
+        }
+        else if (event.touches.length === 1 && isCanvasMode()) {
+            const t0 = event.touches[0];
+            tapTile = tileAtPoint(t0.clientX, t0.clientY);
+            tapX = t0.clientX;
+            tapY = t0.clientY;
         }
     }, { passive: true });
     viewport.addEventListener('touchmove', event => {
@@ -6842,14 +7101,162 @@ function minesGame() {
             applyZoom(pinchZoom * (dist / pinchDist), (t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2, true);
             suppressClickUntil = performance.now() + 300;
         }
+        else if (tapTile >= 0 && event.touches.length === 1) {
+            const t0 = event.touches[0];
+            if (Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 10)
+                tapTile = -1;
+        }
     }, { passive: false });
     viewport.addEventListener('touchend', event => {
         if (pinchDist > 0 && event.touches.length < 2) {
             pinchDist = 0;
             suppressClickUntil = performance.now() + 300;
         }
+        else if (tapTile >= 0 && event.touches.length === 0) {
+            const i = tapTile;
+            tapTile = -1;
+            if (performance.now() >= suppressClickUntil)
+                move(i, marking);
+        }
     }, { passive: true });
-    viewport.addEventListener('touchcancel', () => { pinchDist = 0; }, { passive: true });
+    viewport.addEventListener('touchcancel', () => { pinchDist = 0; tapTile = -1; }, { passive: true });
+    viewport.addEventListener('scroll', () => { if (isCanvasMode())
+        scheduleCanvas(); }, { passive: true });
+    window.addEventListener('resize', () => { if (isCanvasMode() && !root.hidden)
+        scheduleCanvas(); });
+    function scheduleCanvas() {
+        if (canvasFrame || !isCanvasMode())
+            return;
+        canvasFrame = requestAnimationFrame(() => {
+            canvasFrame = 0;
+            drawCanvas();
+        });
+    }
+    function drawCanvas() {
+        if (!ctx || !isCanvasMode() || root.hidden)
+            return;
+        const w = viewport.clientWidth;
+        const h = viewport.clientHeight;
+        if (!w || !h)
+            return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.left = viewport.offsetLeft + 'px';
+        canvas.style.top = viewport.offsetTop + 'px';
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
+        const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+        if (canvas.width !== pw || canvas.height !== ph) {
+            canvas.width = pw;
+            canvas.height = ph;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        const vRect = viewport.getBoundingClientRect();
+        const bRect = board.getBoundingClientRect();
+        const { side } = game.board;
+        if (!bRect.width)
+            return;
+        const pitch = bRect.width / side;
+        const ox = bRect.left - vRect.left;
+        const oy = bRect.top - vRect.top;
+        const c0 = Math.max(0, Math.floor(-ox / pitch));
+        const c1 = Math.min(side - 1, Math.ceil((w - ox) / pitch));
+        const r0 = Math.max(0, Math.floor(-oy / pitch));
+        const r1 = Math.min(side - 1, Math.ceil((h - oy) / pitch));
+        const style = getComputedStyle(document.body);
+        const cMatch = style.getPropertyValue('--match').trim() || '#c2e7d4';
+        const cSelected = style.getPropertyValue('--selected').trim() || '#99dbbe';
+        const cSurface = style.getPropertyValue('--surface').trim() || '#fffffc';
+        const cLine = style.getPropertyValue('--line').trim() || '#acc2b9';
+        const cPink = style.getPropertyValue('--pink').trim() || '#ffe4db';
+        const cRed = style.getPropertyValue('--red').trim() || '#d14e4a';
+        const cInk = style.getPropertyValue('--ink').trim() || '#1a3934';
+        const dark = document.body.dataset.mode === 'dark';
+        const numColors = dark
+            ? ['', '#91caff', '#92edc3', '#ffa591', '#d8b6ff', '#ffbed4', '#7beaf5', cInk, cInk]
+            : ['', '#2866bd', '#137750', '#c14730', '#7351b5', '#973750', '#04748b', cInk, cInk];
+        const gap = pitch >= 10 ? 1 : 0;
+        const lost = game.hit >= 0;
+        const bx = Math.max(0, ox), by = Math.max(0, oy);
+        const bx2 = Math.min(w, ox + bRect.width), by2 = Math.min(h, oy + bRect.height);
+        if (bx2 > bx && by2 > by) {
+            ctx.fillStyle = cLine;
+            ctx.globalAlpha = 0.55;
+            ctx.fillRect(bx, by, bx2 - bx, by2 - by);
+            ctx.globalAlpha = 1;
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const fontSize = Math.max(7, Math.floor(pitch * 0.52));
+        ctx.font = '700 ' + fontSize + 'px "Segoe UI",system-ui,sans-serif';
+        for (let r = r0; r <= r1; r++) {
+            const y = oy + r * pitch;
+            const row = r * side;
+            for (let c = c0; c <= c1; c++) {
+                const i = row + c;
+                const x = ox + c * pitch;
+                const open = game.isOpen(i);
+                const flag = game.isFlag(i);
+                const mine = lost && game.isMine(i);
+                const wrong = lost && flag && !mine;
+                const size = Math.max(1, pitch - gap);
+                if (i === game.hit)
+                    ctx.fillStyle = '#e45a45';
+                else if (wrong)
+                    ctx.fillStyle = cPink;
+                else if (open || mine)
+                    ctx.fillStyle = cSurface;
+                else
+                    ctx.fillStyle = i === hoverTile && !game.over ? cSelected : cMatch;
+                ctx.fillRect(x, y, size, size);
+                if (pitch < 7)
+                    continue;
+                const cx = x + size / 2, cy = y + size / 2;
+                if (wrong) {
+                    const s = size * 0.24;
+                    ctx.strokeStyle = cRed;
+                    ctx.lineWidth = Math.max(1.5, size * 0.08);
+                    ctx.beginPath();
+                    ctx.moveTo(cx - s, cy - s);
+                    ctx.lineTo(cx + s, cy + s);
+                    ctx.moveTo(cx + s, cy - s);
+                    ctx.lineTo(cx - s, cy + s);
+                    ctx.stroke();
+                }
+                else if (flag) {
+                    const s = size * 0.28;
+                    ctx.strokeStyle = cInk;
+                    ctx.lineWidth = Math.max(1.4, size * 0.08);
+                    ctx.beginPath();
+                    ctx.moveTo(cx - s * 0.2, cy + s);
+                    ctx.lineTo(cx - s * 0.2, cy - s);
+                    ctx.moveTo(cx - s * 0.8, cy + s);
+                    ctx.lineTo(cx + s * 0.8, cy + s);
+                    ctx.stroke();
+                    ctx.fillStyle = '#f76145';
+                    ctx.beginPath();
+                    ctx.moveTo(cx - s * 0.1, cy - s);
+                    ctx.lineTo(cx + s, cy - s * 0.4);
+                    ctx.lineTo(cx - s * 0.1, cy + s * 0.2);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                else if (mine) {
+                    ctx.fillStyle = i === game.hit ? '#ffffff' : cInk;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, size * 0.24, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                else if (open) {
+                    const n = game.clue(i);
+                    if (n > 0) {
+                        ctx.fillStyle = numColors[n] || cInk;
+                        ctx.fillText(String(n), cx, cy + size * 0.03);
+                    }
+                }
+            }
+        }
+    }
     function renderSettings(container) {
         const m = text();
         const box = document.createElement('div');
@@ -6962,27 +7369,37 @@ function minesGame() {
     }
     function render() {
         const m = text();
-        const { side, level, cells } = game.board;
+        const { side, level } = game.board;
+        const useCanvas = isCanvasMode();
         root.classList.toggle('no-anim', !animations);
-        if (tiles.length !== cells.length) {
+        board.classList.toggle('canvas-mode', useCanvas);
+        canvas.hidden = !useCanvas;
+        board.style.setProperty('--side', String(side));
+        if (useCanvas) {
+            if (tiles.length) {
+                tiles.length = 0;
+                board.replaceChildren();
+            }
+        }
+        else if (game instanceof Mines.Game && tiles.length !== game.board.cells.length) {
             tiles.length = 0;
-            tiles.push(...cells.map(createTile));
-            board.style.setProperty('--side', String(side));
+            tiles.push(...game.board.cells.map(createTile));
             board.replaceChildren(...tiles);
         }
         get('#mineSetup span').textContent = side + '×' + side + ' · ' + t[level];
         button('mineSetup').title = m.setup;
         get('#mineRating b').textContent = String(game.benchmark || '—');
         button('mineRating').title = m.rating;
+        label('mineRestart', m.restart);
         get('#mineOptions span').textContent = t.settings;
         label('mineOptions', m.settings);
         const lost = game.hit >= 0;
         const expert = game.mode === 'expert';
-        const remaining = game.board.total - game.flags.size;
+        const remaining = game.board.total - game.flagCount;
         showTime();
         label('mineBoard', m.title);
         label('minePause', t.pause);
-        button('minePause').disabled = !game.open.size || game.over;
+        button('minePause').disabled = !game.openCount || game.over;
         button('mineNormal').textContent = m.normal;
         button('mineExpert').textContent = m.expert;
         button('mineNormal').setAttribute('aria-pressed', String(!expert));
@@ -6990,13 +7407,19 @@ function minesGame() {
         get('.mine-count b').textContent = String(remaining);
         get('.mine-count span').textContent = m.flags;
         get('.mine-count').title = m.flags;
+        const statusText = game.won ? m.win : game.guessed ? m.guess : lost ? m.loss :
+            game.openCount ? m.playing : m.ready;
         get('.mine-message').classList.toggle('lost', lost);
-        get('.mine-message h2').textContent = game.won ? m.win : game.guessed ? m.guess : lost ? m.loss :
-            game.open.size ? m.playing : m.ready;
+        get('.mine-message h2').textContent = statusText;
         get('.mine-message p').textContent = game.won ? m.result : game.guessed ? m.changed : lost ? m.exploded :
             expert ? m.expertRule : m.normalRule;
-        progress.max = game.board.cells.length - game.board.total;
-        progress.value = game.open.size;
+        const overlay = get('#mineOverlay');
+        overlay.hidden = !game.over;
+        overlay.classList.toggle('lost', lost);
+        get('#mineOutcome').textContent = statusText;
+        get('#mineFloatRestart span').textContent = m.restart;
+        progress.max = game.cellCount - game.board.total;
+        progress.value = game.openCount;
         progress.setAttribute('aria-label', m.progress);
         get('.mine-progress span').textContent = m.progress;
         get('.mine-progress b').textContent = progress.value + ' / ' + progress.max;
@@ -7006,45 +7429,50 @@ function minesGame() {
         button('mineFlag').setAttribute('aria-pressed', String(marking));
         button('mineDig').disabled = button('mineFlag').disabled = game.over;
         get('#mineNew span').textContent = t.newGame;
-        tiles.forEach((tile, i) => {
-            const n = game.open.has(i) ? game.clue(i) : undefined;
-            const flag = game.flags.has(i);
-            const mine = lost && game.layout.has(i);
-            const wrong = lost && flag && !mine;
-            drawTile(tile, n, wrong ? 'cross' : flag ? 'pennant' : mine ? 'mineIcon' : undefined);
-            if (wrong || mine)
-                tile.classList.remove('covered');
-            if (wrong)
-                tile.classList.add('missed');
-            if (i === game.hit)
-                tile.classList.add('hit');
-            if (animations && animOpen.has(i)) {
-                const dist = Math.hypot((i % side) - (animOrigin % side), Math.floor(i / side) - Math.floor(animOrigin / side));
-                tile.style.setProperty('--delay', Math.min(180, Math.round(dist * 16)) + 'ms');
-                tile.classList.add('anim-reveal');
-            }
-            else if (animations && animFlags.has(i)) {
-                tile.style.removeProperty('--delay');
-                tile.classList.add('anim-flag');
-            }
-            else if (animations && animHit && i === game.hit) {
-                tile.style.removeProperty('--delay');
-                tile.classList.add('anim-hit');
-            }
-            else if (animations && animWin && flag) {
-                const wave = Math.floor(i / side) + (i % side);
-                tile.style.setProperty('--delay', Math.min(260, wave * 12) + 'ms');
-                tile.classList.add('anim-win');
-            }
-            else {
-                tile.style.removeProperty('--delay');
-            }
-            tile.disabled = game.over;
-            tile.tabIndex = i === focus ? 0 : -1;
-            const at = t.at.replace('{r}', String(Math.floor(i / side) + 1)).replace('{c}', String(i % side + 1));
-            const state = wrong ? m.wrong : flag ? m.marked : mine ? m.mine : n ?? m.closed;
-            tile.setAttribute('aria-label', at + ' · ' + state);
-        });
+        if (useCanvas) {
+            scheduleCanvas();
+        }
+        else {
+            tiles.forEach((tile, i) => {
+                const n = game.isOpen(i) ? game.clue(i) : undefined;
+                const flag = game.isFlag(i);
+                const mine = lost && game.isMine(i);
+                const wrong = lost && flag && !mine;
+                drawTile(tile, n, wrong ? 'cross' : flag ? 'pennant' : mine ? 'mineIcon' : undefined);
+                if (wrong || mine)
+                    tile.classList.remove('covered');
+                if (wrong)
+                    tile.classList.add('missed');
+                if (i === game.hit)
+                    tile.classList.add('hit');
+                if (animations && animOpen.has(i)) {
+                    const dist = Math.hypot((i % side) - (animOrigin % side), Math.floor(i / side) - Math.floor(animOrigin / side));
+                    tile.style.setProperty('--delay', Math.min(180, Math.round(dist * 16)) + 'ms');
+                    tile.classList.add('anim-reveal');
+                }
+                else if (animations && animFlags.has(i)) {
+                    tile.style.removeProperty('--delay');
+                    tile.classList.add('anim-flag');
+                }
+                else if (animations && animHit && i === game.hit) {
+                    tile.style.removeProperty('--delay');
+                    tile.classList.add('anim-hit');
+                }
+                else if (animations && animWin && flag) {
+                    const wave = Math.floor(i / side) + (i % side);
+                    tile.style.setProperty('--delay', Math.min(260, wave * 12) + 'ms');
+                    tile.classList.add('anim-win');
+                }
+                else {
+                    tile.style.removeProperty('--delay');
+                }
+                tile.disabled = game.over;
+                tile.tabIndex = i === focus ? 0 : -1;
+                const at = t.at.replace('{r}', String(Math.floor(i / side) + 1)).replace('{c}', String(i % side + 1));
+                const state = wrong ? m.wrong : flag ? m.marked : mine ? m.mine : n ?? m.closed;
+                tile.setAttribute('aria-label', at + ' · ' + state);
+            });
+        }
         if (animations && animHit) {
             board.classList.remove('anim-shake');
             void board.offsetWidth;
