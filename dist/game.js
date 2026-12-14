@@ -9972,8 +9972,12 @@ function nonogramGames() {
         const puzzleIndex = modePuzzles.indexOf(p) + 1;
         const isSolved = game.won || solvedIds.has(p.id);
         const nextLabel = isRandom ? m.randomAnother : m.nextPuzzle;
-        get('#nonoPicker span').textContent = `${m.gallery} · ${modeSolvedCount}/${modePuzzles.length}`;
-        get('#nonoPuzzleTitle').textContent = (isRandom || isSolved) ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
+        const puzzleName = (isRandom || isSolved) ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
+        const filled = game.filledCount();
+        get('#nonoPicker span').textContent = `${puzzleName} · ${p.size}×${p.size}`;
+        button('nonoPicker').title = `${m.gallery} (${modeSolvedCount}/${modePuzzles.length})`;
+        get('#nonoCountText').textContent = `${filled} / ${game.totalColored}`;
+        get('#nonoCountLabel').textContent = m.progress;
         canvas.setAttribute('aria-label', isColor ? m.colorTitle : m.title);
         label('nonoUndo', m.undo);
         label('nonoHint', m.hint);
@@ -9983,7 +9987,6 @@ function nonogramGames() {
         get('.nono-message p').textContent = game.won
             ? m.winDesc.replace('{name}', p.names[loc])
             : (isColor ? m.colorRule : m.monoRule);
-        const filled = game.filledCount();
         progress.max = Math.max(1, game.totalColored);
         progress.value = Math.min(game.totalColored, filled);
         get('.nono-progress span').textContent = m.progress;

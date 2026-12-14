@@ -9,11 +9,9 @@ function nonogramGames(): Game[] {
 
   const root = get('#nonogram');
   const board = get('#nonoBoard');
-  const viewport = get('#nonoWindow');
-  const colCluesEl = get('#nonoColClues');
-  const rowCluesEl = get('#nonoRowClues');
-  const gridEl = get('#nonoGrid');
-  const timer = get('#nonogram time');
+  const canvas = get<HTMLCanvasElement>('#nonoCanvas');
+  const ctx = canvas.getContext('2d')!;
+  const overlay = get('#nonoOverlay');
   const progress = get<HTMLProgressElement>('#nonogram progress');
   const paletteWrap = get('#nonoPaletteWrap');
   const paletteEl = get('#nonoPalette');
@@ -36,7 +34,6 @@ function nonogramGames(): Game[] {
 
   interface ModeSlot {
     game: Nonogram.Game;
-    elapsed: number;
     randSize: Nonogram.Size;
     randColors: number;
     randDensity: Nonogram.Density;
@@ -47,11 +44,8 @@ function nonogramGames(): Game[] {
     const restored = isObject(raw) ? Nonogram.Game.restore(raw.game, Nonogram.findPuzzle) : null;
     const valid = restored && restored.puzzle.mode === mode ? restored : null;
     const game = valid ?? new Nonogram.Game(puzzlesOf(mode)[0]!);
-    const elapsed = valid && isObject(raw) && typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed)
-      ? Math.max(0, raw.elapsed) : 0;
     return {
       game,
-      elapsed,
       randSize: game.puzzle.size,
       randColors: mode === 'color' ? Math.max(2, game.puzzle.palette.length) : 1,
       randDensity: Nonogram.parseRandomId(game.puzzle.id)?.density ?? 'medium',
@@ -65,19 +59,27 @@ function nonogramGames(): Game[] {
 
   let currentMode: Nonogram.Mode = 'mono';
   let game = slots.mono.game;
-  let last = performance.now();
   let tool: 'fill' | 'cross' = 'fill';
   let activeColor = 1;
-  let zoom = 1;
-  let focus = 0;
+  let focusRow = 0;
+  let focusCol = 0;
+  let keyboardFocus = false;
   let hoverRow = -1;
   let hoverCol = -1;
 
-  // DOM caches rebuilt when puzzle changes
-  let renderedPuzzleId = '';
-  const cellEls: HTMLButtonElement[] = [];
-  const rowClueEls: HTMLDivElement[] = [];
-  const colClueEls: HTMLDivElement[] = [];
+  // Hint pulse animation state
+  let hintCell = -1;
+  let hintUntil = 0;
+
+  // Canvas layout metrics in CSS pixels
+  let layout = {
+    size: 400,
+    clueW: 96,
+    clueH: 96,
+    gridX: 96,
+    gridY: 96,
+    cell: 30,
+  };
 
   // Drag painting state
   let dragging = false;
@@ -101,44 +103,20 @@ function nonogramGames(): Game[] {
   }
 
   function persist(mode = currentMode) {
-    const s = slots[mode];
-    save(modeKeys[mode], { game: s.game.toJSON(), elapsed: s.elapsed });
+    save(modeKeys[mode], { game: slots[mode].game.toJSON() });
   }
 
-  function showTime() {
-    const seconds = Math.floor(slot().elapsed / 1000);
-    timer.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
-  }
-
-  function tick() {
-    const now = performance.now();
-    if (game.hasProgress() && !game.won && !root.hidden && !document.hidden && !dialog.open) {
-      slot().elapsed += now - last;
-      showTime();
-    }
-    last = now;
-  }
-
-  window.setInterval(tick, 500);
-  document.addEventListener('visibilitychange', () => {
-    last = performance.now();
-    if (!root.hidden) persist();
-  });
   window.addEventListener('pagehide', () => { if (!root.hidden) persist(); });
 
   function selectPuzzle(puzzle: Nonogram.Puzzle) {
     closeModal();
     const s = slot();
     game = s.game = new Nonogram.Game(puzzle);
-    s.elapsed = 0;
     activeColor = 1;
     tool = 'fill';
-    focus = 0;
+    focusRow = focusCol = 0;
     hoverRow = hoverCol = -1;
-    zoom = 1;
-    board.classList.remove('zoomed');
-    board.style.removeProperty('--zoom');
-    viewport.scrollTo(0, 0);
+    hintCell = -1;
     persist();
     render();
   }
@@ -153,23 +131,357 @@ function nonogramGames(): Game[] {
     return list[(curIdx + 1) % list.length]!;
   }
 
-  function setHighlight(r: number, c: number) {
-    if (hoverRow === r && hoverCol === c) return;
-    hoverRow = r;
-    hoverCol = c;
-    updateHighlights();
+  function onWin() {
+    if (!Nonogram.isRandomPuzzle(game.puzzle.id)) {
+      solvedIds.add(game.puzzle.id);
+      saveSolved();
+    }
+    tone(523.25, 0);
+    tone(659.25, 0.1);
+    tone(783.99, 0.2);
+    tone(1046.5, 0.32);
   }
 
-  function updateHighlights() {
-    const w = game.width;
-    const h = game.height;
-    for (let r = 0; r < h; r++) rowClueEls[r]?.classList.toggle('active', r === hoverRow && !game.won);
-    for (let c = 0; c < w; c++) colClueEls[c]?.classList.toggle('active', c === hoverCol && !game.won);
-    for (let i = 0; i < cellEls.length; i++) {
-      const r = Math.floor(i / w);
-      const c = i % w;
-      cellEls[i]!.classList.toggle('active', !game.won && (r === hoverRow || c === hoverCol));
+  // ---------------------------------------------------------------------------
+  // Canvas rendering
+  // ---------------------------------------------------------------------------
+  function roundRectPath(x: number, y: number, w: number, h: number, r: number) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function readThemeTokens() {
+    const cs = getComputedStyle(document.body);
+    const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+    const dark = document.body.dataset.mode === 'dark';
+    return {
+      dark,
+      surface: v('--surface', dark ? '#1b2024' : '#ffffff'),
+      key: v('--key', dark ? '#242b30' : '#eff5f2'),
+      wash: v('--wash', dark ? '#223632' : '#e8f3ee'),
+      accent: v('--accent', '#18765f'),
+      deep: v('--deep', '#125e4c'),
+      ink: v('--ink', dark ? '#eef3f1' : '#1b2c28'),
+      muted: v('--muted', dark ? '#98aaa4' : '#5c706a'),
+      grid: v('--grid', dark ? '#7e938c' : '#374c46'),
+      line: v('--line', dark ? '#3a4642' : '#bdc9c4'),
+    };
+  }
+
+  function computeLayout(cssSize: number) {
+    const n = game.width;
+    const maxRowClues = Math.max(1, ...game.rowClues.map(c => c.length));
+    const maxColClues = Math.max(1, ...game.colClues.map(c => c.length));
+    const rowRatio = n === 5 ? 0.24 : Math.min(0.36, Math.max(0.22, maxRowClues * (n === 15 ? 0.05 : 0.062) + 0.05));
+    const colRatio = n === 5 ? 0.24 : Math.min(0.36, Math.max(0.22, maxColClues * (n === 15 ? 0.05 : 0.062) + 0.05));
+    const pad = 2;
+    const usable = Math.max(120, cssSize - pad * 2);
+    const clueW = Math.floor(usable * rowRatio);
+    const clueH = Math.floor(usable * colRatio);
+    const cell = Math.floor(Math.min((usable - clueW) / n, (usable - clueH) / n));
+    const gridW = cell * n;
+    const gridH = cell * n;
+    const totalW = clueW + gridW;
+    const totalH = clueH + gridH;
+    const offsetX = Math.floor((cssSize - totalW) / 2);
+    const offsetY = Math.floor((cssSize - totalH) / 2);
+    layout = {
+      size: cssSize,
+      clueW,
+      clueH,
+      gridX: offsetX + clueW,
+      gridY: offsetY + clueH,
+      cell,
+    };
+  }
+
+  function drawCanvas() {
+    if (root.hidden) return;
+    const rect = board.getBoundingClientRect();
+    const cssSize = Math.floor(Math.min(rect.width, rect.height));
+    if (cssSize < 40) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const px = Math.round(cssSize * dpr);
+    if (canvas.width !== px || canvas.height !== px) {
+      canvas.width = px;
+      canvas.height = px;
     }
+
+    computeLayout(cssSize);
+    const { clueW, clueH, gridX, gridY, cell } = layout;
+    const n = game.width;
+    const gridW = cell * n;
+    const gridH = cell * n;
+    const leftX = gridX - clueW;
+    const topY = gridY - clueH;
+    const tk = readThemeTokens();
+    const m = text();
+    const isColor = currentMode === 'color';
+    const activeR = !game.won ? (hoverRow >= 0 ? hoverRow : (keyboardFocus ? focusRow : -1)) : -1;
+    const activeC = !game.won ? (hoverCol >= 0 ? hoverCol : (keyboardFocus ? focusCol : -1)) : -1;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssSize, cssSize);
+
+    // Outer rounded board backdrop
+    ctx.save();
+    roundRectPath(leftX, topY, clueW + gridW, clueH + gridH, 10);
+    ctx.clip();
+
+    // Base backgrounds
+    ctx.fillStyle = tk.key;
+    ctx.fillRect(leftX, topY, clueW + gridW, clueH + gridH);
+    ctx.fillStyle = tk.surface;
+    ctx.fillRect(gridX, gridY, gridW, gridH);
+
+    // Active row / col highlight bands
+    if (activeR >= 0) {
+      ctx.fillStyle = tk.wash;
+      ctx.fillRect(leftX, gridY + activeR * cell, clueW + gridW, cell);
+    }
+    if (activeC >= 0) {
+      ctx.fillStyle = tk.wash;
+      ctx.fillRect(gridX + activeC * cell, topY, cell, clueH + gridH);
+    }
+
+    // Corner info (size + mode)
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cornerCx = leftX + clueW / 2;
+    const cornerCy = topY + clueH / 2;
+    ctx.fillStyle = tk.accent;
+    ctx.font = `700 ${Math.max(11, Math.min(18, Math.floor(clueW * 0.19)))}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText(`${n}×${n}`, cornerCx, cornerCy - Math.min(10, clueH * 0.1));
+    ctx.fillStyle = tk.muted;
+    ctx.font = `600 ${Math.max(10, Math.min(13, Math.floor(clueW * 0.13)))}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText(isColor ? m.color : m.mono, cornerCx, cornerCy + Math.min(11, clueH * 0.12));
+
+    // Row & column clue numbers
+    const monoFill = tk.dark ? tk.accent : tk.deep;
+    const numFontSize = Math.max(9, Math.min(15, Math.floor(cell * 0.44)));
+
+    // Column clues
+    for (let c = 0; c < n; c++) {
+      const clues = game.colClues[c]!;
+      const status = game.colStatus(c);
+      const cx = gridX + c * cell + cell / 2;
+      const count = Math.max(1, clues.length);
+      const slotH = Math.min(cell * 0.72, (clueH - 8) / count);
+      const badgeW = Math.min(cell - 4, Math.max(numFontSize + 5, slotH * 0.92));
+      const badgeH = Math.min(slotH - 2, badgeW);
+
+      if (clues.length === 0) {
+        ctx.globalAlpha = status.complete ? 0.35 : 0.7;
+        ctx.fillStyle = tk.muted;
+        ctx.font = `600 ${numFontSize}px "Segoe UI", system-ui, sans-serif`;
+        ctx.fillText('0', cx, gridY - slotH / 2 - 2);
+        ctx.globalAlpha = 1;
+      } else {
+        for (let k = 0; k < clues.length; k++) {
+          const clue = clues[k]!;
+          const idxFromBottom = clues.length - 1 - k;
+          const cy = gridY - 4 - idxFromBottom * slotH - slotH / 2;
+          const matched = status.complete || status.flags[k];
+          ctx.globalAlpha = matched ? 0.32 : 1;
+          if (isColor) {
+            const hex = game.puzzle.palette[clue.color - 1]!.hex;
+            ctx.fillStyle = hex;
+            roundRectPath(cx - badgeW / 2, cy - badgeH / 2, badgeW, badgeH, 4);
+            ctx.fill();
+            ctx.fillStyle = contrastInk(hex);
+          } else {
+            ctx.fillStyle = tk.ink;
+          }
+          ctx.font = `700 ${Math.min(numFontSize, Math.floor(badgeH * 0.85))}px "Segoe UI", system-ui, sans-serif`;
+          ctx.fillText(String(clue.count), cx, cy + 0.5);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // Row clues
+    for (let r = 0; r < n; r++) {
+      const clues = game.rowClues[r]!;
+      const status = game.rowStatus(r);
+      const cy = gridY + r * cell + cell / 2;
+      const count = Math.max(1, clues.length);
+      const slotW = Math.min(cell * 0.72, (clueW - 8) / count);
+      const badgeH = Math.min(cell - 4, Math.max(numFontSize + 5, slotW * 0.92));
+      const badgeW = Math.min(slotW - 2, badgeH);
+
+      if (clues.length === 0) {
+        ctx.globalAlpha = status.complete ? 0.35 : 0.7;
+        ctx.fillStyle = tk.muted;
+        ctx.font = `600 ${numFontSize}px "Segoe UI", system-ui, sans-serif`;
+        ctx.fillText('0', gridX - slotW / 2 - 2, cy + 0.5);
+        ctx.globalAlpha = 1;
+      } else {
+        for (let k = 0; k < clues.length; k++) {
+          const clue = clues[k]!;
+          const idxFromRight = clues.length - 1 - k;
+          const cx = gridX - 4 - idxFromRight * slotW - slotW / 2;
+          const matched = status.complete || status.flags[k];
+          ctx.globalAlpha = matched ? 0.32 : 1;
+          if (isColor) {
+            const hex = game.puzzle.palette[clue.color - 1]!.hex;
+            ctx.fillStyle = hex;
+            roundRectPath(cx - badgeW / 2, cy - badgeH / 2, badgeW, badgeH, 4);
+            ctx.fill();
+            ctx.fillStyle = contrastInk(hex);
+          } else {
+            ctx.fillStyle = tk.ink;
+          }
+          ctx.font = `700 ${Math.min(numFontSize, Math.floor(badgeW * 0.85))}px "Segoe UI", system-ui, sans-serif`;
+          ctx.fillText(String(clue.count), cx, cy + 0.5);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // Cells (filled pixels & crosses)
+    const now = performance.now();
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const idx = game.index(r, c);
+        const val = game.cells[idx]!;
+        const x = gridX + c * cell;
+        const y = gridY + r * cell;
+        if (val > 0) {
+          ctx.fillStyle = isColor ? (game.puzzle.palette[val - 1]?.hex ?? monoFill) : monoFill;
+          if (game.won) {
+            ctx.fillRect(x, y, cell + 0.4, cell + 0.4);
+          } else {
+            const inset = cell >= 20 ? 1.5 : 0.75;
+            roundRectPath(x + inset, y + inset, cell - inset * 2, cell - inset * 2, Math.min(4, cell * 0.14));
+            ctx.fill();
+          }
+        } else if (val === Nonogram.CROSS && !game.won) {
+          const padX = cell * 0.28;
+          ctx.strokeStyle = tk.muted;
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = Math.max(1.5, cell * 0.075);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x + padX, y + padX);
+          ctx.lineTo(x + cell - padX, y + cell - padX);
+          ctx.moveTo(x + cell - padX, y + padX);
+          ctx.lineTo(x + padX, y + cell - padX);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // Hint highlight pulse
+        if (idx === hintCell && now < hintUntil) {
+          const alpha = Math.max(0, (hintUntil - now) / 700);
+          ctx.strokeStyle = '#f5c418';
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(x + 2, y + 2, cell - 4, cell - 4);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // Grid & clue divider lines (hidden on win inside grid for crisp pixel art reveal)
+    for (let i = 1; i < n; i++) {
+      const major = i % 5 === 0;
+      const x = gridX + i * cell + 0.5;
+      const y = gridY + i * cell + 0.5;
+
+      // Clue strip dividers
+      ctx.strokeStyle = major ? tk.grid : tk.line;
+      ctx.lineWidth = major ? 1.8 : 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x, gridY);
+      ctx.moveTo(leftX, y);
+      ctx.lineTo(gridX, y);
+      ctx.stroke();
+
+      // Main grid lines
+      if (!game.won) {
+        ctx.strokeStyle = major ? tk.grid : tk.line;
+        ctx.lineWidth = major ? 2 : 0.9;
+        ctx.beginPath();
+        ctx.moveTo(x, gridY);
+        ctx.lineTo(x, gridY + gridH);
+        ctx.moveTo(gridX, y);
+        ctx.lineTo(gridX + gridW, y);
+        ctx.stroke();
+      }
+    }
+
+    // Bold axes separating clues from grid
+    ctx.strokeStyle = game.won ? tk.accent : tk.grid;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(gridX, topY);
+    ctx.lineTo(gridX, gridY + gridH);
+    ctx.moveTo(leftX, gridY);
+    ctx.lineTo(gridX + gridW, gridY);
+    ctx.stroke();
+
+    // Keyboard focus ring
+    if (keyboardFocus && !game.won) {
+      const fx = gridX + focusCol * cell;
+      const fy = gridY + focusRow * cell;
+      ctx.strokeStyle = tk.accent;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(fx + 1.5, fy + 1.5, cell - 3, cell - 3);
+    }
+
+    ctx.restore(); // end clip
+
+    // Outer border stroke
+    ctx.strokeStyle = game.won ? tk.accent : tk.grid;
+    ctx.lineWidth = 2;
+    roundRectPath(leftX + 1, topY + 1, clueW + gridW - 2, clueH + gridH - 2, 10);
+    ctx.stroke();
+
+    ctx.restore();
+
+    if (hintCell >= 0 && now < hintUntil) {
+      requestAnimationFrame(drawCanvas);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pointer & keyboard interaction on canvas
+  // ---------------------------------------------------------------------------
+  function hitTest(clientX: number, clientY: number): { r: number; c: number } | null {
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const c = Math.floor((x - layout.gridX) / layout.cell);
+    const r = Math.floor((y - layout.gridY) / layout.cell);
+    if (r < 0 || r >= game.height || c < 0 || c >= game.width) return null;
+    return { r, c };
+  }
+
+  function paintCellDuringDrag(r: number, c: number) {
+    if (dragLock && dragAxis === 'none' && (r !== dragStartR || c !== dragStartC)) {
+      dragAxis = Math.abs(r - dragStartR) >= Math.abs(c - dragStartC) ? 'col' : 'row';
+    }
+    const targetR = dragAxis === 'row' ? dragStartR : r;
+    const targetC = dragAxis === 'col' ? dragStartC : c;
+    const idx = game.index(targetR, targetC);
+    hoverRow = targetR;
+    hoverCol = targetC;
+    if (dragEdits.get(idx) === dragValue) {
+      drawCanvas();
+      return;
+    }
+    dragEdits.set(idx, dragValue);
+    game.cells[idx] = dragValue;
+    drawCanvas();
   }
 
   function commitDrag() {
@@ -190,37 +502,19 @@ function nonogramGames(): Game[] {
     render();
   }
 
-  function onWin() {
-    if (!Nonogram.isRandomPuzzle(game.puzzle.id)) {
-      solvedIds.add(game.puzzle.id);
-      saveSolved();
-    }
-    tone(523.25, 0);
-    tone(659.25, 0.1);
-    tone(783.99, 0.2);
-    tone(1046.5, 0.32);
-  }
-
-  function paintCellDuringDrag(r: number, c: number) {
-    if (dragLock && dragAxis === 'none' && (r !== dragStartR || c !== dragStartC)) {
-      dragAxis = Math.abs(r - dragStartR) >= Math.abs(c - dragStartC) ? 'col' : 'row';
-    }
-    const targetR = dragAxis === 'row' ? dragStartR : r;
-    const targetC = dragAxis === 'col' ? dragStartC : c;
-    const idx = game.index(targetR, targetC);
-    if (dragEdits.get(idx) === dragValue) return;
-    dragEdits.set(idx, dragValue);
-    game.cells[idx] = dragValue;
-    paintSingleCell(idx);
-    setHighlight(targetR, targetC);
-  }
-
-  function startDrag(r: number, c: number, isCrossAction: boolean, pointerId: number) {
+  canvas.oncontextmenu = e => e.preventDefault();
+  canvas.onpointerdown = e => {
     if (game.won || dialog.open) return;
-    tick();
-    const idx = game.index(r, c);
-    focus = idx;
+    if (e.button !== 0 && e.button !== 2) return;
+    const hit = hitTest(e.clientX, e.clientY);
+    if (!hit) return;
+    e.preventDefault();
+    keyboardFocus = false;
+    focusRow = hit.r;
+    focusCol = hit.c;
+    const idx = game.index(hit.r, hit.c);
     const cur = game.cells[idx]!;
+    const isCrossAction = e.button === 2 || tool === 'cross';
     if (isCrossAction) {
       dragValue = cur === Nonogram.CROSS ? Nonogram.EMPTY : Nonogram.CROSS;
     } else {
@@ -228,147 +522,60 @@ function nonogramGames(): Game[] {
       dragValue = cur === targetColor ? Nonogram.EMPTY : targetColor;
     }
     dragging = true;
-    dragPointerId = pointerId;
-    dragStartR = r;
-    dragStartC = c;
+    dragPointerId = e.pointerId;
+    dragStartR = hit.r;
+    dragStartC = hit.c;
     dragAxis = 'none';
     dragOriginCells = [...game.cells];
     dragEdits.clear();
-    paintCellDuringDrag(r, c);
-  }
+    canvas.setPointerCapture?.(e.pointerId);
+    paintCellDuringDrag(hit.r, hit.c);
+  };
 
-  function paintSingleCell(idx: number) {
-    const el = cellEls[idx];
-    if (!el) return;
-    const val = game.cells[idx]!;
-    el.classList.toggle('filled', val > 0);
-    el.classList.toggle('mono-filled', val > 0 && currentMode === 'mono');
-    el.classList.toggle('crossed', val === Nonogram.CROSS);
-    if (val > 0 && currentMode === 'color') {
-      const hex = game.puzzle.palette[val - 1]?.hex ?? '#2c3e50';
-      el.style.setProperty('--cell-color', hex);
-    } else {
-      el.style.removeProperty('--cell-color');
+  canvas.onpointermove = e => {
+    const hit = hitTest(e.clientX, e.clientY);
+    if (dragging && e.pointerId === dragPointerId) {
+      if (hit) paintCellDuringDrag(hit.r, hit.c);
+      return;
     }
-  }
-
-  function buildBoardDom() {
-    renderedPuzzleId = game.puzzle.id;
-    const size = game.width;
-    board.style.setProperty('--nono-size', String(size));
-    const maxRowClues = Math.max(1, ...game.rowClues.map(c => c.length));
-    const maxColClues = Math.max(1, ...game.colClues.map(c => c.length));
-    const rowW = size === 5 ? 26 : Math.min(36, Math.max(22, maxRowClues * (size === 15 ? 5.2 : 6.4) + 6));
-    const colH = size === 5 ? 26 : Math.min(36, Math.max(22, maxColClues * (size === 15 ? 5.2 : 6.4) + 6));
-    board.style.setProperty('--nono-row-w', rowW + '%');
-    board.style.setProperty('--nono-col-h', colH + '%');
-
-    // Column clues
-    colClueEls.length = 0;
-    colCluesEl.replaceChildren();
-    for (let c = 0; c < game.width; c++) {
-      const col = document.createElement('div');
-      col.className = 'nono-clue-col' + ((c + 1) % 5 === 0 && c + 1 < game.width ? ' major' : '');
-      const clues = game.colClues[c]!;
-      if (clues.length === 0) {
-        const span = document.createElement('span');
-        span.className = 'nono-num zero';
-        span.textContent = '0';
-        col.append(span);
-      } else {
-        for (const clue of clues) {
-          const span = document.createElement('span');
-          span.className = 'nono-num' + (currentMode === 'color' ? ' colored' : '');
-          span.textContent = String(clue.count);
-          if (currentMode === 'color') {
-            const hex = game.puzzle.palette[clue.color - 1]!.hex;
-            span.style.background = hex;
-            span.style.color = contrastInk(hex);
-          }
-          col.append(span);
-        }
-      }
-      colClueEls.push(col);
-      colCluesEl.append(col);
+    const nr = hit ? hit.r : -1;
+    const nc = hit ? hit.c : -1;
+    if (nr !== hoverRow || nc !== hoverCol) {
+      hoverRow = nr;
+      hoverCol = nc;
+      drawCanvas();
     }
+  };
 
-    // Row clues
-    rowClueEls.length = 0;
-    rowCluesEl.replaceChildren();
-    for (let r = 0; r < game.height; r++) {
-      const row = document.createElement('div');
-      row.className = 'nono-clue-row' + ((r + 1) % 5 === 0 && r + 1 < game.height ? ' major' : '');
-      const clues = game.rowClues[r]!;
-      if (clues.length === 0) {
-        const span = document.createElement('span');
-        span.className = 'nono-num zero';
-        span.textContent = '0';
-        row.append(span);
-      } else {
-        for (const clue of clues) {
-          const span = document.createElement('span');
-          span.className = 'nono-num' + (currentMode === 'color' ? ' colored' : '');
-          span.textContent = String(clue.count);
-          if (currentMode === 'color') {
-            const hex = game.puzzle.palette[clue.color - 1]!.hex;
-            span.style.background = hex;
-            span.style.color = contrastInk(hex);
-          }
-          row.append(span);
-        }
-      }
-      rowClueEls.push(row);
-      rowCluesEl.append(row);
+  canvas.onpointerup = e => {
+    if (dragging && e.pointerId === dragPointerId) commitDrag();
+  };
+  canvas.onpointercancel = e => {
+    if (dragging && e.pointerId === dragPointerId) commitDrag();
+  };
+  canvas.onpointerleave = () => {
+    if (!dragging && (hoverRow !== -1 || hoverCol !== -1)) {
+      hoverRow = hoverCol = -1;
+      drawCanvas();
     }
+  };
 
-    // Cells
-    cellEls.length = 0;
-    gridEl.replaceChildren();
-    for (let r = 0; r < game.height; r++) {
-      for (let c = 0; c < game.width; c++) {
-        const idx = game.index(r, c);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'nono-cell'
-          + ((c + 1) % 5 === 0 && c + 1 < game.width ? ' major-c' : '')
-          + ((r + 1) % 5 === 0 && r + 1 < game.height ? ' major-r' : '')
-          + (c + 1 === game.width ? ' last-c' : '')
-          + (r + 1 === game.height ? ' last-r' : '');
-        btn.dataset.r = String(r);
-        btn.dataset.c = String(c);
-        btn.oncontextmenu = e => e.preventDefault();
-        btn.onpointerdown = e => {
-          if (e.button === 2) {
-            e.preventDefault();
-            startDrag(r, c, true, e.pointerId);
-          } else if (e.button === 0) {
-            e.preventDefault();
-            startDrag(r, c, tool === 'cross', e.pointerId);
-          }
-        };
-        btn.onpointerenter = () => setHighlight(r, c);
-        btn.onfocus = () => { focus = idx; setHighlight(r, c); };
-        btn.onkeydown = e => handleCellKeydown(e, r, c);
-        cellEls.push(btn);
-        gridEl.append(btn);
-      }
-    }
-  }
-
-  function handleCellKeydown(e: KeyboardEvent, r: number, c: number) {
-    if (e.altKey || e.metaKey || e.ctrlKey) return;
+  canvas.onfocus = () => { keyboardFocus = true; drawCanvas(); };
+  canvas.onblur = () => { keyboardFocus = false; drawCanvas(); };
+  canvas.onkeydown = e => {
+    if (e.altKey || e.metaKey || e.ctrlKey || dialog.open) return;
     const key = e.key.toLowerCase();
     const w = game.width;
     const h = game.height;
-    let nr = r, nc = c;
-    if (key === 'arrowleft') nc = (c - 1 + w) % w;
-    else if (key === 'arrowright') nc = (c + 1) % w;
-    else if (key === 'arrowup') nr = (r - 1 + h) % h;
-    else if (key === 'arrowdown') nr = (r + 1) % h;
+    keyboardFocus = true;
+    if (key === 'arrowleft') focusCol = (focusCol - 1 + w) % w;
+    else if (key === 'arrowright') focusCol = (focusCol + 1) % w;
+    else if (key === 'arrowup') focusRow = (focusRow - 1 + h) % h;
+    else if (key === 'arrowdown') focusRow = (focusRow + 1) % h;
     else if (key === ' ' || key === 'enter') {
       e.preventDefault();
       if (game.won) return;
-      const idx = game.index(r, c);
+      const idx = game.index(focusRow, focusCol);
       const target = tool === 'cross' ? Nonogram.CROSS : (currentMode === 'mono' ? 1 : activeColor);
       const next = game.cells[idx] === target ? Nonogram.EMPTY : target;
       const wasWon = game.won;
@@ -382,7 +589,7 @@ function nonogramGames(): Game[] {
     } else if (key === 'x') {
       e.preventDefault();
       if (game.won) return;
-      const idx = game.index(r, c);
+      const idx = game.index(focusRow, focusCol);
       const next = game.cells[idx] === Nonogram.CROSS ? Nonogram.EMPTY : Nonogram.CROSS;
       if (game.setCell(idx, next, autoCross).length > 0) {
         tone(340);
@@ -407,32 +614,23 @@ function nonogramGames(): Game[] {
       return;
     }
     e.preventDefault();
-    const nextIdx = game.index(nr, nc);
-    cellEls[focus]!.tabIndex = -1;
-    focus = nextIdx;
-    cellEls[nextIdx]!.tabIndex = 0;
-    cellEls[nextIdx]!.focus();
+    drawCanvas();
+  };
+
+  // Redraw automatically on resize or theme change
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => { if (!root.hidden) drawCanvas(); }).observe(board);
+  }
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => { if (!root.hidden) drawCanvas(); }).observe(document.body, {
+      attributes: true,
+      attributeFilter: ['style', 'data-mode'],
+    });
   }
 
-  window.addEventListener('pointermove', e => {
-    if (!dragging || e.pointerId !== dragPointerId) return;
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    if (el instanceof HTMLElement && el.classList.contains('nono-cell')) {
-      const r = Number(el.dataset.r);
-      const c = Number(el.dataset.c);
-      if (Number.isInteger(r) && Number.isInteger(c)) paintCellDuringDrag(r, c);
-    }
-  });
-  window.addEventListener('pointerup', e => {
-    if (dragging && e.pointerId === dragPointerId) commitDrag();
-  });
-  window.addEventListener('pointercancel', e => {
-    if (dragging && e.pointerId === dragPointerId) commitDrag();
-  });
-  gridEl.addEventListener('pointerleave', () => {
-    if (!dragging) setHighlight(-1, -1);
-  });
-
+  // ---------------------------------------------------------------------------
+  // Actions, dialogs, and controls
+  // ---------------------------------------------------------------------------
   function doUndo() {
     if (game.undo()) {
       tone(300);
@@ -443,20 +641,15 @@ function nonogramGames(): Game[] {
 
   function doHint() {
     if (game.won) return;
-    tick();
     const wasWon = game.won;
     const res = game.hint(autoCross);
     if (!res) return;
+    hintCell = res.index;
+    hintUntil = performance.now() + 700;
     if (game.won && !wasWon) onWin();
     else tone(680);
     persist();
     render();
-    const el = cellEls[res.index];
-    if (el) {
-      el.classList.remove('hint-flash');
-      void el.offsetWidth;
-      el.classList.add('hint-flash');
-    }
   }
 
   function doReset() {
@@ -466,7 +659,7 @@ function nonogramGames(): Game[] {
     action(text().reset, () => {
       closeModal();
       game.reset();
-      slot().elapsed = 0;
+      hintCell = -1;
       persist();
       render();
     });
@@ -619,13 +812,6 @@ function nonogramGames(): Game[] {
     container.append(box);
   }
 
-  function renderZoom() {
-    const canZoom = game.width >= 15;
-    button('nonoZoom').hidden = !canZoom;
-    button('nonoZoom').setAttribute('aria-pressed', String(zoom > 1));
-    label('nonoZoom', zoom > 1 ? mineText[locale()].fit : mineText[locale()].zoom);
-  }
-
   function startRandom(size = slot().randSize, colorCount = slot().randColors, density = slot().randDensity) {
     const s = slot();
     s.randSize = size;
@@ -722,13 +908,15 @@ function nonogramGames(): Game[] {
     drawForm();
   }
 
-  button('nonoPicker').onclick = openGallery;
-  button('nonoGalleryBtn').onclick = openGallery;
-  button('nonoRandomBtn').onclick = openRandomDialog;
-  button('nonoNext').onclick = () => {
+  function goNext() {
     if (Nonogram.isRandomPuzzle(game.puzzle.id)) startRandom();
     else selectPuzzle(nextPuzzleInMode(currentMode));
-  };
+  }
+
+  button('nonoPicker').onclick = openGallery;
+  button('nonoRandomBtn').onclick = openRandomDialog;
+  button('nonoNext').onclick = goNext;
+  button('nonoFloatNext').onclick = goNext;
   button('nonoFill').onclick = () => { tool = 'fill'; render(); };
   button('nonoCross').onclick = () => { tool = 'cross'; render(); };
   button('nonoUndo').onclick = doUndo;
@@ -738,25 +926,10 @@ function nonogramGames(): Game[] {
     modal(text().settings);
     renderSettings(content);
   };
-  button('nonoZoom').onclick = () => {
-    zoom = zoom > 1 ? 1 : 1.45;
-    board.classList.toggle('zoomed', zoom > 1);
-    if (zoom > 1) board.style.setProperty('--zoom', String(zoom));
-    else board.style.removeProperty('--zoom');
-    renderZoom();
-  };
-  button('nonoPause').onclick = () => {
-    tick();
-    modal(t.paused, true);
-    paragraph(t.time + '  ' + timer.textContent);
-    action(t.resume, closeModal);
-  };
 
   function render() {
     const m = text();
     const loc = locale();
-    if (renderedPuzzleId !== game.puzzle.id) buildBoardDom();
-
     const p = game.puzzle;
     const isColor = currentMode === 'color';
     const isRandom = Nonogram.isRandomPuzzle(p.id);
@@ -764,26 +937,25 @@ function nonogramGames(): Game[] {
     const modeSolvedCount = modePuzzles.filter(item => solvedIds.has(item.id)).length;
     const puzzleIndex = modePuzzles.indexOf(p) + 1;
     const isSolved = game.won || solvedIds.has(p.id);
+    const nextLabel = isRandom ? m.randomAnother : m.nextPuzzle;
 
-    board.classList.toggle('won', game.won);
-    get('#nonoCornerSize').textContent = `${p.size}×${p.size}`;
-    get('#nonoCornerMode').textContent = isColor ? m.color : m.mono;
-
-    get('#nonoPicker span').textContent = `${m.gallery} · ${modeSolvedCount}/${modePuzzles.length}`;
-    get('#nonoPuzzleTitle').textContent = (isRandom || isSolved) ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
-    label('nonoBoard', isColor ? m.colorTitle : m.title);
-    label('nonoPause', t.pause);
+    const puzzleName = (isRandom || isSolved) ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
+    const filled = game.filledCount();
+    get('#nonoPicker span').textContent = `${puzzleName} · ${p.size}×${p.size}`;
+    button('nonoPicker').title = `${m.gallery} (${modeSolvedCount}/${modePuzzles.length})`;
+    get('#nonoCountText').textContent = `${filled} / ${game.totalColored}`;
+    get('#nonoCountLabel').textContent = m.progress;
+    canvas.setAttribute('aria-label', isColor ? m.colorTitle : m.title);
+    label('nonoUndo', m.undo);
+    label('nonoHint', m.hint);
+    label('nonoReset', m.reset);
     label('nonoOptions', m.settings);
-    button('nonoPause').disabled = !game.hasProgress() || game.won;
-    renderZoom();
-    showTime();
 
     get('.nono-message h2').textContent = game.won ? m.winTitle : (isColor ? m.color : m.mono) + ` · ${p.size}×${p.size}`;
     get('.nono-message p').textContent = game.won
       ? m.winDesc.replace('{name}', p.names[loc])
       : (isColor ? m.colorRule : m.monoRule);
 
-    const filled = game.filledCount();
     progress.max = Math.max(1, game.totalColored);
     progress.value = Math.min(game.totalColored, filled);
     get('.nono-progress span').textContent = m.progress;
@@ -795,50 +967,22 @@ function nonogramGames(): Game[] {
     button('nonoCross').setAttribute('aria-pressed', String(tool === 'cross'));
     button('nonoFill').disabled = button('nonoCross').disabled = game.won;
 
-    get('#nonoUndo span').textContent = m.undo;
-    get('#nonoHint span').textContent = m.hint;
-    get('#nonoReset span').textContent = m.reset;
     button('nonoUndo').disabled = game.history.length === 0;
     button('nonoHint').disabled = game.won;
     button('nonoReset').disabled = !game.hasProgress();
 
-    get('#nonoGalleryBtn span').textContent = m.gallery;
     get('#nonoRandomBtn span').textContent = m.random;
-    get('#nonoNext span').textContent = isRandom ? m.randomAnother : m.nextPuzzle;
+    get('#nonoNext span').textContent = nextLabel;
+
+    // Floating win overlay
+    overlay.hidden = !game.won;
+    if (game.won) {
+      get('#nonoOutcome').textContent = m.winDesc.replace('{name}', p.names[loc]);
+      get('#nonoFloatNext span').textContent = nextLabel;
+    }
 
     renderPalette();
-
-    for (let r = 0; r < game.height; r++) {
-      const status = game.rowStatus(r);
-      const rowEl = rowClueEls[r]!;
-      rowEl.classList.toggle('done', status.complete);
-      const spans = rowEl.querySelectorAll('.nono-num');
-      if (game.rowClues[r]!.length > 0) {
-        status.flags.forEach((ok, idx) => spans[idx]?.classList.toggle('matched', ok));
-      }
-    }
-    for (let c = 0; c < game.width; c++) {
-      const status = game.colStatus(c);
-      const colEl = colClueEls[c]!;
-      colEl.classList.toggle('done', status.complete);
-      const spans = colEl.querySelectorAll('.nono-num');
-      if (game.colClues[c]!.length > 0) {
-        status.flags.forEach((ok, idx) => spans[idx]?.classList.toggle('matched', ok));
-      }
-    }
-
-    for (let i = 0; i < cellEls.length; i++) {
-      paintSingleCell(i);
-      const el = cellEls[i]!;
-      el.tabIndex = i === focus ? 0 : -1;
-      const r = Math.floor(i / game.width) + 1;
-      const c = (i % game.width) + 1;
-      const at = t.at.replace('{r}', String(r)).replace('{c}', String(c));
-      const v = game.cells[i]!;
-      const st = v === Nonogram.CROSS ? m.crossed : v > 0 ? m.filled : m.blank;
-      el.setAttribute('aria-label', `${at} · ${st}`);
-    }
-    updateHighlights();
+    drawCanvas();
   }
 
   function preview(mode: Nonogram.Mode) {
@@ -894,16 +1038,13 @@ function nonogramGames(): Game[] {
       game = slots[mode].game;
       activeColor = 1;
       tool = 'fill';
-      focus = 0;
+      focusRow = focusCol = 0;
       hoverRow = hoverCol = -1;
-      zoom = 1;
-      board.classList.remove('zoomed');
-      board.style.removeProperty('--zoom');
-      viewport.scrollTo(0, 0);
-      last = performance.now();
+      hintCell = -1;
       render();
+      requestAnimationFrame(drawCanvas);
     },
-    leave: () => { tick(); persist(mode); },
+    leave: () => { persist(mode); },
     help: () => {
       modal(t.help);
       const m = text();
