@@ -1,0 +1,187 @@
+function get<E extends HTMLElement = HTMLElement>(selector: string): E {
+  const element = document.querySelector<E>(selector);
+  if (!element) throw new Error('Missing element ' + selector);
+  return element;
+}
+const button = (id: string) => get<HTMLButtonElement>('#' + id);
+
+function read(key: string): unknown {
+  try { return JSON.parse(localStorage.getItem('mountain.' + key) ?? 'null'); }
+  catch { return null; }
+}
+function save(key: string, value: unknown) {
+  try { localStorage.setItem('mountain.' + key, JSON.stringify(value)); }
+  catch {
+    get('#notice').hidden = false;
+    get('#notice').textContent = t.storage;
+  }
+}
+
+const prefs = read('settings');
+let language: Language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';
+let theme: Theme = isObject(prefs) ? themes.find(x => x === prefs.theme) ?? 'forest' : 'forest';
+let sound = !isObject(prefs) || prefs.sound !== false;
+let t = messages.en;
+let audio: AudioContext | undefined;
+function tone(frequency: number) {
+  if (!sound || !window.AudioContext) return;
+  audio ??= new AudioContext();
+  const osc = audio.createOscillator(), volume = audio.createGain();
+  osc.frequency.value = frequency;
+  volume.gain.setValueAtTime(.045, audio.currentTime);
+  volume.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .24);
+  osc.connect(volume).connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + .25);
+}
+
+function label(id: string, value: string) {
+  const el = get('#'+id);
+  el.title = value;
+  el.setAttribute('aria-label', value);
+}
+const dialog = get<HTMLDialogElement>('dialog');
+const content = get('#content');
+function closeModal() {
+  dialog.close();
+  document.body.classList.remove('cover');
+}
+function modal(title: string, cover = false) {
+  document.body.classList.toggle('cover', cover);
+  get('#heading').textContent = title;
+  content.replaceChildren();
+  if (!dialog.open) dialog.showModal();
+}
+function paragraph(text: string) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  content.append(p);
+}
+function action(text: string, handler: () => void, active?: boolean) {
+  const el = document.createElement('button');
+  el.textContent = text;
+  el.className = active === undefined ? 'primary' : 'choice';
+  if (active !== undefined) el.setAttribute('aria-pressed', String(active));
+  if (active) el.insertAdjacentHTML('beforeend','<svg><use href="#check"/></svg>');
+  el.onclick = handler;
+  content.append(el);
+  return el;
+}
+button('close').onclick = closeModal;
+dialog.oncancel = e => { e.preventDefault(); closeModal(); };
+dialog.onclick = e => {
+  const box = dialog.getBoundingClientRect();
+  if (e.target === dialog && (e.clientX < box.left || e.clientX > box.right ||
+      e.clientY < box.top || e.clientY > box.bottom)) closeModal();
+};
+
+interface Game {
+  id: string;
+  title: () => string;
+  category: () => string;
+  description: () => string;
+  preview: () => HTMLElement;
+  resumable: () => boolean;
+  render: () => void;
+  leave: () => void;
+  help: () => void;
+}
+
+function launch(games: readonly Game[]) {
+  let current: Game | undefined;
+  const lobby = get('#lobby');
+  function listGames() {
+    lobby.replaceChildren();
+    for (const game of games) {
+      const card = document.createElement('article');
+      card.className = 'feature panel';
+      const copy = document.createElement('div');
+      copy.className = 'copy';
+      const category = document.createElement('div');
+      category.className = 'category';
+      category.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>';
+      category.append(game.category());
+      const h2 = document.createElement('h2');
+      h2.textContent = game.title();
+      const p = document.createElement('p');
+      p.textContent = game.description();
+      const link = document.createElement('a');
+      link.className = 'play';
+      link.href = '#' + game.id;
+      link.textContent = game.resumable() ? t.resume : t.play;
+      link.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>');
+      copy.append(category, h2, p, link);
+      const art = document.createElement('a');
+      art.className = 'art';
+      art.href = link.href;
+      art.setAttribute('aria-label', game.title());
+      art.tabIndex = -1;
+      art.append(game.preview());
+      card.append(copy, art);
+      lobby.append(card);
+    }
+  }
+  function render() {
+    const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
+    t = messages[locale];
+    document.documentElement.lang = locale;
+    document.body.dataset.theme = theme;
+    document.title = current ? current.title() + ' · ' + t.brand : t.brand;
+    get('#brand').textContent = current?.title() ?? t.brand;
+    get('#language span').textContent = languages[locale];
+    get('#audio use').setAttribute('href', sound ? '#volume' : '#mute');
+    label('language', t.language);
+    label('theme', t.theme);
+    label('audio', sound ? t.soundOff : t.soundOn);
+    label('close', t.close);
+    label('home', t.home);
+    label('help', t.help);
+    button('help').hidden = get('#home').hidden = !current;
+    lobby.hidden = !!current;
+    if (current) current.render();
+    else listGames();
+  }
+  function route() {
+    closeModal();
+    current?.leave();
+    current = games.find(game => game.id === location.hash.slice(1));
+    for (const game of games) get('#' + game.id).hidden = game !== current;
+    render();
+    window.scrollTo(0,0);
+  }
+  function preferences() {
+    save('settings', { theme, language, sound });
+    closeModal();
+    render();
+  }
+  function draw() { paint(get<HTMLCanvasElement>('#scene'), theme); }
+  let resizeId = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeId);
+    resizeId = window.setTimeout(draw, 100);
+  });
+  button('audio').onclick = () => { sound = !sound; tone(660); preferences(); };
+  button('language').onclick = () => {
+    modal(t.language);
+    for (const lang of ['auto', ...locales] as const) {
+      action(lang === 'auto' ? t.auto : languages[lang],
+        () => { language = lang; preferences(); }, language === lang);
+    }
+  };
+  button('theme').onclick = () => {
+    modal(t.theme);
+    for (const name of themes) {
+      const el = action(t[name], () => { theme = name; preferences(); draw(); }, theme === name);
+      const swatch = document.createElement('span');
+      swatch.className = 'swatch';
+      const colors = landscapes[name];
+      swatch.style.background = 'linear-gradient(155deg,'+colors[0]+' 25%,'+colors[2]+' 45%,'+colors[7]+' 46%,'+colors[10]+')';
+      el.prepend(swatch);
+    }
+  };
+  button('help').onclick = () => current?.help();
+  window.addEventListener('languagechange', () => { if (language === 'auto') { closeModal(); render(); } });
+  window.addEventListener('hashchange', route);
+  draw();
+  route();
+}

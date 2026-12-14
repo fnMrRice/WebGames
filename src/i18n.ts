@@ -20,7 +20,8 @@ function detectLanguage(preferences: readonly string[]): Locale {
 }
 
 const english = {
-  title: 'Mountain Sudoku', language: 'Language', auto: 'Browser default', theme: 'Theme',
+  brand: 'Mountain Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
+    intro: 'Place the digits 1 to 9 so each appears just once in every row, column and box.', play: 'Play now', language: 'Language', auto: 'Browser default', theme: 'Theme',
   forest: 'Pine Lake', coast: 'Azure Coast', dusk: 'Sunset', night: 'Moonlight',
   help: 'How to play', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
   difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
@@ -47,7 +48,8 @@ type Messages = Record<keyof typeof english, string>;
 const messages: Record<Locale, Messages> = {
   en: english,
   'zh-CN': {
-    title: '山间数独', language: '语言', auto: '跟随浏览器', theme: '主题',
+    brand: '山间游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
+    intro: '在九宫格中填入 1 至 9，让每行、每列和每宫的数字都不重复。', play: '开始游戏', language: '语言', auto: '跟随浏览器', theme: '主题',
     forest: '松林湖畔', coast: '蔚蓝海岸', dusk: '落日余晖', night: '静谧月夜',
     help: '玩法说明', soundOn: '开启音效', soundOff: '关闭音效',
     difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
@@ -71,7 +73,8 @@ const messages: Record<Locale, Messages> = {
     storage: '当前只能在本标签页保留进度。'
   },
   'zh-TW': {
-    title: '山間數獨', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
+    brand: '山間遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
+    intro: '在九宮格中填入 1 至 9，讓每一橫列、直行和宮內的數字都不重複。', play: '開始遊戲', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
     forest: '松林湖畔', coast: '蔚藍海岸', dusk: '落日餘暉', night: '靜謐月夜',
     help: '玩法說明', soundOn: '開啟音效', soundOff: '關閉音效',
     difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
@@ -95,7 +98,8 @@ const messages: Record<Locale, Messages> = {
     storage: '目前只能在這個分頁保留進度。'
   },
   ja: {
-    title: '山の数独', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
+    brand: '山のゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
+    intro: '各行、各列、各ブロックに 1 から 9 までの数字を一度ずつ入れましょう。', play: 'プレイする', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
     forest: '松林の湖', coast: '青い海岸', dusk: '夕暮れ', night: '月夜',
     help: '遊び方', soundOn: '音をオン', soundOff: '音をオフ',
     difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
