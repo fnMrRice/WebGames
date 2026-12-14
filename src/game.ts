@@ -246,4 +246,4 @@ function sudokuGame(): Game {
   };
 }
 
-launch([sudokuGame()]);
+launch([sudokuGame(), minesGame()]);
