@@ -7328,6 +7328,13 @@ function minesGame() {
                 else
                     ctx.fillStyle = i === hoverTile && !game.over ? cSelected : cMatch;
                 fillRounded(ctx, x, y, size, size, isCovered ? radius : 0);
+                if (flag && !wrong && detailVis < 0.999) {
+                    ctx.save();
+                    ctx.globalAlpha = tileAlpha * (1 - detailVis) * 0.75;
+                    ctx.fillStyle = '#f76145';
+                    fillRounded(ctx, x, y, size, size, radius);
+                    ctx.restore();
+                }
                 if (detailVis > 0.01) {
                     const dScale = iconScale * (0.68 + 0.32 * detailVis);
                     const needTransform = dScale !== 1 || detailVis < 0.999;
