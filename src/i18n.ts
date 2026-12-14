@@ -18,7 +18,7 @@ function detectLanguage(preferences: readonly string[]): Locale {
 }
 
 const english = {
-  brand: 'Mountain Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
+  brand: 'Logic Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
     intro: 'Place the digits 1 to 9 so each appears just once in every row, column and box.', play: 'Play now', language: 'Language', auto: 'Browser default', theme: 'Theme',
   appearance: 'Appearance', modeAuto: 'System', modeLight: 'Light', modeDark: 'Dark', modeCustom: 'Custom',
   defaultColor: 'Default color', lightDefault: 'Light palette', darkDefault: 'Dark palette', customColor: 'Custom',
@@ -67,7 +67,7 @@ type Messages = Record<keyof typeof english, string>;
 const messages: Record<Locale, Messages> = {
   en: english,
   'zh-CN': {
-    brand: '山间游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
+    brand: '逻辑游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
     intro: '在九宫格中填入 1 至 9，让每行、每列和每宫的数字都不重复。', play: '开始游戏', language: '语言', auto: '跟随浏览器', theme: '主题',
     appearance: '外观模式', modeAuto: '跟随系统', modeLight: '浅色', modeDark: '深色', modeCustom: '自定义',
     defaultColor: '默认颜色', lightDefault: '浅色默认色', darkDefault: '深色默认色', customColor: '自定义',
@@ -113,7 +113,7 @@ const messages: Record<Locale, Messages> = {
     storage: '当前只能在本标签页保留进度。'
   },
   'zh-TW': {
-    brand: '山間遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
+    brand: '邏輯遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
     intro: '在九宮格中填入 1 至 9，讓每一橫列、直行和宮內的數字都不重複。', play: '開始遊戲', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
     appearance: '外觀模式', modeAuto: '跟隨系統', modeLight: '淺色', modeDark: '深色', modeCustom: '自訂',
     defaultColor: '預設顏色', lightDefault: '淺色預設色', darkDefault: '深色預設色', customColor: '自訂',
@@ -159,7 +159,7 @@ const messages: Record<Locale, Messages> = {
     storage: '目前只能在這個分頁保留進度。'
   },
   ja: {
-    brand: '山のゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
+    brand: 'ロジックゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
     intro: '各行、各列、各ブロックに 1 から 9 までの数字を一度ずつ入れましょう。', play: 'プレイする', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
     appearance: '外観モード', modeAuto: 'システム', modeLight: 'ライト', modeDark: 'ダーク', modeCustom: 'カスタム',
     defaultColor: 'デフォルト色', lightDefault: 'ライトの配色', darkDefault: 'ダークの配色', customColor: 'カスタム',

@@ -1,6 +1,6 @@
 const mineText = {
   'zh-CN': {
-    title: '无猜扫雷', intro: '从数字推断雷的位置，翻开所有安全格。每一局都能靠推理通关。',
+    title: '经典扫雷', intro: '从数字推断雷的位置，翻开所有安全格。每一局都能靠推理通关。',
     normal: '普通', expert: '专家', dig: '翻开', flag: '插旗', flags: '剩余旗数', progress: '已翻开',
     mine: '地雷', closed: '未翻开', marked: '已插旗', wrong: '标错了',
     ready: '任选一格开始', playing: '寻找安全格', win: '成功排雷！', loss: '踩到雷了', guess: '猜格触雷',
@@ -20,7 +20,7 @@ const mineText = {
     modes: '普通模式按原雷区判定。专家模式首点后，只要存在符合已知数字和总雷数的排法能让目标格有雷，翻开它就会触雷。插旗只是标记，连开也遵守同一规则。'
   },
   'zh-TW': {
-    title: '無猜踩地雷', intro: '從數字推斷地雷的位置，翻開所有安全格。每一局都能靠推理過關。',
+    title: '經典踩地雷', intro: '從數字推斷地雷的位置，翻開所有安全格。每一局都能靠推理過關。',
     normal: '普通', expert: '專家', dig: '翻開', flag: '插旗', flags: '剩餘旗數', progress: '已翻開',
     mine: '地雷', closed: '未翻開', marked: '已插旗', wrong: '標錯了',
     ready: '任選一格開始', playing: '尋找安全格', win: '成功排雷！', loss: '踩到地雷了', guess: '猜格觸雷',
@@ -40,7 +40,7 @@ const mineText = {
     modes: '普通模式按原雷區判定。專家模式首格後，只要存在符合已知數字與地雷總數的排法能讓目標格有雷，翻開它就會觸雷。插旗只是標記，連開也遵守同一規則。'
   },
   en: {
-    title: 'Minesweeper', intro: 'Read the numbers and uncover every safe tile. Every board can be solved without guessing.',
+    title: 'Classic Minesweeper', intro: 'Read the numbers and uncover every safe tile. Every board can be solved without guessing.',
     normal: 'Normal', expert: 'Expert', dig: 'Reveal', flag: 'Flag', flags: 'Flags left', progress: 'Revealed',
     mine: 'Mine', closed: 'Covered', marked: 'Flagged', wrong: 'Wrong flag',
     ready: 'Start on any tile', playing: 'Find safe tiles', win: 'Board cleared!', loss: 'You hit a mine', guess: 'A guess hit a mine',
