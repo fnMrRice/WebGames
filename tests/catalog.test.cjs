@@ -75,19 +75,16 @@ test('all lazy-loaded bundle scripts and stylesheets exist and core.js is lightw
   assert.ok(coreSize < fullSize * 0.2, `expected dist/core.js (${coreSize}) to be <20% of dist/game.js (${fullSize})`);
 });
 
-test('URL launch query parser resolves game, category, difficulty, seed and mid-game options', () => {
+test('URL launch query parser resolves game, category, difficulty, seed and state options', () => {
   const parse = (s, h) => ({ ...env.parseLaunchQuery(s, h) });
-  assert.deepEqual(parse('?game=sudoku&mid=1', ''), { game: 'sudoku', mid: 0.5 });
-  assert.deepEqual(parse('?g=JIGSAW&difficulty=hard&seed=J-003&progress=60&notes=1', ''), {
-    game: 'jigsaw', difficulty: 'hard', seed: 'J-003', mid: 0.6, notes: true,
+  assert.deepEqual(parse('?game=sudoku&seed=S-010&state=YWJj', ''), { game: 'sudoku', seed: 'S-010', state: 'YWJj' });
+  assert.deepEqual(parse('?g=JIGSAW&difficulty=hard&seed=J-003&mid=MTIzNA&notes=1', ''), {
+    game: 'jigsaw', difficulty: 'hard', seed: 'J-003', state: 'MTIzNA', notes: true,
   });
-  assert.deepEqual(parse('', '#sudoku?half=1&d=0'), {
-    game: 'sudoku', difficulty: 'easy', mid: 0.5,
+  assert.deepEqual(parse('', '#sudoku?seed=S-005&progress=ZGVm&d=0'), {
+    game: 'sudoku', difficulty: 'easy', seed: 'S-005', state: 'ZGVm',
   });
   assert.deepEqual(parse('?cat=loops', ''), { category: 'loops' });
-  assert.deepEqual(parse('?game=mines&mid=0', ''), { game: 'mines' });
   assert.equal(env.hasLaunchSetup(env.parseLaunchQuery('?game=mines', '')), false);
-  assert.equal(env.hasLaunchSetup(env.parseLaunchQuery('?game=sudoku&mid=1', '')), true);
-  assert.equal(env.parseLaunchQuery('?game=sudoku&mid=99', '').mid, 0.95);
-  assert.equal(env.parseLaunchQuery('?game=sudoku&mid=0.01', '').mid, 0.05);
+  assert.equal(env.hasLaunchSetup(env.parseLaunchQuery('?game=sudoku&seed=S-010&state=YWJj', '')), true);
 });

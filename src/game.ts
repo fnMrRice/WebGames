@@ -305,12 +305,39 @@ function sudokuGames(): Game[] {
     const scores = ratingValues(game.entry);
     return ratingNames().map((name,i) => name + ' ' + scores[i]).join(' · ');
   }
+  function buildProgressUrl() {
+    const url = new URL(location.href);
+    url.hash = '';
+    url.search = '';
+    url.searchParams.set('game', variant);
+    url.searchParams.set('seed', game.seed);
+    url.searchParams.set('state', game.encodeProgress());
+    return url.toString();
+  }
   function showSeed() {
     const row = document.createElement('div');
     row.className = 'current-seed';
     const code = document.createElement('code');
     code.textContent = game.seed;
     row.append(t.currentSeed, code);
+    if (!game.won) {
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'copy-progress';
+      copyBtn.textContent = t.copyProgress;
+      copyBtn.onclick = () => {
+        const link = buildProgressUrl();
+        const done = () => {
+          copyBtn.textContent = t.copied;
+          window.setTimeout(() => { copyBtn.textContent = t.copyProgress; }, 1600);
+        };
+        if (navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(link).then(done, () => { prompt(t.copyProgress, link); });
+        } else {
+          prompt(t.copyProgress, link);
+        }
+      };
+      row.append(copyBtn);
+    }
     content.append(row);
   }
   function startPuzzle(next: Session) {
@@ -525,15 +552,16 @@ function sudokuGames(): Game[] {
     launch: (opts: LaunchOptions) => {
       const diffMap: Record<LaunchDifficulty, Level> = { easy: 0, medium: 1, hard: 2 };
       const diff = opts.difficulty ? diffMap[opts.difficulty] : difficultyOf(sessions[id].entry);
-      const shouldReset = opts.seed !== undefined || opts.difficulty !== undefined || opts.fresh || opts.mid !== undefined;
+      const shouldReset = opts.seed !== undefined || opts.difficulty !== undefined || opts.fresh;
       const next = opts.seed
         ? (Session.fromSeed(opts.seed, id) ?? Session.fresh(diff, undefined, id))
         : shouldReset
           ? Session.fresh(diff, undefined, id)
           : sessions[id];
-      if (opts.mid !== undefined) {
-        next.advanceToMidgame(opts.mid, !!opts.notes);
-      } else if (opts.notes) {
+      if (opts.seed && opts.state) {
+        next.applyProgress(opts.state);
+      }
+      if (opts.notes) {
         for (let i = 0; i < 81; i++) {
           next.step.notes[i] = next.step.values[i] ? 0 : next.candidateMask(i);
         }

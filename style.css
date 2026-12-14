@@ -236,6 +236,8 @@ dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px
 .current-seed, .seed-row { display:flex;align-items:center;gap:10px;font-size:14px }
 .current-seed { color:var(--muted);flex-wrap:wrap }
 .current-seed code { color:var(--accent);font-size:15px;overflow-wrap:anywhere;user-select:all;white-space:pre-wrap }
+#content .copy-progress { margin-left:auto;height:30px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:600;background:var(--key);color:var(--accent) }
+#content .copy-progress:hover { background:var(--match) }
 #seed { flex:1;min-width:0;width:0;height:42px;padding:0 12px;font:16px monospace;
   color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px }
 #seed:focus { outline:2px solid var(--accent);outline-offset:1px }

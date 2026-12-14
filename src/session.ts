@@ -242,41 +242,140 @@ class Session {
     if (previous) this.step = previous;
   }
 
-  advanceToMidgame(progress = 0.5, fillNotes = false): boolean {
-    const blanks: number[] = [];
-    for (let i = 0; i < 81; i++) {
-      if (!this.step.values[i]) blanks.push(i);
+  toProgressHex(): string {
+    const valuesHex = this.step.values.map(v => v.toString(16)).join('');
+    const hasNotes = this.step.notes.some(Boolean);
+    const hasColors = this.hasColors();
+    if (!hasNotes && !hasColors) return valuesHex;
+    const flags = (hasNotes ? 1 : 0) | (hasColors ? 2 : 0);
+    let hex = 'f' + flags.toString(16) + valuesHex;
+    if (hasNotes) {
+      hex += this.step.notes.map(m => (m & 0x3fe).toString(16).padStart(3, '0')).join('');
     }
-    if (blanks.length <= 1) return false;
-    const clamped = Math.max(0.05, Math.min(0.95, progress));
-    const count = Math.max(1, Math.min(blanks.length - 1, Math.round(blanks.length * clamped)));
-    let hash = 2166136261;
-    for (const byte of new TextEncoder().encode(this.seed)) {
-      hash = Math.imul(hash ^ byte, 16777619);
+    if (hasColors) {
+      for (let i = 0; i < 81; i++) hex += this.colorAt(i).toString(16);
     }
-    let state = (hash >>> 0) || 1;
-    const nextRand = () => {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      return state / 0x100000000;
-    };
-    for (let k = blanks.length - 1; k > 0; k--) {
-      const j = Math.floor(nextRand() * (k + 1));
-      [blanks[k], blanks[j]] = [blanks[j]!, blanks[k]!];
+    return hex;
+  }
+
+  encodeProgress(): string {
+    const hex = this.toProgressHex();
+    const bytes = new Uint8Array(hex.length);
+    for (let i = 0; i < hex.length; i++) bytes[i] = hex.charCodeAt(i);
+    return encodeBase64Url(bytes);
+  }
+
+  applyProgress(encoded: string): boolean {
+    const bytes = decodeBase64(encoded);
+    if (!bytes || bytes.length === 0) return false;
+    const isAsciiHex = bytes.every(b =>
+      (b >= 48 && b <= 57) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102)
+    );
+    let hex = '';
+    if (isAsciiHex) {
+      for (let i = 0; i < bytes.length; i++) hex += String.fromCharCode(bytes[i]!);
+      hex = hex.toLowerCase();
+    } else {
+      for (let i = 0; i < bytes.length; i++) hex += bytes[i]!.toString(16).padStart(2, '0');
     }
-    for (let k = 0; k < count; k++) {
-      const idx = blanks[k]!;
-      this.step.values[idx] = this.solution[idx]!;
-      this.step.notes[idx] = 0;
-    }
-    const remaining = blanks[count];
-    if (remaining !== undefined) this.step.selected = remaining;
-    if (fillNotes) {
-      for (let i = 0; i < 81; i++) {
-        this.step.notes[i] = this.step.values[i] ? 0 : this.candidateMask(i);
+
+    let flags = 0;
+    let offset = 0;
+    if (hex[0] === 'f') {
+      if (hex.length < 83) return false;
+      flags = parseInt(hex[1]!, 16);
+      if (flags < 1 || flags > 3) return false;
+      const expected = 2 + 81 + ((flags & 1) ? 243 : 0) + ((flags & 2) ? 81 : 0);
+      if (hex.length !== expected && !(hex.length === expected + 1 && !isAsciiHex && hex.endsWith('0'))) {
+        return false;
+      }
+      offset = 2;
+    } else {
+      if (hex.length !== 81 && !(hex.length === 82 && !isAsciiHex && hex.endsWith('0'))) {
+        return false;
       }
     }
+
+    const values: Cell[] = [];
+    for (let i = 0; i < 81; i++) {
+      const ch = hex[offset + i]!;
+      if (ch < '0' || ch > '9') return false;
+      const digit = Number(ch) as Cell;
+      const clue = this.clues[i]!;
+      if (clue) {
+        if (digit !== 0 && digit !== clue) return false;
+        values.push(clue);
+      } else {
+        values.push(digit);
+      }
+    }
+    offset += 81;
+
+    const notes = Array<number>(81).fill(0);
+    if (flags & 1) {
+      for (let i = 0; i < 81; i++) {
+        const mask = parseInt(hex.slice(offset + i * 3, offset + i * 3 + 3), 16);
+        if (!Number.isInteger(mask) || mask < 0 || mask > 1022 || mask % 2 !== 0) return false;
+        notes[i] = values[i] ? 0 : mask;
+      }
+      offset += 243;
+    }
+
+    let colors: number[] | undefined;
+    if (flags & 2) {
+      colors = Array<number>(81).fill(0);
+      for (let i = 0; i < 81; i++) {
+        const c = parseInt(hex[offset + i]!, 16);
+        if (!Number.isInteger(c) || c < 0 || c > CELL_COLOR_COUNT) return false;
+        colors[i] = c;
+      }
+    }
+
+    this.step.values = values;
+    this.step.notes = notes;
+    if (colors && colors.some(Boolean)) this.step.colors = colors;
+    else delete this.step.colors;
+    delete this.step.excluded;
+    const firstEmpty = values.indexOf(0);
+    this.step.selected = firstEmpty >= 0 ? firstEmpty : 0;
     this.history = [];
     this.started = true;
     return true;
   }
+}
+
+const B64_URL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const B64_STD_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function encodeBase64Url(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]!;
+    const b = i + 1 < bytes.length ? bytes[i + 1]! : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2]! : 0;
+    const n = (a << 16) | (b << 8) | c;
+    out += B64_URL_CHARS[(n >> 18) & 63]! + B64_URL_CHARS[(n >> 12) & 63]! +
+      (i + 1 < bytes.length ? B64_URL_CHARS[(n >> 6) & 63]! : '') +
+      (i + 2 < bytes.length ? B64_URL_CHARS[n & 63]! : '');
+  }
+  return out;
+}
+
+function decodeBase64(raw: string): Uint8Array | null {
+  const clean = raw.trim().replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+  if (!clean || clean.length % 4 === 1) return null;
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let p = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const c0 = B64_STD_CHARS.indexOf(clean[i]!);
+    const c1 = B64_STD_CHARS.indexOf(clean[i + 1]!);
+    const c2 = i + 2 < clean.length ? B64_STD_CHARS.indexOf(clean[i + 2]!) : 0;
+    const c3 = i + 3 < clean.length ? B64_STD_CHARS.indexOf(clean[i + 3]!) : 0;
+    if (c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0) return null;
+    const n = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
+    out[p++] = (n >> 16) & 255;
+    if (i + 2 < clean.length) out[p++] = (n >> 8) & 255;
+    if (i + 3 < clean.length) out[p++] = n & 255;
+  }
+  return out;
 }

@@ -226,28 +226,59 @@ test('forceValue fills a cell directly even while pencil mode is active without 
   assert.equal(s.pencil, true);
 });
 
-test('advanceToMidgame deterministically fills requested fraction without winning or marking assisted', () => {
-  const a = Session.fromSeed('S-010', 'sudoku');
-  const b = Session.fromSeed('S-010', 'sudoku');
-  const blanks = a.clues.filter(v => v === 0).length;
-  assert.ok(a.advanceToMidgame(0.5, true));
-  assert.ok(b.advanceToMidgame(0.5, true));
-  assert.deepEqual(a.step.values, b.step.values);
-  assert.deepEqual(a.step.notes, b.step.notes);
-  const remaining = a.step.values.filter(v => v === 0).length;
-  assert.equal(blanks - remaining, Math.round(blanks * 0.5));
-  assert.equal(a.won, false);
-  assert.equal(a.started, true);
-  assert.equal(a.assisted, false);
-  assert.equal(a.step.values[a.step.selected], 0);
-  for (let i = 0; i < 81; i++) {
-    if (a.step.values[i]) {
-      assert.equal(a.step.values[i], a.solution[i]);
-      assert.equal(a.step.notes[i], 0);
-    } else {
-      assert.equal(a.step.notes[i], a.candidateMask(i));
-    }
-  }
+test('hex+base64 progress codec round-trips values, notes and colors and rejects invalid payloads', () => {
+  const s = Session.fromSeed('S-010', 'sudoku');
+  const blanks = [];
+  for (let i = 0; i < 81; i++) if (!s.clues[i]) blanks.push(i);
+
+  // 1) Values-only encodes to 81-char hex -> base64
+  s.step.selected = blanks[0];
+  assert.ok(s.input(s.solution[blanks[0]]));
+  s.step.selected = blanks[1];
+  assert.ok(s.input(s.solution[blanks[1]]));
+  const hexValuesOnly = s.toProgressHex();
+  assert.equal(hexValuesOnly.length, 81);
+  assert.match(hexValuesOnly, /^[0-9]{81}$/);
+  const b64ValuesOnly = s.encodeProgress();
+  const restored1 = Session.fromSeed('S-010', 'sudoku');
+  assert.equal(restored1.applyProgress(b64ValuesOnly), true);
+  assert.deepEqual(restored1.step.values, s.step.values);
+  assert.equal(restored1.started, true);
+
+  // Also accepts standard base64 of the hex string
+  const stdB64 = Buffer.from(hexValuesOnly, 'ascii').toString('base64');
+  const restoredStd = Session.fromSeed('S-010', 'sudoku');
+  assert.equal(restoredStd.applyProgress(stdB64), true);
+  assert.deepEqual(restoredStd.step.values, s.step.values);
+
+  // Also accepts raw binary-packed hex bytes -> base64
+  const packedBytes = Buffer.from(hexValuesOnly + '0', 'hex').toString('base64');
+  const restoredPacked = Session.fromSeed('S-010', 'sudoku');
+  assert.equal(restoredPacked.applyProgress(packedBytes), true);
+  assert.deepEqual(restoredPacked.step.values, s.step.values);
+
+  // 2) Values + notes + colors round-trip
+  s.pencil = true;
+  s.step.selected = blanks[2];
+  assert.ok(s.input(3));
+  assert.ok(s.input(7));
+  assert.ok(s.setColor(4, blanks[2]));
+  assert.ok(s.setColor(2, blanks[0]));
+  const hexFull = s.toProgressHex();
+  assert.match(hexFull, /^f3[0-9a-f]+$/);
+  const b64Full = s.encodeProgress();
+  const restoredFull = Session.fromSeed('S-010', 'sudoku');
+  assert.equal(restoredFull.applyProgress(b64Full), true);
+  assert.deepEqual(restoredFull.step.values, s.step.values);
+  assert.deepEqual(restoredFull.step.notes, s.step.notes);
+  assert.deepEqual(restoredFull.step.colors, s.step.colors);
+
+  // 3) Rejects mismatched clue or corrupted payload without mutating
+  const wrongSeed = Session.fromSeed('S-011', 'sudoku');
+  const before = wrongSeed.step.values.slice();
+  assert.equal(wrongSeed.applyProgress(b64Full), false);
+  assert.deepEqual(wrongSeed.step.values, before);
+  assert.equal(wrongSeed.applyProgress('!!!invalid!!!'), false);
 });
 
 test('locale priority, fallbacks and translation placeholders', () => {
