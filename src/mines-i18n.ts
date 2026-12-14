@@ -20,7 +20,7 @@ const mineText = {
     scale: '简单、中等、困难的雷密度约为 12%、16%、20%。3BV 反映操作量，推理难度还取决于数字间的关系。',
     gameplayTitle: '玩法', controlsTitle: '按键操作',
     rules: '首点安全。数字表示相邻八格中的雷数，每局都能靠推理翻开全部安全格，无需猜测。数字旁的旗数与数字相等时，点击数字可连开其余邻格。',
-    controls: '鼠标左键翻开、右键插旗（可在设置中修改点击行为或交换左右键）；按下后移出格子松开可取消操作。滚轮缩放棋盘，同时按住左右键可拖动棋盘；移动端支持双指捏合缩放。',
+    controls: '鼠标左键翻开、右键插旗（可在设置中修改点击行为或交换左右键）；按住左键或右键拖动可平移棋盘并自动取消点击。点击已翻开的数字可连开邻格或高亮周围未展开格。滚轮缩放棋盘，移动端支持双指捏合缩放。',
     keyControls: 'WASD 或方向键移动棋盘视图/格子，E 放大、Q 缩小，回车操作，F 插旗，M 静音。',
     modes: '普通模式按原雷区判定。专家模式首点后，只要存在符合已知数字和总雷数的排法能让目标格有雷，翻开它就会触雷。插旗只是标记，连开也遵守同一规则。'
   },
@@ -45,7 +45,7 @@ const mineText = {
     scale: '簡單、中等、困難的地雷密度約為 12%、16%、20%。3BV 反映操作量，推理難度還取決於數字間的關係。',
     gameplayTitle: '玩法', controlsTitle: '按鍵操作',
     rules: '首格安全。數字代表相鄰八格中的地雷數，每局都能靠推理翻開全部安全格，無需猜測。數字旁的旗數與數字相等時，點擊數字可連開其餘鄰格。',
-    controls: '滑鼠左鍵翻開、右鍵插旗（可在設定中修改點擊行為或交換左右鍵）；按下後移出格子放開可取消操作。滾輪縮放棋盤，同時按住左右鍵可拖動棋盤；行動裝置支援雙指捏合縮放。',
+    controls: '滑鼠左鍵翻開、右鍵插旗（可在設定中修改點擊行為或交換左右鍵）；按住左鍵或右鍵拖動可平移棋盤並自動取消點擊。點擊已翻開的數字可連開鄰格或高亮周圍未展開格。滾輪縮放棋盤，行動裝置支援雙指捏合縮放。',
     keyControls: 'WASD 或方向鍵移動棋盤視圖/格子，E 放大、Q 縮小，Enter 操作，F 插旗，M 靜音。',
     modes: '普通模式按原雷區判定。專家模式首格後，只要存在符合已知數字與地雷總數的排法能讓目標格有雷，翻開它就會觸雷。插旗只是標記，連開也遵守同一規則。'
   },
@@ -70,7 +70,7 @@ const mineText = {
     scale: 'Easy, Medium and Hard have about 12%, 16% and 20% mines. 3BV measures the work of clearing tiles. The reasoning needed depends on how clues interact.',
     gameplayTitle: 'Gameplay', controlsTitle: 'Controls',
     rules: 'Your first move is safe. Each number counts mines in the eight surrounding tiles, and every board can be solved without guessing. Click a number with enough flags around it to reveal its remaining neighbors.',
-    controls: 'Left-click to reveal, right-click to flag (customizable in Settings). Moving off a tile before releasing cancels the click. Scroll wheel zooms, hold left + right buttons to drag the board; pinch to zoom on touch screens.',
+    controls: 'Left-click to reveal, right-click to flag (customizable in Settings). Drag with either mouse button to pan the board and cancel the click. Clicking a revealed number chords or highlights covered neighbors. Scroll wheel zooms; pinch to zoom on touch screens.',
     keyControls: 'WASD or arrow keys pan the board / move focus, E zooms in, Q zooms out, Enter acts, F flags, M mutes.',
     modes: 'Normal keeps the original layout. In Expert, after the first move, any tile that could contain a mine given the visible numbers and mine total will become one when you reveal it. Flags are only notes. The same rule applies to groups of tiles.'
   },
@@ -95,7 +95,7 @@ const mineText = {
     scale: '初級・中級・上級の地雷密度は約 12%、16%、20% です。3BV は操作量の目安で、推理の難しさは数字の組み合わせによって変わります。',
     gameplayTitle: '遊び方', controlsTitle: '操作方法',
     rules: '最初のマスは安全です。数字は周囲 8 マスの地雷の数で、どの盤面も推理だけでクリアできます。周囲の旗の数が数字と一致したら、数字をクリックして残りの隣接マスを開けます。',
-    controls: '左クリックで開き、右クリックで旗を立てます（設定で変更可能）。押したまま別のマスへ動かして離すとキャンセルされます。ホイールで拡大・縮小、左右同時押しドラッグで盤面を移動、モバイルはピンチで拡大・縮小できます。',
+    controls: '左クリックで開き、右クリックで旗を立てます（設定で変更可能）。左または右ボタンでドラッグすると盤面を移動しクリックをキャンセルします。開いた数字をクリックすると周囲の未開封マスを強調表示・連開します。ホイールで拡大・縮小、モバイルはピンチで拡大・縮小できます。',
     keyControls: 'WASD または矢印キーで移動、E で拡大、Q で縮小、Enter で操作、F で旗、M で消音します。',
     modes: '通常モードでは地雷の位置は固定です。上級では最初の一手の後、数字と地雷の総数から地雷の可能性が残るマスを開くと地雷になります。旗はメモです。まとめて開く場合も同じルールです。'
   }

@@ -42,15 +42,20 @@ function minesGame(): Game {
   let suppressMouseUntil = 0;
   let downTile = -1;
   let downButton = -1;
-  let leftDown = false;
-  let rightDown = false;
-  let bothDragging = false;
+  let downX = 0;
+  let downY = 0;
   let dragX = 0;
   let dragY = 0;
+  let dragging = false;
+  const dragThreshold = 6;
   type TileAnim = { kind: 'reveal' | 'flag' | 'hit'; start: number; duration: number };
   const animItems = new Map<number, TileAnim>();
   let shakeStart = 0;
   let winStart = 0;
+  let highlightCells: number[] = [];
+  let highlightStart = 0;
+  let detailVis = 1;
+  let lastCanvasTime = performance.now();
   let focus = restored && typeof saved.focus === 'number' && saved.focus >= 0 && saved.focus < game.cellCount
     ? saved.focus : restored ? restored.open.values().next().value ?? 0 : 0;
   const resumable = () => !game.over && !!(game.openCount || game.flagCount);
@@ -85,6 +90,7 @@ function minesGame(): Game {
     tick();
     focus = i;
     const animate = canAnimate();
+    const wasOpen = game.isOpen(i);
     const domGame = game instanceof Mines.Game ? game : undefined;
     const prevOpen = animate && domGame ? new Set(domGame.open) : undefined;
     const prevFlagged = game.isFlag(i);
@@ -93,6 +99,21 @@ function minesGame(): Game {
     const before = game.openCount, flags = game.flagCount;
     if (flag) game.flag(i);
     else game.reveal(i);
+    if (wasOpen && game.openCount === before && !game.over) {
+      const { side } = game.board;
+      const x = i % side, y = Math.floor(i / side);
+      const around: number[] = [];
+      for (let r = Math.max(0, y - 1); r <= Math.min(side - 1, y + 1); r++) {
+        for (let c = Math.max(0, x - 1); c <= Math.min(side - 1, x + 1); c++) {
+          const j = r * side + c;
+          if (j !== i && !game.isOpen(j) && !game.isFlag(j)) around.push(j);
+        }
+      }
+      if (around.length) {
+        highlightCells = around;
+        highlightStart = performance.now();
+      }
+    }
     if (animate) {
       const now = performance.now();
       const { side } = game.board;
@@ -141,7 +162,7 @@ function minesGame(): Game {
     return tileAtPoint(event.clientX, event.clientY);
   }
   function resetMouseState() {
-    leftDown = rightDown = bothDragging = false;
+    dragging = false;
     downTile = downButton = -1;
     viewport.classList.remove('dragging');
   }
@@ -151,28 +172,25 @@ function minesGame(): Game {
   });
   viewport.addEventListener('mousedown', event => {
     if (performance.now() < suppressMouseUntil) return;
-    if (event.button === 0) leftDown = true;
-    else if (event.button === 2) rightDown = true;
-    else return;
-    if (leftDown && rightDown) {
-      bothDragging = true;
-      downTile = downButton = -1;
-      dragX = event.clientX;
-      dragY = event.clientY;
-      viewport.classList.add('dragging');
-      event.preventDefault();
-      return;
-    }
-    if (!bothDragging) {
-      downTile = tileIndex(event);
-      downButton = event.button;
-    }
+    if (event.button !== 0 && event.button !== 2) return;
+    downButton = event.button;
+    downTile = tileIndex(event);
+    downX = dragX = event.clientX;
+    downY = dragY = event.clientY;
+    dragging = false;
   });
   window.addEventListener('mousemove', event => {
-    if (bothDragging) {
-      if ((event.buttons & 3) !== 3) {
-        viewport.classList.remove('dragging');
+    if (downButton >= 0) {
+      const mask = downButton === 0 ? 1 : 2;
+      if (!(event.buttons & mask)) {
+        resetMouseState();
         return;
+      }
+      if (!dragging) {
+        if (Math.hypot(event.clientX - downX, event.clientY - downY) < dragThreshold) return;
+        dragging = true;
+        downTile = -1;
+        viewport.classList.add('dragging');
       }
       viewport.scrollLeft -= event.clientX - dragX;
       viewport.scrollTop -= event.clientY - dragY;
@@ -193,20 +211,16 @@ function minesGame(): Game {
   });
   window.addEventListener('mouseup', event => {
     if (performance.now() < suppressMouseUntil) return;
-    if (event.button !== 0 && event.button !== 2) return;
-    const wasDragging = bothDragging;
+    if (event.button !== downButton) return;
+    const wasDragging = dragging;
     const pressedTile = downTile;
     const pressedButton = downButton;
-    if (event.button === 0) leftDown = false;
-    else rightDown = false;
-    downTile = downButton = -1;
-    viewport.classList.remove('dragging');
+    resetMouseState();
     if (wasDragging) {
       suppressClickUntil = performance.now() + 120;
-      if (!leftDown && !rightDown) bothDragging = false;
       return;
     }
-    if (pressedTile >= 0 && pressedButton === event.button) {
+    if (pressedTile >= 0) {
       suppressClickUntil = performance.now() + 120;
       if (tileIndex(event) === pressedTile) {
         showFocus = false;
@@ -295,6 +309,8 @@ function minesGame(): Game {
     hoverTile = -1;
     showFocus = false;
     animItems.clear();
+    highlightCells = [];
+    highlightStart = 0;
     shakeStart = winStart = 0;
     marking = defaultMarking();
     stopZoom();
@@ -552,6 +568,8 @@ function minesGame(): Game {
     const { side } = game.board;
     if (!bRect.width) return;
     const animate = canAnimate();
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastCanvasTime) / 1000));
+    lastCanvasTime = now;
     let shakeOffset = 0;
     let needsMore = false;
     if (animate && shakeStart > 0) {
@@ -564,7 +582,29 @@ function minesGame(): Game {
     const winElapsed = animate && winStart > 0 ? now - winStart : -1;
     if (winElapsed >= 0 && winElapsed < 650) needsMore = true;
     else winStart = 0;
+    let highlightAlpha = 0;
+    if (highlightStart > 0 && highlightCells.length) {
+      const dur = animate ? 360 : 180;
+      const p = (now - highlightStart) / dur;
+      if (p < 1) {
+        highlightAlpha = animate ? Math.sin(p * Math.PI) : 0.7;
+        needsMore = true;
+      } else {
+        highlightStart = 0;
+        highlightCells = [];
+      }
+    }
     const pitch = bRect.width / side;
+    const rawDetail = pitch <= 9 ? 0 : pitch >= 15 ? 1 : (pitch - 9) / 6;
+    const targetDetail = rawDetail * rawDetail * (3 - 2 * rawDetail);
+    if (!animate) {
+      detailVis = targetDetail;
+    } else if (Math.abs(targetDetail - detailVis) > 0.004) {
+      detailVis += (targetDetail - detailVis) * (1 - Math.exp(-16 * dt));
+      needsMore = true;
+    } else {
+      detailVis = targetDetail;
+    }
     const ox = bRect.left - vRect.left + shakeOffset;
     const oy = bRect.top - vRect.top;
     const c0 = Math.max(0, Math.floor(-ox / pitch));
@@ -653,12 +693,17 @@ function minesGame(): Game {
         else if (open || mine) ctx.fillStyle = cSurface;
         else ctx.fillStyle = i === hoverTile && !game.over ? cSelected : cMatch;
         fillRounded(ctx, x, y, size, size, isCovered ? radius : 0);
-        if (pitch >= 7) {
-          if (iconScale !== 1) {
+        if (detailVis > 0.01) {
+          const dScale = iconScale * (0.68 + 0.32 * detailVis);
+          const needTransform = dScale !== 1 || detailVis < 0.999;
+          if (needTransform) {
             ctx.save();
-            ctx.translate(cx, cy);
-            ctx.scale(iconScale, iconScale);
-            ctx.translate(-cx, -cy);
+            ctx.globalAlpha = tileAlpha * detailVis;
+            if (dScale !== 1) {
+              ctx.translate(cx, cy);
+              ctx.scale(dScale, dScale);
+              ctx.translate(-cx, -cy);
+            }
           }
           if (wrong) {
             const s = size * 0.24;
@@ -716,9 +761,26 @@ function minesGame(): Game {
               ctx.fillText(String(n), cx, cy + size * 0.03);
             }
           }
-          if (iconScale !== 1) ctx.restore();
+          if (needTransform) ctx.restore();
         }
         if (tileScale !== 1 || tileAlpha !== 1) ctx.restore();
+        if (highlightAlpha > 0 && highlightCells.includes(i) && isCovered) {
+          ctx.save();
+          ctx.globalAlpha = 0.28 * highlightAlpha;
+          ctx.fillStyle = cAccent;
+          fillRounded(ctx, x, y, size, size, radius);
+          ctx.globalAlpha = 0.85 * highlightAlpha;
+          ctx.strokeStyle = cAccent;
+          ctx.lineWidth = Math.max(1.5, Math.min(2.5, size * 0.07));
+          if (radius > 0.5) {
+            ctx.beginPath();
+            ctx.roundRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2), Math.max(0, radius - 0.5));
+            ctx.stroke();
+          } else {
+            ctx.strokeRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2));
+          }
+          ctx.restore();
+        }
         if (showFocus && i === focus) {
           ctx.strokeStyle = cAccent;
           ctx.lineWidth = 2;
