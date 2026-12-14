@@ -40,6 +40,11 @@ function nonogramGame(): Game {
   let hoverRow = -1;
   let hoverCol = -1;
 
+  // Remember last random generator preferences
+  let randSize: Nonogram.Size = game.puzzle.size;
+  let randColors = game.puzzle.mode === 'color' ? Math.max(2, game.puzzle.palette.length) : 3;
+  let randDensity: Nonogram.Density = Nonogram.parseRandomId(game.puzzle.id)?.density ?? 'medium';
+
   // DOM caches rebuilt when puzzle changes
   let renderedPuzzleId = '';
   const cellEls: HTMLButtonElement[] = [];
@@ -163,8 +168,10 @@ function nonogramGame(): Game {
   }
 
   function onWin() {
-    solvedIds.add(game.puzzle.id);
-    saveSolved();
+    if (!Nonogram.isRandomPuzzle(game.puzzle.id)) {
+      solvedIds.add(game.puzzle.id);
+      saveSolved();
+    }
     tone(523.25, 0);
     tone(659.25, 0.1);
     tone(783.99, 0.2);
@@ -605,11 +612,121 @@ function nonogramGame(): Game {
     label('nonoZoom', zoom > 1 ? mineText[locale()].fit : mineText[locale()].zoom);
   }
 
-  button('nonoMono').onclick = () => switchMode('mono');
-  button('nonoColor').onclick = () => switchMode('color');
+  function startRandom(mode = game.puzzle.mode, size = randSize, colorCount = randColors, density = randDensity) {
+    randSize = size;
+    if (mode === 'color') randColors = colorCount;
+    randDensity = density;
+    const puzzle = Nonogram.generateRandomPuzzle({ mode, size, colorCount, density });
+    selectPuzzle(puzzle);
+  }
+
+  function openRandomDialog() {
+    const m = text();
+    modal(m.randomTitle);
+    let pickMode: Nonogram.Mode = game.puzzle.mode;
+    let pickSize: Nonogram.Size = randSize;
+    let pickColors = randColors;
+    let pickDensity: Nonogram.Density = randDensity;
+
+    const form = document.createElement('div');
+    form.className = 'nono-rand-form';
+    content.append(form);
+
+    function drawForm() {
+      form.replaceChildren();
+
+      const addGroup = <T,>(
+        labelText: string,
+        items: readonly { value: T; label: string }[],
+        current: T,
+        onPick: (v: T) => void
+      ) => {
+        const group = document.createElement('div');
+        group.className = 'nono-rand-group';
+        const lbl = document.createElement('div');
+        lbl.className = 'nono-rand-label';
+        lbl.textContent = labelText;
+        const row = document.createElement('div');
+        row.className = 'nono-rand-options';
+        for (const it of items) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = it.label;
+          b.setAttribute('aria-pressed', String(it.value === current));
+          b.onclick = () => { onPick(it.value); drawForm(); };
+          row.append(b);
+        }
+        group.append(lbl, row);
+        form.append(group);
+      };
+
+      addGroup<Nonogram.Mode>(
+        m.mono + ' / ' + m.color,
+        [
+          { value: 'mono', label: m.mono },
+          { value: 'color', label: m.color },
+        ],
+        pickMode,
+        v => { pickMode = v; }
+      );
+
+      addGroup<Nonogram.Size>(
+        m.randomSize,
+        [
+          { value: 5, label: '5×5' },
+          { value: 10, label: '10×10' },
+          { value: 15, label: '15×15' },
+        ],
+        pickSize,
+        v => { pickSize = v; }
+      );
+
+      if (pickMode === 'color') {
+        addGroup<number>(
+          m.randomColors,
+          [2, 3, 4, 5].map(n => ({ value: n, label: m.colorCountLabel.replace('{n}', String(n)) })),
+          pickColors,
+          v => { pickColors = v; }
+        );
+      }
+
+      addGroup<Nonogram.Density>(
+        m.randomDensity,
+        [
+          { value: 'light', label: m.densityLight },
+          { value: 'medium', label: m.densityMedium },
+          { value: 'dense', label: m.densityDense },
+        ],
+        pickDensity,
+        v => { pickDensity = v; }
+      );
+
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'primary';
+      go.textContent = m.generateNow;
+      go.onclick = () => startRandom(pickMode, pickSize, pickColors, pickDensity);
+      form.append(go);
+    }
+
+    drawForm();
+  }
+
+  button('nonoMono').onclick = () => {
+    if (Nonogram.isRandomPuzzle(game.puzzle.id)) startRandom('mono');
+    else switchMode('mono');
+  };
+  button('nonoColor').onclick = () => {
+    if (Nonogram.isRandomPuzzle(game.puzzle.id)) startRandom('color');
+    else switchMode('color');
+  };
   button('nonoPicker').onclick = openGallery;
   button('nonoGalleryBtn').onclick = openGallery;
-  button('nonoNext').onclick = () => selectPuzzle(nextPuzzleInMode(game.puzzle.mode));
+  button('nonoRandomBtn').onclick = openRandomDialog;
+  button('nonoNext').onclick = () => {
+    if (Nonogram.isRandomPuzzle(game.puzzle.id)) startRandom(game.puzzle.mode);
+    else selectPuzzle(nextPuzzleInMode(game.puzzle.mode));
+  };
   button('nonoFill').onclick = () => { tool = 'fill'; render(); };
   button('nonoCross').onclick = () => { tool = 'cross'; render(); };
   button('nonoUndo').onclick = doUndo;
@@ -640,6 +757,7 @@ function nonogramGame(): Game {
 
     const p = game.puzzle;
     const isColor = p.mode === 'color';
+    const isRandom = Nonogram.isRandomPuzzle(p.id);
     const puzzleIndex = Nonogram.PUZZLES.indexOf(p) + 1;
     const isSolved = game.won || solvedIds.has(p.id);
 
@@ -653,7 +771,7 @@ function nonogramGame(): Game {
     button('nonoColor').setAttribute('aria-pressed', String(isColor));
 
     get('#nonoPicker span').textContent = `${m.gallery} · ${solvedIds.size}/${Nonogram.PUZZLES.length}`;
-    get('#nonoPuzzleTitle').textContent = isSolved ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
+    get('#nonoPuzzleTitle').textContent = (isRandom || isSolved) ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
     label('nonoBoard', m.title);
     label('nonoPause', t.pause);
     label('nonoOptions', m.settings);
@@ -686,7 +804,8 @@ function nonogramGame(): Game {
     button('nonoReset').disabled = !game.hasProgress();
 
     get('#nonoGalleryBtn span').textContent = m.gallery;
-    get('#nonoNext span').textContent = m.nextPuzzle;
+    get('#nonoRandomBtn span').textContent = m.random;
+    get('#nonoNext span').textContent = isRandom ? m.randomAnother : m.nextPuzzle;
 
     renderPalette();
 

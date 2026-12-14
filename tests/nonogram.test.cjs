@@ -120,3 +120,63 @@ test('serialization round-trips progress and rejects corrupted saves', () => {
   assert.equal(N.Game.restore({ puzzleId: 'nonexistent', cells: [] }, N.findPuzzle), null);
   assert.equal(N.Game.restore({ puzzleId: duck.id, cells: [99] }, N.findPuzzle), null);
 });
+
+test('random nonogram generator produces valid deterministic mono and color puzzles and survives save/restore', () => {
+  const configs = [
+    { mode: 'mono', size: 5, density: 'light', seed: 101 },
+    { mode: 'mono', size: 10, density: 'medium', seed: 202 },
+    { mode: 'mono', size: 15, density: 'dense', seed: 303 },
+    { mode: 'color', size: 5, colorCount: 2, density: 'light', seed: 404 },
+    { mode: 'color', size: 10, colorCount: 4, density: 'medium', seed: 505 },
+    { mode: 'color', size: 15, colorCount: 5, density: 'dense', seed: 606 },
+  ];
+
+  for (const cfg of configs) {
+    const p1 = N.generateRandomPuzzle(cfg);
+    const p2 = N.findPuzzle(p1.id);
+    assert.ok(p2, `findPuzzle should resolve random id ${p1.id}`);
+    assert.equal(N.isRandomPuzzle(p1.id), true);
+    assert.deepEqual(JSON.parse(JSON.stringify(p2.rows)), JSON.parse(JSON.stringify(p1.rows)));
+    assert.equal(p1.rows.length, cfg.size);
+    for (const row of p1.rows) assert.equal(row.length, cfg.size);
+
+    const decoded = N.decodeGrid(p1);
+    // Every row and column has at least one filled cell
+    for (let r = 0; r < cfg.size; r++) {
+      let has = false;
+      for (let c = 0; c < cfg.size; c++) if (decoded[r * cfg.size + c] > 0) has = true;
+      assert.ok(has, `random puzzle ${p1.id} row ${r} is empty`);
+    }
+    for (let c = 0; c < cfg.size; c++) {
+      let has = false;
+      for (let r = 0; r < cfg.size; r++) if (decoded[r * cfg.size + c] > 0) has = true;
+      assert.ok(has, `random puzzle ${p1.id} col ${c} is empty`);
+    }
+    // Multicolor puzzles use every palette color at least once
+    if (cfg.mode === 'color') {
+      assert.equal(p1.palette.length, cfg.colorCount);
+      for (let color = 1; color <= cfg.colorCount; color++) {
+        assert.ok(decoded.includes(color), `random puzzle ${p1.id} missing color ${color}`);
+      }
+    }
+
+    // Save and restore random game seamlessly via findPuzzle
+    const game = new N.Game(p1);
+    game.setCell(0, 1, false);
+    const restored = N.Game.restore(JSON.parse(JSON.stringify(game.toJSON())), N.findPuzzle);
+    assert.ok(restored);
+    assert.equal(restored.puzzle.id, p1.id);
+    assert.equal(restored.cells[0], 1);
+
+    // Full solution wins
+    const full = new N.Game(p1);
+    full.applyBatch(decoded.map((value, index) => ({ index, value })).filter(e => e.value > 0), false);
+    assert.equal(full.won, true);
+  }
+
+  // Invalid random IDs rejected cleanly
+  assert.equal(N.findPuzzle('rand:invalid:10:1:m:1'), undefined);
+  assert.equal(N.findPuzzle('rand:mono:10:3:m:1'), undefined);
+  assert.equal(N.findPuzzle('rand:color:10:1:m:1'), undefined);
+});
+

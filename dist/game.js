@@ -2131,6 +2131,366 @@ var Nonogram;
         }
     }
     Nonogram.Game = Game;
+    const RANDOM_PALETTE = [
+        { code: '1', hex: '#e5484d' }, // Red
+        { code: '2', hex: '#2b7de9' }, // Blue
+        { code: '3', hex: '#f5c418' }, // Yellow
+        { code: '4', hex: '#2da44e' }, // Green
+        { code: '5', hex: '#8e4ec6' }, // Purple
+    ];
+    const MONO_PALETTE = [{ code: '#', hex: '#2c3e50' }];
+    function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+            a = (a + 0x6d2b79f5) >>> 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+    const DENSITY_TARGET = {
+        light: 0.44,
+        medium: 0.56,
+        dense: 0.68,
+    };
+    /**
+     * Fast single-line DP constraint propagator supporting both monochrome and multicolor clues.
+     * Returns a bitmask of possible states per cell: bit 0 = empty, bit c = color c (1..K).
+     */
+    function deduceLine(known, clues, numColors) {
+        const n = known.length;
+        const m = clues.length;
+        const allMask = (1 << (numColors + 1)) - 1;
+        const allowed = known.map(v => {
+            if (v === Nonogram.CROSS)
+                return 1;
+            if (v > 0)
+                return 1 << v;
+            return allMask;
+        });
+        // canEmpty[i]: cell i can be empty
+        // canColor[c][i]: cell i can be color c
+        // prefixEmpty[i]: number of cells in [0..i) that CANNOT be empty
+        const noEmptyPrefix = new Int32Array(n + 1);
+        for (let i = 0; i < n; i++)
+            noEmptyPrefix[i + 1] = noEmptyPrefix[i] + ((allowed[i] & 1) ? 0 : 1);
+        const canPlaceRun = (c, start, len) => {
+            const bit = 1 << c;
+            for (let i = start; i < start + len; i++) {
+                if ((allowed[i] & bit) === 0)
+                    return false;
+            }
+            return true;
+        };
+        // Forward DP: fwd[k][i] = true if first k clues can be placed within [0..i)
+        const fwd = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1));
+        fwd[0][0] = 1;
+        for (let i = 1; i <= n; i++) {
+            if (noEmptyPrefix[i] === 0)
+                fwd[0][i] = 1;
+        }
+        for (let k = 1; k <= m; k++) {
+            const clue = clues[k - 1];
+            const prevSame = k > 1 && clues[k - 2].color === clue.color;
+            const gap = prevSame ? 1 : 0;
+            for (let end = clue.count; end <= n; end++) {
+                // Option 1: cell end-1 is empty
+                if ((allowed[end - 1] & 1) && fwd[k][end - 1]) {
+                    fwd[k][end] = 1;
+                    continue;
+                }
+                // Option 2: clue k-1 ends exactly at end-1 (occupying [start..end))
+                const start = end - clue.count;
+                if (start < gap)
+                    continue;
+                if (gap === 1 && (allowed[start - 1] & 1) === 0)
+                    continue;
+                if (fwd[k - 1][start - gap] && canPlaceRun(clue.color, start, clue.count)) {
+                    fwd[k][end] = 1;
+                }
+            }
+        }
+        if (!fwd[m][n])
+            return null;
+        // Backward DP: bwd[k][i] = true if clues [k..m) can be placed within [i..n)
+        const bwd = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1));
+        bwd[m][n] = 1;
+        for (let i = n - 1; i >= 0; i--) {
+            if ((allowed[i] & 1) && bwd[m][i + 1])
+                bwd[m][i] = 1;
+        }
+        for (let k = m - 1; k >= 0; k--) {
+            const clue = clues[k];
+            const nextSame = k + 1 < m && clues[k + 1].color === clue.color;
+            const gap = nextSame ? 1 : 0;
+            for (let start = n - clue.count; start >= 0; start--) {
+                if ((allowed[start] & 1) && bwd[k][start + 1]) {
+                    bwd[k][start] = 1;
+                    continue;
+                }
+                const end = start + clue.count;
+                if (end + gap > n)
+                    continue;
+                if (gap === 1 && (allowed[end] & 1) === 0)
+                    continue;
+                if (bwd[k + 1][end + gap] && canPlaceRun(clue.color, start, clue.count)) {
+                    bwd[k][start] = 1;
+                }
+            }
+        }
+        // Collect valid state bitmasks across all valid placements
+        const out = new Array(n).fill(0);
+        // Empty cells: cell i can be empty if some k has fwd[k][i] && bwd[k][i+1]
+        for (let i = 0; i < n; i++) {
+            if ((allowed[i] & 1) === 0)
+                continue;
+            for (let k = 0; k <= m; k++) {
+                if (fwd[k][i] && bwd[k][i + 1]) {
+                    out[i] = out[i] | 1;
+                    break;
+                }
+            }
+        }
+        // Colored runs: clue k placed at [start..end)
+        for (let k = 0; k < m; k++) {
+            const clue = clues[k];
+            const prevSame = k > 0 && clues[k - 1].color === clue.color;
+            const nextSame = k + 1 < m && clues[k + 1].color === clue.color;
+            const preGap = prevSame ? 1 : 0;
+            const postGap = nextSame ? 1 : 0;
+            const bit = 1 << clue.color;
+            for (let start = preGap; start + clue.count + postGap <= n; start++) {
+                const end = start + clue.count;
+                if (preGap === 1 && (allowed[start - 1] & 1) === 0)
+                    continue;
+                if (postGap === 1 && (allowed[end] & 1) === 0)
+                    continue;
+                if (!fwd[k][start - preGap] || !bwd[k + 1][end + postGap])
+                    continue;
+                if (!canPlaceRun(clue.color, start, clue.count))
+                    continue;
+                for (let i = start; i < end; i++)
+                    out[i] = out[i] | bit;
+            }
+        }
+        return out;
+    }
+    /**
+     * Measure how many cells can be deduced purely by iterative row/column line propagation.
+     * Returns a ratio in [0, 1].
+     */
+    function lineSolvability(grid, width, height, numColors) {
+        const { rowClues, colClues } = computeAllClues(grid, width, height);
+        const board = new Array(width * height).fill(Nonogram.EMPTY);
+        let knownCount = 0;
+        let changed = true;
+        let passes = 0;
+        while (changed && passes < 40) {
+            changed = false;
+            passes++;
+            for (let r = 0; r < height; r++) {
+                const line = [];
+                for (let c = 0; c < width; c++)
+                    line.push(board[r * width + c]);
+                const masks = deduceLine(line, rowClues[r], numColors);
+                if (!masks)
+                    return 0;
+                for (let c = 0; c < width; c++) {
+                    const idx = r * width + c;
+                    if (board[idx] !== Nonogram.EMPTY)
+                        continue;
+                    const m = masks[c];
+                    if (m > 0 && (m & (m - 1)) === 0) {
+                        const bitPos = Math.round(Math.log2(m));
+                        board[idx] = bitPos === 0 ? Nonogram.CROSS : bitPos;
+                        knownCount++;
+                        changed = true;
+                    }
+                }
+            }
+            for (let c = 0; c < width; c++) {
+                const line = [];
+                for (let r = 0; r < height; r++)
+                    line.push(board[r * width + c]);
+                const masks = deduceLine(line, colClues[c], numColors);
+                if (!masks)
+                    return 0;
+                for (let r = 0; r < height; r++) {
+                    const idx = r * width + c;
+                    if (board[idx] !== Nonogram.EMPTY)
+                        continue;
+                    const m = masks[r];
+                    if (m > 0 && (m & (m - 1)) === 0) {
+                        const bitPos = Math.round(Math.log2(m));
+                        board[idx] = bitPos === 0 ? Nonogram.CROSS : bitPos;
+                        knownCount++;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return knownCount / (width * height);
+    }
+    Nonogram.lineSolvability = lineSolvability;
+    function generateCandidateGrid(size, colorCount, density, rand) {
+        const target = DENSITY_TARGET[density];
+        const grid = new Array(size * size).fill(0);
+        const symmetric = rand() < 0.35;
+        // 1. Seed initial blobs with slight spatial coherence
+        for (let r = 0; r < size; r++) {
+            const colLimit = symmetric ? Math.ceil(size / 2) : size;
+            for (let c = 0; c < colLimit; c++) {
+                const left = c > 0 ? grid[r * size + c - 1] : 0;
+                const up = r > 0 ? grid[(r - 1) * size + c] : 0;
+                const neighborBoost = (left > 0 ? 0.14 : -0.05) + (up > 0 ? 0.14 : -0.05);
+                const p = Math.min(0.88, Math.max(0.12, target + neighborBoost));
+                let val = 0;
+                if (rand() < p) {
+                    if (colorCount === 1) {
+                        val = 1;
+                    }
+                    else if (left > 0 && rand() < 0.55) {
+                        val = left;
+                    }
+                    else if (up > 0 && rand() < 0.55) {
+                        val = up;
+                    }
+                    else {
+                        val = 1 + Math.floor(rand() * colorCount);
+                    }
+                }
+                grid[r * size + c] = val;
+                if (symmetric)
+                    grid[r * size + (size - 1 - c)] = val;
+            }
+        }
+        // 2. Ensure no completely empty rows or columns
+        for (let r = 0; r < size; r++) {
+            let has = false;
+            for (let c = 0; c < size; c++)
+                if (grid[r * size + c] > 0) {
+                    has = true;
+                    break;
+                }
+            if (!has) {
+                const c = Math.floor(rand() * size);
+                grid[r * size + c] = 1 + Math.floor(rand() * colorCount);
+            }
+        }
+        for (let c = 0; c < size; c++) {
+            let has = false;
+            for (let r = 0; r < size; r++)
+                if (grid[r * size + c] > 0) {
+                    has = true;
+                    break;
+                }
+            if (!has) {
+                const r = Math.floor(rand() * size);
+                grid[r * size + c] = 1 + Math.floor(rand() * colorCount);
+            }
+        }
+        // 3. Ensure every requested color appears at least once
+        if (colorCount > 1) {
+            const counts = new Array(colorCount + 1).fill(0);
+            for (const v of grid)
+                counts[v]++;
+            for (let color = 1; color <= colorCount; color++) {
+                if (counts[color] === 0) {
+                    // Pick a filled cell (preferring most abundant color) to recolor
+                    const idx = Math.floor(rand() * grid.length);
+                    grid[idx] = color;
+                }
+            }
+        }
+        return grid;
+    }
+    function formatRandomId(spec) {
+        const d = spec.density[0]; // l | m | d
+        return `rand:${spec.mode}:${spec.size}:${spec.colorCount}:${d}:${spec.seed >>> 0}`;
+    }
+    Nonogram.formatRandomId = formatRandomId;
+    function parseRandomId(id) {
+        if (!id.startsWith('rand:'))
+            return null;
+        const parts = id.split(':');
+        if (parts.length !== 6)
+            return null;
+        const mode = parts[1];
+        const size = Number(parts[2]);
+        const colorCount = Number(parts[3]);
+        const dChar = parts[4];
+        const seed = Number(parts[5]);
+        if (mode !== 'mono' && mode !== 'color')
+            return null;
+        if (size !== 5 && size !== 10 && size !== 15)
+            return null;
+        if (!Number.isInteger(colorCount) || colorCount < 1 || colorCount > 5)
+            return null;
+        if (mode === 'mono' && colorCount !== 1)
+            return null;
+        if (mode === 'color' && colorCount < 2)
+            return null;
+        const density = dChar === 'l' ? 'light' : dChar === 'm' ? 'medium' : dChar === 'd' ? 'dense' : null;
+        if (!density)
+            return null;
+        if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
+            return null;
+        return { mode, size, colorCount, density, seed };
+    }
+    Nonogram.parseRandomId = parseRandomId;
+    function generateRandomPuzzle(options) {
+        const mode = options.mode;
+        const size = options.size;
+        const colorCount = mode === 'mono' ? 1 : Math.min(5, Math.max(2, options.colorCount ?? 3));
+        const density = options.density ?? 'medium';
+        const seed = (options.seed ?? Math.floor(Math.random() * 0xffffffff)) >>> 0;
+        const spec = { mode, size, colorCount, density, seed };
+        const rand = mulberry32(seed);
+        const attempts = size === 5 ? 24 : size === 10 ? 18 : 8;
+        let bestGrid = null;
+        let bestScore = -1;
+        for (let a = 0; a < attempts; a++) {
+            const candidate = generateCandidateGrid(size, colorCount, density, rand);
+            const score = lineSolvability(candidate, size, size, colorCount);
+            if (score > bestScore) {
+                bestScore = score;
+                bestGrid = candidate;
+            }
+            if (score >= 1)
+                break;
+        }
+        const palette = mode === 'mono' ? MONO_PALETTE : RANDOM_PALETTE.slice(0, colorCount);
+        const grid = bestGrid;
+        const rows = [];
+        for (let r = 0; r < size; r++) {
+            let line = '';
+            for (let c = 0; c < size; c++) {
+                const v = grid[r * size + c];
+                line += v === 0 ? '.' : palette[v - 1].code;
+            }
+            rows.push(line);
+        }
+        const tag = String(seed % 10000).padStart(4, '0');
+        return {
+            id: formatRandomId(spec),
+            mode,
+            size,
+            category: 'random',
+            names: {
+                'zh-CN': `随机图案 #${tag}`,
+                'zh-TW': `隨機圖案 #${tag}`,
+                en: `Random #${tag}`,
+                ja: `ランダム #${tag}`,
+            },
+            palette,
+            rows,
+        };
+    }
+    Nonogram.generateRandomPuzzle = generateRandomPuzzle;
+    function isRandomPuzzle(id) {
+        return id.startsWith('rand:');
+    }
+    Nonogram.isRandomPuzzle = isRandomPuzzle;
 })(Nonogram || (Nonogram = {}));
 var Nonogram;
 (function (Nonogram) {
@@ -3231,7 +3591,11 @@ var Nonogram;
         },
     ];
     function findPuzzle(id) {
-        return Nonogram.PUZZLES.find(p => p.id === id);
+        const builtIn = Nonogram.PUZZLES.find(p => p.id === id);
+        if (builtIn)
+            return builtIn;
+        const spec = Nonogram.parseRandomId(id);
+        return spec ? Nonogram.generateRandomPuzzle(spec) : undefined;
     }
     Nonogram.findPuzzle = findPuzzle;
 })(Nonogram || (Nonogram = {}));
@@ -3253,7 +3617,7 @@ function detectLanguage(preferences) {
     return 'en';
 }
 const english = {
-    brand: 'Mountain Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
+    brand: 'Logic Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
     intro: 'Place the digits 1 to 9 so each appears just once in every row, column and box.', play: 'Play now', language: 'Language', auto: 'Browser default', theme: 'Theme',
     appearance: 'Appearance', modeAuto: 'System', modeLight: 'Light', modeDark: 'Dark', modeCustom: 'Custom',
     defaultColor: 'Default color', lightDefault: 'Light palette', darkDefault: 'Dark palette', customColor: 'Custom',
@@ -3301,7 +3665,7 @@ const english = {
 const messages = {
     en: english,
     'zh-CN': {
-        brand: '山间游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
+        brand: '逻辑游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
         intro: '在九宫格中填入 1 至 9，让每行、每列和每宫的数字都不重复。', play: '开始游戏', language: '语言', auto: '跟随浏览器', theme: '主题',
         appearance: '外观模式', modeAuto: '跟随系统', modeLight: '浅色', modeDark: '深色', modeCustom: '自定义',
         defaultColor: '默认颜色', lightDefault: '浅色默认色', darkDefault: '深色默认色', customColor: '自定义',
@@ -3347,7 +3711,7 @@ const messages = {
         storage: '当前只能在本标签页保留进度。'
     },
     'zh-TW': {
-        brand: '山間遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
+        brand: '邏輯遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
         intro: '在九宮格中填入 1 至 9，讓每一橫列、直行和宮內的數字都不重複。', play: '開始遊戲', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
         appearance: '外觀模式', modeAuto: '跟隨系統', modeLight: '淺色', modeDark: '深色', modeCustom: '自訂',
         defaultColor: '預設顏色', lightDefault: '淺色預設色', darkDefault: '深色預設色', customColor: '自訂',
@@ -3393,7 +3757,7 @@ const messages = {
         storage: '目前只能在這個分頁保留進度。'
     },
     ja: {
-        brand: '山のゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
+        brand: 'ロジックゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
         intro: '各行、各列、各ブロックに 1 から 9 までの数字を一度ずつ入れましょう。', play: 'プレイする', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
         appearance: '外観モード', modeAuto: 'システム', modeLight: 'ライト', modeDark: 'ダーク', modeCustom: 'カスタム',
         defaultColor: 'デフォルト色', lightDefault: 'ライトの配色', darkDefault: 'ダークの配色', customColor: 'カスタム',
@@ -3603,7 +3967,7 @@ function hintFrame(h, stage, t, at) {
 }
 const mineText = {
     'zh-CN': {
-        title: '无猜扫雷', intro: '从数字推断雷的位置，翻开所有安全格。每一局都能靠推理通关。',
+        title: '经典扫雷', intro: '从数字推断雷的位置，翻开所有安全格。每一局都能靠推理通关。',
         normal: '普通', expert: '专家', dig: '翻开', flag: '插旗', flags: '剩余旗数', progress: '已翻开',
         mine: '地雷', closed: '未翻开', marked: '已插旗', wrong: '标错了',
         ready: '任选一格开始', playing: '寻找安全格', win: '成功排雷！', loss: '踩到雷了', guess: '猜格触雷',
@@ -3623,7 +3987,7 @@ const mineText = {
         modes: '普通模式按原雷区判定。专家模式首点后，只要存在符合已知数字和总雷数的排法能让目标格有雷，翻开它就会触雷。插旗只是标记，连开也遵守同一规则。'
     },
     'zh-TW': {
-        title: '無猜踩地雷', intro: '從數字推斷地雷的位置，翻開所有安全格。每一局都能靠推理過關。',
+        title: '經典踩地雷', intro: '從數字推斷地雷的位置，翻開所有安全格。每一局都能靠推理過關。',
         normal: '普通', expert: '專家', dig: '翻開', flag: '插旗', flags: '剩餘旗數', progress: '已翻開',
         mine: '地雷', closed: '未翻開', marked: '已插旗', wrong: '標錯了',
         ready: '任選一格開始', playing: '尋找安全格', win: '成功排雷！', loss: '踩到地雷了', guess: '猜格觸雷',
@@ -3643,7 +4007,7 @@ const mineText = {
         modes: '普通模式按原雷區判定。專家模式首格後，只要存在符合已知數字與地雷總數的排法能讓目標格有雷，翻開它就會觸雷。插旗只是標記，連開也遵守同一規則。'
     },
     en: {
-        title: 'Minesweeper', intro: 'Read the numbers and uncover every safe tile. Every board can be solved without guessing.',
+        title: 'Classic Minesweeper', intro: 'Read the numbers and uncover every safe tile. Every board can be solved without guessing.',
         normal: 'Normal', expert: 'Expert', dig: 'Reveal', flag: 'Flag', flags: 'Flags left', progress: 'Revealed',
         mine: 'Mine', closed: 'Covered', marked: 'Flagged', wrong: 'Wrong flag',
         ready: 'Start on any tile', playing: 'Find safe tiles', win: 'Board cleared!', loss: 'You hit a mine', guess: 'A guess hit a mine',
@@ -3690,6 +4054,17 @@ const nonogramText = {
         mono: '单色',
         color: '多色',
         gallery: '图案库',
+        random: '随机生成',
+        randomTitle: '生成随机数织',
+        randomAnother: '再随机一局',
+        randomSize: '棋盘尺寸',
+        randomColors: '颜色数量',
+        randomDensity: '填充密度',
+        densityLight: '稀疏',
+        densityMedium: '适中',
+        densityDense: '密集',
+        generateNow: '立即生成',
+        colorCountLabel: '{n} 色',
         nextPuzzle: '下一幅',
         allSizes: '全部尺寸',
         solved: '已解开',
@@ -3725,6 +4100,17 @@ const nonogramText = {
         mono: '單色',
         color: '多色',
         gallery: '圖案庫',
+        random: '隨機生成',
+        randomTitle: '生成隨機數織',
+        randomAnother: '再隨機一局',
+        randomSize: '棋盤尺寸',
+        randomColors: '顏色數量',
+        randomDensity: '填充密度',
+        densityLight: '稀疏',
+        densityMedium: '適中',
+        densityDense: '密集',
+        generateNow: '立即生成',
+        colorCountLabel: '{n} 色',
         nextPuzzle: '下一幅',
         allSizes: '全部尺寸',
         solved: '已解開',
@@ -3760,6 +4146,17 @@ const nonogramText = {
         mono: 'Mono',
         color: 'Color',
         gallery: 'Puzzles',
+        random: 'Random',
+        randomTitle: 'Generate random puzzle',
+        randomAnother: 'New random',
+        randomSize: 'Board size',
+        randomColors: 'Colors',
+        randomDensity: 'Fill density',
+        densityLight: 'Light',
+        densityMedium: 'Medium',
+        densityDense: 'Dense',
+        generateNow: 'Generate',
+        colorCountLabel: '{n} colors',
         nextPuzzle: 'Next',
         allSizes: 'All sizes',
         solved: 'Solved',
@@ -3795,6 +4192,17 @@ const nonogramText = {
         mono: 'モノクロ',
         color: 'カラー',
         gallery: 'パズル一覧',
+        random: 'ランダム生成',
+        randomTitle: 'ランダムパズル生成',
+        randomAnother: 'もう1問生成',
+        randomSize: '盤面サイズ',
+        randomColors: '色数',
+        randomDensity: '塗り密度',
+        densityLight: '少なめ',
+        densityMedium: '標準',
+        densityDense: '多め',
+        generateNow: '生成して開始',
+        colorCountLabel: '{n} 色',
         nextPuzzle: '次の問題',
         allSizes: 'すべて',
         solved: 'クリア済み',
@@ -4244,20 +4652,14 @@ function launch(games) {
             card.className = 'feature panel';
             const copy = document.createElement('div');
             copy.className = 'copy';
-            const category = document.createElement('div');
-            category.className = 'category';
-            category.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>';
-            category.append(game.category());
             const h2 = document.createElement('h2');
             h2.textContent = game.title();
-            const p = document.createElement('p');
-            p.textContent = game.description();
             const link = document.createElement('a');
             link.className = 'play';
             link.href = '#' + game.id;
             link.textContent = game.resumable() ? t.resume : t.play;
             link.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>');
-            copy.append(category, h2, p, link);
+            copy.append(h2, link);
             const art = document.createElement('a');
             art.className = 'art';
             art.href = link.href;
@@ -4286,7 +4688,7 @@ function launch(games) {
         t = messages[locale];
         document.documentElement.lang = locale;
         syncTheme();
-        document.title = current ? current.title() : t.home;
+        document.title = current ? current.title() : t.brand;
         get('#brand').textContent = current?.title() ?? '';
         get('#language span').textContent = languages[locale];
         renderSound();
@@ -5102,6 +5504,10 @@ function nonogramGame() {
     let focus = 0;
     let hoverRow = -1;
     let hoverCol = -1;
+    // Remember last random generator preferences
+    let randSize = game.puzzle.size;
+    let randColors = game.puzzle.mode === 'color' ? Math.max(2, game.puzzle.palette.length) : 3;
+    let randDensity = Nonogram.parseRandomId(game.puzzle.id)?.density ?? 'medium';
     // DOM caches rebuilt when puzzle changes
     let renderedPuzzleId = '';
     const cellEls = [];
@@ -5223,8 +5629,10 @@ function nonogramGame() {
         render();
     }
     function onWin() {
-        solvedIds.add(game.puzzle.id);
-        saveSolved();
+        if (!Nonogram.isRandomPuzzle(game.puzzle.id)) {
+            solvedIds.add(game.puzzle.id);
+            saveSolved();
+        }
         tone(523.25, 0);
         tone(659.25, 0.1);
         tone(783.99, 0.2);
@@ -5669,11 +6077,92 @@ function nonogramGame() {
         button('nonoZoom').setAttribute('aria-pressed', String(zoom > 1));
         label('nonoZoom', zoom > 1 ? mineText[locale()].fit : mineText[locale()].zoom);
     }
-    button('nonoMono').onclick = () => switchMode('mono');
-    button('nonoColor').onclick = () => switchMode('color');
+    function startRandom(mode = game.puzzle.mode, size = randSize, colorCount = randColors, density = randDensity) {
+        randSize = size;
+        if (mode === 'color')
+            randColors = colorCount;
+        randDensity = density;
+        const puzzle = Nonogram.generateRandomPuzzle({ mode, size, colorCount, density });
+        selectPuzzle(puzzle);
+    }
+    function openRandomDialog() {
+        const m = text();
+        modal(m.randomTitle);
+        let pickMode = game.puzzle.mode;
+        let pickSize = randSize;
+        let pickColors = randColors;
+        let pickDensity = randDensity;
+        const form = document.createElement('div');
+        form.className = 'nono-rand-form';
+        content.append(form);
+        function drawForm() {
+            form.replaceChildren();
+            const addGroup = (labelText, items, current, onPick) => {
+                const group = document.createElement('div');
+                group.className = 'nono-rand-group';
+                const lbl = document.createElement('div');
+                lbl.className = 'nono-rand-label';
+                lbl.textContent = labelText;
+                const row = document.createElement('div');
+                row.className = 'nono-rand-options';
+                for (const it of items) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.textContent = it.label;
+                    b.setAttribute('aria-pressed', String(it.value === current));
+                    b.onclick = () => { onPick(it.value); drawForm(); };
+                    row.append(b);
+                }
+                group.append(lbl, row);
+                form.append(group);
+            };
+            addGroup(m.mono + ' / ' + m.color, [
+                { value: 'mono', label: m.mono },
+                { value: 'color', label: m.color },
+            ], pickMode, v => { pickMode = v; });
+            addGroup(m.randomSize, [
+                { value: 5, label: '5×5' },
+                { value: 10, label: '10×10' },
+                { value: 15, label: '15×15' },
+            ], pickSize, v => { pickSize = v; });
+            if (pickMode === 'color') {
+                addGroup(m.randomColors, [2, 3, 4, 5].map(n => ({ value: n, label: m.colorCountLabel.replace('{n}', String(n)) })), pickColors, v => { pickColors = v; });
+            }
+            addGroup(m.randomDensity, [
+                { value: 'light', label: m.densityLight },
+                { value: 'medium', label: m.densityMedium },
+                { value: 'dense', label: m.densityDense },
+            ], pickDensity, v => { pickDensity = v; });
+            const go = document.createElement('button');
+            go.type = 'button';
+            go.className = 'primary';
+            go.textContent = m.generateNow;
+            go.onclick = () => startRandom(pickMode, pickSize, pickColors, pickDensity);
+            form.append(go);
+        }
+        drawForm();
+    }
+    button('nonoMono').onclick = () => {
+        if (Nonogram.isRandomPuzzle(game.puzzle.id))
+            startRandom('mono');
+        else
+            switchMode('mono');
+    };
+    button('nonoColor').onclick = () => {
+        if (Nonogram.isRandomPuzzle(game.puzzle.id))
+            startRandom('color');
+        else
+            switchMode('color');
+    };
     button('nonoPicker').onclick = openGallery;
     button('nonoGalleryBtn').onclick = openGallery;
-    button('nonoNext').onclick = () => selectPuzzle(nextPuzzleInMode(game.puzzle.mode));
+    button('nonoRandomBtn').onclick = openRandomDialog;
+    button('nonoNext').onclick = () => {
+        if (Nonogram.isRandomPuzzle(game.puzzle.id))
+            startRandom(game.puzzle.mode);
+        else
+            selectPuzzle(nextPuzzleInMode(game.puzzle.mode));
+    };
     button('nonoFill').onclick = () => { tool = 'fill'; render(); };
     button('nonoCross').onclick = () => { tool = 'cross'; render(); };
     button('nonoUndo').onclick = doUndo;
@@ -5705,6 +6194,7 @@ function nonogramGame() {
             buildBoardDom();
         const p = game.puzzle;
         const isColor = p.mode === 'color';
+        const isRandom = Nonogram.isRandomPuzzle(p.id);
         const puzzleIndex = Nonogram.PUZZLES.indexOf(p) + 1;
         const isSolved = game.won || solvedIds.has(p.id);
         board.classList.toggle('won', game.won);
@@ -5715,7 +6205,7 @@ function nonogramGame() {
         button('nonoMono').setAttribute('aria-pressed', String(!isColor));
         button('nonoColor').setAttribute('aria-pressed', String(isColor));
         get('#nonoPicker span').textContent = `${m.gallery} · ${solvedIds.size}/${Nonogram.PUZZLES.length}`;
-        get('#nonoPuzzleTitle').textContent = isSolved ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
+        get('#nonoPuzzleTitle').textContent = (isRandom || isSolved) ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
         label('nonoBoard', m.title);
         label('nonoPause', t.pause);
         label('nonoOptions', m.settings);
@@ -5743,7 +6233,8 @@ function nonogramGame() {
         button('nonoHint').disabled = game.won;
         button('nonoReset').disabled = !game.hasProgress();
         get('#nonoGalleryBtn span').textContent = m.gallery;
-        get('#nonoNext span').textContent = m.nextPuzzle;
+        get('#nonoRandomBtn span').textContent = m.random;
+        get('#nonoNext span').textContent = isRandom ? m.randomAnother : m.nextPuzzle;
         renderPalette();
         // Sync row clue states
         for (let r = 0; r < game.height; r++) {

@@ -1104,6 +1104,9 @@ namespace Nonogram {
   ];
 
   export function findPuzzle(id: string): Puzzle | undefined {
-    return PUZZLES.find(p => p.id === id);
+    const builtIn = PUZZLES.find(p => p.id === id);
+    if (builtIn) return builtIn;
+    const spec = parseRandomId(id);
+    return spec ? generateRandomPuzzle(spec) : undefined;
   }
 }

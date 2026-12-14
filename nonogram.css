@@ -186,9 +186,24 @@ body[data-mode=dark] .nono-cell.mono-filled { background:var(--accent) }
 .nono-mode-row button[aria-pressed=true] {
   color:var(--accent); background:var(--wash); box-shadow:inset 0 0 0 2px var(--accent);
 }
-.nono-bottom-actions { display:grid; grid-template-columns:1fr 1.4fr; gap:8px }
-#nonoGalleryBtn { height:calc(var(--size)*.086); border-radius:13px; background:var(--key); color:var(--accent); font-weight:600; gap:6px; font-size:15px }
-#nonoNext { height:calc(var(--size)*.086); font-size:15px }
+.nono-bottom-actions { display:grid; grid-template-columns:1fr 1fr 1.25fr; gap:7px }
+#nonoGalleryBtn, #nonoRandomBtn {
+  height:calc(var(--size)*.086); border-radius:13px; background:var(--key);
+  color:var(--accent); font-weight:600; gap:5px; font-size:14px; padding:0 6px;
+}
+#nonoGalleryBtn svg, #nonoRandomBtn svg { width:17px; height:17px }
+#nonoNext { height:calc(var(--size)*.086); font-size:14px; gap:5px }
+
+/* Random generator modal */
+.nono-rand-form { display:grid; gap:14px }
+.nono-rand-group { display:grid; gap:7px }
+.nono-rand-label { font-size:14px; font-weight:600; color:var(--ink) }
+.nono-rand-options { display:flex; gap:6px; flex-wrap:wrap }
+#content .nono-rand-options button {
+  flex:1; min-width:64px; height:40px; border-radius:10px; font-size:14px; font-weight:600;
+  background:var(--key); color:var(--ink);
+}
+#content .nono-rand-options button[aria-pressed=true] { background:var(--deep); color:white }
 
 /* Gallery modal */
 dialog:has(.nono-gallery) { width:min(94vw, 560px); padding:clamp(14px, 4vw, 24px) }
@@ -247,7 +262,7 @@ dialog:has(.nono-gallery) { width:min(94vw, 560px); padding:clamp(14px, 4vw, 24p
   .nono-tool-row button:hover:not(:disabled),
   .nono-mode-row button:hover:not(:disabled),
   .nono-switch button:hover,
-  #nonoPause:hover, #nonoZoom:hover, #nonoOptions:hover, #nonoGalleryBtn:hover { background:var(--match) }
+  #nonoPause:hover, #nonoZoom:hover, #nonoOptions:hover, #nonoGalleryBtn:hover, #nonoRandomBtn:hover { background:var(--match) }
   #content .nono-card:hover { border-color:var(--accent) }
 }
 
@@ -259,6 +274,6 @@ dialog:has(.nono-gallery) { width:min(94vw, 560px); padding:clamp(14px, 4vw, 24p
   .nono-switch button { height:32px; font-size:14px }
   #nonoPause { width:27px; height:27px }
   .nono-progress { display:none }
-  .nono-mode-row button, #nonoGalleryBtn, #nonoNext { height:42px; font-size:14px }
+  .nono-mode-row button, #nonoGalleryBtn, #nonoRandomBtn, #nonoNext { height:42px; font-size:13px }
   .nono-swatch { width:36px; height:36px }
 }

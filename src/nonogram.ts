@@ -1,7 +1,16 @@
 namespace Nonogram {
   export type Mode = 'mono' | 'color';
   export type Size = 5 | 10 | 15;
-  export type Category = 'animal' | 'food' | 'nature' | 'object' | 'symbol';
+  export type Density = 'light' | 'medium' | 'dense';
+  export type Category = 'animal' | 'food' | 'nature' | 'object' | 'symbol' | 'random';
+
+  export interface RandomSpec {
+    readonly mode: Mode;
+    readonly size: Size;
+    readonly colorCount: number;
+    readonly density: Density;
+    readonly seed: number;
+  }
 
   export interface ColorDef {
     readonly code: string;
@@ -420,5 +429,353 @@ namespace Nonogram {
       game.won = game.checkWin();
       return game;
     }
+  }
+
+  const RANDOM_PALETTE: readonly ColorDef[] = [
+    { code: '1', hex: '#e5484d' }, // Red
+    { code: '2', hex: '#2b7de9' }, // Blue
+    { code: '3', hex: '#f5c418' }, // Yellow
+    { code: '4', hex: '#2da44e' }, // Green
+    { code: '5', hex: '#8e4ec6' }, // Purple
+  ];
+  const MONO_PALETTE: readonly ColorDef[] = [{ code: '#', hex: '#2c3e50' }];
+
+  function mulberry32(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const DENSITY_TARGET: Record<Density, number> = {
+    light: 0.44,
+    medium: 0.56,
+    dense: 0.68,
+  };
+
+  /**
+   * Fast single-line DP constraint propagator supporting both monochrome and multicolor clues.
+   * Returns a bitmask of possible states per cell: bit 0 = empty, bit c = color c (1..K).
+   */
+  function deduceLine(
+    known: readonly number[],
+    clues: readonly Clue[],
+    numColors: number
+  ): number[] | null {
+    const n = known.length;
+    const m = clues.length;
+    const allMask = (1 << (numColors + 1)) - 1;
+    const allowed: number[] = known.map(v => {
+      if (v === CROSS) return 1;
+      if (v > 0) return 1 << v;
+      return allMask;
+    });
+
+    // canEmpty[i]: cell i can be empty
+    // canColor[c][i]: cell i can be color c
+    // prefixEmpty[i]: number of cells in [0..i) that CANNOT be empty
+    const noEmptyPrefix = new Int32Array(n + 1);
+    for (let i = 0; i < n; i++) noEmptyPrefix[i + 1] = noEmptyPrefix[i]! + ((allowed[i]! & 1) ? 0 : 1);
+
+    const canPlaceRun = (c: number, start: number, len: number): boolean => {
+      const bit = 1 << c;
+      for (let i = start; i < start + len; i++) {
+        if ((allowed[i]! & bit) === 0) return false;
+      }
+      return true;
+    };
+
+    // Forward DP: fwd[k][i] = true if first k clues can be placed within [0..i)
+    const fwd: Uint8Array[] = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1));
+    fwd[0]![0] = 1;
+    for (let i = 1; i <= n; i++) {
+      if (noEmptyPrefix[i] === 0) fwd[0]![i] = 1;
+    }
+
+    for (let k = 1; k <= m; k++) {
+      const clue = clues[k - 1]!;
+      const prevSame = k > 1 && clues[k - 2]!.color === clue.color;
+      const gap = prevSame ? 1 : 0;
+      for (let end = clue.count; end <= n; end++) {
+        // Option 1: cell end-1 is empty
+        if ((allowed[end - 1]! & 1) && fwd[k]![end - 1]) {
+          fwd[k]![end] = 1;
+          continue;
+        }
+        // Option 2: clue k-1 ends exactly at end-1 (occupying [start..end))
+        const start = end - clue.count;
+        if (start < gap) continue;
+        if (gap === 1 && (allowed[start - 1]! & 1) === 0) continue;
+        if (fwd[k - 1]![start - gap] && canPlaceRun(clue.color, start, clue.count)) {
+          fwd[k]![end] = 1;
+        }
+      }
+    }
+
+    if (!fwd[m]![n]) return null;
+
+    // Backward DP: bwd[k][i] = true if clues [k..m) can be placed within [i..n)
+    const bwd: Uint8Array[] = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1));
+    bwd[m]![n] = 1;
+    for (let i = n - 1; i >= 0; i--) {
+      if ((allowed[i]! & 1) && bwd[m]![i + 1]) bwd[m]![i] = 1;
+    }
+    for (let k = m - 1; k >= 0; k--) {
+      const clue = clues[k]!;
+      const nextSame = k + 1 < m && clues[k + 1]!.color === clue.color;
+      const gap = nextSame ? 1 : 0;
+      for (let start = n - clue.count; start >= 0; start--) {
+        if ((allowed[start]! & 1) && bwd[k]![start + 1]) {
+          bwd[k]![start] = 1;
+          continue;
+        }
+        const end = start + clue.count;
+        if (end + gap > n) continue;
+        if (gap === 1 && (allowed[end]! & 1) === 0) continue;
+        if (bwd[k + 1]![end + gap] && canPlaceRun(clue.color, start, clue.count)) {
+          bwd[k]![start] = 1;
+        }
+      }
+    }
+
+    // Collect valid state bitmasks across all valid placements
+    const out = new Array<number>(n).fill(0);
+    // Empty cells: cell i can be empty if some k has fwd[k][i] && bwd[k][i+1]
+    for (let i = 0; i < n; i++) {
+      if ((allowed[i]! & 1) === 0) continue;
+      for (let k = 0; k <= m; k++) {
+        if (fwd[k]![i] && bwd[k]![i + 1]) {
+          out[i] = out[i]! | 1;
+          break;
+        }
+      }
+    }
+    // Colored runs: clue k placed at [start..end)
+    for (let k = 0; k < m; k++) {
+      const clue = clues[k]!;
+      const prevSame = k > 0 && clues[k - 1]!.color === clue.color;
+      const nextSame = k + 1 < m && clues[k + 1]!.color === clue.color;
+      const preGap = prevSame ? 1 : 0;
+      const postGap = nextSame ? 1 : 0;
+      const bit = 1 << clue.color;
+      for (let start = preGap; start + clue.count + postGap <= n; start++) {
+        const end = start + clue.count;
+        if (preGap === 1 && (allowed[start - 1]! & 1) === 0) continue;
+        if (postGap === 1 && (allowed[end]! & 1) === 0) continue;
+        if (!fwd[k]![start - preGap] || !bwd[k + 1]![end + postGap]) continue;
+        if (!canPlaceRun(clue.color, start, clue.count)) continue;
+        for (let i = start; i < end; i++) out[i] = out[i]! | bit;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Measure how many cells can be deduced purely by iterative row/column line propagation.
+   * Returns a ratio in [0, 1].
+   */
+  export function lineSolvability(grid: readonly number[], width: number, height: number, numColors: number): number {
+    const { rowClues, colClues } = computeAllClues(grid, width, height);
+    const board = new Array<number>(width * height).fill(EMPTY);
+    let knownCount = 0;
+    let changed = true;
+    let passes = 0;
+    while (changed && passes < 40) {
+      changed = false;
+      passes++;
+      for (let r = 0; r < height; r++) {
+        const line: number[] = [];
+        for (let c = 0; c < width; c++) line.push(board[r * width + c]!);
+        const masks = deduceLine(line, rowClues[r]!, numColors);
+        if (!masks) return 0;
+        for (let c = 0; c < width; c++) {
+          const idx = r * width + c;
+          if (board[idx] !== EMPTY) continue;
+          const m = masks[c]!;
+          if (m > 0 && (m & (m - 1)) === 0) {
+            const bitPos = Math.round(Math.log2(m));
+            board[idx] = bitPos === 0 ? CROSS : bitPos;
+            knownCount++;
+            changed = true;
+          }
+        }
+      }
+      for (let c = 0; c < width; c++) {
+        const line: number[] = [];
+        for (let r = 0; r < height; r++) line.push(board[r * width + c]!);
+        const masks = deduceLine(line, colClues[c]!, numColors);
+        if (!masks) return 0;
+        for (let r = 0; r < height; r++) {
+          const idx = r * width + c;
+          if (board[idx] !== EMPTY) continue;
+          const m = masks[r]!;
+          if (m > 0 && (m & (m - 1)) === 0) {
+            const bitPos = Math.round(Math.log2(m));
+            board[idx] = bitPos === 0 ? CROSS : bitPos;
+            knownCount++;
+            changed = true;
+          }
+        }
+      }
+    }
+    return knownCount / (width * height);
+  }
+
+  function generateCandidateGrid(
+    size: Size,
+    colorCount: number,
+    density: Density,
+    rand: () => number
+  ): number[] {
+    const target = DENSITY_TARGET[density];
+    const grid = new Array<number>(size * size).fill(0);
+    const symmetric = rand() < 0.35;
+
+    // 1. Seed initial blobs with slight spatial coherence
+    for (let r = 0; r < size; r++) {
+      const colLimit = symmetric ? Math.ceil(size / 2) : size;
+      for (let c = 0; c < colLimit; c++) {
+        const left = c > 0 ? grid[r * size + c - 1]! : 0;
+        const up = r > 0 ? grid[(r - 1) * size + c]! : 0;
+        const neighborBoost = (left > 0 ? 0.14 : -0.05) + (up > 0 ? 0.14 : -0.05);
+        const p = Math.min(0.88, Math.max(0.12, target + neighborBoost));
+        let val = 0;
+        if (rand() < p) {
+          if (colorCount === 1) {
+            val = 1;
+          } else if (left > 0 && rand() < 0.55) {
+            val = left;
+          } else if (up > 0 && rand() < 0.55) {
+            val = up;
+          } else {
+            val = 1 + Math.floor(rand() * colorCount);
+          }
+        }
+        grid[r * size + c] = val;
+        if (symmetric) grid[r * size + (size - 1 - c)] = val;
+      }
+    }
+
+    // 2. Ensure no completely empty rows or columns
+    for (let r = 0; r < size; r++) {
+      let has = false;
+      for (let c = 0; c < size; c++) if (grid[r * size + c]! > 0) { has = true; break; }
+      if (!has) {
+        const c = Math.floor(rand() * size);
+        grid[r * size + c] = 1 + Math.floor(rand() * colorCount);
+      }
+    }
+    for (let c = 0; c < size; c++) {
+      let has = false;
+      for (let r = 0; r < size; r++) if (grid[r * size + c]! > 0) { has = true; break; }
+      if (!has) {
+        const r = Math.floor(rand() * size);
+        grid[r * size + c] = 1 + Math.floor(rand() * colorCount);
+      }
+    }
+
+    // 3. Ensure every requested color appears at least once
+    if (colorCount > 1) {
+      const counts = new Array<number>(colorCount + 1).fill(0);
+      for (const v of grid) counts[v]!++;
+      for (let color = 1; color <= colorCount; color++) {
+        if (counts[color] === 0) {
+          // Pick a filled cell (preferring most abundant color) to recolor
+          const idx = Math.floor(rand() * grid.length);
+          grid[idx] = color;
+        }
+      }
+    }
+    return grid;
+  }
+
+  export function formatRandomId(spec: RandomSpec): string {
+    const d = spec.density[0]; // l | m | d
+    return `rand:${spec.mode}:${spec.size}:${spec.colorCount}:${d}:${spec.seed >>> 0}`;
+  }
+
+  export function parseRandomId(id: string): RandomSpec | null {
+    if (!id.startsWith('rand:')) return null;
+    const parts = id.split(':');
+    if (parts.length !== 6) return null;
+    const mode = parts[1];
+    const size = Number(parts[2]);
+    const colorCount = Number(parts[3]);
+    const dChar = parts[4];
+    const seed = Number(parts[5]);
+    if (mode !== 'mono' && mode !== 'color') return null;
+    if (size !== 5 && size !== 10 && size !== 15) return null;
+    if (!Number.isInteger(colorCount) || colorCount < 1 || colorCount > 5) return null;
+    if (mode === 'mono' && colorCount !== 1) return null;
+    if (mode === 'color' && colorCount < 2) return null;
+    const density: Density | null = dChar === 'l' ? 'light' : dChar === 'm' ? 'medium' : dChar === 'd' ? 'dense' : null;
+    if (!density) return null;
+    if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return null;
+    return { mode, size, colorCount, density, seed };
+  }
+
+  export function generateRandomPuzzle(options: {
+    mode: Mode;
+    size: Size;
+    colorCount?: number;
+    density?: Density;
+    seed?: number;
+  }): Puzzle {
+    const mode = options.mode;
+    const size = options.size;
+    const colorCount = mode === 'mono' ? 1 : Math.min(5, Math.max(2, options.colorCount ?? 3));
+    const density: Density = options.density ?? 'medium';
+    const seed = (options.seed ?? Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    const spec: RandomSpec = { mode, size, colorCount, density, seed };
+
+    const rand = mulberry32(seed);
+    const attempts = size === 5 ? 24 : size === 10 ? 18 : 8;
+    let bestGrid: number[] | null = null;
+    let bestScore = -1;
+
+    for (let a = 0; a < attempts; a++) {
+      const candidate = generateCandidateGrid(size, colorCount, density, rand);
+      const score = lineSolvability(candidate, size, size, colorCount);
+      if (score > bestScore) {
+        bestScore = score;
+        bestGrid = candidate;
+      }
+      if (score >= 1) break;
+    }
+
+    const palette = mode === 'mono' ? MONO_PALETTE : RANDOM_PALETTE.slice(0, colorCount);
+    const grid = bestGrid!;
+    const rows: string[] = [];
+    for (let r = 0; r < size; r++) {
+      let line = '';
+      for (let c = 0; c < size; c++) {
+        const v = grid[r * size + c]!;
+        line += v === 0 ? '.' : palette[v - 1]!.code;
+      }
+      rows.push(line);
+    }
+
+    const tag = String(seed % 10000).padStart(4, '0');
+    return {
+      id: formatRandomId(spec),
+      mode,
+      size,
+      category: 'random',
+      names: {
+        'zh-CN': `随机图案 #${tag}`,
+        'zh-TW': `隨機圖案 #${tag}`,
+        en: `Random #${tag}`,
+        ja: `ランダム #${tag}`,
+      },
+      palette,
+      rows,
+    };
+  }
+
+  export function isRandomPuzzle(id: string): boolean {
+    return id.startsWith('rand:');
   }
 }
