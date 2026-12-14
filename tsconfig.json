@@ -28,7 +28,7 @@
     "src/knights.ts", "src/zebra.ts", "src/cryptarithm.ts",
     "src/hints.ts", "src/mines-i18n.ts", "src/hexcells-i18n.ts", "src/nonogram-i18n.ts", "src/puzzles-i18n.ts", "src/clues-i18n.ts",
     "src/knights-i18n.ts", "src/zebra-i18n.ts", "src/cryptarithm-i18n.ts",
-    "src/three-lite.d.ts", "src/cube.ts", "src/cube-i18n.ts",
+    "src/three-lite.d.ts", "src/cube.ts", "src/cube-i18n.ts", "src/cube-solver.ts",
     "src/shell.ts", "src/cube-view.ts", "src/cube-setup.ts", "src/cube-ui.ts",
     "src/puzzle-shell.ts", "src/lightup-ui.ts", "src/tents-ui.ts", "src/loopy-ui.ts", "src/bridges-ui.ts",
     "src/towers-ui.ts", "src/unequal-ui.ts", "src/calcudoku-ui.ts", "src/unruly-ui.ts",

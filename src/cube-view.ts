@@ -12,10 +12,10 @@ namespace Rubik {
   }
 
   export function createView(canvas: HTMLCanvasElement, turn: (move: Move) => void) {
-    const { FACELETS, moveAxis, quarterTurns, layerTurn, rotate } = Rubik;
+    const { facelets, moveAxis, quarterTurns, layerTurn, rotate } = Rubik;
     const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     const scene = new THREE.Scene(), pivot = new THREE.Group();
-    const camera = new THREE.PerspectiveCamera(32, 1, .1, 60);
+    const camera = new THREE.PerspectiveCamera(32, 1, .1, 250);
     const sun = new THREE.DirectionalLight(0xffffff, 2.1);
     sun.position.set(4, 8, 5);
     const fill = new THREE.DirectionalLight(0xdbeaff, 1.1);
@@ -24,29 +24,49 @@ namespace Rubik {
 
     const body = new THREE.RoundedBoxGeometry(.987, .987, .987, 3, .078);
     const plastic = new THREE.MeshStandardMaterial({ color: '#151a23', roughness: .39 });
-    const pieces: THREE.Mesh[] = [];
-    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
-      const piece = new THREE.Mesh(body, plastic);
-      piece.position.set(x, y, z);
-      pieces.push(piece);
-      scene.add(piece);
-    }
+    const pieces: THREE.Mesh[] = [], stickers: THREE.Mesh[] = [], arrows: THREE.Mesh[] = [];
     const shape = stickerShape();
     const materials = colors.map(color => new THREE.MeshStandardMaterial({ color, roughness: .54 }));
-    const stickers = FACELETS.map(({ pos, normal }, index) => {
-      const sticker = new THREE.Mesh(shape, materials[Math.floor(index / 9)]!);
-      const [x, y, z] = normal;
-      sticker.position.set(pos[0] + x * .495, pos[1] + y * .495, pos[2] + z * .495);
-      sticker.lookAt(pos[0] + x, pos[1] + y, pos[2] + z);
-      sticker.userData.index = index;
-      scene.add(sticker);
-      return sticker;
-    });
+    const lightInk = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+    const darkInk = new THREE.MeshStandardMaterial({ color: '#112031' });
+    const path = new THREE.Shape();
+    path.moveTo(0,.29).lineTo(.25,.025).lineTo(.085,.025).lineTo(.085,-.24)
+      .lineTo(-.085,-.24).lineTo(-.085,.025).lineTo(-.25,.025).lineTo(0,.29);
+    const arrowShape = new THREE.ShapeGeometry(path);
+    let n = 3;
+    function rebuild(order: number) {
+      n = order;
+      if (pieces.length) scene.remove(...pieces, ...stickers);
+      pieces.length = stickers.length = arrows.length = 0;
+      const r = (n - 1) / 2;
+      for (let x = -r; x <= r; x++) for (let y = -r; y <= r; y++) for (let z = -r; z <= r; z++) {
+        if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) < r) continue;
+        const piece = new THREE.Mesh(body, plastic);
+        piece.position.set(x, y, z);
+        pieces.push(piece);
+        scene.add(piece);
+      }
+      facelets(n).forEach(({ pos, normal }, index) => {
+        const sticker = new THREE.Mesh(shape, materials[Math.floor(index / (n*n))]!);
+        const [x, y, z] = normal;
+        sticker.position.set(pos[0] + x * .495, pos[1] + y * .495, pos[2] + z * .495);
+        // Match the URFDLB face frames, including the two poles.
+        sticker.rotation.set(-y * Math.PI / 2, z < 0 ? Math.PI : x * Math.PI / 2, 0);
+        sticker.userData.index = index;
+        const arrow = new THREE.Mesh(arrowShape, darkInk);
+        arrow.position.z = .003;
+        sticker.add(arrow);
+        arrows.push(arrow);
+        stickers.push(sticker);
+        scene.add(sticker);
+      });
+      zoom = 1;
+    }
 
     let yaw = .62, pitch = .49, zoom = 1;
     function draw() { renderer.render(scene, camera); }
     function orbit() {
-      const r = 10.9 / (Math.min(1, camera.aspect) * zoom);
+      const r = 10.9 * n / 3 / (Math.min(1, camera.aspect) * zoom);
       camera.position.set(r * Math.sin(yaw) * Math.cos(pitch), r * Math.sin(pitch),
         r * Math.cos(yaw) * Math.cos(pitch));
       camera.lookAt(0, 0, 0);
@@ -71,16 +91,28 @@ namespace Rubik {
     function show(state: State) {
       pivot.rotation.set(0, 0, 0);
       if (pivot.children.length) scene.add(...pivot.children);
-      stickers.forEach((mesh, i) => { mesh.material = materials[state[i]!]!; });
-      draw();
+      const changed = stickers.length !== state.length;
+      if (changed) rebuild(Rubik.orderOf(state));
+      const marked = Rubik.directed(state);
+      stickers.forEach((mesh, i) => {
+        const v = state[i]!, color = v % 6;
+        mesh.material = materials[color]!;
+        const arrow = arrows[i]!;
+        arrow.visible = marked;
+        if (marked) {
+          arrow.material = color === 5 || color === 1 ? lightInk : darkInk;
+          arrow.rotation.z = -Rubik.angle(v) * Math.PI / 2;
+        }
+      });
+      if (changed) orbit(); else draw();
     }
     function animate(move: Move, progress: number) {
-      const { axis, layers } = moveAxis(move);
+      const { axis, layers } = moveAxis(move, n);
       const key = (['x', 'y', 'z'] as const)[axis];
       if (!pivot.children.length) {
         for (const piece of pieces) if (layers.includes(piece.position[key])) pivot.add(piece);
         stickers.forEach((mesh, i) => {
-          if (layers.includes(FACELETS[i]!.pos[axis])) pivot.add(mesh);
+          if (layers.includes(facelets(n)[i]!.pos[axis])) pivot.add(mesh);
         });
       }
       pivot.rotation[key] = quarterTurns(move) * Math.PI / 2 * progress * progress * (3 - 2 * progress);
@@ -98,7 +130,7 @@ namespace Rubik {
     // Compare the swipe with the two possible positive rotation tangents
     // projected at the actual hit point, including perspective foreshortening.
     function swipe(hit: THREE.Intersection, dx: number, dy: number) {
-      const face = FACELETS[hit.object.userData.index as number]!;
+      const face = facelets(n)[hit.object.userData.index as number]!;
       const from = hit.point.clone().project(camera);
       let best = 0, move: Move | undefined;
       for (const axis of [0, 1, 2] as const) {
@@ -109,7 +141,7 @@ namespace Rubik {
         const score = (dx * x + dy * y) / Math.hypot(x, y);
         if (Math.abs(score) > best) {
           best = Math.abs(score);
-          move = layerTurn(axis, face.pos[axis], Math.sign(score));
+          move = layerTurn(axis, face.pos[axis], Math.sign(score), n);
         }
       }
       if (move) turn(move);
@@ -138,7 +170,7 @@ namespace Rubik {
     canvas.ondblclick = e => { if (!pick(e)) reset(); };
     canvas.onwheel = e => {
       e.preventDefault();
-      zoom = Math.max(.72, Math.min(1.48, zoom * Math.exp(-e.deltaY * .001)));
+      zoom = Math.max(.72, Math.min(n > 5 ? 2.5 : 1.48, zoom * Math.exp(-e.deltaY * .001)));
       orbit();
     };
     return { show, animate, reset };

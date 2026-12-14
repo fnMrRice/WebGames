@@ -82,3 +82,74 @@ test('cube: offline cubejs worker solves scrambled and reoriented positions', ()
     assert.ok(cube.isSolved(cube.applyMoves(state, moves(reply.solution))));
   }
 });
+
+test('cube: every order supports all slice depths, wide turns, rotations and directed saves', () => {
+  let seed = 415;
+  const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let n = 2; n <= cube.MAX_ORDER; n++) {
+    const home = cube.solved(n, true);
+    assert.equal(home.length, 6 * n * n);
+    const all = cube.parse(n + 'Rw', n).moves;
+    assert.deepEqual(cube.applyMoves(home, all), cube.applyMoves(home, moves('x')));
+    assert.equal(cube.parse((n+1) + 'Rw', n).ok, false);
+    assert.equal(cube.parse('0L', n).ok, false);
+    const turns = cube.scrambleFor(n, rand);
+    for (let axis = 0; axis < 3; axis++) {
+      for (let i = 0; i < n; i++) {
+        const layer = i - (n-1)/2;
+        const move = cube.layerTurn(axis, layer, 1, n);
+        assert.equal(cube.moveAxis(move,n).layers[0], layer);
+        assert.equal(cube.quarterTurns(move), 1);
+        turns.push(move);
+      }
+    }
+    assert.deepEqual(cube.parse(cube.format(turns),n).moves, turns);
+    const state = cube.applyMoves(home, turns);
+    assert.equal(cube.validate(state), null);
+    assert.equal(cube.validate(state.map(c => c % 6)), null);
+    assert.deepEqual(cube.parseColorString(cube.toColorString(state),n,true), state);
+    assert.deepEqual(cube.applyMoves(state, cube.invert(turns)),home);
+    assert.equal(cube.isSolved(cube.applyMoves(home,moves('x y z'))),true);
+  }
+});
+
+test('cube: arrows affect victory and reject incompatible pieces and fixed center twists', () => {
+  const home = cube.solved(3,true);
+  const twisted = cube.applyMoves(home, moves("(U R L U2 R' L')2"));
+  assert.equal(cube.isSolved(twisted.map(v => v % 6)), true);
+  assert.equal(cube.isSolved(twisted), false);
+  assert.equal(cube.angle(twisted[4]), 2);
+  assert.equal(cube.validate(twisted), null);
+  for (const i of [0,1,4]) {
+    const state = home.slice();
+    state[i] += 6;
+    assert.equal(cube.validate(state), 'direction');
+  }
+  assert.equal(cube.parseColorString('U4'.repeat(24),2,true),null);
+  const even = cube.solved(4,true);
+  even[5] += 6;
+  assert.equal(cube.validate(even),'duplicate');
+});
+
+test('cube: combined offline worker solves from stickers only, including colors already solved', () => {
+  const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
+  const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
+  let reply;
+  const env = { postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + vendor + nx +
+    '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  for (const [n, arrows, alg] of [
+    [2, false, "U F R B' R2"], [3, true, "(U R F R')7"], [3, true, "(U R L U2 R' L')2"],
+    [4, false, "2R"], [4, true, "Rw U2 2B Lw' x 2D F R U B2"],
+    [5, true, "M Rw Fw' 2U 3Rw S2 L' 2F x"], [6, false, "3Rw 2U Fw 2B' R S L2"],
+    [7, true, "3L 2U M S2 3Bw' Fw R' D U L2 B2"],
+  ]) {
+    const state = cube.applyMoves(cube.solved(n,arrows),cube.parse(alg,n).moves);
+    env.onmessage({data:{id:n,state}});
+    assert.equal(reply.id,n);
+    assert.ok(reply.ok,reply.error);
+    const solution = cube.parse(reply.solution,n,100000);
+    assert.ok(solution.ok);
+    assert.ok(cube.isSolved(cube.applyMoves(state,solution.moves)),alg);
+  }
+});

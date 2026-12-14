@@ -19,6 +19,11 @@ const BUNDLES = [
     ],
   },
   {
+    out: 'dist/games/cube-worker.js',
+    files: ['src/cube.ts', 'src/cube-solver.ts'],
+    worker: true,
+  },
+  {
     out: 'dist/games/cube.js',
     files: ['src/cube.ts', 'src/cube-i18n.ts', 'src/cube-view.ts', 'src/cube-setup.ts', 'src/cube-ui.ts'],
   },
@@ -338,5 +343,7 @@ for (const bundle of BUNDLES) {
   }
   const outPath = path.join(ROOT, bundle.out);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, `"use strict";\n${parts.join('\n')}`, 'utf8');
+  const code = `"use strict";\n${parts.join('\n')}`;
+  // A classic script can supply the worker source even when opened via file://.
+  fs.writeFileSync(outPath, bundle.worker ? `function cubeWorkerMain() {\n${code}\nNxSolver.install();\n}\n` : code, 'utf8');
 }
