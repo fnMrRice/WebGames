@@ -3499,6 +3499,7 @@ function sudokuGames() {
     let suggestion = null;
     let alternatives = [];
     let stage = 0;
+    let highlightedNote = 0;
     function selectedCell() {
         return suggestion && suggestion.type !== 'elimination' && stage === 2 ? suggestion.i : game.step.selected;
     }
@@ -3530,7 +3531,11 @@ function sudokuGames() {
     }
     const cells = Array.from({ length: 81 }, (_, i) => {
         const cell = document.createElement('button');
-        cell.onclick = () => select(i);
+        cell.onclick = event => {
+            const noteEl = event.target?.closest('[data-note]');
+            const note = noteEl ? Number(noteEl.dataset.note) : 0;
+            select(i, note);
+        };
         board.append(cell);
         return cell;
     });
@@ -3541,9 +3546,12 @@ function sudokuGames() {
         pad.append(el);
         return el;
     });
-    function select(i) {
+    function select(i, note = 0) {
         tick();
+        const hadHint = !!suggestion;
         suggestion = null;
+        const validNote = note && !game.step.values[i] && (game.step.notes[i] & (1 << note)) ? note : 0;
+        highlightedNote = !hadHint && game.step.selected === i && validNote && highlightedNote === validNote ? 0 : validNote;
         game.step.selected = i;
         game.started = true;
         render();
@@ -3594,6 +3602,10 @@ function sudokuGames() {
     function render() {
         const { notes, values } = game.step;
         const selected = selectedCell();
+        if (highlightedNote && (values[selected] || !(notes[selected] & (1 << highlightedNote)))) {
+            highlightedNote = 0;
+        }
+        const activeDigit = values[selected] || highlightedNote;
         const frame = suggestion && hintFrame(suggestion, stage, t, locationText);
         const pattern = frame?.pattern;
         drawRegions(board, game.entry[4]);
@@ -3640,7 +3652,7 @@ function sudokuGames() {
             }
             if (!pattern && game.rules.peers[selected].includes(i))
                 classes.push('peer');
-            if (!pattern && n && values[selected] === n)
+            if (!pattern && n && activeDigit === n)
                 classes.push('match');
             if (!pattern && selected === i)
                 classes.push('selected');
@@ -3655,8 +3667,9 @@ function sudokuGames() {
                 const marked = Sudoku.bits[display];
                 cell.innerHTML = '<span class="pencil">' + marked.map(num => {
                     const mark = removed.includes(num) ? 'strike' :
-                        (main || other) && pattern?.digits.includes(num) ? 'focus-digit' : '';
-                    return '<span class="' + mark + '" style="grid-area:' + (1 + Math.floor((num - 1) / 3)) + '/' + (1 + (num - 1) % 3) + '">' + num + '</span>';
+                        (main || other) && pattern?.digits.includes(num) ? 'focus-digit' :
+                            !pattern && activeDigit === num ? 'match-digit' : '';
+                    return '<span class="' + mark + '" data-note="' + num + '" style="grid-area:' + (1 + Math.floor((num - 1) / 3)) + '/' + (1 + (num - 1) % 3) + '">' + num + '</span>';
                 }).join('') + '</span>';
                 description = t.notes + ' ' + marked.join(', ');
                 if (removed.length)
@@ -3706,6 +3719,7 @@ function sudokuGames() {
     function startPuzzle(next) {
         game = sessions[variant] = next;
         suggestion = null;
+        highlightedNote = 0;
         last = performance.now();
         closeModal();
         render();
@@ -3935,6 +3949,7 @@ function sudokuGames() {
         render: () => {
             variant = id;
             game = sessions[id];
+            highlightedNote = 0;
             if (!active && game.won) {
                 game = sessions[id] = Session.fresh(level(), game.entry);
                 persist();
@@ -3943,7 +3958,7 @@ function sudokuGames() {
             last = performance.now();
             render();
         },
-        leave: () => { tick(); active = false; suggestion = null; persist(); },
+        leave: () => { tick(); active = false; suggestion = null; highlightedNote = 0; persist(); },
         help: () => {
             modal(t.help);
             const jigsaw = id === 'jigsaw';
