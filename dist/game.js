@@ -5060,10 +5060,13 @@ function minesGame() {
     const saved = read(key);
     const savedPrefs = read(prefsKey);
     let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
-    let tapFlag = isObject(savedPrefs) && savedPrefs.tapFlag === true;
+    let tapFlag = isObject(savedPrefs) && typeof savedPrefs.tapFlag === 'boolean'
+        ? savedPrefs.tapFlag : swapButtons;
     const savePrefs = () => save(prefsKey, { swapButtons, tapFlag });
     const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
-    const defaultMarking = () => isMobileUI() ? tapFlag : swapButtons;
+    const isDesktopLayout = () => window.matchMedia('(min-width: 861px)').matches;
+    const defaultTile = 38;
+    const defaultMarking = () => tapFlag;
     const restored = isObject(saved) && Mines.Game.restore(saved.game);
     let game = restored || new Mines.Game('normal');
     let elapsed = restored && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
@@ -5227,42 +5230,64 @@ function minesGame() {
         paragraph(m.benchmark);
         paragraph(m.scale);
     };
+    function minZoom() {
+        if (!isDesktopLayout())
+            return 1;
+        const fit = Math.min(viewport.clientWidth || 320, viewport.clientHeight || 320) / (game.board.side * defaultTile);
+        return Math.min(1, Math.max(0.35, fit));
+    }
     function maxZoom() {
+        if (isDesktopLayout())
+            return 3;
         const width = viewport.clientWidth || 320;
         return Math.min(6, Math.max(3, (game.board.side * 48) / width));
     }
     function defaultZoom() {
+        if (isDesktopLayout())
+            return 1.6;
         const width = viewport.clientWidth || 320;
         return Math.min(maxZoom(), Math.max(1.45, (game.board.side * 34) / width));
     }
     function applyZoom(next, clientX, clientY) {
-        const clamped = Math.min(maxZoom(), Math.max(1, next));
-        const target = clamped < 1.02 ? 1 : clamped;
+        const low = minZoom();
+        const clamped = Math.min(maxZoom(), Math.max(low, next));
+        const target = Math.abs(clamped - 1) < 0.02 ? 1 : clamped;
         if (Math.abs(target - zoom) < 0.001 && (target === 1) === (zoom === 1))
             return;
-        const rect = viewport.getBoundingClientRect();
-        const ox = clientX !== undefined ? clientX - rect.left : viewport.clientWidth / 2;
-        const oy = clientY !== undefined ? clientY - rect.top : viewport.clientHeight / 2;
-        const oldW = board.offsetWidth || 1;
-        const oldH = board.offsetHeight || 1;
-        const rx = (viewport.scrollLeft + ox) / oldW;
-        const ry = (viewport.scrollTop + oy) / oldH;
+        const vRect = viewport.getBoundingClientRect();
+        const bRect = board.getBoundingClientRect();
+        const px = clientX !== undefined ? clientX : vRect.left + viewport.clientWidth / 2;
+        const py = clientY !== undefined ? clientY : vRect.top + viewport.clientHeight / 2;
+        const ox = px - vRect.left;
+        const oy = py - vRect.top;
+        const rx = bRect.width > 0 ? (px - bRect.left) / bRect.width : 0.5;
+        const ry = bRect.height > 0 ? (py - bRect.top) / bRect.height : 0.5;
         zoom = target;
-        if (zoom === 1) {
-            board.classList.remove('zoomed');
+        const zoomed = isDesktopLayout() ? Math.abs(zoom - 1) > 0.001 : zoom > 1;
+        board.classList.toggle('zoomed', zoomed);
+        if (zoom === 1)
             board.style.removeProperty('--zoom');
+        else
+            board.style.setProperty('--zoom', zoom.toFixed(4));
+        if (!isDesktopLayout() && zoom === 1) {
             viewport.scrollTo(0, 0);
         }
         else {
-            board.classList.add('zoomed');
-            board.style.setProperty('--zoom', zoom.toFixed(4));
             viewport.scrollLeft = rx * board.offsetWidth - ox;
             viewport.scrollTop = ry * board.offsetHeight - oy;
         }
         renderZoom();
     }
     button('mineZoom').onclick = () => {
-        if (zoom > 1) {
+        if (isDesktopLayout()) {
+            if (Math.abs(zoom - 1) > 0.01)
+                applyZoom(1);
+            else if (board.offsetWidth > viewport.clientWidth || board.offsetHeight > viewport.clientHeight)
+                applyZoom(minZoom());
+            else
+                applyZoom(defaultZoom());
+        }
+        else if (zoom > 1) {
             applyZoom(1);
         }
         else {
@@ -5321,43 +5346,45 @@ function minesGame() {
         const m = text();
         const box = document.createElement('div');
         box.className = 'mine-pref';
-        if (isMobileUI()) {
-            const heading = document.createElement('div');
-            heading.className = 'mine-pref-title';
-            heading.textContent = m.tapAction;
-            const group = document.createElement('div');
-            group.className = 'record-filter';
-            const digBtn = document.createElement('button');
-            const flagBtn = document.createElement('button');
-            digBtn.textContent = m.dig;
-            flagBtn.textContent = m.flag;
-            function sync() {
-                digBtn.setAttribute('aria-pressed', String(!tapFlag));
-                flagBtn.setAttribute('aria-pressed', String(tapFlag));
-            }
-            digBtn.onclick = () => { tapFlag = false; marking = false; savePrefs(); sync(); render(); };
-            flagBtn.onclick = () => { tapFlag = true; marking = true; savePrefs(); sync(); render(); };
-            sync();
-            group.append(digBtn, flagBtn);
-            const help = document.createElement('small');
-            help.textContent = m.tapHelp;
-            box.append(heading, group, help);
+        const heading = document.createElement('div');
+        heading.className = 'mine-pref-title';
+        heading.textContent = m.tapAction;
+        const group = document.createElement('div');
+        group.className = 'record-filter';
+        const digBtn = document.createElement('button');
+        const flagBtn = document.createElement('button');
+        digBtn.textContent = m.dig;
+        flagBtn.textContent = m.flag;
+        function sync() {
+            digBtn.setAttribute('aria-pressed', String(!tapFlag));
+            flagBtn.setAttribute('aria-pressed', String(tapFlag));
         }
-        else {
+        digBtn.onclick = () => { tapFlag = false; marking = false; savePrefs(); sync(); render(); };
+        flagBtn.onclick = () => { tapFlag = true; marking = true; savePrefs(); sync(); render(); };
+        sync();
+        group.append(digBtn, flagBtn);
+        const tapHelp = document.createElement('small');
+        tapHelp.textContent = m.tapHelp;
+        box.append(heading, group, tapHelp);
+        if (!isMobileUI()) {
+            const divider = document.createElement('hr');
+            divider.className = 'settings-divider';
             const toggle = document.createElement('label');
             const input = document.createElement('input');
             input.type = 'checkbox';
             input.checked = swapButtons;
             input.onchange = () => {
                 swapButtons = input.checked;
+                tapFlag = swapButtons;
                 marking = swapButtons;
                 savePrefs();
+                sync();
                 render();
             };
             toggle.append(m.swapButtons, input);
             const help = document.createElement('small');
             help.textContent = m.swapHelp;
-            box.append(toggle, help);
+            box.append(divider, toggle, help);
         }
         container.append(box);
     }
