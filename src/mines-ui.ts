@@ -101,6 +101,9 @@ function minesGame(): Game {
     viewport.classList.remove('dragging');
   }
   viewport.oncontextmenu = event => event.preventDefault();
+  document.addEventListener('contextmenu', event => {
+    if (!root.hidden) event.preventDefault();
+  });
   viewport.addEventListener('mousedown', event => {
     if (performance.now() < suppressMouseUntil) return;
     if (event.button === 0) leftDown = true;
