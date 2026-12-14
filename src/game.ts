@@ -1,0 +1,243 @@
+function sudokuGame(): Game {
+  const levels = ['easy','medium','hard'] as const;
+  const root = get('#sudoku');
+  const board = get('#board');
+  const pad = get('#pad');
+  const reason = get('#reason');
+  const timer = get('time');
+  const key = 'sudoku.v1';
+  let game = Session.restore(read(key)) ?? Session.fresh(1);
+  let suggestion: Hint | null = null;
+  let last = performance.now();
+  const persist = () => save(key, game);
+  const level = () => difficultyOf(game.entry);
+  const clockText = () => {
+    const seconds = Math.floor(game.elapsed / 1000);
+    return [Math.floor(seconds/60), seconds%60].map(n => String(n).padStart(2,'0')).join(':');
+  };
+  function tick() {
+    const now = performance.now();
+    if (!root.hidden && game.started && !game.won && !dialog.open && !document.hidden) {
+      game.elapsed += now - last;
+      timer.textContent = clockText();
+    }
+    last = now;
+  }
+  window.setInterval(tick, 500);
+  document.addEventListener('visibilitychange', () => { last = performance.now(); persist(); });
+  window.addEventListener('pagehide', persist);
+
+  function locationText(i: number) {
+    return t.at.replace('{r}', String(Sudoku.row(i)+1)).replace('{c}', String(Sudoku.col(i)+1));
+  }
+
+  const cells = Array.from({length: 81}, (_, i) => {
+    const cell = document.createElement('button');
+    cell.onclick = () => select(i);
+    board.append(cell);
+    return cell;
+  });
+  const keys = Sudoku.digits.map(n => {
+    const el = document.createElement('button');
+    el.innerHTML = n + '<small></small>';
+    el.onclick = () => input(n);
+    pad.append(el);
+    return el;
+  });
+  function select(i: number) {
+    tick();
+    suggestion = null;
+    game.step.selected = i;
+    game.started = true;
+    render();
+    persist();
+  }
+  function input(n: Cell, automatic = false) {
+    tick();
+    if (!game.input(n, automatic)) return;
+    suggestion = null;
+    tone(!n ? 310 : game.step.values[game.step.selected] === 0 ? 500 :
+      game.solution[game.step.selected] !== n ? 185 : 630);
+    render();
+    persist();
+    if (game.won) {
+      window.setTimeout(() => tone(840), 130);
+      modal(t.won);
+      paragraph(t.time + '  ' + clockText() + ' · ' + t[levels[level()]]);
+      paragraph(ratingText());
+      action(t.newGame, chooseGame);
+    }
+  }
+
+  function renderHint(h: Hint) {
+    get('#reason b').textContent = t['group' in h ? 'hidden' : h.type];
+    get('#reason strong').textContent = locationText(h.i);
+    get('#reason p').textContent = t[`${h.type}Text`]
+      .replaceAll('{n}', String(h.n))
+      .replace('{g}', 'group' in h ? String(h.group) : '')
+      .replace('{x}', h.type === 'trial' ? h.rejected.join(' / ') : '');
+    button('apply').textContent = h.type === 'error' ? t.clear : t.fill.replace('{n}',String(h.n));
+  }
+
+  function render() {
+    const { selected, notes, values } = game.step;
+    label('board', t.board);
+    label('difficulty', t.difficulty + ' · ' + t[levels[level()]]);
+    label('pause', t.pause);
+    label('dismiss', t.close);
+    label('ratings', t.ratings + ' · ' + ratingText());
+    get('#difficulty span').textContent = t[levels[level()]];
+    timer.textContent = clockText();
+    get('#se').textContent = game.entry[1].toFixed(1);
+    get('#hd').textContent = String(game.entry[2]);
+    get('#rp').textContent = game.entry[3].toFixed(2);
+    for (const id of ['notes','undo','erase','hint','newGame'] as const) get('#'+id+' span').textContent = t[id];
+    for (const [i, cell] of cells.entries()) {
+      const n = values[i];
+      const fixed = game.clues[i];
+      const classes = ['cell'];
+      if (Sudoku.peers[selected]!.includes(i)) classes.push('peer');
+      if (n && values[selected] === n) classes.push('match');
+      if (selected === i) classes.push('selected');
+      if (!fixed && n) classes.push(n === game.solution[i] ? 'entered' : 'bad');
+      cell.className = classes.join(' ');
+      cell.tabIndex = i === selected ? 0 : -1;
+      cell.setAttribute('aria-pressed',String(i === selected));
+      let description = n ? String(n) + (fixed ? ' ' + t.fixed : n === game.solution[i] ? '' : ' ' + t.error) : t.blank;
+      if (notes[i]) {
+        const marked = Sudoku.bits[notes[i]!]!;
+        cell.innerHTML = '<span class="pencil">' + marked.map(num =>
+          '<span style="grid-area:'+ (1+Math.floor((num-1)/3)) + '/' + (1+(num-1)%3) +'">'+num+'</span>'
+        ).join('')+'</span>';
+        description = t.notes + ' ' + marked.join(', ');
+      } else cell.textContent = n ? String(n) : '';
+      cell.setAttribute('aria-label', locationText(i) + ' · ' + description);
+    }
+    for (const n of Sudoku.digits) {
+      const el = keys[n-1]!;
+      const count = 9 - values.filter((v, i) => v === n && v === game.solution[i]).length;
+      el.querySelector('small')!.textContent = String(count);
+      el.setAttribute('aria-label', n + ' · ' + t.left + ' ' + count);
+      el.classList.toggle('marked', game.pencil && !!(notes[selected]! & (1<<n)));
+      el.disabled = game.won || (!count && !game.pencil);
+    }
+    pad.classList.toggle('notes',game.pencil);
+    button('undo').disabled = !game.history.length;
+    button('erase').disabled = !!game.clues[selected] || !(values[selected] || notes[selected]) || game.won;
+    button('hint').disabled = button('notes').disabled = button('pause').disabled = game.won;
+    button('notes').setAttribute('aria-pressed',String(game.pencil));
+    button('hint').setAttribute('aria-pressed',String(!!suggestion));
+    reason.hidden = !suggestion;
+    pad.hidden = !!suggestion;
+    if (suggestion) renderHint(suggestion);
+  }
+
+  function ratingText() {
+    const [,se,hd,rp] = game.entry;
+    return 'SE ' + se.toFixed(1) + ' · HoDoKu ' + hd + ' · ratepuzzle ' + rp;
+  }
+  function chooseGame() {
+    modal(t.newGame);
+    let next = level();
+    const options = levels.map((name, i) => action(t[name], () => {
+      next = i as Level;
+      options.forEach((el, j) => {
+        el.setAttribute('aria-pressed',String(j === i));
+        el.querySelector('svg')?.remove();
+      });
+      options[i]!.insertAdjacentHTML('beforeend','<svg><use href="#check"/></svg>');
+    }, i === next));
+    if (game.history.length && !game.won) paragraph(t.confirm);
+    action(t.start, () => {
+      game = Session.fresh(next, game.entry);
+      suggestion = null;
+      closeModal();
+      render();
+      persist();
+    });
+  }
+  button('newGame').onclick = button('difficulty').onclick = chooseGame;
+  button('ratings').onclick = () => {
+    modal(t.ratings);
+    paragraph(ratingText());
+    paragraph(t.scoring);
+  };
+  button('pause').onclick = () => {
+    modal(t.paused, true);
+    paragraph(t.time + '  ' + clockText());
+    action(t.resume, closeModal);
+  };
+  button('notes').onclick = () => {
+    suggestion = null;
+    game.pencil = !game.pencil;
+    render(); persist();
+  };
+  button('hint').onclick = () => {
+    suggestion = suggestion ? null : Sudoku.hint(game.step.values, game.solution, game.step.selected);
+    if (suggestion) {
+      game.step.selected = suggestion.i;
+      game.started = true;
+    }
+    render(); persist();
+  };
+  button('dismiss').onclick = () => { suggestion = null; render(); };
+  button('apply').onclick = () => {
+    if (suggestion) input(suggestion.type === 'error' ? 0 : suggestion.n, true);
+  };
+  button('undo').onclick = () => {
+    suggestion = null;
+    game.undo();
+    render(); persist();
+  };
+  button('erase').onclick = () => input(0);
+  document.addEventListener('keydown', event => {
+    if (root.hidden || dialog.open || event.altKey || event.isComposing) return;
+    const k = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && (k !== 'z' || event.shiftKey)) return;
+    const i = game.step.selected;
+    const digit = Sudoku.digits.find(n => String(n) === k);
+    if (k.startsWith('arrow')) {
+      const offset = k === 'arrowup' ? -9 : k === 'arrowdown' ? 9 : k === 'arrowleft' ? -1 : 1;
+      select((i+offset+81)%81);
+      cells[game.step.selected]!.focus();
+    } else if (digit) input(digit);
+    else if (k === 'delete' || k === 'backspace' || k === '0') input(0);
+    else if (k === 'z') button('undo').click();
+    else if (k === 'n') button('notes').click();
+    else if (k === 'h') button('hint').click();
+    else if (k === 'escape' && suggestion) button('dismiss').click();
+    else if (k === ' ' && (!(event.target instanceof HTMLButtonElement) || board.contains(event.target))) button('pause').click();
+    else return;
+    event.preventDefault();
+  });
+
+  function preview() {
+    const sample = document.createElement('div');
+    sample.className = 'preview';
+    sample.setAttribute('aria-hidden','true');
+    const puzzle = game.started && !game.won ? game.step.values : bank[0]![0].split('').map(Number);
+    puzzle.forEach((n,i) => {
+      const cell = document.createElement('span');
+      cell.className = 'cell' + (i === 40 ? ' selected' : Sudoku.peers[40]!.includes(i) ? ' peer' : '');
+      cell.textContent = n ? String(n) : '';
+      sample.append(cell);
+    });
+    return sample;
+  }
+  return {
+    id: 'sudoku', title: () => t.title, category: () => t.category, description: () => t.intro,
+    resumable: () => game.started && !game.won, preview,
+    render: () => {
+      if (game.won) { game = Session.fresh(level(),game.entry); persist(); }
+      last = performance.now();
+      render();
+    },
+    leave: () => { tick(); persist(); },
+    help: () => {
+      modal(t.help);
+      [t.rules,t.pencil,t.scoring,t.keys].forEach(paragraph);
+    }
+  };
+}
+
+launch([sudokuGame()]);
