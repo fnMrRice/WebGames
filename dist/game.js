@@ -1747,6 +1747,24 @@ var Mines;
         isMine(i) { return this.layout.has(i); }
     }
     Mines.Game = Game;
+    function packBits(src) {
+        const out = new Uint8Array((src.length + 7) >> 3);
+        for (let i = 0; i < src.length; i++) {
+            if (src[i])
+                out[i >> 3] = out[i >> 3] | (1 << (i & 7));
+        }
+        return out;
+    }
+    function unpackBits(src, len, dst) {
+        let count = 0;
+        for (let i = 0; i < len; i++) {
+            if ((src[i >> 3] >> (i & 7)) & 1) {
+                dst[i] = 1;
+                count++;
+            }
+        }
+        return count;
+    }
     class LargeGame {
         mode;
         board;
@@ -1899,6 +1917,69 @@ var Mines;
                     }
                 }
             }
+        }
+        snapshot() {
+            return {
+                mode: this.mode,
+                side: this.board.side,
+                level: this.board.level,
+                generated: this.generated,
+                mines: packBits(this.mines),
+                opened: packBits(this.opened),
+                flagged: packBits(this.flagged)
+            };
+        }
+        static restoreSnapshot(data) {
+            if (!isObject(data) || (data.mode !== 'normal' && data.mode !== 'expert'))
+                return;
+            if (!Mines.isValidSide(data.side) || data.side <= Mines.maxNoGuessSide)
+                return;
+            const level = Mines.levels.find(l => l === data.level);
+            if (!level || typeof data.generated !== 'boolean')
+                return;
+            if (!(data.mines instanceof Uint8Array) || !(data.opened instanceof Uint8Array) || !(data.flagged instanceof Uint8Array))
+                return;
+            const expectedBytes = (data.side * data.side + 7) >> 3;
+            if (data.mines.length !== expectedBytes || data.opened.length !== expectedBytes || data.flagged.length !== expectedBytes)
+                return;
+            const game = new LargeGame(data.mode, data.side, level);
+            const mineCountLoaded = unpackBits(data.mines, game.cellCount, game.mines);
+            const openCount = unpackBits(data.opened, game.cellCount, game.opened);
+            const flagCount = unpackBits(data.flagged, game.cellCount, game.flagged);
+            if (data.generated && mineCountLoaded !== game.board.total)
+                return;
+            if (!data.generated && (mineCountLoaded !== 0 || openCount !== 0))
+                return;
+            if (flagCount > game.board.total)
+                return;
+            for (let i = 0; i < game.cellCount; i++) {
+                if (game.opened[i] && (game.mines[i] || game.flagged[i]))
+                    return;
+            }
+            if (openCount >= game.cellCount - game.board.total)
+                return;
+            game.generated = data.generated;
+            game.openCount = openCount;
+            game.flagCount = flagCount;
+            if (data.generated) {
+                const { side } = game.board;
+                for (let idx = 0; idx < game.cellCount; idx++) {
+                    if (!game.mines[idx])
+                        continue;
+                    const x = idx % side, y = Math.floor(idx / side);
+                    const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+                    const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+                    for (let r = r0; r <= r1; r++) {
+                        const row = r * side;
+                        for (let c = c0; c <= c1; c++) {
+                            const j = row + c;
+                            if (j !== idx)
+                                game.clues[j] = game.clues[j] + 1;
+                        }
+                    }
+                }
+            }
+            return game;
         }
     }
     Mines.LargeGame = LargeGame;
@@ -6583,6 +6664,91 @@ function minesGame() {
         ? Math.max(0, saved.elapsed) : 0;
     let last = performance.now();
     let paused = false;
+    let gameEpoch = 0;
+    let largeSaveTimer = 0;
+    let largeDbPromise;
+    function openLargeDB() {
+        if (largeDbPromise)
+            return largeDbPromise;
+        if (typeof indexedDB === 'undefined')
+            return Promise.resolve(null);
+        largeDbPromise = new Promise(resolve => {
+            try {
+                const req = indexedDB.open('mountain.games', 1);
+                req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains('saves'))
+                        db.createObjectStore('saves');
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => resolve(null);
+            }
+            catch {
+                resolve(null);
+            }
+        });
+        return largeDbPromise;
+    }
+    function writeLargeDB(record) {
+        void openLargeDB().then(db => {
+            if (!db)
+                return;
+            try {
+                const tx = db.transaction('saves', 'readwrite');
+                const store = tx.objectStore('saves');
+                if (record)
+                    store.put(record, 'mines.large.v1');
+                else
+                    store.delete('mines.large.v1');
+            }
+            catch { /* ignore quota or private mode errors */ }
+        });
+    }
+    function scheduleLargeSave(immediate = false) {
+        if (largeSaveTimer) {
+            clearTimeout(largeSaveTimer);
+            largeSaveTimer = 0;
+        }
+        const flush = () => {
+            if (game instanceof Mines.LargeGame && !game.over && (game.openCount || game.flagCount)) {
+                writeLargeDB({ snapshot: game.snapshot(), elapsed });
+            }
+            else {
+                writeLargeDB(null);
+            }
+        };
+        if (immediate)
+            flush();
+        else
+            largeSaveTimer = window.setTimeout(() => { largeSaveTimer = 0; flush(); }, 250);
+    }
+    if (restoredConfig && restoredConfig.side > Mines.maxNoGuessSide) {
+        const startEpoch = gameEpoch;
+        void openLargeDB().then(db => {
+            if (!db)
+                return;
+            try {
+                const tx = db.transaction('saves', 'readonly');
+                const req = tx.objectStore('saves').get('mines.large.v1');
+                req.onsuccess = () => {
+                    if (gameEpoch !== startEpoch || game.openCount || game.flagCount)
+                        return;
+                    const rec = req.result;
+                    if (!isObject(rec))
+                        return;
+                    const loaded = Mines.LargeGame.restoreSnapshot(rec.snapshot);
+                    if (!loaded || loaded.board.side !== restoredConfig.side ||
+                        loaded.board.level !== restoredConfig.level || loaded.mode !== restoredConfig.mode)
+                        return;
+                    game = loaded;
+                    elapsed = typeof rec.elapsed === 'number' && Number.isFinite(rec.elapsed) ? Math.max(0, rec.elapsed) : 0;
+                    last = performance.now();
+                    render();
+                };
+            }
+            catch { /* ignore */ }
+        });
+    }
     let marking = defaultMarking();
     let zoom = 1;
     let targetZoom = 1;
@@ -6616,12 +6782,14 @@ function minesGame() {
     let focus = restored && typeof saved.focus === 'number' && saved.focus >= 0 && saved.focus < game.cellCount
         ? saved.focus : restored ? restored.open.values().next().value ?? 0 : 0;
     const resumable = () => !game.over && !!(game.openCount || game.flagCount);
-    function persist() {
+    function persist(immediate = false) {
         if (game instanceof Mines.Game) {
             save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
+            scheduleLargeSave(true);
         }
         else {
             save(key, { config: { mode: game.mode, side: game.board.side, level: game.board.level } });
+            scheduleLargeSave(immediate);
         }
     }
     function showTime() {
@@ -6654,10 +6822,10 @@ function minesGame() {
     document.addEventListener('visibilitychange', () => {
         last = performance.now();
         if (!root.hidden)
-            persist();
+            persist(true);
     });
     window.addEventListener('pagehide', () => { if (!root.hidden)
-        persist(); });
+        persist(true); });
     function canAnimate() {
         return animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
@@ -6931,6 +7099,7 @@ function minesGame() {
     function reset(mode, side = game.board.side, level = game.board.level) {
         closeModal();
         setPaused(false);
+        gameEpoch++;
         game = Mines.create(mode, side, level);
         elapsed = focus = 0;
         hoverTile = -1;
@@ -6944,7 +7113,7 @@ function minesGame() {
         zoom = targetZoom = 1;
         board.classList.remove('zoomed');
         board.style.removeProperty('--zoom');
-        persist();
+        persist(true);
         render();
         centerViewport();
         scheduleCanvas();
@@ -7645,7 +7814,7 @@ function minesGame() {
                 requestAnimationFrame(() => { centerViewport(); scheduleCanvas(); });
             }
         },
-        leave: () => { setPaused(false); stopPan(); stopZoom(); resetMouseState(); tick(); persist(); if (game.over)
+        leave: () => { setPaused(false); stopPan(); stopZoom(); resetMouseState(); tick(); persist(true); if (game.over)
             start(game.mode); },
         help: () => {
             modal(t.help);
@@ -7672,12 +7841,15 @@ function minesGame() {
 function hexcellsGame() {
     const key = 'hexcells.v1';
     const prefsKey = 'hexcells.prefs.v1';
-    const SVG_NS = 'http://www.w3.org/2000/svg';
-    const HEX_R = 34;
-    const HEX_DRAW_R = 31.2;
+    const BASE_R = 24;
+    const DRAW_R = 22.0;
+    const MARGIN = 14;
+    const SQRT3 = Math.sqrt(3);
     const root = get('#hexcells');
     const board = get('#hexBoard');
     const viewport = get('#hexWindow');
+    const canvas = get('#hexCanvas');
+    const ctx = canvas.getContext('2d');
     const timer = get('#hexcells time');
     const progress = get('#hexcells progress');
     const text = () => hexcellsText[document.documentElement.lang];
@@ -7699,15 +7871,19 @@ function hexcellsGame() {
     let last = performance.now();
     let modeBlack = tapBlack;
     let zoom = 1;
-    // Interactive highlight & hint state
+    // Interactive highlight, hover & animation state
     let activeFlowerCell = -1;
     let activeLineId = -1;
     let activeHint = null;
-    let wrongFlashCell = -1;
-    let wrongFlashTimer = 0;
-    let animRevealCell = -1;
-    let animWin = false;
+    let hoverKind = '';
+    let hoverId = -1;
     let focusCell = 0;
+    let wrongFlashCell = -1;
+    let wrongFlashStart = 0;
+    let revealAnimCell = -1;
+    let revealAnimStart = 0;
+    let winAnimStart = 0;
+    let rafId = 0;
     // Mouse & touch gesture state (mirrors mines-ui.ts)
     let suppressClickUntil = 0;
     let suppressMouseUntil = 0;
@@ -7719,12 +7895,11 @@ function hexcellsGame() {
     let bothDragging = false;
     let dragX = 0;
     let dragY = 0;
-    let svgEl = null;
-    let cellEls = [];
-    let lineEls = [];
-    let guideLayer = null;
-    let renderedPuzzleKey = '';
+    let geomKey = '';
     let cellCenters = [];
+    let lineGeoms = [];
+    let bounds = { minX: 0, minY: 0, width: 320, height: 320 };
+    let currentScale = 1;
     const resumable = () => !game.won && game.started;
     function persist() {
         save(key, { game: game.toJSON(), elapsed });
@@ -7750,23 +7925,368 @@ function hexcellsGame() {
     });
     window.addEventListener('pagehide', () => { if (!root.hidden)
         persist(); });
-    function svgCreate(tag) {
-        return document.createElementNS(SVG_NS, tag);
+    // ---- Geometry & Coordinate Mapping ----
+    function ensureGeometry() {
+        const puzzle = game.puzzle;
+        const pKey = puzzle.difficulty + ':' + puzzle.seed;
+        if (geomKey === pKey)
+            return;
+        geomKey = pKey;
+        cellCenters = [];
+        lineGeoms = [];
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const c of puzzle.cells) {
+            const p = Hexcells.axialToPixel(c.q, c.r, BASE_R);
+            cellCenters.push(p);
+            if (p.x - BASE_R < minX)
+                minX = p.x - BASE_R;
+            if (p.x + BASE_R > maxX)
+                maxX = p.x + BASE_R;
+            if (p.y - BASE_R < minY)
+                minY = p.y - BASE_R;
+            if (p.y + BASE_R > maxY)
+                maxY = p.y + BASE_R;
+        }
+        for (const line of puzzle.lines) {
+            const p = Hexcells.axialToPixel(line.q, line.r, BASE_R);
+            const first = cellCenters[line.cells[0]];
+            const lx = first.x + (p.x - first.x) * 0.84;
+            const ly = first.y + (p.y - first.y) * 0.84;
+            const angle = Math.atan2(first.y - ly, first.x - lx);
+            lineGeoms.push({ id: line.id, x: lx, y: ly, angle });
+            const pad = 20;
+            if (lx - pad < minX)
+                minX = lx - pad;
+            if (lx + pad > maxX)
+                maxX = lx + pad;
+            if (ly - pad < minY)
+                minY = ly - pad;
+            if (ly + pad > maxY)
+                maxY = ly + pad;
+        }
+        bounds = {
+            minX: minX - MARGIN,
+            minY: minY - MARGIN,
+            width: Math.max(120, maxX - minX + MARGIN * 2),
+            height: Math.max(120, maxY - minY + MARGIN * 2),
+        };
     }
-    function hexPoints(cx, cy, r) {
-        const pts = [];
+    function computeScale() {
+        ensureGeometry();
+        if (isDesktopLayout()) {
+            return zoom;
+        }
+        const vw = viewport.clientWidth || 320;
+        const vh = viewport.clientHeight || 320;
+        const fit = Math.min(1, vw / bounds.width, vh / bounds.height);
+        return fit * zoom;
+    }
+    function syncCanvasSize() {
+        ensureGeometry();
+        currentScale = computeScale();
+        const cssW = Math.max(1, Math.round(bounds.width * currentScale));
+        const cssH = Math.max(1, Math.round(bounds.height * currentScale));
+        board.style.width = cssW + 'px';
+        board.style.height = cssH + 'px';
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        const pxW = Math.max(1, Math.round(cssW * dpr));
+        const pxH = Math.max(1, Math.round(cssH * dpr));
+        if (canvas.width !== pxW || canvas.height !== pxH) {
+            canvas.width = pxW;
+            canvas.height = pxH;
+        }
+    }
+    function hitTestClient(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0)
+            return { kind: '', id: -1 };
+        const wx = ((clientX - rect.left) / rect.width) * bounds.width + bounds.minX;
+        const wy = ((clientY - rect.top) / rect.height) * bounds.height + bounds.minY;
+        // 1. Check line clues first (small circular hit targets outside cells)
+        for (const lg of lineGeoms) {
+            const dx = wx - lg.x;
+            const dy = wy - lg.y;
+            if (dx * dx + dy * dy <= 18 * 18) {
+                return { kind: 'line', id: lg.id };
+            }
+        }
+        // 2. Exact flat-top hexagon hit test
+        const halfH = (SQRT3 / 2) * DRAW_R;
+        for (let i = 0; i < cellCenters.length; i++) {
+            const c = cellCenters[i];
+            const dx = Math.abs(wx - c.x);
+            const dy = Math.abs(wy - c.y);
+            if (dy <= halfH && dx <= DRAW_R && dx + dy / SQRT3 <= DRAW_R) {
+                return { kind: 'cell', id: i };
+            }
+        }
+        return { kind: '', id: -1 };
+    }
+    // ---- High-DPI Canvas Renderer ----
+    function hexPath(cx, cy, r) {
+        ctx.beginPath();
         for (let i = 0; i < 6; i++) {
             const a = (Math.PI / 3) * i;
-            pts.push((cx + r * Math.cos(a)).toFixed(2) + ',' + (cy + r * Math.sin(a)).toFixed(2));
+            const x = cx + r * Math.cos(a);
+            const y = cy + r * Math.sin(a);
+            if (i === 0)
+                ctx.moveTo(x, y);
+            else
+                ctx.lineTo(x, y);
         }
-        return pts.join(' ');
+        ctx.closePath();
     }
+    function scheduleDraw() {
+        if (rafId)
+            return;
+        rafId = requestAnimationFrame(now => {
+            rafId = 0;
+            draw(now);
+        });
+    }
+    function draw(now = performance.now()) {
+        if (root.hidden)
+            return;
+        syncCanvasSize();
+        const dpr = canvas.width / Math.max(1, board.offsetWidth || bounds.width * currentScale);
+        const s = dpr * currentScale;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.setTransform(s, 0, 0, s, -bounds.minX * s, -bounds.minY * s);
+        const cs = getComputedStyle(root);
+        const bodyCs = getComputedStyle(document.body);
+        const colOrange = cs.getPropertyValue('--hex-orange').trim() || '#f0a524';
+        const colOrangeHover = cs.getPropertyValue('--hex-orange-hover').trim() || '#f7b944';
+        const colOrangeStroke = cs.getPropertyValue('--hex-orange-stroke').trim() || '#c78110';
+        const colBlue = cs.getPropertyValue('--hex-blue').trim() || '#189ee6';
+        const colBlueStroke = cs.getPropertyValue('--hex-blue-stroke').trim() || '#0d7bb8';
+        const colBlack = cs.getPropertyValue('--hex-black').trim() || '#34434b';
+        const colBlackStroke = cs.getPropertyValue('--hex-black-stroke').trim() || '#243036';
+        const colInk = bodyCs.getPropertyValue('--ink').trim() || '#1b2c28';
+        const colMuted = bodyCs.getPropertyValue('--muted').trim() || '#5c706a';
+        const colAccent = bodyCs.getPropertyValue('--accent').trim() || '#18765f';
+        const colRed = bodyCs.getPropertyValue('--red').trim() || '#d14343';
+        const puzzle = game.puzzle;
+        let needsMoreFrames = false;
+        // Expire wrong flash after 600ms
+        const wrongAge = wrongFlashCell >= 0 ? now - wrongFlashStart : Infinity;
+        if (wrongFlashCell >= 0 && wrongAge >= 600) {
+            wrongFlashCell = -1;
+            updateMessage();
+        }
+        else if (wrongFlashCell >= 0) {
+            needsMoreFrames = true;
+        }
+        // Highlight sets
+        const regionSet = new Set();
+        if (activeFlowerCell >= 0) {
+            for (const id of game.topo.flowers[activeFlowerCell])
+                regionSet.add(id);
+        }
+        if (activeLineId >= 0) {
+            const line = puzzle.lines[activeLineId];
+            if (line)
+                for (const id of line.cells)
+                    regionSet.add(id);
+        }
+        const hintSourceCells = new Set(activeHint?.sourceCells ?? []);
+        const hintSourceLines = new Set(activeHint?.sourceLines ?? []);
+        // 1. Line guide rays behind cells
+        const guideLines = [];
+        if (activeLineId >= 0)
+            guideLines.push(activeLineId);
+        for (const lid of hintSourceLines) {
+            if (!guideLines.includes(lid))
+                guideLines.push(lid);
+        }
+        if (guideLines.length > 0) {
+            ctx.save();
+            ctx.strokeStyle = colBlue;
+            ctx.globalAlpha = 0.24;
+            ctx.lineWidth = 12;
+            ctx.lineCap = 'round';
+            for (const lid of guideLines) {
+                const line = puzzle.lines[lid];
+                if (!line || line.cells.length === 0)
+                    continue;
+                const p0 = cellCenters[line.cells[0]];
+                const p1 = cellCenters[line.cells[line.cells.length - 1]];
+                ctx.beginPath();
+                ctx.moveTo(p0.x, p0.y);
+                ctx.lineTo(p1.x, p1.y);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        // 2. Draw hex cells
+        ctx.lineJoin = 'round';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const c of puzzle.cells) {
+            const p = cellCenters[c.id];
+            const state = game.stateOf(c.id);
+            const isDimmed = game.dimmedCells.has(c.id) || (autoDim && game.isCellClueComplete(c.id));
+            const isHovered = hoverKind === 'cell' && hoverId === c.id;
+            const isWrong = wrongFlashCell === c.id;
+            let scaleCell = 1;
+            let offsetX = 0;
+            if (animations && revealAnimCell === c.id) {
+                const dt = now - revealAnimStart;
+                if (dt < 210) {
+                    const k = dt / 210;
+                    scaleCell = k < 0.65 ? 0.78 + (k / 0.65) * 0.27 : 1.05 - ((k - 0.65) / 0.35) * 0.05;
+                    needsMoreFrames = true;
+                }
+                else {
+                    revealAnimCell = -1;
+                }
+            }
+            if (animations && isWrong && wrongAge < 280) {
+                offsetX = Math.sin((wrongAge / 280) * Math.PI * 4) * 3.5;
+            }
+            if (animations && winAnimStart > 0) {
+                const delay = (c.id % 12) * 26;
+                const dt = now - winAnimStart - delay;
+                if (dt >= 0 && dt < 360) {
+                    scaleCell = 1 + Math.sin((dt / 360) * Math.PI) * 0.09;
+                    needsMoreFrames = true;
+                }
+                else if (dt < 0) {
+                    needsMoreFrames = true;
+                }
+            }
+            let fill = colOrange;
+            let stroke = colOrangeStroke;
+            let lineW = 1.9;
+            if (isWrong) {
+                fill = colRed;
+                stroke = '#a7281e';
+            }
+            else if (state === 'hidden') {
+                fill = isHovered ? colOrangeHover : colOrange;
+                stroke = colOrangeStroke;
+            }
+            else if (state === 'blue') {
+                fill = colBlue;
+                stroke = colBlueStroke;
+            }
+            else {
+                fill = colBlack;
+                stroke = colBlackStroke;
+            }
+            ctx.save();
+            ctx.translate(p.x + offsetX, p.y);
+            if (scaleCell !== 1)
+                ctx.scale(scaleCell, scaleCell);
+            hexPath(0, 0, DRAW_R);
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.lineWidth = lineW;
+            ctx.strokeStyle = stroke;
+            ctx.stroke();
+            // Highlight overlays
+            if (regionSet.has(c.id)) {
+                hexPath(0, 0, DRAW_R - 1.2);
+                ctx.lineWidth = 2.6;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+            }
+            if (activeFlowerCell === c.id) {
+                hexPath(0, 0, DRAW_R - 1);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+            }
+            if (hintSourceCells.has(c.id)) {
+                hexPath(0, 0, DRAW_R - 1);
+                ctx.lineWidth = 3.2;
+                ctx.strokeStyle = colAccent;
+                ctx.stroke();
+            }
+            if (activeHint && activeHint.cellId === c.id) {
+                hexPath(0, 0, DRAW_R - 0.8);
+                ctx.lineWidth = 3.6;
+                ctx.strokeStyle = activeHint.action === 'blue' ? colBlue : colInk;
+                ctx.stroke();
+            }
+            // Flower ring & cell clue text
+            if (state === 'blue' && c.flowerClue !== null) {
+                ctx.save();
+                ctx.globalAlpha = isDimmed ? 0.28 : 0.55;
+                ctx.setLineDash([3, 2.5]);
+                hexPath(0, 0, DRAW_R - 4.4);
+                ctx.lineWidth = 1.4;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+                ctx.restore();
+                ctx.save();
+                ctx.globalAlpha = isDimmed ? 0.34 : 1;
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '700 14.5px "Segoe UI", system-ui, sans-serif';
+                ctx.fillText(String(c.flowerClue), 0, 0.5);
+                ctx.restore();
+            }
+            else if (state === 'black') {
+                ctx.save();
+                if (c.neighborClue) {
+                    const labelTxt = Hexcells.formatClue(c.neighborClue.count, c.neighborClue.kind);
+                    ctx.globalAlpha = isDimmed ? 0.32 : 1;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = (c.neighborClue.kind !== 'plain' ? '700 12.5px' : '700 14.5px') + ' "Segoe UI", system-ui, sans-serif';
+                    ctx.fillText(labelTxt, 0, 0.5);
+                }
+                else {
+                    ctx.globalAlpha = 0.28;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+                    ctx.fillText('?', 0, 0.5);
+                }
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+        // 3. Draw edge line clues
+        for (let i = 0; i < puzzle.lines.length; i++) {
+            const line = puzzle.lines[i];
+            const lg = lineGeoms[i];
+            const isDimmed = game.dimmedLines.has(line.id) || (autoDim && game.isLineComplete(line.id));
+            const isActive = activeLineId === line.id || hintSourceLines.has(line.id);
+            const isHovered = hoverKind === 'line' && hoverId === line.id;
+            ctx.save();
+            ctx.globalAlpha = isDimmed ? 0.28 : 1;
+            const clueColor = isActive ? colBlue : isHovered ? colAccent : colInk;
+            const arrowColor = isActive ? colBlue : isHovered ? colAccent : colMuted;
+            // Direction arrow
+            const ax = lg.x + Math.cos(lg.angle) * 13.5;
+            const ay = lg.y + Math.sin(lg.angle) * 13.5;
+            const tipX = ax + Math.cos(lg.angle) * 4.2;
+            const tipY = ay + Math.sin(lg.angle) * 4.2;
+            const baseX = ax - Math.cos(lg.angle) * 2.4;
+            const baseY = ay - Math.sin(lg.angle) * 2.4;
+            const px = -Math.sin(lg.angle) * 3.6;
+            const py = Math.cos(lg.angle) * 3.6;
+            ctx.beginPath();
+            ctx.moveTo(tipX, tipY);
+            ctx.lineTo(baseX + px, baseY + py);
+            ctx.lineTo(baseX - px, baseY - py);
+            ctx.closePath();
+            ctx.fillStyle = arrowColor;
+            ctx.fill();
+            // Line clue text
+            ctx.fillStyle = clueColor;
+            ctx.font = '700 13.5px "Segoe UI", system-ui, sans-serif';
+            ctx.fillText(Hexcells.formatClue(line.count, line.kind), lg.x, lg.y + 0.5);
+            ctx.restore();
+        }
+        if (winAnimStart > 0 && now - winAnimStart > 900) {
+            winAnimStart = 0;
+        }
+        if (needsMoreFrames)
+            scheduleDraw();
+    }
+    // ---- Player Actions ----
     function clearFeedback() {
         activeHint = null;
-        if (wrongFlashTimer) {
-            window.clearTimeout(wrongFlashTimer);
-            wrongFlashTimer = 0;
-        }
         wrongFlashCell = -1;
     }
     function actOnCell(id, asBlack) {
@@ -7777,14 +8297,12 @@ function hexcellsGame() {
         const cell = game.puzzle.cells[id];
         if (!cell)
             return;
-        // Clicking an already-revealed cell: handle flower highlight / dim toggle
         if (game.revealed.has(id)) {
             if (asBlack) {
-                // Secondary action on a revealed clue cell toggles manual dim
                 if ((!cell.isBlue && cell.neighborClue) || (cell.isBlue && cell.flowerClue !== null)) {
                     game.toggleDimCell(id);
                     tone(320);
-                    renderBoardState();
+                    scheduleDraw();
                     persist();
                 }
             }
@@ -7792,7 +8310,7 @@ function hexcellsGame() {
                 activeLineId = -1;
                 activeFlowerCell = activeFlowerCell === id ? -1 : id;
                 tone(440);
-                renderBoardState();
+                scheduleDraw();
             }
             return;
         }
@@ -7800,8 +8318,12 @@ function hexcellsGame() {
         const prevWon = game.won;
         const res = game.act(id, asBlack ? 'black' : 'blue');
         if (res === 'ok') {
-            animRevealCell = animations ? id : -1;
-            animWin = animations && !prevWon && game.won;
+            if (animations) {
+                revealAnimCell = id;
+                revealAnimStart = performance.now();
+                if (!prevWon && game.won)
+                    winAnimStart = performance.now();
+            }
             if (game.won) {
                 activeFlowerCell = -1;
                 activeLineId = -1;
@@ -7814,14 +8336,8 @@ function hexcellsGame() {
         }
         else if (res === 'wrong') {
             wrongFlashCell = id;
+            wrongFlashStart = performance.now();
             tone(160);
-            if (wrongFlashTimer)
-                window.clearTimeout(wrongFlashTimer);
-            wrongFlashTimer = window.setTimeout(() => {
-                wrongFlashCell = -1;
-                wrongFlashTimer = 0;
-                renderBoardState();
-            }, 650);
         }
         render();
         persist();
@@ -7835,37 +8351,24 @@ function hexcellsGame() {
         if (secondary) {
             game.toggleDimLine(lineId);
             tone(320);
-            renderBoardState();
+            scheduleDraw();
             persist();
         }
         else {
             activeFlowerCell = -1;
             activeLineId = activeLineId === lineId ? -1 : lineId;
             tone(440);
-            renderBoardState();
+            scheduleDraw();
         }
     }
     // ---- Mouse & Touch Controls (mirrors mines-ui.ts) ----
-    function hitTarget(target) {
-        if (!(target instanceof Element))
-            return { kind: '', id: -1 };
-        const cellEl = target.closest('.hex-cell');
-        if (cellEl && cellEl.dataset.id !== undefined) {
-            return { kind: 'cell', id: Number(cellEl.dataset.id) };
-        }
-        const lineEl = target.closest('.hex-line-clue');
-        if (lineEl && lineEl.dataset.line !== undefined) {
-            return { kind: 'line', id: Number(lineEl.dataset.line) };
-        }
-        return { kind: '', id: -1 };
-    }
     function resetMouseState() {
         leftDown = rightDown = bothDragging = false;
         downKind = '';
         downId = downButton = -1;
         viewport.classList.remove('dragging');
     }
-    viewport.oncontextmenu = event => event.preventDefault();
+    root.oncontextmenu = event => event.preventDefault();
     viewport.addEventListener('mousedown', event => {
         if (performance.now() < suppressMouseUntil)
             return;
@@ -7886,23 +8389,41 @@ function hexcellsGame() {
             return;
         }
         if (!bothDragging) {
-            const hit = hitTarget(event.target);
+            const hit = hitTestClient(event.clientX, event.clientY);
             downKind = hit.kind;
             downId = hit.id;
             downButton = event.button;
         }
     });
     window.addEventListener('mousemove', event => {
-        if (!bothDragging)
-            return;
-        if ((event.buttons & 3) !== 3) {
-            viewport.classList.remove('dragging');
+        if (bothDragging) {
+            if ((event.buttons & 3) !== 3) {
+                viewport.classList.remove('dragging');
+                return;
+            }
+            viewport.scrollLeft -= event.clientX - dragX;
+            viewport.scrollTop -= event.clientY - dragY;
+            dragX = event.clientX;
+            dragY = event.clientY;
             return;
         }
-        viewport.scrollLeft -= event.clientX - dragX;
-        viewport.scrollTop -= event.clientY - dragY;
-        dragX = event.clientX;
-        dragY = event.clientY;
+        if (root.hidden || dialog.open)
+            return;
+        const hit = event.target === canvas ? hitTestClient(event.clientX, event.clientY) : { kind: '', id: -1 };
+        if (hit.kind !== hoverKind || hit.id !== hoverId) {
+            hoverKind = hit.kind;
+            hoverId = hit.id;
+            canvas.style.cursor = hit.id >= 0 ? 'pointer' : 'default';
+            scheduleDraw();
+        }
+    });
+    canvas.addEventListener('mouseleave', () => {
+        if (hoverId >= 0) {
+            hoverKind = '';
+            hoverId = -1;
+            canvas.style.cursor = 'default';
+            scheduleDraw();
+        }
     });
     window.addEventListener('mouseup', event => {
         if (performance.now() < suppressMouseUntil)
@@ -7928,7 +8449,7 @@ function hexcellsGame() {
         }
         if (pressedId >= 0 && pressedButton === event.button) {
             suppressClickUntil = performance.now() + 120;
-            const nowHit = hitTarget(event.target);
+            const nowHit = hitTestClient(event.clientX, event.clientY);
             if (nowHit.kind === pressedKind && nowHit.id === pressedId) {
                 if (pressedKind === 'cell') {
                     const isRight = pressedButton === 2;
@@ -7948,10 +8469,10 @@ function hexcellsGame() {
         }
     });
     // Tap/click fallback for touch screens
-    viewport.addEventListener('click', event => {
+    canvas.addEventListener('click', event => {
         if (performance.now() < suppressClickUntil)
             return;
-        const hit = hitTarget(event.target);
+        const hit = hitTestClient(event.clientX, event.clientY);
         if (hit.kind === 'cell') {
             const cell = game.puzzle.cells[hit.id];
             if (cell && game.revealed.has(hit.id))
@@ -7965,10 +8486,10 @@ function hexcellsGame() {
         else if (activeFlowerCell >= 0 || activeLineId >= 0) {
             activeFlowerCell = -1;
             activeLineId = -1;
-            renderBoardState();
+            scheduleDraw();
         }
     });
-    // ---- Keyboard Pan & Focus (mirrors mines-ui.ts) ----
+    // ---- Keyboard Pan & Controls (mirrors mines-ui.ts) ----
     const heldDirs = new Set();
     let panFrame = 0;
     let panLast = 0;
@@ -8010,7 +8531,7 @@ function hexcellsGame() {
             const dx = p.x - cur.x;
             const dy = p.y - cur.y;
             const proj = dx * vx + dy * vy;
-            if (proj <= 5)
+            if (proj <= 4)
                 continue;
             const perp = Math.abs(dx * vy - dy * vx);
             const score = proj + perp * 2.2;
@@ -8020,13 +8541,10 @@ function hexcellsGame() {
             }
         }
         if (best >= 0) {
-            if (cellEls[focusCell])
-                cellEls[focusCell].tabIndex = -1;
             focusCell = best;
-            if (cellEls[best]) {
-                cellEls[best].tabIndex = 0;
-                cellEls[best].focus();
-            }
+            hoverKind = 'cell';
+            hoverId = best;
+            scheduleDraw();
         }
     }
     const keyToDir = {
@@ -8088,12 +8606,18 @@ function hexcellsGame() {
             heldDirs.delete(dir);
     });
     window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
+    window.addEventListener('resize', () => { if (!root.hidden)
+        scheduleDraw(); });
     // ---- Zoom & Pinch (mirrors mines-ui.ts) ----
     function minZoom() {
-        return isDesktopLayout() ? 0.6 : 1;
+        if (!isDesktopLayout())
+            return 1;
+        ensureGeometry();
+        const fit = Math.min((viewport.clientWidth || 320) / bounds.width, (viewport.clientHeight || 320) / bounds.height);
+        return Math.min(1, Math.max(0.45, fit));
     }
     function maxZoom() {
-        return isDesktopLayout() ? 2.8 : 3.2;
+        return isDesktopLayout() ? 3 : 3.5;
     }
     function defaultZoom() {
         return isDesktopLayout() ? 1.55 : 1.75;
@@ -8112,12 +8636,7 @@ function hexcellsGame() {
         const rx = bRect.width > 0 ? (px - bRect.left) / bRect.width : 0.5;
         const ry = bRect.height > 0 ? (py - bRect.top) / bRect.height : 0.5;
         zoom = target;
-        const zoomed = isDesktopLayout() ? Math.abs(zoom - 1) > 0.001 : zoom > 1;
-        board.classList.toggle('zoomed', zoomed);
-        if (zoom === 1)
-            board.style.removeProperty('--zoom');
-        else
-            board.style.setProperty('--zoom', zoom.toFixed(4));
+        syncCanvasSize();
         if (!isDesktopLayout() && zoom === 1) {
             viewport.scrollTo(0, 0);
         }
@@ -8126,12 +8645,23 @@ function hexcellsGame() {
             viewport.scrollTop = ry * board.offsetHeight - oy;
         }
         renderZoom();
+        scheduleDraw();
     }
     button('hexZoom').onclick = () => {
-        if (Math.abs(zoom - 1) > 0.01)
+        if (isDesktopLayout()) {
+            if (Math.abs(zoom - 1) > 0.01)
+                applyZoom(1);
+            else if (board.offsetWidth > viewport.clientWidth || board.offsetHeight > viewport.clientHeight)
+                applyZoom(minZoom());
+            else
+                applyZoom(defaultZoom());
+        }
+        else if (zoom > 1) {
             applyZoom(1);
-        else
+        }
+        else {
             applyZoom(defaultZoom());
+        }
     };
     viewport.addEventListener('wheel', event => {
         if (dialog.open)
@@ -8196,15 +8726,15 @@ function hexcellsGame() {
         clearFeedback();
         activeFlowerCell = -1;
         activeLineId = -1;
-        animRevealCell = -1;
-        animWin = false;
+        revealAnimCell = -1;
+        winAnimStart = 0;
+        hoverKind = '';
+        hoverId = -1;
         game = new Hexcells.Game(difficulty, seed);
         elapsed = 0;
         focusCell = 0;
         modeBlack = tapBlack;
         zoom = 1;
-        board.classList.remove('zoomed');
-        board.style.removeProperty('--zoom');
         viewport.scrollTo(0, 0);
         persist();
         render();
@@ -8329,7 +8859,7 @@ function hexcellsGame() {
         dimInput.onchange = () => {
             autoDim = dimInput.checked;
             savePrefs();
-            renderBoardState();
+            scheduleDraw();
         };
         dimToggle.append(h.autoDim, dimInput);
         const dimHelp = document.createElement('small');
@@ -8366,260 +8896,6 @@ function hexcellsGame() {
         paragraph(t.time + '  ' + timer.textContent);
         action(t.resume, closeModal);
     };
-    // ---- SVG Board Construction & Update ----
-    function rebuildSvg() {
-        const puzzle = game.puzzle;
-        const pKey = puzzle.difficulty + ':' + puzzle.seed;
-        if (renderedPuzzleKey === pKey && svgEl)
-            return;
-        renderedPuzzleKey = pKey;
-        board.replaceChildren();
-        cellEls = [];
-        lineEls = [];
-        cellCenters = [];
-        const svg = svgCreate('svg');
-        svg.id = 'hexSvg';
-        svg.setAttribute('role', 'group');
-        svgEl = svg;
-        // Compute pixel bounds across all cells and line clue anchors
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        for (const c of puzzle.cells) {
-            const p = Hexcells.axialToPixel(c.q, c.r, HEX_R);
-            cellCenters.push(p);
-            if (p.x - HEX_R < minX)
-                minX = p.x - HEX_R;
-            if (p.x + HEX_R > maxX)
-                maxX = p.x + HEX_R;
-            if (p.y - HEX_R < minY)
-                minY = p.y - HEX_R;
-            if (p.y + HEX_R > maxY)
-                maxY = p.y + HEX_R;
-        }
-        const linePositions = puzzle.lines.map(line => {
-            const p = Hexcells.axialToPixel(line.q, line.r, HEX_R);
-            const first = cellCenters[line.cells[0]];
-            // Pull anchor slightly closer to the first cell so it reads crisply
-            const lx = first.x + (p.x - first.x) * 0.84;
-            const ly = first.y + (p.y - first.y) * 0.84;
-            const pad = 26;
-            if (lx - pad < minX)
-                minX = lx - pad;
-            if (lx + pad > maxX)
-                maxX = lx + pad;
-            if (ly - pad < minY)
-                minY = ly - pad;
-            if (ly + pad > maxY)
-                maxY = ly + pad;
-            return { x: lx, y: ly, first };
-        });
-        const margin = 18;
-        const vbX = minX - margin;
-        const vbY = minY - margin;
-        const vbW = maxX - minX + margin * 2;
-        const vbH = maxY - minY + margin * 2;
-        svg.setAttribute('viewBox', `${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`);
-        // Guide layer (behind cells) for active line highlight
-        guideLayer = svgCreate('g');
-        svg.append(guideLayer);
-        // Cells layer
-        const cellsLayer = svgCreate('g');
-        for (const c of puzzle.cells) {
-            const p = cellCenters[c.id];
-            const g = svgCreate('g');
-            g.classList.add('hex-cell');
-            g.dataset.id = String(c.id);
-            g.tabIndex = c.id === focusCell ? 0 : -1;
-            g.setAttribute('role', 'button');
-            const poly = svgCreate('polygon');
-            poly.classList.add('hex-poly');
-            poly.setAttribute('points', hexPoints(p.x, p.y, HEX_DRAW_R));
-            g.append(poly);
-            const ring = svgCreate('polygon');
-            ring.classList.add('hex-flower-ring');
-            ring.setAttribute('points', hexPoints(p.x, p.y, HEX_DRAW_R - 6));
-            ring.style.display = 'none';
-            g.append(ring);
-            const lbl = svgCreate('text');
-            lbl.classList.add('hex-label');
-            lbl.setAttribute('x', p.x.toFixed(1));
-            lbl.setAttribute('y', p.y.toFixed(1));
-            g.append(lbl);
-            cellsLayer.append(g);
-            cellEls.push(g);
-        }
-        svg.append(cellsLayer);
-        // Line clues layer
-        const linesLayer = svgCreate('g');
-        for (let i = 0; i < puzzle.lines.length; i++) {
-            const line = puzzle.lines[i];
-            const pos = linePositions[i];
-            const g = svgCreate('g');
-            g.classList.add('hex-line-clue');
-            g.dataset.line = String(line.id);
-            g.setAttribute('role', 'button');
-            // Invisible hit target
-            const hit = svgCreate('circle');
-            hit.classList.add('hex-line-bg');
-            hit.setAttribute('cx', pos.x.toFixed(1));
-            hit.setAttribute('cy', pos.y.toFixed(1));
-            hit.setAttribute('r', '22');
-            g.append(hit);
-            // Direction arrow pointing toward first cell
-            const dx = pos.first.x - pos.x;
-            const dy = pos.first.y - pos.y;
-            const angle = Math.atan2(dy, dx);
-            const ax = pos.x + Math.cos(angle) * 18;
-            const ay = pos.y + Math.sin(angle) * 18;
-            const arrow = svgCreate('polygon');
-            arrow.classList.add('hex-line-arrow');
-            const tipX = ax + Math.cos(angle) * 5;
-            const tipY = ay + Math.sin(angle) * 5;
-            const baseX = ax - Math.cos(angle) * 3;
-            const baseY = ay - Math.sin(angle) * 3;
-            const px = -Math.sin(angle) * 4.5;
-            const py = Math.cos(angle) * 4.5;
-            arrow.setAttribute('points', `${tipX.toFixed(1)},${tipY.toFixed(1)} ${(baseX + px).toFixed(1)},${(baseY + py).toFixed(1)} ${(baseX - px).toFixed(1)},${(baseY - py).toFixed(1)}`);
-            g.append(arrow);
-            const txt = svgCreate('text');
-            txt.classList.add('hex-line-text');
-            txt.setAttribute('x', pos.x.toFixed(1));
-            txt.setAttribute('y', pos.y.toFixed(1));
-            txt.textContent = Hexcells.formatClue(line.count, line.kind);
-            g.append(txt);
-            linesLayer.append(g);
-            lineEls.push(g);
-        }
-        svg.append(linesLayer);
-        board.append(svg);
-    }
-    function renderBoardState() {
-        rebuildSvg();
-        const h = text();
-        const puzzle = game.puzzle;
-        if (svgEl)
-            svgEl.setAttribute('aria-label', h.board);
-        // Compute highlighted region set
-        const regionSet = new Set();
-        if (activeFlowerCell >= 0) {
-            for (const id of game.topo.flowers[activeFlowerCell])
-                regionSet.add(id);
-        }
-        if (activeLineId >= 0) {
-            const line = puzzle.lines[activeLineId];
-            if (line)
-                for (const id of line.cells)
-                    regionSet.add(id);
-        }
-        const hintSourceCells = new Set(activeHint?.sourceCells ?? []);
-        const hintSourceLines = new Set(activeHint?.sourceLines ?? []);
-        // Render active line guide ray
-        if (guideLayer) {
-            guideLayer.replaceChildren();
-            const guideLineIds = [];
-            if (activeLineId >= 0)
-                guideLineIds.push(activeLineId);
-            for (const lid of hintSourceLines) {
-                if (!guideLineIds.includes(lid))
-                    guideLineIds.push(lid);
-            }
-            for (const lid of guideLineIds) {
-                const line = puzzle.lines[lid];
-                if (!line || line.cells.length === 0)
-                    continue;
-                const p0 = cellCenters[line.cells[0]];
-                const p1 = cellCenters[line.cells[line.cells.length - 1]];
-                const seg = svgCreate('line');
-                seg.classList.add('hex-line-guide');
-                seg.setAttribute('x1', p0.x.toFixed(1));
-                seg.setAttribute('y1', p0.y.toFixed(1));
-                seg.setAttribute('x2', p1.x.toFixed(1));
-                seg.setAttribute('y2', p1.y.toFixed(1));
-                guideLayer.append(seg);
-            }
-        }
-        for (const c of puzzle.cells) {
-            const g = cellEls[c.id];
-            const state = game.stateOf(c.id);
-            const ring = g.children[1];
-            const lbl = g.children[2];
-            const isDimmed = game.dimmedCells.has(c.id) || (autoDim && game.isCellClueComplete(c.id));
-            const classes = ['hex-cell', 'state-' + state];
-            if (isDimmed)
-                classes.push('dimmed');
-            if (regionSet.has(c.id))
-                classes.push('hl-region');
-            if (activeFlowerCell === c.id)
-                classes.push('hl-active');
-            if (hintSourceCells.has(c.id))
-                classes.push('hl-source');
-            if (activeHint && activeHint.cellId === c.id) {
-                classes.push(activeHint.action === 'blue' ? 'hl-target-blue' : 'hl-target-black');
-            }
-            if (wrongFlashCell === c.id) {
-                classes.push('wrong-flash');
-                if (animations)
-                    classes.push('anim-wrong');
-            }
-            if (animRevealCell === c.id)
-                classes.push('anim-reveal');
-            if (animWin) {
-                classes.push('anim-win');
-                g.style.setProperty('--delay', `${(c.id % 12) * 28}ms`);
-            }
-            else {
-                g.style.removeProperty('--delay');
-            }
-            g.setAttribute('class', classes.join(' '));
-            g.tabIndex = c.id === focusCell ? 0 : -1;
-            if (state === 'hidden') {
-                lbl.textContent = '';
-                ring.style.display = 'none';
-                g.setAttribute('aria-label', h.hiddenCell);
-            }
-            else if (state === 'blue') {
-                if (c.flowerClue !== null) {
-                    lbl.textContent = String(c.flowerClue);
-                    lbl.setAttribute('class', 'hex-label');
-                    ring.style.display = '';
-                    g.setAttribute('aria-label', h.blueCell + ' · ' + h.flowerClue.replace('{n}', String(c.flowerClue)));
-                }
-                else {
-                    lbl.textContent = '';
-                    ring.style.display = 'none';
-                    g.setAttribute('aria-label', h.blueCell);
-                }
-            }
-            else {
-                ring.style.display = 'none';
-                if (c.neighborClue) {
-                    const txt = Hexcells.formatClue(c.neighborClue.count, c.neighborClue.kind);
-                    lbl.textContent = txt;
-                    lbl.setAttribute('class', 'hex-label' + (c.neighborClue.kind !== 'plain' ? ' kind-special' : ''));
-                    g.setAttribute('aria-label', h.blackCell + ' ' + txt);
-                }
-                else {
-                    lbl.textContent = '?';
-                    lbl.setAttribute('class', 'hex-label is-blank');
-                    g.setAttribute('aria-label', h.blackCell);
-                }
-            }
-        }
-        for (const line of puzzle.lines) {
-            const g = lineEls[line.id];
-            const isDimmed = game.dimmedLines.has(line.id) || (autoDim && game.isLineComplete(line.id));
-            const classes = ['hex-line-clue'];
-            if (isDimmed)
-                classes.push('dimmed');
-            if (activeLineId === line.id)
-                classes.push('hl-active');
-            if (hintSourceLines.has(line.id))
-                classes.push('hl-source');
-            g.setAttribute('class', classes.join(' '));
-            g.setAttribute('aria-label', h.lineClue.replace('{clue}', Hexcells.formatClue(line.count, line.kind)));
-        }
-        animRevealCell = -1;
-        animWin = false;
-    }
     function hintMessage(d) {
         const h = text();
         const act = d.action === 'blue' ? h.actionBlue : h.actionBlack;
@@ -8630,29 +8906,8 @@ function hexcellsGame() {
                         : h.hintCoupled;
         return tpl.replace('{action}', act);
     }
-    function render() {
+    function updateMessage() {
         const h = text();
-        root.classList.toggle('no-anim', !animations);
-        get('#hexSetup span').textContent = t[game.puzzle.difficulty] + ' · ' + game.puzzle.seed;
-        label('hexSetup', h.setup);
-        get('#hexHint span').textContent = h.hint;
-        label('hexHint', h.hint + ' (H)');
-        button('hexHint').disabled = game.won;
-        get('#hexOptions span').textContent = t.settings;
-        label('hexOptions', h.settings);
-        get('#hexRemaining').textContent = String(game.remainingBlue);
-        get('#hexRemainingLabel').textContent = h.remaining;
-        const errEl = get('#hexMistakes');
-        errEl.textContent = String(game.mistakes);
-        errEl.classList.toggle('has-err', game.mistakes > 0);
-        get('#hexMistakesLabel').textContent = h.mistakes;
-        get('#hexBlue span').textContent = h.blue;
-        get('#hexBlack span').textContent = h.black;
-        button('hexBlue').setAttribute('aria-pressed', String(!modeBlack));
-        button('hexBlack').setAttribute('aria-pressed', String(modeBlack));
-        get('#hexNew span').textContent = t.newGame;
-        label('hexPause', t.pause);
-        button('hexPause').disabled = !game.started || game.won;
         const msg = get('.hex-message');
         const heading = get('.hex-message h2');
         const note = get('.hex-message p');
@@ -8685,53 +8940,87 @@ function hexcellsGame() {
                 .replace('{blue}', String(game.puzzle.totalBlue))
                 .replace('{lines}', String(game.puzzle.lines.length));
         }
+    }
+    function render() {
+        const h = text();
+        canvas.setAttribute('aria-label', h.board);
+        get('#hexSetup span').textContent = t[game.puzzle.difficulty] + ' · ' + game.puzzle.seed;
+        label('hexSetup', h.setup);
+        get('#hexHint span').textContent = h.hint;
+        label('hexHint', h.hint + ' (H)');
+        button('hexHint').disabled = game.won;
+        get('#hexOptions span').textContent = t.settings;
+        label('hexOptions', h.settings);
+        get('#hexRemaining').textContent = String(game.remainingBlue);
+        get('#hexRemainingLabel').textContent = h.remaining;
+        const errEl = get('#hexMistakes');
+        errEl.textContent = String(game.mistakes);
+        errEl.classList.toggle('has-err', game.mistakes > 0);
+        get('#hexMistakesLabel').textContent = h.mistakes;
+        get('#hexBlue span').textContent = h.blue;
+        get('#hexBlack span').textContent = h.black;
+        button('hexBlue').setAttribute('aria-pressed', String(!modeBlack));
+        button('hexBlack').setAttribute('aria-pressed', String(modeBlack));
+        get('#hexNew span').textContent = t.newGame;
+        label('hexPause', t.pause);
+        button('hexPause').disabled = !game.started || game.won;
+        updateMessage();
         get('.hex-progress span').textContent = h.progress;
         get('.hex-progress b').textContent = game.progressCount + ' / ' + game.progressTotal;
         progress.max = game.progressTotal;
         progress.value = game.progressCount;
         showTime();
         renderZoom();
-        renderBoardState();
+        scheduleDraw();
     }
     function preview() {
         const wrap = document.createElement('div');
         wrap.className = 'preview hex-preview';
         wrap.setAttribute('aria-hidden', 'true');
-        const svg = svgCreate('svg');
-        svg.setAttribute('viewBox', '-105 -95 210 190');
-        const cells = [
-            { q: 0, r: 0, fill: '#34434b', stroke: '#243036', text: '{3}' },
-            { q: 1, r: -1, fill: '#189ee6', stroke: '#0d7bb8' },
-            { q: 1, r: 0, fill: '#189ee6', stroke: '#0d7bb8', text: '2' },
-            { q: 0, r: 1, fill: '#189ee6', stroke: '#0d7bb8' },
-            { q: -1, r: 1, fill: '#f0a524', stroke: '#c78110' },
-            { q: -1, r: 0, fill: '#34434b', stroke: '#243036', text: '1' },
-            { q: 0, r: -1, fill: '#f0a524', stroke: '#c78110' },
-        ];
-        for (const c of cells) {
-            const p = Hexcells.axialToPixel(c.q, c.r, 32);
-            const poly = svgCreate('polygon');
-            poly.setAttribute('points', hexPoints(p.x, p.y, 29));
-            poly.setAttribute('fill', c.fill);
-            poly.setAttribute('stroke', c.stroke);
-            poly.setAttribute('stroke-width', '2.5');
-            poly.setAttribute('stroke-linejoin', 'round');
-            svg.append(poly);
-            if (c.text) {
-                const txt = svgCreate('text');
-                txt.setAttribute('x', p.x.toFixed(1));
-                txt.setAttribute('y', p.y.toFixed(1));
-                txt.setAttribute('fill', '#ffffff');
-                txt.setAttribute('font-size', c.text.length > 1 ? '16' : '19');
-                txt.setAttribute('font-weight', '700');
-                txt.setAttribute('font-family', 'Segoe UI, system-ui, sans-serif');
-                txt.setAttribute('text-anchor', 'middle');
-                txt.setAttribute('dominant-baseline', 'central');
-                txt.textContent = c.text;
-                svg.append(txt);
+        const c = document.createElement('canvas');
+        c.width = 240;
+        c.height = 220;
+        const pctx = c.getContext('2d');
+        if (pctx) {
+            pctx.translate(120, 110);
+            pctx.lineJoin = 'round';
+            pctx.textAlign = 'center';
+            pctx.textBaseline = 'middle';
+            const items = [
+                { q: 0, r: 0, fill: '#34434b', stroke: '#243036', text: '{3}' },
+                { q: 1, r: -1, fill: '#189ee6', stroke: '#0d7bb8' },
+                { q: 1, r: 0, fill: '#189ee6', stroke: '#0d7bb8', text: '2' },
+                { q: 0, r: 1, fill: '#189ee6', stroke: '#0d7bb8' },
+                { q: -1, r: 1, fill: '#f0a524', stroke: '#c78110' },
+                { q: -1, r: 0, fill: '#34434b', stroke: '#243036', text: '1' },
+                { q: 0, r: -1, fill: '#f0a524', stroke: '#c78110' },
+            ];
+            for (const item of items) {
+                const pt = Hexcells.axialToPixel(item.q, item.r, 34);
+                pctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                    const a = (Math.PI / 3) * i;
+                    const x = pt.x + 30.5 * Math.cos(a);
+                    const y = pt.y + 30.5 * Math.sin(a);
+                    if (i === 0)
+                        pctx.moveTo(x, y);
+                    else
+                        pctx.lineTo(x, y);
+                }
+                pctx.closePath();
+                pctx.fillStyle = item.fill;
+                pctx.fill();
+                pctx.lineWidth = 2.6;
+                pctx.strokeStyle = item.stroke;
+                pctx.stroke();
+                if (item.text) {
+                    pctx.fillStyle = '#ffffff';
+                    pctx.font = (item.text.length > 1 ? '700 17px' : '700 20px') + ' "Segoe UI", system-ui, sans-serif';
+                    pctx.fillText(item.text, pt.x, pt.y + 1);
+                }
             }
         }
-        wrap.append(svg);
+        wrap.append(c);
         return wrap;
     }
     return {
@@ -8749,6 +9038,10 @@ function hexcellsGame() {
             tick();
             resetMouseState();
             stopPan();
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = 0;
+            }
             persist();
         },
         help() {

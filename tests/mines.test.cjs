@@ -199,8 +199,16 @@ test('custom large boards up to 1000x1000 generate safely and support reveal and
     game.flag(covered);
     assert.ok(game.isFlag(covered));
     assert.equal(game.flagCount, 1);
-    game.flag(covered);
-    assert.ok(!game.isFlag(covered));
-    assert.equal(game.flagCount, 0);
   }
+  const snap = game.snapshot();
+  assert.equal(snap.mines.length, 125_000);
+  assert.equal(snap.opened.length, 125_000);
+  assert.equal(snap.flagged.length, 125_000);
+  const restored = M.LargeGame.restoreSnapshot(snap);
+  assert.ok(restored);
+  assert.equal(restored.openCount, game.openCount);
+  assert.equal(restored.flagCount, game.flagCount);
+  assert.equal(restored.clue(center), 0);
+  assert.equal(restored.isFlag(covered), game.isFlag(covered));
+  assert.equal(M.LargeGame.restoreSnapshot({ ...snap, mines: new Uint8Array(10) }), undefined);
 });

@@ -32,6 +32,72 @@ function minesGame(): Game {
     ? Math.max(0, saved.elapsed) : 0;
   let last = performance.now();
   let paused = false;
+  let gameEpoch = 0;
+  let largeSaveTimer = 0;
+  let largeDbPromise: Promise<IDBDatabase | null> | undefined;
+  function openLargeDB() {
+    if (largeDbPromise) return largeDbPromise;
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    largeDbPromise = new Promise(resolve => {
+      try {
+        const req = indexedDB.open('mountain.games', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('saves')) db.createObjectStore('saves');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return largeDbPromise;
+  }
+  function writeLargeDB(record: { snapshot: Mines.LargeSnapshot; elapsed: number } | null) {
+    void openLargeDB().then(db => {
+      if (!db) return;
+      try {
+        const tx = db.transaction('saves', 'readwrite');
+        const store = tx.objectStore('saves');
+        if (record) store.put(record, 'mines.large.v1');
+        else store.delete('mines.large.v1');
+      } catch { /* ignore quota or private mode errors */ }
+    });
+  }
+  function scheduleLargeSave(immediate = false) {
+    if (largeSaveTimer) { clearTimeout(largeSaveTimer); largeSaveTimer = 0; }
+    const flush = () => {
+      if (game instanceof Mines.LargeGame && !game.over && (game.openCount || game.flagCount)) {
+        writeLargeDB({ snapshot: game.snapshot(), elapsed });
+      } else {
+        writeLargeDB(null);
+      }
+    };
+    if (immediate) flush();
+    else largeSaveTimer = window.setTimeout(() => { largeSaveTimer = 0; flush(); }, 250);
+  }
+  if (restoredConfig && restoredConfig.side > Mines.maxNoGuessSide) {
+    const startEpoch = gameEpoch;
+    void openLargeDB().then(db => {
+      if (!db) return;
+      try {
+        const tx = db.transaction('saves', 'readonly');
+        const req = tx.objectStore('saves').get('mines.large.v1');
+        req.onsuccess = () => {
+          if (gameEpoch !== startEpoch || game.openCount || game.flagCount) return;
+          const rec = req.result;
+          if (!isObject(rec)) return;
+          const loaded = Mines.LargeGame.restoreSnapshot(rec.snapshot);
+          if (!loaded || loaded.board.side !== restoredConfig.side ||
+              loaded.board.level !== restoredConfig.level || loaded.mode !== restoredConfig.mode) return;
+          game = loaded;
+          elapsed = typeof rec.elapsed === 'number' && Number.isFinite(rec.elapsed) ? Math.max(0, rec.elapsed) : 0;
+          last = performance.now();
+          render();
+        };
+      } catch { /* ignore */ }
+    });
+  }
   let marking = defaultMarking();
   let zoom = 1;
   let targetZoom = 1;
@@ -66,11 +132,13 @@ function minesGame(): Game {
   let focus = restored && typeof saved.focus === 'number' && saved.focus >= 0 && saved.focus < game.cellCount
     ? saved.focus : restored ? restored.open.values().next().value ?? 0 : 0;
   const resumable = () => !game.over && !!(game.openCount || game.flagCount);
-  function persist() {
+  function persist(immediate = false) {
     if (game instanceof Mines.Game) {
       save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
+      scheduleLargeSave(true);
     } else {
       save(key, { config: { mode: game.mode, side: game.board.side, level: game.board.level } });
+      scheduleLargeSave(immediate);
     }
   }
   function showTime() {
@@ -98,9 +166,9 @@ function minesGame(): Game {
   window.setInterval(tick, 500);
   document.addEventListener('visibilitychange', () => {
     last = performance.now();
-    if (!root.hidden) persist();
+    if (!root.hidden) persist(true);
   });
-  window.addEventListener('pagehide', () => { if (!root.hidden) persist(); });
+  window.addEventListener('pagehide', () => { if (!root.hidden) persist(true); });
 
   function canAnimate() {
     return animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -341,6 +409,7 @@ function minesGame(): Game {
   function reset(mode: Mines.Mode, side = game.board.side, level = game.board.level) {
     closeModal();
     setPaused(false);
+    gameEpoch++;
     game = Mines.create(mode, side, level);
     elapsed = focus = 0;
     hoverTile = -1;
@@ -354,7 +423,7 @@ function minesGame(): Game {
     zoom = targetZoom = 1;
     board.classList.remove('zoomed');
     board.style.removeProperty('--zoom');
-    persist();
+    persist(true);
     render();
     centerViewport();
     scheduleCanvas();
@@ -995,7 +1064,7 @@ function minesGame(): Game {
         requestAnimationFrame(() => { centerViewport(); scheduleCanvas(); });
       }
     },
-    leave: () => { setPaused(false); stopPan(); stopZoom(); resetMouseState(); tick(); persist(); if (game.over) start(game.mode); },
+    leave: () => { setPaused(false); stopPan(); stopZoom(); resetMouseState(); tick(); persist(true); if (game.over) start(game.mode); },
     help: () => {
       modal(t.help);
       const m = text();

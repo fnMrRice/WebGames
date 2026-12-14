@@ -280,6 +280,35 @@ namespace Mines {
     isMine(i: number) { return this.layout.has(i); }
   }
 
+  export interface LargeSnapshot {
+    mode: Mode;
+    side: number;
+    level: Difficulty;
+    generated: boolean;
+    mines: Uint8Array;
+    opened: Uint8Array;
+    flagged: Uint8Array;
+  }
+
+  function packBits(src: Uint8Array) {
+    const out = new Uint8Array((src.length + 7) >> 3);
+    for (let i = 0; i < src.length; i++) {
+      if (src[i]) out[i >> 3] = out[i >> 3]! | (1 << (i & 7));
+    }
+    return out;
+  }
+
+  function unpackBits(src: Uint8Array, len: number, dst: Uint8Array) {
+    let count = 0;
+    for (let i = 0; i < len; i++) {
+      if ((src[i >> 3]! >> (i & 7)) & 1) {
+        dst[i] = 1;
+        count++;
+      }
+    }
+    return count;
+  }
+
   export class LargeGame {
     readonly board: { side: number; level: Difficulty; total: number };
     readonly cellCount: number;
@@ -419,6 +448,59 @@ namespace Mines {
           }
         }
       }
+    }
+
+    snapshot(): LargeSnapshot {
+      return {
+        mode: this.mode,
+        side: this.board.side,
+        level: this.board.level,
+        generated: this.generated,
+        mines: packBits(this.mines),
+        opened: packBits(this.opened),
+        flagged: packBits(this.flagged)
+      };
+    }
+
+    static restoreSnapshot(data: unknown): LargeGame | undefined {
+      if (!isObject(data) || (data.mode !== 'normal' && data.mode !== 'expert')) return;
+      if (!isValidSide(data.side) || data.side <= maxNoGuessSide) return;
+      const level = levels.find(l => l === data.level);
+      if (!level || typeof data.generated !== 'boolean') return;
+      if (!(data.mines instanceof Uint8Array) || !(data.opened instanceof Uint8Array) || !(data.flagged instanceof Uint8Array)) return;
+      const expectedBytes = (data.side * data.side + 7) >> 3;
+      if (data.mines.length !== expectedBytes || data.opened.length !== expectedBytes || data.flagged.length !== expectedBytes) return;
+      const game = new LargeGame(data.mode, data.side, level);
+      const mineCountLoaded = unpackBits(data.mines, game.cellCount, game.mines);
+      const openCount = unpackBits(data.opened, game.cellCount, game.opened);
+      const flagCount = unpackBits(data.flagged, game.cellCount, game.flagged);
+      if (data.generated && mineCountLoaded !== game.board.total) return;
+      if (!data.generated && (mineCountLoaded !== 0 || openCount !== 0)) return;
+      if (flagCount > game.board.total) return;
+      for (let i = 0; i < game.cellCount; i++) {
+        if (game.opened[i] && (game.mines[i] || game.flagged[i])) return;
+      }
+      if (openCount >= game.cellCount - game.board.total) return;
+      game.generated = data.generated;
+      game.openCount = openCount;
+      game.flagCount = flagCount;
+      if (data.generated) {
+        const { side } = game.board;
+        for (let idx = 0; idx < game.cellCount; idx++) {
+          if (!game.mines[idx]) continue;
+          const x = idx % side, y = Math.floor(idx / side);
+          const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+          const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+          for (let r = r0; r <= r1; r++) {
+            const row = r * side;
+            for (let c = c0; c <= c1; c++) {
+              const j = row + c;
+              if (j !== idx) game.clues[j] = game.clues[j]! + 1;
+            }
+          }
+        }
+      }
+      return game;
     }
   }
 
