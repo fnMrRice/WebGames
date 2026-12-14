@@ -202,7 +202,6 @@ function launch(entries: readonly GameEntry[]) {
   let currentEntry: GameEntry | undefined;
   let routeToken = 0;
   let activeCategory: CategoryFilter = 'all';
-  let currentPage = 1;
 
   const loadedGames = new Map<string, Game>();
   const bundlePromises = new Map<string, Promise<void>>();
@@ -276,7 +275,6 @@ function launch(entries: readonly GameEntry[]) {
       btn.onclick = () => {
         if (activeCategory === cat) return;
         activeCategory = cat;
-        currentPage = 1;
         listGames();
       };
       tabs.append(btn);
@@ -284,12 +282,9 @@ function launch(entries: readonly GameEntry[]) {
     lobby.append(tabs);
 
     const filtered = filterCatalog(entries, activeCategory);
-    const paged = paginateCatalog(filtered, currentPage, LOBBY_PAGE_SIZE);
-    currentPage = paged.page;
-
     const grid = document.createElement('div');
     grid.className = 'lobby-grid';
-    for (const entry of paged.items) {
+    for (const entry of filtered) {
       const loaded = loadedGames.get(entry.id);
       const titleText = loaded ? loaded.title() : entry.titles[locale];
       const isResumable = loaded ? loaded.resumable() : entry.resumable();
@@ -316,53 +311,6 @@ function launch(entries: readonly GameEntry[]) {
       grid.append(card);
     }
     lobby.append(grid);
-
-    if (paged.totalPages > 1) {
-      const pager = document.createElement('nav');
-      pager.className = 'lobby-pager';
-
-      const prevBtn = document.createElement('button');
-      prevBtn.type = 'button';
-      prevBtn.className = 'pager-btn';
-      prevBtn.textContent = t.prevPage;
-      prevBtn.disabled = paged.page <= 1;
-      prevBtn.onclick = () => {
-        currentPage = Math.max(1, paged.page - 1);
-        listGames();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      };
-
-      const pagesWrap = document.createElement('div');
-      pagesWrap.className = 'pager-pages';
-      for (let p = 1; p <= paged.totalPages; p++) {
-        const pBtn = document.createElement('button');
-        pBtn.type = 'button';
-        pBtn.className = 'pager-num';
-        pBtn.textContent = String(p);
-        pBtn.setAttribute('aria-current', p === paged.page ? 'page' : 'false');
-        pBtn.onclick = () => {
-          if (currentPage === p) return;
-          currentPage = p;
-          listGames();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        };
-        pagesWrap.append(pBtn);
-      }
-
-      const nextBtn = document.createElement('button');
-      nextBtn.type = 'button';
-      nextBtn.className = 'pager-btn';
-      nextBtn.textContent = t.nextPage;
-      nextBtn.disabled = paged.page >= paged.totalPages;
-      nextBtn.onclick = () => {
-        currentPage = Math.min(paged.totalPages, paged.page + 1);
-        listGames();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      };
-
-      pager.append(prevBtn, pagesWrap, nextBtn);
-      lobby.append(pager);
-    }
   }
   const colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)');
   const systemDark = () => !!colorScheme?.matches;
