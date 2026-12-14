@@ -1472,7 +1472,11 @@ const mineText = {
         expertRule: '首点安全。之后只能翻开确定安全的格子，猜格会直接变雷。插旗不算推理依据。',
         result: '已翻开所有安全格。', exploded: '红色格子是踩到的雷，叉号表示插错的旗。',
         changed: '根据当时的数字和总雷数，这一格可能有雷。专家模式已将它变为雷。',
-        rules: '10×10 棋盘共 16 颗雷。数字表示相邻八格中的雷数。每局都能靠推理翻开全部安全格，无需猜测。',
+        sizes: ['小', '中', '大', '特大', '巨无霸'], size: '棋盘大小', setup: '棋盘与难度', zoom: '放大棋盘', fit: '显示全盘',
+        rating: '棋盘指标', density: '雷密度', mines: '{n} 颗雷',
+        benchmark: '3BV 是不用插旗和连开时，理论上翻开所有安全格的最少点击数。每片相连的空白区计 1 次，无法随空白区展开的数字格各计 1 次。首点后显示原始棋盘的数值。',
+        scale: '简单、中等、困难的雷密度约为 12%、16%、20%。3BV 反映操作量，推理难度还取决于数字间的关系。',
+        rules: '数字表示相邻八格中的雷数。每局都能靠推理翻开全部安全格，无需猜测。点放大镜可放大棋盘，滑动查看其他区域。',
         controls: '点击翻开，右键或切换到插旗来标记或撤旗。数字旁的旗数与数字相等时，点击数字可翻开其余邻格。方向键移动，回车操作，F 插旗。',
         modes: '普通模式按原雷区判定。专家模式首点后，只要存在符合已知数字和总雷数的排法能让目标格有雷，翻开它就会触雷。插旗只是标记，连开也遵守同一规则。'
     },
@@ -1485,7 +1489,11 @@ const mineText = {
         expertRule: '首格安全。之後只能翻開確定安全的格子，猜格會直接變成地雷。插旗不算推理依據。',
         result: '已翻開所有安全格。', exploded: '紅色格子是踩到的地雷，叉號代表插錯的旗。',
         changed: '根據當時的數字和地雷總數，這一格可能有雷。專家模式已將它變成地雷。',
-        rules: '10×10 棋盤共有 16 顆地雷。數字代表相鄰八格中的地雷數。每局都能靠推理翻開全部安全格，無需猜測。',
+        sizes: ['小', '中', '大', '特大', '巨無霸'], size: '棋盤大小', setup: '棋盤與難度', zoom: '放大棋盤', fit: '顯示全盤',
+        rating: '棋盤指標', density: '地雷密度', mines: '{n} 顆地雷',
+        benchmark: '3BV 是不用插旗和連開時，理論上翻開所有安全格的最少點擊數。每片相連的空白區計 1 次，無法隨空白區展開的數字格各計 1 次。首格翻開後顯示原始棋盤的數值。',
+        scale: '簡單、中等、困難的地雷密度約為 12%、16%、20%。3BV 反映操作量，推理難度還取決於數字間的關係。',
+        rules: '數字代表相鄰八格中的地雷數。每局都能靠推理翻開全部安全格，無需猜測。點放大鏡可放大棋盤，滑動查看其他區域。',
         controls: '點擊翻開，按右鍵或切換到插旗來標記或撤旗。數字旁的旗數與數字相等時，點擊數字可翻開其餘鄰格。方向鍵移動，Enter 操作，F 插旗。',
         modes: '普通模式按原雷區判定。專家模式首格後，只要存在符合已知數字與地雷總數的排法能讓目標格有雷，翻開它就會觸雷。插旗只是標記，連開也遵守同一規則。'
     },
@@ -1498,7 +1506,11 @@ const mineText = {
         expertRule: 'Your first move is safe. After that, guesses turn into mines. Flags alone cannot prove a tile safe.',
         result: 'You uncovered every safe tile.', exploded: 'Red marks the mine you hit. Crosses show incorrect flags.',
         changed: 'The clues and mine total allowed a mine here, so Expert mode placed one on this tile.',
-        rules: 'The 10×10 board hides 16 mines. Each number counts mines in the eight surrounding tiles. You can uncover every safe tile without guessing.',
+        sizes: ['Small', 'Medium', 'Large', 'XL', 'Giant'], size: 'Board size', setup: 'Board & difficulty', zoom: 'Zoom in', fit: 'Fit board',
+        rating: 'Board stats', density: 'Mine density', mines: '{n} mines',
+        benchmark: '3BV is the minimum number of clicks to clear a board without flags or chords. Count each connected opening once, then add each number no opening reveals. The value refers to the original layout and appears after the first move.',
+        scale: 'Easy, Medium and Hard have about 12%, 16% and 20% mines. 3BV measures the work of clearing tiles. The reasoning needed depends on how clues interact.',
+        rules: 'Each number counts mines in the eight surrounding tiles. Every board can be solved without guessing. Use the magnifier to zoom in and scroll around the board.',
         controls: 'Click to reveal. Right-click or use Flag to toggle a flag. Click a number with enough flags around it to reveal its remaining neighbors. Use arrows to move, Enter to act and F to flag.',
         modes: 'Normal keeps the original layout. In Expert, after the first move, any tile that could contain a mine given the visible numbers and mine total will become one when you reveal it. Flags are only notes. The same rule applies to groups of tiles.'
     },
@@ -1511,7 +1523,11 @@ const mineText = {
         expertRule: '最初のマスは安全です。その後、安全と断定できないマスを開くと地雷に変わります。旗だけでは証明できません。',
         result: '安全なマスをすべて開きました。', exploded: '赤は踏んだ地雷、× は間違った旗です。',
         changed: '数字と地雷の総数からこのマスに地雷がある可能性が残っていたため、地雷に変わりました。',
-        rules: '10×10 の盤面に地雷が 16 個あります。数字は周囲 8 マスの地雷の数です。どの盤面も推理だけでクリアできます。',
+        sizes: ['小', '中', '大', '特大', '超特大'], size: '盤面サイズ', setup: '盤面と難易度', zoom: '拡大する', fit: '全体を表示',
+        rating: '盤面の指標', density: '地雷の密度', mines: '地雷 {n} 個',
+        benchmark: '3BV は旗や一括開きを使わずに全ての安全なマスを開くための理論上の最少クリック数です。つながった空白の領域を 1 回ずつ数え、自動で開かない数字のマスを加算します。最初の一手の後に元の盤面の値を表示します。',
+        scale: '初級・中級・上級の地雷密度は約 12%、16%、20% です。3BV は操作量の目安で、推理の難しさは数字の組み合わせによって変わります。',
+        rules: '数字は周囲 8 マスの地雷の数です。どの盤面も推理だけでクリアできます。虫眼鏡で拡大し、スクロールで移動できます。',
         controls: 'クリックで開き、右クリックか旗ボタンで旗を付け外しします。周囲の旗の数が数字と一致したら、数字をクリックして残りの隣接マスを開けます。矢印キーで移動、Enter で操作、F で旗を切り替えます。',
         modes: '通常モードでは地雷の位置は固定です。上級では最初の一手の後、数字と地雷の総数から地雷の可能性が残るマスを開くと地雷になります。旗はメモです。まとめて開く場合も同じルールです。'
     }
@@ -1917,6 +1933,8 @@ function minesGame() {
     const key = 'mines.v1';
     const root = get('#mines');
     const board = get('#mineBoard');
+    const viewport = get('#mineWindow');
+    const tiles = [];
     const timer = get('#mines time');
     const progress = get('#mines progress');
     const text = () => mineText[document.documentElement.lang];
@@ -1975,7 +1993,7 @@ function minesGame() {
         render();
         persist();
     }
-    const tiles = game.board.cells.map(i => {
+    function createTile(i) {
         const tile = document.createElement('button');
         tile.onclick = () => move(i, marking);
         tile.oncontextmenu = event => { event.preventDefault(); move(i, true); };
@@ -1997,30 +2015,101 @@ function minesGame() {
             }
             event.preventDefault();
         };
-        board.append(tile);
         return tile;
-    });
+    }
+    function reset(mode, side = game.board.side, level = game.board.level) {
+        closeModal();
+        game = new Mines.Game(mode, side, level);
+        elapsed = focus = 0;
+        marking = false;
+        board.classList.remove('zoomed');
+        viewport.scrollTo(0, 0);
+        persist();
+        render();
+    }
     function start(mode) {
-        function reset() {
-            closeModal();
-            game = new Mines.Game(mode, game.board.side, game.board.level);
-            elapsed = focus = 0;
-            marking = false;
-            persist();
-            render();
-        }
         if (!resumable())
-            return reset();
+            return reset(mode);
         modal(t.newGame + ' · ' + text()[mode]);
         paragraph(t.confirm);
-        action(t.start, reset);
+        action(t.start, () => reset(mode));
         action(t.cancel, closeModal, false);
+    }
+    function describe(side, level) {
+        const mines = Mines.mineCount(side, level);
+        const density = (100 * mines / (side * side)).toFixed(1);
+        return [side + '×' + side, text().mines.replace('{n}', String(mines)), text().density + ' ' + density + '%'].join(' · ');
+    }
+    function configure() {
+        const m = text();
+        let { side, level } = game.board;
+        modal(m.setup);
+        function options(title, values, select) {
+            const group = document.createElement('fieldset');
+            const legend = document.createElement('legend');
+            legend.textContent = title;
+            group.className = 'mine-options';
+            group.append(legend);
+            content.append(group);
+            return values.map((value, i) => {
+                const el = document.createElement('button');
+                el.textContent = value;
+                el.append(document.createElement('small'));
+                el.onclick = () => { select(i); update(); };
+                group.append(el);
+                return el;
+            });
+        }
+        const sizes = options(m.size, m.sizes, i => { side = Mines.sizes[i]; });
+        const levels = options(t.difficulty, Mines.levels.map(l => t[l]), i => { level = Mines.levels[i]; });
+        const summary = document.createElement('p');
+        summary.className = 'mine-summary';
+        summary.setAttribute('aria-live', 'polite');
+        content.append(summary);
+        function update() {
+            sizes.forEach((el, i) => {
+                const n = Mines.sizes[i];
+                el.setAttribute('aria-pressed', String(n === side));
+                el.querySelector('small').textContent = n + '×' + n;
+            });
+            levels.forEach((el, i) => {
+                const l = Mines.levels[i];
+                el.setAttribute('aria-pressed', String(l === level));
+                el.querySelector('small').textContent = m.mines.replace('{n}', String(Mines.mineCount(side, l)));
+            });
+            summary.textContent = describe(side, level);
+        }
+        update();
+        if (resumable())
+            paragraph(t.confirm);
+        action(t.start + ' · ' + m[game.mode], () => reset(game.mode, side, level));
+    }
+    button('mineSetup').onclick = button('mineNew').onclick = configure;
+    button('mineRating').onclick = () => {
+        const m = text();
+        modal(m.rating);
+        paragraph(describe(game.board.side, game.board.level));
+        paragraph('3BV  ' + (game.benchmark || '—'));
+        paragraph(m.benchmark);
+        paragraph(m.scale);
+    };
+    button('mineZoom').onclick = () => {
+        const zoomed = board.classList.toggle('zoomed');
+        if (zoomed) {
+            const i = game.open.size ? focus : Math.floor(game.board.side / 2) * (game.board.side + 1);
+            tiles[i].scrollIntoView({ block: 'center', inline: 'center' });
+        }
+        renderZoom();
+    };
+    function renderZoom() {
+        const zoomed = board.classList.contains('zoomed');
+        label('mineZoom', zoomed ? text().fit : text().zoom);
+        button('mineZoom').setAttribute('aria-pressed', String(zoomed));
     }
     button('mineNormal').onclick = () => { if (game.mode !== 'normal')
         start('normal'); };
     button('mineExpert').onclick = () => { if (game.mode !== 'expert')
         start('expert'); };
-    button('mineNew').onclick = () => start(game.mode);
     button('mineDig').onclick = () => { marking = false; render(); };
     button('mineFlag').onclick = () => { marking = true; render(); };
     button('minePause').onclick = () => {
@@ -2042,6 +2131,18 @@ function minesGame() {
     }
     function render() {
         const m = text();
+        const { side, level, cells } = game.board;
+        if (tiles.length !== cells.length) {
+            tiles.length = 0;
+            tiles.push(...cells.map(createTile));
+            board.style.setProperty('--side', String(side));
+            board.replaceChildren(...tiles);
+        }
+        get('#mineSetup span').textContent = side + '×' + side + ' · ' + t[level];
+        button('mineSetup').title = m.setup;
+        get('#mineRating b').textContent = String(game.benchmark || '—');
+        button('mineRating').title = m.rating;
+        renderZoom();
         const lost = game.hit >= 0;
         const expert = game.mode === 'expert';
         const remaining = game.board.total - game.flags.size;
@@ -2086,7 +2187,7 @@ function minesGame() {
                 tile.classList.add('hit');
             tile.disabled = game.over;
             tile.tabIndex = i === focus ? 0 : -1;
-            const at = t.at.replace('{r}', String(Math.floor(i / game.board.side) + 1)).replace('{c}', String(i % game.board.side + 1));
+            const at = t.at.replace('{r}', String(Math.floor(i / side) + 1)).replace('{c}', String(i % side + 1));
             const state = wrong ? m.wrong : flag ? m.marked : mine ? m.mine : n ?? m.closed;
             tile.setAttribute('aria-label', at + ' · ' + state);
         });
