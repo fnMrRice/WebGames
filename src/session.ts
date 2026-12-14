@@ -12,6 +12,7 @@ interface Step {
   selected: number;
   // Only verified eliminations, never inferred from the player's partial notes.
   excluded?: readonly number[];
+  colors?: number[];
 }
 
 function difficultyOf(entry: Entry): Level {
@@ -39,6 +40,11 @@ function validMasks(data: unknown): data is number[] {
   return Array.isArray(data) && data.length === 81 && data.every((n: unknown) =>
     typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);
 }
+const CELL_COLOR_COUNT = 6;
+function validColors(data: unknown): data is number[] {
+  return Array.isArray(data) && data.length === 81 && data.every((n: unknown) =>
+    typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= CELL_COLOR_COUNT);
+}
 function validStep(data: unknown, clues: Grid, solution: readonly Digit[]): data is Step {
   return isObject(data) && typeof data.selected === 'number' &&
     Number.isInteger(data.selected) && data.selected >= 0 && data.selected < 81 &&
@@ -46,7 +52,8 @@ function validStep(data: unknown, clues: Grid, solution: readonly Digit[]): data
     data.values.every((n: unknown, i) => typeof n === 'number' && Number.isInteger(n) &&
       n >= 0 && n <= 9 && (!clues[i] || clues[i] === n)) &&
     validMasks(data.notes) && (data.excluded === undefined || (validMasks(data.excluded) &&
-      data.excluded.every((mask,i) => !(mask & (1 << solution[i]!)))));
+      data.excluded.every((mask,i) => !(mask & (1 << solution[i]!))))) &&
+    (data.colors === undefined || validColors(data.colors));
 }
 
 class Session {
@@ -122,9 +129,41 @@ class Session {
   }
 
   private remember() {
-    const { values, notes } = this.step;
-    this.history.push({ ...this.step, values: values.slice(), notes: notes.slice() });
+    const { values, notes, colors } = this.step;
+    this.history.push({
+      ...this.step,
+      values: values.slice(),
+      notes: notes.slice(),
+      ...(colors ? { colors: colors.slice() } : {})
+    });
     this.started = true;
+  }
+
+  colorAt(i: number): number {
+    return this.step.colors?.[i] ?? 0;
+  }
+
+  hasColors(): boolean {
+    return !!this.step.colors?.some(Boolean);
+  }
+
+  setColor(color: number, i = this.step.selected): boolean {
+    if (this.won || !Number.isInteger(color) || color < 0 || color > CELL_COLOR_COUNT) return false;
+    const current = this.colorAt(i);
+    if (current === color) return false;
+    this.remember();
+    const colors = this.step.colors ? this.step.colors.slice() : Array<number>(81).fill(0);
+    colors[i] = color;
+    if (colors.some(Boolean)) this.step.colors = colors;
+    else delete this.step.colors;
+    return true;
+  }
+
+  clearColors(): boolean {
+    if (this.won || !this.hasColors()) return false;
+    this.remember();
+    delete this.step.colors;
+    return true;
   }
 
   candidateMask(i: number) {

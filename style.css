@@ -88,6 +88,21 @@ nav button { background:var(--surface); border:1px solid var(--border); box-shad
 .cell.peer { background:var(--wash) }
 #board .cell.match, .cell.match { background:var(--match) }
 #board .cell.selected, .cell.selected { background:var(--selected);box-shadow:inset 0 0 0 2px var(--accent) }
+.mark-1 { --mark:#fde68a; --swatch:#f59e0b }
+.mark-2 { --mark:#bae6fd; --swatch:#0ea5e9 }
+.mark-3 { --mark:#fecdd3; --swatch:#f43f5e }
+.mark-4 { --mark:#bbf7d0; --swatch:#22c55e }
+.mark-5 { --mark:#ddd6fe; --swatch:#8b5cf6 }
+.mark-6 { --mark:#fed7aa; --swatch:#f97316 }
+body[data-mode=dark] .mark-1 { --mark:#5c4918; --swatch:#fbbf24 }
+body[data-mode=dark] .mark-2 { --mark:#194466; --swatch:#38bdf8 }
+body[data-mode=dark] .mark-3 { --mark:#612334; --swatch:#fb7185 }
+body[data-mode=dark] .mark-4 { --mark:#1a4d34; --swatch:#4ade80 }
+body[data-mode=dark] .mark-5 { --mark:#3f2c6b; --swatch:#a78bfa }
+body[data-mode=dark] .mark-6 { --mark:#633519; --swatch:#fb923c }
+#board .cell.cell-marked { background:var(--mark) }
+#board .cell.cell-marked.match:not(.selected) { background:color-mix(in srgb,var(--mark) 74%,var(--match));box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent) }
+#board .cell.cell-marked.selected { background:var(--mark);box-shadow:inset 0 0 0 2.5px var(--accent) }
 .cell.entered { color:var(--entry);font-weight:600 }
 #board .cell.bad { background:var(--pink); color:var(--red) }
 .cell:focus-visible { outline-offset:-3px }
@@ -113,7 +128,24 @@ body[data-mode=dark] .pencil .match-digit { background:var(--accent);color:var(-
 #pause svg { width:16px }
 .stats { padding-top:calc(var(--size)*.023); border-top:1px solid color-mix(in srgb,var(--line) 40%,transparent) }
 .stats b { font:600 22px "Segoe UI",sans-serif; color:var(--ink); margin-left:2px }
-.controls { display:grid;grid-template-rows:auto 1fr auto; gap:calc(var(--size)*.033);min-height:0 }
+.controls { display:flex;flex-direction:column; gap:calc(var(--size)*.026);min-height:0 }
+.color-bar { display:flex;align-items:center;gap:6px }
+.color-swatch {
+  width:26px;height:26px;border-radius:50%;flex:none;background:var(--swatch);
+  border:2px solid transparent;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .14)
+}
+.color-swatch[aria-pressed=true] {
+  border-color:var(--surface);box-shadow:0 0 0 2px var(--accent),inset 0 0 0 1px rgb(0 0 0 / .15);transform:scale(1.08)
+}
+.color-clear {
+  width:26px;height:26px;border-radius:50%;flex:none;background:var(--key);color:var(--muted);
+  border:1px solid color-mix(in srgb,var(--line) 45%,transparent)
+}
+.color-clear svg { width:14px;height:14px;stroke-width:2.3 }
+.color-clear-all {
+  margin-left:auto;height:26px;padding:0 10px;border-radius:13px;font-size:12px;font-weight:600;
+  white-space:nowrap;background:var(--key);color:var(--accent)
+}
 .sudoku-actions { display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:7px }
 #reset,#records,.cancel-reset { background:var(--key);color:var(--accent);gap:4px;border-radius:13px;font-weight:600 }
 #reset svg,#records svg { width:17px }
@@ -129,7 +161,7 @@ body[data-mode=dark] .pencil .match-digit { background:var(--accent);color:var(-
 #hint svg { background:#fff2d5; color:#aa6a10; fill:#ffdd89 }
 [data-mode=dark] #hint svg { background:#3a2f18; color:#f4be58; fill:#8a6219 }
 #notes[aria-pressed=true] svg,#hint[aria-pressed=true] svg { background:var(--deep); color:white;fill:none }
-#pad { grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); gap:calc(var(--size)*.017) }
+#pad { flex:1;min-height:0;grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); gap:calc(var(--size)*.017) }
 #pad button { background:var(--key);border-radius:13px; color:var(--accent);font:600 calc(var(--size)*.052)/1 "Segoe UI",sans-serif;
   position:relative; border:1px solid color-mix(in srgb,var(--line) 28%,transparent); box-shadow:0 1px 2px rgb(0 0 0 / .04) }
 #pad small { position:absolute;right:10px;bottom:8px;font-size:12px;color:var(--muted);font-weight:500 }
@@ -137,7 +169,7 @@ body[data-mode=dark] .pencil .match-digit { background:var(--accent);color:var(-
 #pad .marked { background:var(--match) }
 button.primary,#apply { background:var(--deep);color:#fff; font-weight:600;border-radius:13px;gap:9px;height:calc(var(--size)*.09); font-size:17px }
 .primary svg {stroke-width:2.3}
-#reason { display:flex;flex-direction:column;justify-content:space-between;min-height:0;padding:9px 13px 12px;background:var(--key);border-radius:12px;gap:6px;font-size:14px }
+#reason { flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0;padding:9px 13px 12px;background:var(--key);border-radius:12px;gap:6px;font-size:14px }
 #reason b { font-size:16px;color:var(--accent);line-height:1.25 }
 #reason small { margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums }
 #reason .hint-detail { overflow:auto;overscroll-behavior:contain;scrollbar-width:thin }
@@ -293,7 +325,8 @@ dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px
   .brand:hover .back-btn { background:var(--wash); color:var(--accent); transform:translateX(-2px); box-shadow:0 3px 10px rgb(0 0 0 / .1) }
   nav button:hover,.tools button:hover:not(:disabled) svg,#pause:hover,#difficulty:hover,#pad button:hover:not(:disabled) { transform:translateY(-2px);box-shadow:0 3px 10px rgb(0 0 0 / .1) }
   button.primary:hover,#apply:hover { filter:brightness(1.1) }
-  #pad button:hover:not(:disabled),.choice:hover,#dismiss:hover,#close:hover,#board .cell:hover:not(.selected,.bad) { background:var(--match) }
+  #pad button:hover:not(:disabled),.choice:hover,#dismiss:hover,#close:hover,#board .cell:hover:not(.selected,.bad,.cell-marked),.color-clear:hover:not(:disabled),.color-clear-all:hover:not(:disabled) { background:var(--match) }
+  .color-swatch:hover:not(:disabled) { transform:scale(1.12) }
   .pencil span[data-note]:hover:not(.match-digit,.focus-digit,.strike) { background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink) }
   #content .palette-item:hover,.custom-color-item:hover,#content .theme-reset:hover { background:var(--match) }
 }

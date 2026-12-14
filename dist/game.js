@@ -1154,6 +1154,10 @@ function isObject(x) {
 function validMasks(data) {
     return Array.isArray(data) && data.length === 81 && data.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);
 }
+const CELL_COLOR_COUNT = 6;
+function validColors(data) {
+    return Array.isArray(data) && data.length === 81 && data.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= CELL_COLOR_COUNT);
+}
 function validStep(data, clues, solution) {
     return isObject(data) && typeof data.selected === 'number' &&
         Number.isInteger(data.selected) && data.selected >= 0 && data.selected < 81 &&
@@ -1161,7 +1165,8 @@ function validStep(data, clues, solution) {
         data.values.every((n, i) => typeof n === 'number' && Number.isInteger(n) &&
             n >= 0 && n <= 9 && (!clues[i] || clues[i] === n)) &&
         validMasks(data.notes) && (data.excluded === undefined || (validMasks(data.excluded) &&
-        data.excluded.every((mask, i) => !(mask & (1 << solution[i])))));
+        data.excluded.every((mask, i) => !(mask & (1 << solution[i]))))) &&
+        (data.colors === undefined || validColors(data.colors));
 }
 class Session {
     entry;
@@ -1233,9 +1238,42 @@ class Session {
         return new Session(this.entry, this.seed);
     }
     remember() {
-        const { values, notes } = this.step;
-        this.history.push({ ...this.step, values: values.slice(), notes: notes.slice() });
+        const { values, notes, colors } = this.step;
+        this.history.push({
+            ...this.step,
+            values: values.slice(),
+            notes: notes.slice(),
+            ...(colors ? { colors: colors.slice() } : {})
+        });
         this.started = true;
+    }
+    colorAt(i) {
+        return this.step.colors?.[i] ?? 0;
+    }
+    hasColors() {
+        return !!this.step.colors?.some(Boolean);
+    }
+    setColor(color, i = this.step.selected) {
+        if (this.won || !Number.isInteger(color) || color < 0 || color > CELL_COLOR_COUNT)
+            return false;
+        const current = this.colorAt(i);
+        if (current === color)
+            return false;
+        this.remember();
+        const colors = this.step.colors ? this.step.colors.slice() : Array(81).fill(0);
+        colors[i] = color;
+        if (colors.some(Boolean))
+            this.step.colors = colors;
+        else
+            delete this.step.colors;
+        return true;
+    }
+    clearColors() {
+        if (this.won || !this.hasColors())
+            return false;
+        this.remember();
+        delete this.step.colors;
+        return true;
     }
     candidateMask(i) {
         return this.rules.candidateMask(this.step.values, i) & ~(this.step.excluded?.[i] ?? 0);
@@ -1743,6 +1781,8 @@ const english = {
     autoNotes: 'Auto', autoHelp: 'Auto fills all empty cells with candidates allowed by the current grid. Undo restores your previous notes in one step.',
     reset: 'Reset', restart: 'Reset puzzle', resetHelp: 'Keep this puzzle and its seed. Clear all entries, notes, time and undo history?',
     undo: 'Undo', erase: 'Erase', notes: 'Notes', hint: 'Hint', newGame: 'New game',
+    cellColor: 'Cell color', clearCellColor: 'Clear cell color', clearAllColors: 'Clear all',
+    colorAmber: 'Yellow', colorBlue: 'Blue', colorPink: 'Pink', colorGreen: 'Green', colorPurple: 'Purple', colorOrange: 'Orange',
     pause: 'Pause', paused: 'Game paused', resume: 'Resume', close: 'Close', cancel: 'Cancel',
     start: 'Start game', confirm: 'Starting a new puzzle will replace your current progress.',
     rules: 'Fill every row, column and 3×3 box with the numbers 1–9 exactly once. Small numbers on the keypad show how many of each digit are left.',
@@ -1789,6 +1829,8 @@ const messages = {
         autoNotes: '一键草稿', autoHelp: '一键草稿会按当前棋盘重新标出所有空格的候选数。撤回一次即可恢复原来的草稿。',
         reset: '重置', restart: '重置本题', resetHelp: '保留题目和种子，清空已填数字、草稿、计时和撤回记录。确定重置吗？',
         undo: '撤回', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新游戏',
+        cellColor: '单元格填色', clearCellColor: '清除当前格颜色', clearAllColors: '清空颜色',
+        colorAmber: '黄色', colorBlue: '蓝色', colorPink: '粉色', colorGreen: '绿色', colorPurple: '紫色', colorOrange: '橙色',
         pause: '暂停', paused: '游戏已暂停', resume: '继续游戏', close: '关闭', cancel: '取消',
         start: '开始游戏', confirm: '开始新游戏将替换当前进度。',
         rules: '在每一行、每一列和每个 3×3 宫内填入 1–9，数字不能重复。数字键右下角的小数字表示还需填入的个数。',
@@ -1833,6 +1875,8 @@ const messages = {
         autoNotes: '一鍵草稿', autoHelp: '一鍵草稿會依目前的盤面重新標出所有空格的候選數。按一次復原即可恢復原來的草稿。',
         reset: '重設', restart: '重設本題', resetHelp: '保留題目和種子，清除已填數字、草稿、計時和復原記錄。確定重設嗎？',
         undo: '復原', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新遊戲',
+        cellColor: '儲存格填色', clearCellColor: '清除目前格顏色', clearAllColors: '清空顏色',
+        colorAmber: '黃色', colorBlue: '藍色', colorPink: '粉色', colorGreen: '綠色', colorPurple: '紫色', colorOrange: '橙色',
         pause: '暫停', paused: '遊戲已暫停', resume: '繼續遊戲', close: '關閉', cancel: '取消',
         start: '開始遊戲', confirm: '開始新遊戲將取代目前的進度。',
         rules: '在每一橫列、每一直行和每個 3×3 宮內填入 1–9，數字不能重複。數字鍵右下角的小數字表示尚需填入的個數。',
@@ -1877,6 +1921,8 @@ const messages = {
         autoNotes: '自動メモ', autoHelp: '自動メモは現在の盤面からすべての空きマスの候補を計算します。「戻す」を一度押せば以前のメモに戻ります。',
         reset: 'リセット', restart: '問題をリセット', resetHelp: '問題とシードを残し、入力した数字、メモ、時間、操作履歴を消去しますか？',
         undo: '戻す', erase: '消す', notes: 'メモ', hint: 'ヒント', newGame: '新しいゲーム',
+        cellColor: 'マスの色分け', clearCellColor: 'このマスの色を消す', clearAllColors: '全消去',
+        colorAmber: '黄', colorBlue: '青', colorPink: 'ピンク', colorGreen: '緑', colorPurple: '紫', colorOrange: 'オレンジ',
         pause: '一時停止', paused: '一時停止中', resume: '再開', close: '閉じる', cancel: 'キャンセル',
         start: '開始する', confirm: '新しいゲームを始めると、現在の進行状況は失われます。',
         rules: '各行、各列、各 3×3 ブロックに 1–9 を一度ずつ入れます。キーの右下の数字は残りの個数です。',
@@ -3527,6 +3573,7 @@ function sudokuGames() {
     const root = get('#sudoku');
     const board = get('#board');
     const pad = get('#pad');
+    const colorsBar = get('#colors');
     const reason = get('#reason');
     const timer = get('#sudoku time');
     const variants = ['sudoku', 'jigsaw'];
@@ -3586,6 +3633,40 @@ function sudokuGames() {
         pad.append(el);
         return el;
     });
+    const colorKeys = ['colorAmber', 'colorBlue', 'colorPink', 'colorGreen', 'colorPurple', 'colorOrange'];
+    const colorSwatches = colorKeys.map((_, idx) => {
+        const color = idx + 1;
+        const el = document.createElement('button');
+        el.className = 'color-swatch mark-' + color;
+        el.onclick = () => paintCell(game.colorAt(selectedCell()) === color ? 0 : color);
+        colorsBar.append(el);
+        return el;
+    });
+    const clearColorBtn = document.createElement('button');
+    clearColorBtn.className = 'color-clear';
+    clearColorBtn.innerHTML = '<svg><use href="#cross"/></svg>';
+    clearColorBtn.onclick = () => paintCell(0);
+    const clearAllColorsBtn = document.createElement('button');
+    clearAllColorsBtn.className = 'color-clear-all';
+    clearAllColorsBtn.onclick = () => {
+        tick();
+        if (!game.clearColors())
+            return;
+        suggestion = null;
+        tone(310);
+        render();
+        persist();
+    };
+    colorsBar.append(clearColorBtn, clearAllColorsBtn);
+    function paintCell(color) {
+        tick();
+        if (!game.setColor(color, selectedCell()))
+            return;
+        suggestion = null;
+        tone(color ? 520 : 310);
+        render();
+        persist();
+    }
     function select(i, note = 0) {
         tick();
         const hadHint = !!suggestion;
@@ -3690,6 +3771,9 @@ function sudokuGames() {
                 if (game.rules.box(i) === game.rules.box(selected))
                     classes.push('same-region');
             }
+            const markColor = game.colorAt(i);
+            if (!pattern && markColor)
+                classes.push('cell-marked', 'mark-' + markColor);
             if (!pattern && game.rules.peers[selected].includes(i))
                 classes.push('peer');
             if (!pattern && n && activeDigit === n)
@@ -3727,6 +3811,24 @@ function sudokuGames() {
             el.classList.toggle('marked', game.pencil && !!(notes[selected] & (1 << n)));
             el.disabled = game.won || (!count && !game.pencil);
         }
+        const selectedColor = game.colorAt(selected);
+        colorsBar.setAttribute('aria-label', t.cellColor);
+        colorSwatches.forEach((el, idx) => {
+            const color = idx + 1;
+            const name = t[colorKeys[idx]];
+            el.setAttribute('aria-label', name);
+            el.title = name;
+            el.setAttribute('aria-pressed', String(selectedColor === color));
+            el.disabled = game.won;
+        });
+        clearColorBtn.setAttribute('aria-label', t.clearCellColor);
+        clearColorBtn.title = t.clearCellColor;
+        clearColorBtn.disabled = game.won || !selectedColor;
+        clearAllColorsBtn.textContent = t.clearAllColors;
+        clearAllColorsBtn.setAttribute('aria-label', t.clearAllColors);
+        clearAllColorsBtn.title = t.clearAllColors;
+        clearAllColorsBtn.disabled = game.won || !game.hasColors();
+        colorsBar.hidden = !!suggestion;
         pad.classList.toggle('notes', game.pencil);
         button('undo').disabled = !game.history.length;
         button('erase').disabled = !!game.clues[selected] || !(values[selected] || notes[selected]) || game.won;

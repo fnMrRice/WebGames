@@ -30,6 +30,7 @@ function sudokuGames(): Game[] {
   const root = get('#sudoku');
   const board = get('#board');
   const pad = get('#pad');
+  const colorsBar = get('#colors');
   const reason = get('#reason');
   const timer = get('#sudoku time');
   const variants = ['sudoku', 'jigsaw'] as const;
@@ -89,6 +90,38 @@ function sudokuGames(): Game[] {
     pad.append(el);
     return el;
   });
+  const colorKeys = ['colorAmber', 'colorBlue', 'colorPink', 'colorGreen', 'colorPurple', 'colorOrange'] as const;
+  const colorSwatches = colorKeys.map((_, idx) => {
+    const color = idx + 1;
+    const el = document.createElement('button');
+    el.className = 'color-swatch mark-' + color;
+    el.onclick = () => paintCell(game.colorAt(selectedCell()) === color ? 0 : color);
+    colorsBar.append(el);
+    return el;
+  });
+  const clearColorBtn = document.createElement('button');
+  clearColorBtn.className = 'color-clear';
+  clearColorBtn.innerHTML = '<svg><use href="#cross"/></svg>';
+  clearColorBtn.onclick = () => paintCell(0);
+  const clearAllColorsBtn = document.createElement('button');
+  clearAllColorsBtn.className = 'color-clear-all';
+  clearAllColorsBtn.onclick = () => {
+    tick();
+    if (!game.clearColors()) return;
+    suggestion = null;
+    tone(310);
+    render();
+    persist();
+  };
+  colorsBar.append(clearColorBtn, clearAllColorsBtn);
+  function paintCell(color: number) {
+    tick();
+    if (!game.setColor(color, selectedCell())) return;
+    suggestion = null;
+    tone(color ? 520 : 310);
+    render();
+    persist();
+  }
   function select(i: number, note: Cell = 0) {
     tick();
     const hadHint = !!suggestion;
@@ -190,6 +223,8 @@ function sudokuGames(): Game[] {
         classes.push('region-' + game.rules.box(i));
         if (game.rules.box(i) === game.rules.box(selected)) classes.push('same-region');
       }
+      const markColor = game.colorAt(i);
+      if (!pattern && markColor) classes.push('cell-marked', 'mark-' + markColor);
       if (!pattern && game.rules.peers[selected]!.includes(i)) classes.push('peer');
       if (!pattern && n && activeDigit === n) classes.push('match');
       if (!pattern && selected === i) classes.push('selected');
@@ -220,6 +255,24 @@ function sudokuGames(): Game[] {
       el.classList.toggle('marked', game.pencil && !!(notes[selected]! & (1<<n)));
       el.disabled = game.won || (!count && !game.pencil);
     }
+    const selectedColor = game.colorAt(selected);
+    colorsBar.setAttribute('aria-label', t.cellColor);
+    colorSwatches.forEach((el, idx) => {
+      const color = idx + 1;
+      const name = t[colorKeys[idx]!];
+      el.setAttribute('aria-label', name);
+      el.title = name;
+      el.setAttribute('aria-pressed', String(selectedColor === color));
+      el.disabled = game.won;
+    });
+    clearColorBtn.setAttribute('aria-label', t.clearCellColor);
+    clearColorBtn.title = t.clearCellColor;
+    clearColorBtn.disabled = game.won || !selectedColor;
+    clearAllColorsBtn.textContent = t.clearAllColors;
+    clearAllColorsBtn.setAttribute('aria-label', t.clearAllColors);
+    clearAllColorsBtn.title = t.clearAllColors;
+    clearAllColorsBtn.disabled = game.won || !game.hasColors();
+    colorsBar.hidden = !!suggestion;
     pad.classList.toggle('notes',game.pencil);
     button('undo').disabled = !game.history.length;
     button('erase').disabled = !!game.clues[selected] || !(values[selected] || notes[selected]) || game.won;

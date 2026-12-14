@@ -172,6 +172,45 @@ test('invalid entries trigger a correction before deductions', () => {
   assert.equal(s.step.values[i],n);
 });
 
+test('cell coloring supports setting, clearing, undo, restore and reset', () => {
+  const s = new Session(bank[0]);
+  const clueIdx = s.clues.findIndex(Boolean);
+  const blankIdx = s.clues.indexOf(0);
+  assert.equal(s.hasColors(), false);
+  assert.equal(s.setColor(0, blankIdx), false);
+  assert.equal(s.setColor(7, blankIdx), false);
+  assert.ok(s.setColor(2, clueIdx));
+  assert.ok(s.setColor(5, blankIdx));
+  assert.equal(s.setColor(5, blankIdx), false);
+  assert.equal(s.colorAt(clueIdx), 2);
+  assert.equal(s.colorAt(blankIdx), 5);
+  assert.equal(s.hasColors(), true);
+  assert.equal(s.assisted, false);
+
+  const restored = Session.restore(JSON.parse(JSON.stringify(s)));
+  assert.equal(restored.colorAt(clueIdx), 2);
+  assert.equal(restored.colorAt(blankIdx), 5);
+
+  assert.ok(restored.setColor(0, clueIdx));
+  assert.equal(restored.colorAt(clueIdx), 0);
+  assert.equal(restored.hasColors(), true);
+
+  assert.ok(restored.clearColors());
+  assert.equal(restored.hasColors(), false);
+  assert.equal(restored.clearColors(), false);
+
+  restored.undo();
+  assert.equal(restored.colorAt(blankIdx), 5);
+  assert.equal(restored.colorAt(clueIdx), 0);
+  restored.undo();
+  assert.equal(restored.colorAt(clueIdx), 2);
+
+  assert.equal(restored.reset().hasColors(), false);
+  const corrupted = JSON.parse(JSON.stringify(s));
+  corrupted.step.colors[0] = 9;
+  assert.equal(Session.restore(corrupted), undefined);
+});
+
 test('locale priority, fallbacks and translation placeholders', () => {
   assert.equal(detectLanguage(['fr-FR','zh-HK','en']), 'zh-TW');
   assert.equal(detectLanguage(['zh-Hans-HK']), 'zh-CN');
