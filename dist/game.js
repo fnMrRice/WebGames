@@ -115,7 +115,36 @@ function createSudoku(regions) {
     function candidates(grid, i) {
         return bits[candidateMask(grid, i)];
     }
-    function hint(grid, solution, selected) {
+    // Two parallel strong links share a baseline. Since at most one base can
+    // be true, a cell seeing both roofs cannot contain their digit.
+    function skyscraper(possible) {
+        for (const n of digits) {
+            const allows = (i) => possible[i].includes(n);
+            for (const axis of ['row', 'col']) {
+                const cross = axis === 'row' ? col : row;
+                const offset = axis === 'row' ? 0 : 9;
+                const pairs = units.slice(offset, offset + 9)
+                    .map(unit => unit.filter(allows)).filter(pair => pair.length === 2);
+                for (const [index, first] of pairs.entries()) {
+                    for (const second of pairs.slice(index + 1)) {
+                        const a = first.find(i => second.some(j => cross(j) === cross(i)));
+                        if (a === undefined)
+                            continue;
+                        const b = second.find(j => cross(j) === cross(a));
+                        const x = first.find(i => i !== a);
+                        const y = second.find(i => i !== b);
+                        if (cross(x) === cross(y))
+                            continue; // A rectangle, not a skyscraper.
+                        const targets = peers[x].filter(i => i !== a && i !== b && allows(i) && peers[y].includes(i));
+                        if (targets.length)
+                            return { type: 'skyscraper', n, axis, bases: [a, b], roofs: [x, y], targets };
+                    }
+                }
+            }
+        }
+        return null;
+    }
+    function hint(grid, solution, selected, excluded) {
         const order = [selected, ...indices.filter(i => i !== selected)];
         const error = order.find(i => grid[i] && grid[i] !== solution[i]);
         if (error !== undefined)
@@ -123,7 +152,7 @@ function createSudoku(regions) {
         const empty = order.filter(i => !grid[i]);
         if (!empty.length)
             return null;
-        const possible = grid.map((n, i) => n ? [] : candidates(grid, i));
+        const possible = grid.map((_, i) => bits[candidateMask(grid, i) & ~(excluded?.[i] ?? 0)]);
         for (const i of empty) {
             if (possible[i].length === 1)
                 return { i, n: possible[i][0], type: 'single' };
@@ -136,6 +165,11 @@ function createSudoku(regions) {
                     }
                 }
             }
+        }
+        if (excluded) {
+            const pattern = skyscraper(possible);
+            if (pattern)
+                return pattern;
         }
         // When singles run out, prove which candidate can lead to a full grid.
         const i = empty.sort((a, b) => possible[a].length - possible[b].length)[0];
@@ -902,13 +936,17 @@ function seededEntry(seed, variant) {
 function isObject(x) {
     return typeof x === 'object' && x !== null;
 }
-function validStep(data, clues) {
+function validMasks(data) {
+    return Array.isArray(data) && data.length === 81 && data.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);
+}
+function validStep(data, clues, solution) {
     return isObject(data) && typeof data.selected === 'number' &&
         Number.isInteger(data.selected) && data.selected >= 0 && data.selected < 81 &&
         Array.isArray(data.values) && data.values.length === 81 &&
         data.values.every((n, i) => typeof n === 'number' && Number.isInteger(n) &&
             n >= 0 && n <= 9 && (!clues[i] || clues[i] === n)) &&
-        Array.isArray(data.notes) && data.notes.length === 81 && data.notes.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);
+        validMasks(data.notes) && (data.excluded === undefined || (validMasks(data.excluded) &&
+        data.excluded.every((mask, i) => !(mask & (1 << solution[i])))));
 }
 class Session {
     entry;
@@ -955,8 +993,8 @@ class Session {
             return;
         const seeded = typeof data.seed === 'string' ? Session.fromSeed(data.seed, variant) : undefined;
         const session = seeded?.entry === entry ? seeded : new Session(entry);
-        if (!validStep(data.step, session.clues) || !Array.isArray(data.history) ||
-            !data.history.every((x) => validStep(x, session.clues)))
+        if (!validStep(data.step, session.clues, session.solution) || !Array.isArray(data.history) ||
+            !data.history.every((x) => validStep(x, session.clues, session.solution)))
             return;
         session.step = data.step;
         session.history = data.history;
@@ -974,13 +1012,32 @@ class Session {
         return new Session(this.entry, this.seed);
     }
     remember() {
-        const { selected, values, notes } = this.step;
-        this.history.push({ selected, values: values.slice(), notes: notes.slice() });
+        const { values, notes } = this.step;
+        this.history.push({ ...this.step, values: values.slice(), notes: notes.slice() });
         this.started = true;
+    }
+    candidateMask(i) {
+        return this.rules.candidateMask(this.step.values, i) & ~(this.step.excluded?.[i] ?? 0);
+    }
+    nextHint() {
+        return this.rules.hint(this.step.values, this.solution, this.step.selected, this.step.excluded ?? []);
+    }
+    applyElimination(pattern) {
+        const bit = 1 << pattern.n;
+        if (!pattern.targets.length || pattern.targets.some(i => this.solution[i] === pattern.n || !(this.candidateMask(i) & bit)))
+            return false;
+        this.remember();
+        const excluded = this.step.excluded?.slice() ?? Array(81).fill(0);
+        for (const i of pattern.targets) {
+            excluded[i] |= bit;
+            this.step.notes[i] = (this.step.notes[i] || this.candidateMask(i)) & ~bit;
+        }
+        this.step.excluded = excluded;
+        return true;
     }
     autoNotes() {
         const { values, notes } = this.step;
-        const computed = values.map((_, i) => this.rules.candidateMask(values, i));
+        const computed = values.map((_, i) => this.candidateMask(i));
         if (computed.every((mask, i) => mask === notes[i]))
             return false;
         this.remember();
@@ -999,6 +1056,8 @@ class Session {
             notes[i] ^= 1 << n;
         }
         else {
+            if (values[i] && values[i] === this.solution[i])
+                delete this.step.excluded;
             values[i] = n;
             notes[i] = 0;
             if (n === this.solution[i]) {

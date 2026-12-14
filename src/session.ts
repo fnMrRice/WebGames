@@ -10,6 +10,8 @@ interface Step {
   values: Cell[];
   notes: number[];
   selected: number;
+  // Only verified eliminations, never inferred from the player's partial notes.
+  excluded?: readonly number[];
 }
 
 function difficultyOf(entry: Entry): Level {
@@ -33,14 +35,18 @@ function seededEntry(seed: string, variant: Variant): Entry {
 function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null;
 }
-function validStep(data: unknown, clues: Grid): data is Step {
+function validMasks(data: unknown): data is number[] {
+  return Array.isArray(data) && data.length === 81 && data.every((n: unknown) =>
+    typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);
+}
+function validStep(data: unknown, clues: Grid, solution: readonly Digit[]): data is Step {
   return isObject(data) && typeof data.selected === 'number' &&
     Number.isInteger(data.selected) && data.selected >= 0 && data.selected < 81 &&
     Array.isArray(data.values) && data.values.length === 81 &&
     data.values.every((n: unknown, i) => typeof n === 'number' && Number.isInteger(n) &&
       n >= 0 && n <= 9 && (!clues[i] || clues[i] === n)) &&
-    Array.isArray(data.notes) && data.notes.length === 81 && data.notes.every((n: unknown) =>
-      typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);
+    validMasks(data.notes) && (data.excluded === undefined || (validMasks(data.excluded) &&
+      data.excluded.every((mask,i) => !(mask & (1 << solution[i]!)))));
 }
 
 class Session {
@@ -88,8 +94,8 @@ class Session {
     if (!entry) return;
     const seeded = typeof data.seed === 'string' ? Session.fromSeed(data.seed, variant) : undefined;
     const session = seeded?.entry === entry ? seeded : new Session(entry);
-    if (!validStep(data.step, session.clues) || !Array.isArray(data.history) ||
-        !data.history.every((x: unknown) => validStep(x, session.clues))) return;
+    if (!validStep(data.step, session.clues, session.solution) || !Array.isArray(data.history) ||
+        !data.history.every((x: unknown) => validStep(x, session.clues, session.solution))) return;
     session.step = data.step;
     session.history = data.history;
     session.elapsed = typeof data.elapsed === 'number' && Number.isFinite(data.elapsed) ? Math.max(0, data.elapsed) : 0;
@@ -110,14 +116,36 @@ class Session {
   }
 
   private remember() {
-    const { selected, values, notes } = this.step;
-    this.history.push({ selected, values: values.slice(), notes: notes.slice() });
+    const { values, notes } = this.step;
+    this.history.push({ ...this.step, values: values.slice(), notes: notes.slice() });
     this.started = true;
+  }
+
+  candidateMask(i: number) {
+    return this.rules.candidateMask(this.step.values, i) & ~(this.step.excluded?.[i] ?? 0);
+  }
+
+  nextHint(): Deduction | null {
+    return this.rules.hint(this.step.values, this.solution, this.step.selected, this.step.excluded ?? []);
+  }
+
+  applyElimination(pattern: Skyscraper) {
+    const bit = 1 << pattern.n;
+    if (!pattern.targets.length || pattern.targets.some(i =>
+      this.solution[i] === pattern.n || !(this.candidateMask(i) & bit))) return false;
+    this.remember();
+    const excluded = this.step.excluded?.slice() ?? Array<number>(81).fill(0);
+    for (const i of pattern.targets) {
+      excluded[i]! |= bit;
+      this.step.notes[i] = (this.step.notes[i] || this.candidateMask(i)) & ~bit;
+    }
+    this.step.excluded = excluded;
+    return true;
   }
 
   autoNotes(): boolean {
     const { values, notes } = this.step;
-    const computed = values.map((_, i) => this.rules.candidateMask(values, i));
+    const computed = values.map((_, i) => this.candidateMask(i));
     if (computed.every((mask, i) => mask === notes[i])) return false;
     this.remember();
     this.step.notes = computed;
@@ -133,6 +161,7 @@ class Session {
     if (draft) {
       notes[i]! ^= 1 << n;
     } else {
+      if (values[i] && values[i] === this.solution[i]) delete this.step.excluded;
       values[i] = n;
       notes[i] = 0;
       if (n === this.solution[i]) {

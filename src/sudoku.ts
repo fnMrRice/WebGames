@@ -8,6 +8,15 @@ type Hint = { i: number; n: Digit } & (
   | { type: 'row' | 'col' | 'box'; group: number }
   | { type: 'trial'; rejected: Digit[] }
 );
+interface Skyscraper {
+  type: 'skyscraper';
+  n: Digit;
+  axis: 'row' | 'col';
+  bases: [number, number];
+  roofs: [number, number];
+  targets: number[];
+}
+type Deduction = Hint | Skyscraper;
 
 function adjacentCells(i: number): number[] {
   const neighbors: number[] = [];
@@ -117,13 +126,44 @@ function createSudoku(regions?: string) {
     return bits[candidateMask(grid, i)]!;
   }
 
-  function hint(grid: Grid, solution: readonly Digit[], selected: number): Hint | null {
+  // Two parallel strong links share a baseline. Since at most one base can
+  // be true, a cell seeing both roofs cannot contain their digit.
+  function skyscraper(possible: readonly Digit[][]): Skyscraper | null {
+    for (const n of digits) {
+      const allows = (i: number) => possible[i]!.includes(n);
+      for (const axis of ['row', 'col'] as const) {
+        const cross = axis === 'row' ? col : row;
+        const offset = axis === 'row' ? 0 : 9;
+        const pairs = units.slice(offset, offset + 9)
+          .map(unit => unit.filter(allows)).filter(pair => pair.length === 2);
+        for (const [index, first] of pairs.entries()) {
+          for (const second of pairs.slice(index + 1)) {
+            const a = first.find(i => second.some(j => cross(j) === cross(i)));
+            if (a === undefined) continue;
+            const b = second.find(j => cross(j) === cross(a))!;
+            const x = first.find(i => i !== a)!;
+            const y = second.find(i => i !== b)!;
+            if (cross(x) === cross(y)) continue; // A rectangle, not a skyscraper.
+            const targets = peers[x]!.filter(i =>
+              i !== a && i !== b && allows(i) && peers[y]!.includes(i));
+            if (targets.length) return { type: 'skyscraper', n, axis, bases: [a,b], roofs: [x,y], targets };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  // Keep the original placement-only solver for reproducible bank ratings.
+  function hint(grid: Grid, solution: readonly Digit[], selected: number): Hint | null;
+  function hint(grid: Grid, solution: readonly Digit[], selected: number, excluded: readonly number[]): Deduction | null;
+  function hint(grid: Grid, solution: readonly Digit[], selected: number, excluded?: readonly number[]): Deduction | null {
     const order = [selected, ...indices.filter(i => i !== selected)];
     const error = order.find(i => grid[i] && grid[i] !== solution[i]);
     if (error !== undefined) return { i: error, n: grid[error] as Digit, type: 'error' };
     const empty = order.filter(i => !grid[i]);
     if (!empty.length) return null;
-    const possible = grid.map((n, i) => n ? [] : candidates(grid, i));
+    const possible = grid.map((_, i) => bits[candidateMask(grid, i) & ~(excluded?.[i] ?? 0)]!);
     for (const i of empty) {
       if (possible[i]!.length === 1) return { i, n: possible[i]![0]!, type: 'single' };
     }
@@ -135,6 +175,10 @@ function createSudoku(regions?: string) {
           }
         }
       }
+    }
+    if (excluded) {
+      const pattern = skyscraper(possible);
+      if (pattern) return pattern;
     }
     // When singles run out, prove which candidate can lead to a full grid.
     const i = empty.sort((a, b) => possible[a]!.length - possible[b]!.length)[0]!;
