@@ -280,7 +280,7 @@ npm run build
 
 ### 添加游戏
 
-1. 若为通用画布类逻辑谜题，可直接复用 `src/puzzle-core.ts` 与 `src/puzzle-shell.ts`（共享 `#puzzleView` 视图与 `puzzles.css`）；若需要专属布局，可在 `index.html` 添加带唯一 `id` 和 `hidden` 属性的 `<main>` 元素。
+1. 若为通用画布类逻辑谜题，可直接复用 `src/puzzle-core.ts` 与 `src/puzzle-shell.ts`（共享 `#puzzleView` 视图与 `static/styles/puzzles.css`）；若需要专属布局，可在 `index.html` 添加带唯一 `id` 和 `hidden` 属性的 `<main>` 元素。
 2. 实现 `src/shell.ts` 中的 `Game` 接口，并在模块末尾调用 `registerBundle('<name>', ...)` 注册懒加载工厂。
 3. 在 `src/catalog.ts` 注册该游戏的元数据（`id`、分类、标题、轻量预览、需按需加载的 `scripts` 与 `styles`），并在 `tools/build-bundles.mjs` 与 `tsconfig.json` 中加入对应分包配置。
 4. 在 `tests/` 下添加测试，运行 `npm run check` 与 `npm test`，验证大厅分类/分页、按需加载、直达链接、语言切换与返回续局。

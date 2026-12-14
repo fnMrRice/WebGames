@@ -582,7 +582,7 @@ function createCatalog() {
             category: 'mines',
             bundle: 'mines',
             scripts: ['dist/games/mines.js'],
-            styles: ['mines.css'],
+            styles: ['static/styles/mines.css'],
             titles: { 'zh-CN': '无猜扫雷', 'zh-TW': '無猜掃雷', en: 'Minesweeper', ja: 'マインスイーパー' },
             resumable: () => hasSavedProgress('mines.v1', raw => raw.state === 'playing'),
             preview: () => catalogSvgPreview(`
@@ -607,7 +607,7 @@ function createCatalog() {
             category: 'mines',
             bundle: 'hexcells',
             scripts: ['dist/games/hexcells.js'],
-            styles: ['hexcells.css'],
+            styles: ['static/styles/hexcells.css'],
             titles: { 'zh-CN': '蜂巢扫雷', 'zh-TW': '蜂巢掃雷', en: 'Hexcells', ja: 'ヘックスセルズ' },
             resumable: () => hasSavedProgress('hexcells.v1', raw => {
                 const g = raw.game;
@@ -650,7 +650,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'nonogram',
             scripts: ['dist/games/nonogram.js'],
-            styles: ['nonogram.css'],
+            styles: ['static/styles/nonogram.css'],
             titles: { 'zh-CN': '黑白数织', 'zh-TW': '黑白數織', en: 'Nonogram', ja: 'ノノグラム' },
             resumable: () => hasSavedProgress('nonogram.mono.v1', raw => {
                 const g = raw.game;
@@ -677,7 +677,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'nonogram',
             scripts: ['dist/games/nonogram.js'],
-            styles: ['nonogram.css'],
+            styles: ['static/styles/nonogram.css'],
             titles: { 'zh-CN': '彩色数织', 'zh-TW': '彩色數織', en: 'Color Nonogram', ja: 'カラーノノグラム' },
             resumable: () => hasSavedProgress('nonogram.color.v1', raw => {
                 const g = raw.game;
@@ -701,7 +701,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'lightup',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/lightup.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '点灯', 'zh-TW': '點燈', en: 'Light Up', ja: 'ライトアップ' },
             resumable: puzzleResumable('puzzle.lightup.v1', 'marks'),
             preview: () => catalogSvgPreview(`
@@ -728,7 +728,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'tents',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/tents.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '帐篷与树', 'zh-TW': '帳篷與樹', en: 'Tents', ja: 'テントと木' },
             resumable: puzzleResumable('puzzle.tents.v1', 'marks'),
             preview: () => catalogSvgPreview(`
@@ -754,7 +754,7 @@ function createCatalog() {
             category: 'loops',
             bundle: 'loopy',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/loopy.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '数回', 'zh-TW': '數回', en: 'Loopy', ja: 'ルーピー' },
             resumable: puzzleResumable('puzzle.loopy.v1', 'edges'),
             preview: () => catalogSvgPreview(`
@@ -779,7 +779,7 @@ function createCatalog() {
             category: 'loops',
             bundle: 'bridges',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/bridges.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '数桥', 'zh-TW': '數橋', en: 'Bridges', ja: 'ブリッジ' },
             resumable: puzzleResumable('puzzle.bridges.v1', 'bridges'),
             preview: () => catalogSvgPreview(`
@@ -804,7 +804,7 @@ function createCatalog() {
             category: 'numbers',
             bundle: 'towers',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/towers.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '摩天大楼', 'zh-TW': '摩天大樓', en: 'Towers', ja: 'ビルディング' },
             resumable: puzzleResumable('puzzle.towers.v1', 'values'),
             preview: () => catalogSvgPreview(`
@@ -828,7 +828,7 @@ function createCatalog() {
             category: 'numbers',
             bundle: 'unequal',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/unequal.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '不等号', 'zh-TW': '不等號', en: 'Unequal', ja: '不等号パズル' },
             resumable: puzzleResumable('puzzle.unequal.v1', 'values'),
             preview: () => catalogSvgPreview(`
@@ -852,7 +852,7 @@ function createCatalog() {
             category: 'numbers',
             bundle: 'calcudoku',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/calcudoku.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '算术数独', 'zh-TW': '算術數獨', en: 'Calcudoku', ja: '計算数独' },
             resumable: puzzleResumable('puzzle.calcudoku.v1', 'values'),
             preview: () => catalogSvgPreview(`
@@ -877,7 +877,7 @@ function createCatalog() {
             category: 'numbers',
             bundle: 'unruly',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/unruly.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '01 填数', 'zh-TW': '01 填數', en: 'Unruly', ja: '01 パズル' },
             resumable: puzzleResumable('puzzle.unruly.v1', 'tiles'),
             preview: () => catalogSvgPreview(`
@@ -899,7 +899,7 @@ function createCatalog() {
             category: 'mines',
             bundle: 'mosaic',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/mosaic.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '马赛克', 'zh-TW': '馬賽克', en: 'Mosaic', ja: 'モザイク' },
             resumable: puzzleResumable('puzzle.mosaic.v1', 'marks'),
             preview: () => catalogSvgPreview(`
@@ -921,7 +921,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'rectangles',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/rectangles.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '数方', 'zh-TW': '數方', en: 'Rectangles', ja: '四角に切れ' },
             resumable: () => hasSavedProgress('puzzle.rectangles.v1', raw => {
                 const g = raw.game;
@@ -945,7 +945,7 @@ function createCatalog() {
             category: 'loops',
             bundle: 'pearl',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/pearl.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '珍珠', 'zh-TW': '珍珠', en: 'Pearl', ja: 'パール' },
             resumable: puzzleResumable('puzzle.pearl.v1', 'edges'),
             preview: () => catalogSvgPreview(`
@@ -964,7 +964,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'islands',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/islands.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '数墙', 'zh-TW': '數牆', en: 'Islands', ja: 'ぬりかべ' },
             resumable: puzzleResumable('puzzle.islands.v1', 'marks'),
             preview: () => catalogSvgPreview(`
@@ -986,7 +986,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'singles',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/singles.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '数壹', 'zh-TW': '數壹', en: 'Singles', ja: 'ひとりにしてくれ' },
             resumable: puzzleResumable('puzzle.singles.v1', 'marks'),
             preview: () => catalogSvgPreview(`
@@ -1009,7 +1009,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'dominosa',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/dominosa.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '多米诺', 'zh-TW': '多米諾', en: 'Dominosa', ja: 'ドミノ分割' },
             resumable: () => hasSavedProgress('puzzle.dominosa.v1', raw => {
                 const g = raw.game;
@@ -1035,7 +1035,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'flip',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/flip.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '翻转熄灯', 'zh-TW': '翻轉熄燈', en: 'Flip', ja: 'フリップ' },
             resumable: () => hasSavedProgress('puzzle.flip.v1', raw => {
                 const g = raw.game;
@@ -1053,7 +1053,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'stars',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/stars.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '星辰战', 'zh-TW': '星辰戰', en: 'Stars', ja: 'スターバトル' },
             resumable: puzzleResumable('puzzle.stars.v1', 'marks'),
             preview: () => catalogSvgPreview(`
@@ -1074,7 +1074,7 @@ function createCatalog() {
             category: 'shading',
             bundle: 'galaxies',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/galaxies.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '对称星系', 'zh-TW': '對稱星系', en: 'Galaxies', ja: '天体ショー' },
             resumable: () => hasSavedProgress('puzzle.galaxies.v1', raw => {
                 const g = raw.game;
@@ -1099,7 +1099,7 @@ function createCatalog() {
             category: 'loops',
             bundle: 'signpost',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/signpost.js'],
-            styles: ['puzzles.css'],
+            styles: ['static/styles/puzzles.css'],
             titles: { 'zh-CN': '路标连号', 'zh-TW': '路標連號', en: 'Signpost', ja: 'サインポスト' },
             resumable: () => hasSavedProgress('puzzle.signpost.v1', raw => {
                 const g = raw.game;
