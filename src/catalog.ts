@@ -1,7 +1,7 @@
-type GameCategory = 'numbers' | 'mines' | 'shading' | 'loops';
+type GameCategory = 'numbers' | 'mines' | 'shading' | 'loops' | 'spatial';
 type CategoryFilter = 'all' | GameCategory;
 
-const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'shading', 'loops'];
+const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'shading', 'loops', 'spatial'];
 const LOBBY_PAGE_SIZE = 6;
 
 interface GameEntry {
@@ -54,6 +54,16 @@ function catalogSvgPreview(inner: string): HTMLElement {
   wrap.className = 'pz-preview-wrap';
   wrap.innerHTML = `<svg viewBox="0 0 120 120" class="pz-preview" aria-hidden="true">${inner}</svg>`;
   return wrap;
+}
+
+function cubePreview(): HTMLElement {
+  const face = (matrix: string, color: string) => `<g transform="matrix(${matrix})" stroke="none">
+    <rect width="60" height="60" rx="3" fill="#17222e"/>
+    ${Array.from({ length: 9 }, (_, i) =>
+      `<rect x="${i % 3 * 20 + 1.5}" y="${Math.floor(i / 3) * 20 + 1.5}" width="17" height="17" rx="3" fill="${color}"/>`
+    ).join('')}</g>`;
+  return catalogSvgPreview(face('.8 .4 -.8 .4 60 8', '#f6faff') +
+    face('.8 .4 0 .95 12 32', '#0eba79') + face('.8 -.4 0 .95 60 56', '#ef4248'));
 }
 
 function createCatalog(): readonly GameEntry[] {
@@ -817,6 +827,14 @@ function createCatalog(): readonly GameEntry[] {
           <text x="108" y="37">2</text><text x="108" y="64">1</text><text x="108" y="90">2</text>
         </g>
       `),
+    },
+    {
+      id: 'cube', view: 'cube', category: 'spatial', bundle: 'cube',
+      scripts: ['dist/vendor/three.min.js', 'dist/games/cube.js'],
+      styles: ['static/styles/cube.css'],
+      titles: { 'zh-CN': '三阶魔方', 'zh-TW': '三階魔術方塊', en: "Rubik's Cube", ja: 'ルービックキューブ' },
+      resumable: () => hasSavedProgress('cube.v1', raw => raw.playing === true),
+      preview: cubePreview,
     },
   ];
 }

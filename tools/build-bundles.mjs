@@ -19,6 +19,10 @@ const BUNDLES = [
     ],
   },
   {
+    out: 'dist/games/cube.js',
+    files: ['src/cube.ts', 'src/cube-i18n.ts', 'src/cube-view.ts', 'src/cube-setup.ts', 'src/cube-ui.ts'],
+  },
+  {
     out: 'dist/games/sudoku.js',
     files: [
       'src/sudoku.ts',

@@ -67,7 +67,7 @@ const english = {
     storage: 'Progress can only be kept in this tab.',
     updateReady: 'A new version is available.',
     updateNow: 'Refresh',
-    catAll: 'All', catNumbers: 'Numbers', catMines: 'Mines & Clues', catShading: 'Shading & Placement', catLoops: 'Loops & Paths',
+    catAll: 'All', catNumbers: 'Numbers', catMines: 'Mines & Clues', catShading: 'Shading & Placement', catLoops: 'Loops & Paths', catSpatial: 'Spatial',
     prevPage: 'Previous', nextPage: 'Next', pageOf: 'Page {p} / {n}',
     loadingGame: 'Loading game…', loadFailed: 'Failed to load game. Please refresh and try again.'
 };
@@ -121,7 +121,7 @@ const messages = {
         storage: '当前只能在本标签页保留进度。',
         updateReady: '发现新版本，刷新即可更新。',
         updateNow: '立即刷新',
-        catAll: '全部', catNumbers: '填数推理', catMines: '扫雷计数', catShading: '涂黑与放置', catLoops: '连线与回路',
+        catAll: '全部', catNumbers: '填数推理', catMines: '扫雷计数', catShading: '涂黑与放置', catLoops: '连线与回路', catSpatial: '空间益智',
         prevPage: '上一页', nextPage: '下一页', pageOf: '第 {p} / {n} 页',
         loadingGame: '正在加载游戏…', loadFailed: '游戏加载失败，请刷新重试。'
     },
@@ -173,7 +173,7 @@ const messages = {
         storage: '目前只能在這個分頁保留進度。',
         updateReady: '發現新版本，重新整理即可更新。',
         updateNow: '立即重新整理',
-        catAll: '全部', catNumbers: '填數推理', catMines: '掃雷計數', catShading: '塗黑與放置', catLoops: '連線與迴路',
+        catAll: '全部', catNumbers: '填數推理', catMines: '掃雷計數', catShading: '塗黑與放置', catLoops: '連線與迴路', catSpatial: '空間益智',
         prevPage: '上一頁', nextPage: '下一頁', pageOf: '第 {p} / {n} 頁',
         loadingGame: '正在載入遊戲…', loadFailed: '遊戲載入失敗，請重新整理重試。'
     },
@@ -225,7 +225,7 @@ const messages = {
         storage: 'このタブでのみ進行状況が保持されます。',
         updateReady: '新しいバージョンがあります。',
         updateNow: '更新する',
-        catAll: 'すべて', catNumbers: '数字推理', catMines: '地雷・数え', catShading: '塗り・配置', catLoops: '線・ループ',
+        catAll: 'すべて', catNumbers: '数字推理', catMines: '地雷・数え', catShading: '塗り・配置', catLoops: '線・ループ', catSpatial: '空間パズル',
         prevPage: '前へ', nextPage: '次へ', pageOf: '{p} / {n} ページ',
         loadingGame: 'ゲームを読み込み中…', loadFailed: 'ゲームの読み込みに失敗しました。再読み込みしてください。'
     }
@@ -485,7 +485,7 @@ function applyTheme(prefs, systemDark) {
     }
     return mode;
 }
-const GAME_CATEGORIES = ['all', 'numbers', 'mines', 'shading', 'loops'];
+const GAME_CATEGORIES = ['all', 'numbers', 'mines', 'shading', 'loops', 'spatial'];
 const LOBBY_PAGE_SIZE = 6;
 function filterCatalog(entries, category) {
     return category === 'all' ? entries : entries.filter(e => e.category === category);
@@ -519,6 +519,13 @@ function catalogSvgPreview(inner) {
     wrap.className = 'pz-preview-wrap';
     wrap.innerHTML = `<svg viewBox="0 0 120 120" class="pz-preview" aria-hidden="true">${inner}</svg>`;
     return wrap;
+}
+function cubePreview() {
+    const face = (matrix, color) => `<g transform="matrix(${matrix})" stroke="none">
+    <rect width="60" height="60" rx="3" fill="#17222e"/>
+    ${Array.from({ length: 9 }, (_, i) => `<rect x="${i % 3 * 20 + 1.5}" y="${Math.floor(i / 3) * 20 + 1.5}" width="17" height="17" rx="3" fill="${color}"/>`).join('')}</g>`;
+    return catalogSvgPreview(face('.8 .4 -.8 .4 60 8', '#f6faff') +
+        face('.8 .4 0 .95 12 32', '#0eba79') + face('.8 -.4 0 .95 60 56', '#ef4248'));
 }
 function createCatalog() {
     const sudokuResumable = (key) => () => hasSavedProgress(key, raw => raw.started === true && raw.won !== true);
@@ -1277,6 +1284,14 @@ function createCatalog() {
           <text x="108" y="37">2</text><text x="108" y="64">1</text><text x="108" y="90">2</text>
         </g>
       `),
+        },
+        {
+            id: 'cube', view: 'cube', category: 'spatial', bundle: 'cube',
+            scripts: ['dist/vendor/three.min.js', 'dist/games/cube.js'],
+            styles: ['static/styles/cube.css'],
+            titles: { 'zh-CN': '三阶魔方', 'zh-TW': '三階魔術方塊', en: "Rubik's Cube", ja: 'ルービックキューブ' },
+            resumable: () => hasSavedProgress('cube.v1', raw => raw.playing === true),
+            preview: cubePreview,
         },
     ];
 }
@@ -20001,6 +20016,81 @@ const puzzlesEnglish = {
     undeadReady: 'Match every reflected sightline count',
     undeadSub: 'Click a cell to cycle Ghost / Vampire / Zombie, or use keypad 1–3.',
     undeadHintPlace: 'Place the right monster in the highlighted cell.',
+    // Palisade
+    palisadeTitle: 'Palisade',
+    palisadeIntro: 'Draw grid walls to divide the board into equal-size regions matching every cell wall count.',
+    palisadeRules1: 'Left-click grid edges to draw or remove walls; right-click marks an edge as definitely open.',
+    palisadeRules2: 'Every connected region must contain the exact target number of squares shown in the status bar.',
+    palisadeRules3: 'A number inside a cell tells how many of its 4 sides are walls (including the outer board border).',
+    palisadeModeA: 'Wall',
+    palisadeModeB: 'Open',
+    palisadeStat: 'Regions',
+    palisadeReady: 'Divide into equal regions of {k} cells',
+    palisadeSub: 'Click grid edges to build walls; right-click marks open.',
+    palisadeHintAdd: 'Draw the highlighted wall edge.',
+    palisadeHintRemove: 'Remove the incorrect highlighted wall edge.',
+    // Untangle
+    untangleTitle: 'Untangle',
+    untangleIntro: 'Drag the connected vertices until no two edges cross each other.',
+    untangleRules1: 'Drag any node to move it freely around the canvas.',
+    untangleRules2: 'Crossing edges glow red; clear edges turn calm.',
+    untangleRules3: 'Eliminate every single edge crossing to solve the planar graph.',
+    untangleModeA: 'Drag',
+    untangleModeB: 'Drag',
+    untangleStat: 'Crossings',
+    untangleReady: 'Untangle the graph so zero edges cross',
+    untangleSub: 'Drag any vertex until all red crossings disappear.',
+    untangleHintMove: 'Move the highlighted vertex toward the dashed target ring.',
+    // Cross Sums
+    crosssumsTitle: 'Cross Sums',
+    crosssumsIntro: 'Fill white cells with digits 1–9 without repeats in any run so each horizontal and vertical run matches its sum.',
+    crosssumsRules1: 'Select a white cell and enter 1–9 via keypad or keyboard; press N to toggle pencil notes.',
+    crosssumsRules2: 'The top-right clue in a dark block is the sum of the white run to its right; the bottom-left clue is the sum below.',
+    crosssumsRules3: 'No digit may repeat within the same horizontal or vertical run.',
+    crosssumsModeA: 'Number',
+    crosssumsModeB: 'Notes',
+    crosssumsStat: 'Filled',
+    crosssumsReady: 'Match every across and down sum',
+    crosssumsSub: 'Select a cell and enter 1–9 without repeats per run.',
+    crosssumsHintFix: 'Fix the incorrect digit in the highlighted cell.',
+    crosssumsHintPlace: 'Enter {n} in the highlighted cell.',
+    // Map
+    mapTitle: 'Map',
+    mapIntro: 'Color every region on the map using 4 colors so no two bordering regions share the same color.',
+    mapRules1: 'Click a region to cycle its color, or press 1–4 / keypad to paint the selected region directly.',
+    mapRules2: 'Regions marked with a pin are fixed starting colors.',
+    mapRules3: 'No two regions sharing an edge may have the same color.',
+    mapModeA: 'Cycle',
+    mapModeB: 'Clear',
+    mapStat: 'Colored',
+    mapReady: 'Four-color the map with no touching duplicates',
+    mapSub: 'Click a region to cycle colors, or pick 1–4 below.',
+    mapHintPaint: 'Paint the highlighted region with color {n}.',
+    // Flood
+    floodTitle: 'Flood',
+    floodIntro: 'Flood-fill the board from the top-left corner into a single color within the move limit.',
+    floodRules1: 'Click any tile (or press 1–6) to switch the top-left connected region to that color.',
+    floodRules2: 'Adjacent tiles of the newly chosen color merge into your region.',
+    floodRules3: 'Turn the entire grid into one uniform color before running out of moves.',
+    floodModeA: 'Flood',
+    floodModeB: 'Flood',
+    floodStat: 'Moves',
+    floodReady: 'Unify the entire board within the move limit',
+    floodSub: 'Click a color on the board or press 1–6 to flood from top-left.',
+    floodHintPick: 'Flood with color {n} next.',
+    floodOutOfMoves: 'Out of moves! Undo or reset to try a shorter sequence.',
+    // Fifteen
+    fifteenTitle: 'Fifteen',
+    fifteenIntro: 'Slide numbered tiles into ascending order from 1 to N with the blank in the bottom-right corner.',
+    fifteenRules1: 'Click any tile in the same row or column as the blank to slide it (or slide a whole line at once).',
+    fifteenRules2: 'You can also use the arrow keys to slide adjacent tiles into the blank.',
+    fifteenRules3: 'Arrange all tiles in order 1, 2, 3, … from top-left to bottom-right.',
+    fifteenModeA: 'Slide',
+    fifteenModeB: 'Slide',
+    fifteenStat: 'Moves',
+    fifteenReady: 'Order all tiles from 1 to {n}',
+    fifteenSub: 'Click a tile or use arrow keys to slide into the empty space.',
+    fifteenHintSlide: 'Slide the highlighted tile next.',
 };
 const puzzlesText = {
     en: puzzlesEnglish,
@@ -20317,6 +20407,75 @@ const puzzlesText = {
         undeadReady: '还原每条反射视线的怪物计数',
         undeadSub: '点击空格循环切换幽灵/吸血鬼/僵尸，或按 1–3 输入。',
         undeadHintPlace: '在高亮格子里放置正确的怪物。',
+        palisadeTitle: '等分栅栏',
+        palisadeIntro: '沿格边筑墙，把棋盘分割为面积完全相等的若干区域，并满足数字格的墙边数。',
+        palisadeRules1: '左键点击格边筑墙或拆墙；右键标记确认无墙（打叉）。',
+        palisadeRules2: '最终每个连通区域必须恰好包含状态栏所示的固定格数。',
+        palisadeRules3: '格子中的数字（0–3）表示它四条边中有几条是墙（包含棋盘最外圈边界）。',
+        palisadeModeA: '筑墙',
+        palisadeModeB: '打通',
+        palisadeStat: '区域',
+        palisadeReady: '将棋盘等分为每块 {k} 格的区域',
+        palisadeSub: '左键在格边筑墙，右键标记连通。',
+        palisadeHintAdd: '在高亮格边处筑墙。',
+        palisadeHintRemove: '拆除高亮格边上多余的墙。',
+        untangleTitle: '解开缠结',
+        untangleIntro: '自由拖动相连的顶点，消除所有交叉线段，还原平面图。',
+        untangleRules1: '按住任意节点在画布内自由拖动。',
+        untangleRules2: '发生交叉的边会亮红警告，无交叉的边呈柔和色。',
+        untangleRules3: '将交叉数降为 0 即可通关。',
+        untangleModeA: '拖动',
+        untangleModeB: '拖动',
+        untangleStat: '交叉数',
+        untangleReady: '拖动节点消除全部线段交叉',
+        untangleSub: '按住节点拖拽，直到所有红色交叉消失。',
+        untangleHintMove: '将高亮节点拖向虚线圆环指示的位置。',
+        crosssumsTitle: '数和',
+        crosssumsIntro: '在白格填入 1–9，使每段横向与纵向连续白格的数字之和等于斜线提示且不重复。',
+        crosssumsRules1: '点选白格后用下方按键或键盘 1–9 填数；按 N 切换草稿。',
+        crosssumsRules2: '黑格右上角数字为右侧横段之和，左下角数字为下方纵段之和。',
+        crosssumsRules3: '同一横段或纵段内不能出现重复数字。',
+        crosssumsModeA: '填数',
+        crosssumsModeB: '草稿',
+        crosssumsStat: '已填',
+        crosssumsReady: '满足每条横纵数和且无重复',
+        crosssumsSub: '点选白格填入 1–9，同段内数字不可重复。',
+        crosssumsHintFix: '先修正高亮格子中的错误数字。',
+        crosssumsHintPlace: '在高亮格子里填入 {n}。',
+        mapTitle: '四色地图',
+        mapIntro: '用四种颜色为不规则地图区域上色，确保相邻区域颜色互不相同。',
+        mapRules1: '点击区域循环切换颜色，或选中后按下方 1–4 键直接填色。',
+        mapRules2: '带圆钉标记的区域为固定初始色。',
+        mapRules3: '任意共享边界的两个相邻区域不能涂成同一种颜色。',
+        mapModeA: '换色',
+        mapModeB: '擦除',
+        mapStat: '已涂色',
+        mapReady: '为整张地图完成无冲突四色涂装',
+        mapSub: '点击区域换色，或直接按 1–4 涂色。',
+        mapHintPaint: '将高亮区域涂成第 {n} 种颜色。',
+        floodTitle: '色彩泛滥',
+        floodIntro: '从左上角出发不断切换颜色同化邻块，在规定步数内把整盘染成同一颜色。',
+        floodRules1: '点击棋盘上任意色块（或按 1–6），即可把左上角连通区染成该颜色。',
+        floodRules2: '与当前区域相邻的同色格子会自动并入你的领地。',
+        floodRules3: '在步数上限内将全盘统一为一种颜色即可获胜。',
+        floodModeA: '染色',
+        floodModeB: '染色',
+        floodStat: '步数',
+        floodReady: '在步数上限内将全盘染为同色',
+        floodSub: '点击任意色块或按 1–6 从左上角开始扩张。',
+        floodHintPick: '下一步建议选择第 {n} 种颜色。',
+        floodOutOfMoves: '步数已用尽！请撤回或重置再试。',
+        fifteenTitle: '十五数码',
+        fifteenIntro: '滑动数字方块将其按 1 至 N 的顺序排齐，空格留在右下角。',
+        fifteenRules1: '点击与空格同行或同列的任意方块，即可整排滑动过去。',
+        fifteenRules2: '也支持使用键盘方向键滑动相邻方块。',
+        fifteenRules3: '将全部方块按从左到右、从上到下的升序排齐即可通关。',
+        fifteenModeA: '滑动',
+        fifteenModeB: '滑动',
+        fifteenStat: '步数',
+        fifteenReady: '将数字按 1 至 {n} 顺序排齐',
+        fifteenSub: '点击方块或按方向键向空位滑动。',
+        fifteenHintSlide: '下一步滑动高亮方块。',
     },
     'zh-TW': {
         category: '邏輯推理',
@@ -20631,6 +20790,75 @@ const puzzlesText = {
         undeadReady: '還原每條反射視線的怪物計數',
         undeadSub: '點擊空格循環切換幽靈/吸血鬼/殭屍，或按 1–3 輸入。',
         undeadHintPlace: '在高亮格子中放置正確的怪物。',
+        palisadeTitle: '等分柵欄',
+        palisadeIntro: '沿格邊築牆，把棋盤分割為面積完全相等的若干區域，並滿足數字格的牆邊數。',
+        palisadeRules1: '左鍵點擊格邊築牆或拆牆；右鍵標記確認無牆（打叉）。',
+        palisadeRules2: '最終每個連通區域必須恰好包含狀態欄所示的固定格數。',
+        palisadeRules3: '格子中的數字（0–3）表示它四條邊中有幾條是牆（包含棋盤最外圈邊界）。',
+        palisadeModeA: '築牆',
+        palisadeModeB: '打通',
+        palisadeStat: '區域',
+        palisadeReady: '將棋盤等分為每塊 {k} 格的區域',
+        palisadeSub: '左鍵在格邊築牆，右鍵標記連通。',
+        palisadeHintAdd: '在高亮格邊處築牆。',
+        palisadeHintRemove: '拆除高亮格邊上多餘的牆。',
+        untangleTitle: '解開纏結',
+        untangleIntro: '自由拖曳相連的頂點，消除所有交叉線段，還原平面圖。',
+        untangleRules1: '按住任意節點在畫布內自由拖曳。',
+        untangleRules2: '發生交叉的邊會亮紅警告，無交叉的邊呈柔和色。',
+        untangleRules3: '將交叉數降為 0 即可通關。',
+        untangleModeA: '拖曳',
+        untangleModeB: '拖曳',
+        untangleStat: '交叉數',
+        untangleReady: '拖曳節點消除全部線段交叉',
+        untangleSub: '按住節點拖曳，直到所有紅色交叉消失。',
+        untangleHintMove: '將高亮節點拖向虛線圓環指示的位置。',
+        crosssumsTitle: '數和',
+        crosssumsIntro: '在白格填入 1–9，使每段橫向與縱向連續白格的數字之和等於斜線提示且不重複。',
+        crosssumsRules1: '點選白格後用下方按鍵或鍵盤 1–9 填數；按 N 切換草稿。',
+        crosssumsRules2: '黑格右上角數字為右側橫段之和，左下角數字為下方縱段之和。',
+        crosssumsRules3: '同一橫段或縱段內不能出現重複數字。',
+        crosssumsModeA: '填數',
+        crosssumsModeB: '草稿',
+        crosssumsStat: '已填',
+        crosssumsReady: '滿足每條橫縱數和且無重複',
+        crosssumsSub: '點選白格填入 1–9，同段內數字不可重複。',
+        crosssumsHintFix: '先修正高亮格子中的錯誤數字。',
+        crosssumsHintPlace: '在高亮格子中填入 {n}。',
+        mapTitle: '四色地圖',
+        mapIntro: '用四種顏色為不規則地圖區域上色，確保相鄰區域顏色互不相同。',
+        mapRules1: '點擊區域循環切換顏色，或選中後按下方 1–4 鍵直接填色。',
+        mapRules2: '帶圓釘標記的區域為固定初始色。',
+        mapRules3: '任意共享邊界的兩個相鄰區域不能塗成同一種顏色。',
+        mapModeA: '換色',
+        mapModeB: '擦除',
+        mapStat: '已塗色',
+        mapReady: '為整張地圖完成無衝突四色塗裝',
+        mapSub: '點擊區域換色，或直接按 1–4 塗色。',
+        mapHintPaint: '將高亮區域塗成第 {n} 種顏色。',
+        floodTitle: '色彩泛濫',
+        floodIntro: '從左上角出發不斷切換顏色同化鄰塊，在規定步數內把整盤染成同一顏色。',
+        floodRules1: '點擊棋盤上任意色塊（或按 1–6），即可把左上角連通區染成該顏色。',
+        floodRules2: '與當前區域相鄰的同色格子會自動併入你的領地。',
+        floodRules3: '在步數上限內將全盤統一為一種顏色即可獲勝。',
+        floodModeA: '染色',
+        floodModeB: '染色',
+        floodStat: '步數',
+        floodReady: '在步數上限內將全盤染為同色',
+        floodSub: '點擊任意色塊或按 1–6 從左上角開始擴張。',
+        floodHintPick: '下一步建議選擇第 {n} 種顏色。',
+        floodOutOfMoves: '步數已用盡！請撤回或重置再試。',
+        fifteenTitle: '十五數碼',
+        fifteenIntro: '滑動數字方塊將其按 1 至 N 的順序排齊，空格留在右下角。',
+        fifteenRules1: '點擊與空格同行或同列的任意方塊，即可整排滑動過去。',
+        fifteenRules2: '也支援使用鍵盤方向鍵滑動相鄰方塊。',
+        fifteenRules3: '將全部方塊按從左到右、從上到下的升序排齊即可通關。',
+        fifteenModeA: '滑動',
+        fifteenModeB: '滑動',
+        fifteenStat: '步數',
+        fifteenReady: '將數字按 1 至 {n} 順序排齊',
+        fifteenSub: '點擊方塊或按方向鍵向空位滑動。',
+        fifteenHintSlide: '下一步滑動高亮方塊。',
     },
     ja: {
         category: 'ロジックパズル',
@@ -20945,6 +21173,749 @@ const puzzlesText = {
         undeadReady: 'すべての反射視線の数を合わせよう',
         undeadSub: 'クリックで G/V/Z を切替、または 1–3 で入力。',
         undeadHintPlace: 'ハイライトされたマスに正しいモンスターを配置しましょう。',
+        palisadeTitle: 'パリセード',
+        palisadeIntro: 'マスの数字を満たすように境界線を引き、盤面を同じ面積の領域に分割しましょう。',
+        palisadeRules1: '左クリックで壁を引き、右クリックで壁がない目印（×）を付けます。',
+        palisadeRules2: 'すべての領域がステータス表示と同じ面積になるように分割します。',
+        palisadeRules3: 'マス内の数字（0–3）は外周を含む4辺のうち壁になる辺の数を示します。',
+        palisadeModeA: '壁',
+        palisadeModeB: '×マーク',
+        palisadeStat: '領域',
+        palisadeReady: 'すべて {k} マスの領域に分割しよう',
+        palisadeSub: '左クリックで壁、右クリックで×マーク。',
+        palisadeHintAdd: 'ハイライトされた辺に壁を引きましょう。',
+        palisadeHintRemove: 'ハイライトされた余分な壁を消しましょう。',
+        untangleTitle: 'アントングル',
+        untangleIntro: '頂点をドラッグして動かし、すべての辺の交差をなくしましょう。',
+        untangleRules1: '任意のノードをドラッグして自由に移動できます。',
+        untangleRules2: '交差している辺は赤く表示されます。',
+        untangleRules3: '交差数が 0 になればクリアです。',
+        untangleModeA: '移動',
+        untangleModeB: '移動',
+        untangleStat: '交差数',
+        untangleReady: 'すべての辺の交差をなくそう',
+        untangleSub: '赤い交差がなくなるまで頂点を動かしてください。',
+        untangleHintMove: 'ハイライトされた頂点を点線の丸の方向へ動かしましょう。',
+        crosssumsTitle: 'カックロ',
+        crosssumsIntro: '同じ列内で重複なく 1–9 を入れ、縦横の合計が手がかりと一致するように埋めましょう。',
+        crosssumsRules1: '白マスを選んで 1–9 を入力（N でメモ切替）。',
+        crosssumsRules2: '斜線マスの右上は右方向、左下は下方向の連続白マスの合計です。',
+        crosssumsRules3: '1つの連続区間内に同じ数字は重複できません。',
+        crosssumsModeA: '入力',
+        crosssumsModeB: 'メモ',
+        crosssumsStat: '入力済',
+        crosssumsReady: '縦横の合計をすべて合わせよう',
+        crosssumsSub: 'マスを選んで重複なく 1–9 を入力します。',
+        crosssumsHintFix: 'ハイライトされたマスの誤った数字を修正しましょう。',
+        crosssumsHintPlace: 'ハイライトされたマスに {n} を入れましょう。',
+        mapTitle: '四色マップ',
+        mapIntro: '隣り合う領域が同じ色にならないように4色で地図を塗り分けましょう。',
+        mapRules1: '領域をクリックして色を切替、または 1–4 キーで直接塗ります。',
+        mapRules2: 'ピン付きの領域は最初から色が固定されています。',
+        mapRules3: '辺を共有する隣り合った領域に同じ色は塗れません。',
+        mapModeA: '塗る',
+        mapModeB: '消す',
+        mapStat: '塗済',
+        mapReady: '隣り合う色が重ならないように4色で塗ろう',
+        mapSub: '領域をクリックまたは 1–4 で色を選びます。',
+        mapHintPaint: 'ハイライトされた領域を色 {n} で塗りましょう。',
+        floodTitle: 'フラッド',
+        floodIntro: '左上から色を切り替えて広げ、制限手数内に盤面全体を1色に染めましょう。',
+        floodRules1: '任意の色のマスをクリック（または 1–6）すると左上の領域がその色に変わります。',
+        floodRules2: '隣接する同じ色のマスが自動的に領域へ吸収されます。',
+        floodRules3: '制限手数以内に盤面全体を1色に統一すればクリアです。',
+        floodModeA: '塗替',
+        floodModeB: '塗替',
+        floodStat: '手数',
+        floodReady: '制限手数内に盤面を1色に統一しよう',
+        floodSub: '色をクリックまたは 1–6 で左上から広げます。',
+        floodHintPick: '次は色 {n} を選びましょう。',
+        floodOutOfMoves: '手数オーバーです。戻すかリセットして再挑戦してください。',
+        fifteenTitle: '15 パズル',
+        fifteenIntro: '数字パネルをスライドして 1 から N まで順番に並べましょう。',
+        fifteenRules1: '空きマスと同じ行・列のパネルをクリックするとまとめてスライドします。',
+        fifteenRules2: '方向キーでも隣接パネルをスライドできます。',
+        fifteenRules3: '左上から右下へ 1, 2, 3… の順に並べればクリアです。',
+        fifteenModeA: 'スライド',
+        fifteenModeB: 'スライド',
+        fifteenStat: '手数',
+        fifteenReady: '1 から {n} まで昇順に並べよう',
+        fifteenSub: 'パネルをクリックするか方向キーでスライドします。',
+        fifteenHintSlide: 'ハイライトされたパネルをスライドしましょう。',
+    },
+};
+// 3x3x3 Rubik's cube model: facelet state, move notation parser and validation.
+//
+// Facelet layout follows Kociemba's convention (URFDLB order, 9 stickers per face):
+//   U: viewed from above, B at the top         R: viewed from the right, U at the top
+//   F: viewed from the front, U at the top     D: viewed from below, F at the top
+//   L: viewed from the left, U at the top      B: viewed from the back, U at the top
+// World axes: +x = R, +y = U, +z = F. Colors are indexed by their home face (0..5 = U R F D L B).
+var Rubik;
+(function (Rubik) {
+    Rubik.FACES = 'URFDLB';
+    const ALL = [-1, 0, 1];
+    const DEFS = {
+        R: { axis: 0, layers: [1], dir: -1 }, L: { axis: 0, layers: [-1], dir: 1 }, M: { axis: 0, layers: [0], dir: 1 },
+        Rw: { axis: 0, layers: [0, 1], dir: -1 }, Lw: { axis: 0, layers: [-1, 0], dir: 1 }, x: { axis: 0, layers: ALL, dir: -1 },
+        U: { axis: 1, layers: [1], dir: -1 }, D: { axis: 1, layers: [-1], dir: 1 }, E: { axis: 1, layers: [0], dir: 1 },
+        Uw: { axis: 1, layers: [0, 1], dir: -1 }, Dw: { axis: 1, layers: [-1, 0], dir: 1 }, y: { axis: 1, layers: ALL, dir: -1 },
+        F: { axis: 2, layers: [1], dir: -1 }, B: { axis: 2, layers: [-1], dir: 1 }, S: { axis: 2, layers: [0], dir: -1 },
+        Fw: { axis: 2, layers: [0, 1], dir: -1 }, Bw: { axis: 2, layers: [-1, 0], dir: 1 }, z: { axis: 2, layers: ALL, dir: -1 },
+    };
+    Rubik.BASES = Object.keys(DEFS);
+    /** Convert a swipe along one projected tangent to an outer or middle layer turn. */
+    function layerTurn(axis, layer, sign) {
+        const base = Rubik.BASES.find(name => {
+            const def = DEFS[name];
+            return def.axis === axis && def.layers.length === 1 && def.layers[0] === layer;
+        });
+        return { base, turns: DEFS[base].dir === sign ? 1 : 3 };
+    }
+    Rubik.layerTurn = layerTurn;
+    // ---- Facelet geometry ---------------------------------------------------
+    const FACE_FRAMES = [
+        { n: [0, 1, 0], right: [1, 0, 0], down: [0, 0, 1] }, // U
+        { n: [1, 0, 0], right: [0, 0, -1], down: [0, -1, 0] }, // R
+        { n: [0, 0, 1], right: [1, 0, 0], down: [0, -1, 0] }, // F
+        { n: [0, -1, 0], right: [1, 0, 0], down: [0, 0, -1] }, // D
+        { n: [-1, 0, 0], right: [0, 0, 1], down: [0, -1, 0] }, // L
+        { n: [0, 0, -1], right: [-1, 0, 0], down: [0, -1, 0] }, // B
+    ];
+    Rubik.FACELETS = (() => {
+        const out = [];
+        for (const { n, right, down } of FACE_FRAMES) {
+            for (let i = 0; i < 9; i++) {
+                const col = (i % 3) - 1, row = Math.floor(i / 3) - 1;
+                const pos = [
+                    n[0] + col * right[0] + row * down[0],
+                    n[1] + col * right[1] + row * down[1],
+                    n[2] + col * right[2] + row * down[2],
+                ];
+                out.push({ pos, normal: n });
+            }
+        }
+        return out;
+    })();
+    const key = (p, n) => p.join(',') + '|' + n.join(',');
+    const INDEX = new Map(Rubik.FACELETS.map((f, i) => [key(f.pos, f.normal), i]));
+    /** Rotates a vector by `q` quarter turns about the given axis (right-hand rule). */
+    function rotate(v, axis, q) {
+        let [x, y, z] = v;
+        for (let i = 0; i < ((q % 4) + 4) % 4; i++) {
+            if (axis === 0)
+                [y, z] = [-z, y];
+            else if (axis === 1)
+                [x, z] = [z, -x];
+            else
+                [x, y] = [-y, x];
+        }
+        return [x + 0, y + 0, z + 0];
+    }
+    Rubik.rotate = rotate;
+    /** Signed quarter turns about +axis (2 for half turns, keeps the clockwise sign for animation). */
+    function quarterTurns(move) {
+        const def = DEFS[move.base];
+        return def.dir * (move.turns === 3 ? -1 : move.turns);
+    }
+    Rubik.quarterTurns = quarterTurns;
+    function moveAxis(move) {
+        const def = DEFS[move.base];
+        return { axis: def.axis, layers: def.layers };
+    }
+    Rubik.moveAxis = moveAxis;
+    const PERMS = new Map();
+    /** perm[i] = destination index of the sticker currently at i. */
+    function permutation(move) {
+        const id = format([move]);
+        const cached = PERMS.get(id);
+        if (cached)
+            return cached;
+        const def = DEFS[move.base];
+        const q = quarterTurns(move);
+        const perm = new Int8Array(54);
+        Rubik.FACELETS.forEach((f, i) => {
+            if (!def.layers.includes(f.pos[def.axis])) {
+                perm[i] = i;
+                return;
+            }
+            perm[i] = INDEX.get(key(rotate(f.pos, def.axis, q), rotate(f.normal, def.axis, q)));
+        });
+        PERMS.set(id, perm);
+        return perm;
+    }
+    // ---- State helpers ------------------------------------------------------
+    function solved() {
+        return Array.from({ length: 54 }, (_, i) => Math.floor(i / 9));
+    }
+    Rubik.solved = solved;
+    function applyMove(state, move) {
+        const perm = permutation(move);
+        const next = new Array(54);
+        for (let i = 0; i < 54; i++)
+            next[perm[i]] = state[i];
+        return next;
+    }
+    Rubik.applyMove = applyMove;
+    function applyMoves(state, moves) {
+        let s = state.slice();
+        for (const m of moves)
+            s = applyMove(s, m);
+        return s;
+    }
+    Rubik.applyMoves = applyMoves;
+    function isSolved(state) {
+        for (let f = 0; f < 6; f++) {
+            const c = state[f * 9];
+            for (let i = 1; i < 9; i++)
+                if (state[f * 9 + i] !== c)
+                    return false;
+        }
+        return true;
+    }
+    Rubik.isSolved = isSolved;
+    function invert(moves) {
+        return moves.slice().reverse().map(m => ({ base: m.base, turns: (4 - m.turns) }));
+    }
+    Rubik.invert = invert;
+    /** Whether the current orientation still has every center at its home face. */
+    function centersHome(state) {
+        for (let f = 0; f < 6; f++)
+            if (state[f * 9 + 4] !== f)
+                return false;
+        return true;
+    }
+    Rubik.centersHome = centersHome;
+    /** Facelet string relative to the current centers (input format for Kociemba solvers). */
+    function toFaceletString(state) {
+        const faceOf = new Array(6);
+        for (let f = 0; f < 6; f++)
+            faceOf[state[f * 9 + 4]] = f;
+        return state.map(c => Rubik.FACES[faceOf[c]]).join('');
+    }
+    Rubik.toFaceletString = toFaceletString;
+    function toColorString(state) {
+        return state.map(c => c < 0 ? '.' : Rubik.FACES[c]).join('');
+    }
+    Rubik.toColorString = toColorString;
+    /** Parses a 54-char URFDLB string (`.`/`?`/`-` = unpainted, returned as -1). */
+    function parseColorString(text) {
+        const clean = text.replace(/\s+/g, '').toUpperCase();
+        if (clean.length !== 54)
+            return null;
+        const out = [];
+        for (const ch of clean) {
+            if (ch === '.' || ch === '?' || ch === '-') {
+                out.push(-1);
+                continue;
+            }
+            const c = Rubik.FACES.indexOf(ch);
+            if (c < 0)
+                return null;
+            out.push(c);
+        }
+        return out;
+    }
+    Rubik.parseColorString = parseColorString;
+    // ---- Notation -----------------------------------------------------------
+    function format(moves) {
+        return moves.map(m => m.base + (m.turns === 2 ? '2' : m.turns === 3 ? "'" : '')).join(' ');
+    }
+    Rubik.format = format;
+    const WIDE_LOWER = { r: 'Rw', l: 'Lw', u: 'Uw', d: 'Dw', f: 'Fw', b: 'Bw' };
+    /**
+     * Parses standard notation: `R U R' U'`, `R2`, `Rw`/`r`, `M E S`, `x y z`,
+     * repetition suffixes (`R3`, `U2'`) and groups like `(R U R' U')3` or `[R U]'`.
+     */
+    function parse(input, limit = 1000) {
+        const text = input.replace(/[’′‘`´]/g, "'");
+        let i = 0;
+        const fail = (at) => {
+            const m = /^\S+/.exec(text.slice(at));
+            return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
+        };
+        const skip = () => { while (i < text.length && /[\s,;]/.test(text[i]))
+            i++; };
+        const suffix = () => {
+            let digits = '';
+            while (i < text.length && /\d/.test(text[i]))
+                digits += text[i++];
+            let prime = false;
+            while (text[i] === "'") {
+                prime = !prime;
+                i++;
+            }
+            return { count: digits ? Number(digits) : 1, prime };
+        };
+        function sequence(depth) {
+            const out = [];
+            for (;;) {
+                skip();
+                if (i >= text.length)
+                    return { ok: true, moves: out };
+                const ch = text[i];
+                if (ch === ')' || ch === ']') {
+                    if (depth === 0)
+                        return fail(i);
+                    return { ok: true, moves: out };
+                }
+                if (ch === '(' || ch === '[') {
+                    if (depth >= 16)
+                        return fail(i);
+                    const close = ch === '(' ? ')' : ']';
+                    const start = i++;
+                    const inner = sequence(depth + 1);
+                    if (!inner.ok)
+                        return inner;
+                    if (text[i] !== close)
+                        return fail(start);
+                    i++;
+                    const { count, prime } = suffix();
+                    if (count > 99 || out.length + count * inner.moves.length > limit)
+                        return fail(start);
+                    const seq = prime ? invert(inner.moves) : inner.moves;
+                    for (let k = 0; k < count; k++)
+                        out.push(...seq);
+                    continue;
+                }
+                const start = i;
+                let base;
+                if ('URFDLB'.includes(ch)) {
+                    i++;
+                    if (text[i] === 'w') {
+                        i++;
+                        base = ch + 'w';
+                    }
+                    else
+                        base = ch;
+                }
+                else if (WIDE_LOWER[ch]) {
+                    i++;
+                    base = WIDE_LOWER[ch];
+                }
+                else if ('MESxyz'.includes(ch)) {
+                    i++;
+                    base = ch;
+                }
+                else
+                    return fail(start);
+                const { count, prime } = suffix();
+                if (count > 99)
+                    return fail(start);
+                const q = ((count % 4) * (prime ? 3 : 1)) % 4;
+                if (q && out.length >= limit)
+                    return fail(start);
+                if (q !== 0)
+                    out.push({ base: base, turns: q });
+            }
+        }
+        return sequence(0);
+    }
+    Rubik.parse = parse;
+    /** Merges consecutive moves of the same base (`R R` → `R2`, `R R'` → nothing). */
+    function simplify(moves) {
+        const out = [];
+        for (const m of moves) {
+            const last = out[out.length - 1];
+            if (last && last.base === m.base) {
+                const q = (last.turns + m.turns) % 4;
+                out.pop();
+                if (q)
+                    out.push({ base: m.base, turns: q });
+            }
+            else
+                out.push(m);
+        }
+        return out;
+    }
+    Rubik.simplify = simplify;
+    /** Random-move scramble without redundant same-axis sequences. */
+    function randomScramble(length = 25, rand = Math.random) {
+        const faces = ['U', 'D', 'R', 'L', 'F', 'B'];
+        const axisOf = (f) => 'UD'.includes(f) ? 0 : 'RL'.includes(f) ? 1 : 2;
+        const out = [];
+        while (out.length < length) {
+            const f = faces[Math.floor(rand() * 6)];
+            const last = out[out.length - 1], prev = out[out.length - 2];
+            if (last && last.base === f)
+                continue;
+            if (last && prev && axisOf(last.base) === axisOf(f) && prev.base === f)
+                continue;
+            out.push({ base: f, turns: (1 + Math.floor(rand() * 3)) });
+        }
+        return out;
+    }
+    Rubik.randomScramble = randomScramble;
+    // ---- Validation ---------------------------------------------------------
+    const U = 0, R = 1, F = 2, D = 3, L = 4, B = 5;
+    const CORNER_FACELETS = [
+        [8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11],
+        [29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51],
+    ];
+    const CORNER_COLORS = [
+        [U, R, F], [U, F, L], [U, L, B], [U, B, R],
+        [D, F, R], [D, L, F], [D, B, L], [D, R, B],
+    ];
+    const EDGE_FACELETS = [
+        [5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25],
+        [30, 43], [34, 52], [23, 12], [21, 41], [50, 39], [48, 14],
+    ];
+    const EDGE_COLORS = [
+        [U, R], [U, F], [U, L], [U, B], [D, R], [D, F],
+        [D, L], [D, B], [F, R], [F, L], [B, L], [B, R],
+    ];
+    function parity(perm) {
+        let p = 0;
+        for (let i = 0; i < perm.length; i++)
+            for (let j = i + 1; j < perm.length; j++)
+                if (perm[i] > perm[j])
+                    p ^= 1;
+        return p;
+    }
+    /** Checks whether a color layout is a reachable cube state. Centers may be in any rotated orientation. */
+    function validate(colors) {
+        if (colors.length !== 54 || colors.some(c => !Number.isInteger(c) || c < 0 || c > 5))
+            return 'unpainted';
+        const counts = [0, 0, 0, 0, 0, 0];
+        for (const c of colors)
+            counts[c]++;
+        if (counts.some(n => n !== 9))
+            return 'count';
+        // Centers must form one of the 24 orientations of the solved cube.
+        const centers = [0, 1, 2, 3, 4, 5].map(f => colors[f * 9 + 4]);
+        for (let f = 0; f < 3; f++) {
+            const a = centers[f], b = centers[f + 3];
+            if (Math.abs(a - b) !== 3)
+                return 'centers';
+        }
+        if (!ORIENTATIONS.has(centers.join('')))
+            return 'centers';
+        const faceOf = new Array(6);
+        centers.forEach((c, f) => { faceOf[c] = f; });
+        const s = colors.map(c => faceOf[c]);
+        const cp = [], co = [];
+        for (const fl of CORNER_FACELETS) {
+            let ori = 0;
+            while (ori < 3 && s[fl[ori]] !== U && s[fl[ori]] !== D)
+                ori++;
+            if (ori === 3)
+                return 'piece';
+            const c1 = s[fl[(ori + 1) % 3]], c2 = s[fl[(ori + 2) % 3]];
+            const j = CORNER_COLORS.findIndex(cc => cc[0] === s[fl[ori]] && cc[1] === c1 && cc[2] === c2);
+            if (j < 0)
+                return 'piece';
+            cp.push(j);
+            co.push(ori);
+        }
+        const ep = [], eo = [];
+        for (const fl of EDGE_FACELETS) {
+            const a = s[fl[0]], b = s[fl[1]];
+            let j = EDGE_COLORS.findIndex(ec => ec[0] === a && ec[1] === b);
+            let o = 0;
+            if (j < 0) {
+                j = EDGE_COLORS.findIndex(ec => ec[0] === b && ec[1] === a);
+                o = 1;
+            }
+            if (j < 0)
+                return 'piece';
+            ep.push(j);
+            eo.push(o);
+        }
+        if (new Set(cp).size !== 8 || new Set(ep).size !== 12)
+            return 'duplicate';
+        if (co.reduce((a, b) => a + b, 0) % 3 !== 0)
+            return 'twist';
+        if (eo.reduce((a, b) => a + b, 0) % 2 !== 0)
+            return 'flip';
+        if (parity(cp) !== parity(ep))
+            return 'parity';
+        return null;
+    }
+    Rubik.validate = validate;
+    const ORIENTATIONS = (() => {
+        const seen = new Set();
+        const queue = [solved()];
+        const rots = [{ base: 'x', turns: 1 }, { base: 'y', turns: 1 }, { base: 'z', turns: 1 }];
+        while (queue.length) {
+            const s = queue.pop();
+            const id = [0, 1, 2, 3, 4, 5].map(f => s[f * 9 + 4]).join('');
+            if (seen.has(id))
+                continue;
+            seen.add(id);
+            for (const r of rots)
+                queue.push(applyMove(s, r));
+        }
+        return seen;
+    })();
+})(Rubik || (Rubik = {}));
+const cubeText = {
+    'zh-CN': {
+        title: '三阶魔方',
+        intro: '在 3D 画布中旋转经典三阶魔方，支持公式指令、按钮操作、自定义开局与一键自动求解。',
+        moves: '步数',
+        undo: '撤销',
+        reset: '重置本局',
+        options: '魔方设置',
+        resetView: '重置视角',
+        command: '输入转动指令',
+        commandPlaceholder: "例如 R U R' U'",
+        run: '执行',
+        scramble: '随机打乱',
+        custom: '自定义开局',
+        solve: '自动求解',
+        solving: '求解中…',
+        idleTitle: '三阶魔方',
+        idleDesc: '点击「随机打乱」开始挑战，或通过「自定义开局」输入打乱公式、手动涂色设置初始状态。',
+        playingTitle: '还原中',
+        playingDesc: '拖动魔方贴纸可直接转动对应层，拖动空白处旋转视角，也可以在下方输入公式或点击按钮。',
+        scrambleDesc: '打乱：{alg}',
+        customDesc: '自定义开局',
+        wonTitle: '还原成功！',
+        wonDesc: '共 {n} 步，用时 {time}。',
+        wonAssisted: '共 {n} 步，用时 {time}（使用了自动求解）。',
+        again: '再来一局',
+        parseError: '无法识别的指令：{token}',
+        initSolver: '首次求解需要预计算查找表，约需数秒…',
+        solveFailed: '求解失败：{error}',
+        alreadySolved: '魔方已经是还原状态。',
+        solutionTitle: '解法 · {n} 步',
+        solutionDone: '解法已执行完毕',
+        step: '单步',
+        play: '自动播放',
+        pause: '暂停',
+        close: '关闭',
+        webglFailed: '当前浏览器无法创建 WebGL 画布，无法显示 3D 魔方。',
+        setupTitle: '自定义开局',
+        tabAlg: '打乱公式',
+        tabPaint: '涂色编辑',
+        algHelp: '从还原状态开始执行下面的公式作为开局，支持 R U F L D B、小写/w 宽层、M E S、x y z、括号重复如 (R U R\' U\')3。',
+        randomAlg: '随机公式',
+        apply: '应用开局',
+        paintHelp: '选择颜色后点击或拖动涂抹贴纸，中心块固定不可修改。展开图方向与 Kociemba 标准一致（U 在上，L F R B 横排，D 在下）。',
+        loadCurrent: '载入当前',
+        clearAll: '全部清空',
+        solvedPreset: '还原状态',
+        eraser: '橡皮擦',
+        faceletString: '状态字符串（URFDLB 顺序 54 位，. 表示未涂色）',
+        invalidString: '状态字符串需为 54 位，只能包含 U R F D L B 或 .',
+        errUnpainted: '还有贴纸未涂色。',
+        errCount: '每种颜色必须恰好 9 块。',
+        errCenters: '中心块颜色组合不合法。',
+        errPiece: '存在不可能出现的棱块或角块颜色组合。',
+        errDuplicate: '有重复的棱块或角块。',
+        errTwist: '有角块被单独扭转，此状态无法还原。',
+        errFlip: '有棱块被单独翻转，此状态无法还原。',
+        errParity: '两块位置被互换（奇偶性错误），此状态无法还原。',
+        speed: '转动动画速度',
+        speedSlow: '慢',
+        speedNormal: '标准',
+        speedFast: '快',
+        speedInstant: '无动画',
+        helpRules: '目标是让魔方每个面都恢复为同一种颜色。标准配色：白顶黄底、绿前蓝后、红右橙左。',
+        helpNotation: '记号：U 上、D 下、R 右、L 左、F 前、B 后，单字母为顺时针 90°（面对该面看），加 \' 为逆时针，加 2 为 180°。小写字母或加 w 表示同时转动两层；M/E/S 为中间层；x/y/z 为整体旋转。',
+        helpControls: '在画布上拖动贴纸可转动所在层，拖动空白处旋转视角，滚轮缩放，双击空白处重置视角。也可以在指令框中输入公式按回车执行，或点击右侧按钮。',
+        helpSolver: '自动求解使用 Kociemba 二阶段算法（cube.js），通常给出 22 步以内的解法，可单步执行或自动播放。',
+    },
+    'zh-TW': {
+        title: '三階魔術方塊',
+        intro: '在 3D 畫布中旋轉經典三階魔術方塊，支援公式指令、按鈕操作、自訂開局與一鍵自動求解。',
+        moves: '步數',
+        undo: '復原',
+        reset: '重置本局',
+        options: '魔術方塊設定',
+        resetView: '重置視角',
+        command: '輸入轉動指令',
+        commandPlaceholder: "例如 R U R' U'",
+        run: '執行',
+        scramble: '隨機打亂',
+        custom: '自訂開局',
+        solve: '自動求解',
+        solving: '求解中…',
+        idleTitle: '三階魔術方塊',
+        idleDesc: '點擊「隨機打亂」開始挑戰，或透過「自訂開局」輸入打亂公式、手動塗色設定初始狀態。',
+        playingTitle: '還原中',
+        playingDesc: '拖動方塊貼紙可直接轉動對應層，拖動空白處旋轉視角，也可以在下方輸入公式或點擊按鈕。',
+        scrambleDesc: '打亂：{alg}',
+        customDesc: '自訂開局',
+        wonTitle: '還原成功！',
+        wonDesc: '共 {n} 步，用時 {time}。',
+        wonAssisted: '共 {n} 步，用時 {time}（使用了自動求解）。',
+        again: '再來一局',
+        parseError: '無法辨識的指令：{token}',
+        initSolver: '首次求解需要預先計算查找表，約需數秒…',
+        solveFailed: '求解失敗：{error}',
+        alreadySolved: '方塊已經是還原狀態。',
+        solutionTitle: '解法 · {n} 步',
+        solutionDone: '解法已執行完畢',
+        step: '單步',
+        play: '自動播放',
+        pause: '暫停',
+        close: '關閉',
+        webglFailed: '目前瀏覽器無法建立 WebGL 畫布，無法顯示 3D 方塊。',
+        setupTitle: '自訂開局',
+        tabAlg: '打亂公式',
+        tabPaint: '塗色編輯',
+        algHelp: '從還原狀態開始執行下列公式作為開局，支援 R U F L D B、小寫/w 寬層、M E S、x y z、括號重複如 (R U R\' U\')3。',
+        randomAlg: '隨機公式',
+        apply: '套用開局',
+        paintHelp: '選擇顏色後點擊或拖動塗抹貼紙，中心塊固定不可修改。展開圖方向與 Kociemba 標準一致（U 在上，L F R B 橫排，D 在下）。',
+        loadCurrent: '載入目前',
+        clearAll: '全部清空',
+        solvedPreset: '還原狀態',
+        eraser: '橡皮擦',
+        faceletString: '狀態字串（URFDLB 順序 54 位，. 表示未塗色）',
+        invalidString: '狀態字串需為 54 位，只能包含 U R F D L B 或 .',
+        errUnpainted: '還有貼紙未塗色。',
+        errCount: '每種顏色必須恰好 9 塊。',
+        errCenters: '中心塊顏色組合不合法。',
+        errPiece: '存在不可能出現的邊塊或角塊顏色組合。',
+        errDuplicate: '有重複的邊塊或角塊。',
+        errTwist: '有角塊被單獨扭轉，此狀態無法還原。',
+        errFlip: '有邊塊被單獨翻轉，此狀態無法還原。',
+        errParity: '兩塊位置被互換（奇偶性錯誤），此狀態無法還原。',
+        speed: '轉動動畫速度',
+        speedSlow: '慢',
+        speedNormal: '標準',
+        speedFast: '快',
+        speedInstant: '無動畫',
+        helpRules: '目標是讓方塊每個面都恢復為同一種顏色。標準配色：白頂黃底、綠前藍後、紅右橙左。',
+        helpNotation: '記號：U 上、D 下、R 右、L 左、F 前、B 後，單字母為順時針 90°（面對該面看），加 \' 為逆時針，加 2 為 180°。小寫字母或加 w 表示同時轉動兩層；M/E/S 為中間層；x/y/z 為整體旋轉。',
+        helpControls: '在畫布上拖動貼紙可轉動所在層，拖動空白處旋轉視角，滾輪縮放，雙擊空白處重置視角。也可以在指令框輸入公式按 Enter 執行，或點擊右側按鈕。',
+        helpSolver: '自動求解使用 Kociemba 二階段演算法（cube.js），通常給出 22 步以內的解法，可單步執行或自動播放。',
+    },
+    en: {
+        title: "Rubik's Cube",
+        intro: 'Turn a classic 3×3 cube on a 3D canvas with notation commands, buttons, custom setups and one-click solving.',
+        moves: 'moves',
+        undo: 'Undo',
+        reset: 'Restart this cube',
+        options: 'Cube settings',
+        resetView: 'Reset view',
+        command: 'Enter moves',
+        commandPlaceholder: "e.g. R U R' U'",
+        run: 'Run',
+        scramble: 'Scramble',
+        custom: 'Custom start',
+        solve: 'Solve',
+        solving: 'Solving…',
+        idleTitle: "Rubik's Cube",
+        idleDesc: 'Press Scramble to start, or use Custom start to enter a scramble or paint the stickers yourself.',
+        playingTitle: 'Solving in progress',
+        playingDesc: 'Drag a sticker to turn its layer, drag empty space to orbit, or type moves and use the buttons below.',
+        scrambleDesc: 'Scramble: {alg}',
+        customDesc: 'Custom position',
+        wonTitle: 'Solved!',
+        wonDesc: '{n} moves in {time}.',
+        wonAssisted: '{n} moves in {time} (auto solver used).',
+        again: 'New scramble',
+        parseError: 'Unrecognized move: {token}',
+        initSolver: 'Building solver tables for the first solve, this takes a few seconds…',
+        solveFailed: 'Solver failed: {error}',
+        alreadySolved: 'The cube is already solved.',
+        solutionTitle: 'Solution · {n} moves',
+        solutionDone: 'Solution finished',
+        step: 'Step',
+        play: 'Play',
+        pause: 'Pause',
+        close: 'Close',
+        webglFailed: 'This browser could not create a WebGL canvas, so the 3D cube cannot be shown.',
+        setupTitle: 'Custom start',
+        tabAlg: 'Scramble',
+        tabPaint: 'Paint',
+        algHelp: "The moves below are applied to a solved cube. Supports R U F L D B, wide turns (r or Rw), M E S, x y z and groups like (R U R' U')3.",
+        randomAlg: 'Random',
+        apply: 'Apply',
+        paintHelp: 'Pick a color, then click or drag over stickers. Centers are fixed. The net follows the Kociemba layout (U on top, L F R B across, D below).',
+        loadCurrent: 'Load current',
+        clearAll: 'Clear all',
+        solvedPreset: 'Solved',
+        eraser: 'Eraser',
+        faceletString: 'State string (54 chars in URFDLB order, . = unpainted)',
+        invalidString: 'The state string must be 54 characters of U R F D L B or .',
+        errUnpainted: 'Some stickers are not painted yet.',
+        errCount: 'Each color must appear exactly 9 times.',
+        errCenters: 'The center colors are not a valid arrangement.',
+        errPiece: 'Some edge or corner has an impossible color combination.',
+        errDuplicate: 'An edge or corner piece appears twice.',
+        errTwist: 'A corner is twisted in place, so this cube cannot be solved.',
+        errFlip: 'An edge is flipped in place, so this cube cannot be solved.',
+        errParity: 'Two pieces are swapped (parity error), so this cube cannot be solved.',
+        speed: 'Turn animation speed',
+        speedSlow: 'Slow',
+        speedNormal: 'Normal',
+        speedFast: 'Fast',
+        speedInstant: 'Instant',
+        helpRules: 'Return every face to a single color. Standard scheme: white top, yellow bottom, green front, blue back, red right, orange left.',
+        helpNotation: "Notation: U up, D down, R right, L left, F front, B back. A letter alone is a 90° clockwise turn as seen facing that side, ' is counter-clockwise and 2 is a half turn. Lowercase or w turns two layers; M/E/S are slices; x/y/z rotate the whole cube.",
+        helpControls: 'Drag a sticker to turn its layer, drag empty space to orbit, scroll to zoom and double-click empty space to reset the view. You can also type moves and press Enter, or use the buttons on the right.',
+        helpSolver: "The solver uses Kociemba's two-phase algorithm (cube.js) and usually finds solutions of 22 moves or fewer. Step through them or let them play.",
+    },
+    ja: {
+        title: 'ルービックキューブ',
+        intro: '3D キャンバス上で 3×3 キューブを回転。記号入力、ボタン操作、カスタム配置、自動解法に対応。',
+        moves: '手',
+        undo: '元に戻す',
+        reset: 'この配置からやり直す',
+        options: 'キューブ設定',
+        resetView: '視点をリセット',
+        command: '回転記号を入力',
+        commandPlaceholder: "例: R U R' U'",
+        run: '実行',
+        scramble: 'スクランブル',
+        custom: 'カスタム配置',
+        solve: '自動解法',
+        solving: '解法を計算中…',
+        idleTitle: 'ルービックキューブ',
+        idleDesc: '「スクランブル」で開始するか、「カスタム配置」で手順入力や色塗りで初期状態を設定しましょう。',
+        playingTitle: '解いています',
+        playingDesc: 'ステッカーをドラッグするとその層を回転、空白をドラッグすると視点を回転。記号入力やボタンも使えます。',
+        scrambleDesc: 'スクランブル: {alg}',
+        customDesc: 'カスタム配置',
+        wonTitle: '完成！',
+        wonDesc: '{n} 手・{time}',
+        wonAssisted: '{n} 手・{time}（自動解法を使用）',
+        again: 'もう一度',
+        parseError: '認識できない記号: {token}',
+        initSolver: '初回は解法テーブルを作成するため数秒かかります…',
+        solveFailed: '解法の計算に失敗しました: {error}',
+        alreadySolved: 'キューブはすでに揃っています。',
+        solutionTitle: '解法 · {n} 手',
+        solutionDone: '解法の実行が完了しました',
+        step: '1 手進む',
+        play: '自動再生',
+        pause: '一時停止',
+        close: '閉じる',
+        webglFailed: 'このブラウザでは WebGL キャンバスを作成できないため、3D キューブを表示できません。',
+        setupTitle: 'カスタム配置',
+        tabAlg: '手順',
+        tabPaint: '色塗り',
+        algHelp: "完成状態から下の手順を適用して初期配置にします。R U F L D B、小文字/w のワイド回転、M E S、x y z、(R U R' U')3 のような括弧の繰り返しに対応。",
+        randomAlg: 'ランダム',
+        apply: '適用',
+        paintHelp: '色を選んでステッカーをクリックまたはドラッグで塗ります。センターは固定です。展開図は Kociemba 形式（上に U、横に L F R B、下に D）です。',
+        loadCurrent: '現在の状態',
+        clearAll: 'すべて消去',
+        solvedPreset: '完成状態',
+        eraser: '消しゴム',
+        faceletString: '状態文字列（URFDLB 順 54 文字、. は未塗装）',
+        invalidString: '状態文字列は U R F D L B または . の 54 文字にしてください。',
+        errUnpainted: '未塗装のステッカーがあります。',
+        errCount: '各色はちょうど 9 枚必要です。',
+        errCenters: 'センターの色の組み合わせが正しくありません。',
+        errPiece: 'ありえない色の組み合わせのエッジまたはコーナーがあります。',
+        errDuplicate: '同じエッジまたはコーナーが重複しています。',
+        errTwist: 'コーナーが単独でねじれているため解けません。',
+        errFlip: 'エッジが単独で反転しているため解けません。',
+        errParity: '2 つのパーツが入れ替わっている（パリティ）ため解けません。',
+        speed: '回転アニメーション速度',
+        speedSlow: '遅い',
+        speedNormal: '標準',
+        speedFast: '速い',
+        speedInstant: 'なし',
+        helpRules: 'すべての面を 1 色に揃えるのが目標です。標準配色：上 白、下 黄、前 緑、後 青、右 赤、左 橙。',
+        helpNotation: "記号：U 上、D 下、R 右、L 左、F 前、B 後。文字のみはその面から見て時計回り 90°、' は反時計回り、2 は 180°。小文字または w は 2 層、M/E/S は中層、x/y/z はキューブ全体の持ち替えです。",
+        helpControls: 'ステッカーをドラッグでその層を回転、空白のドラッグで視点回転、ホイールでズーム、空白のダブルクリックで視点リセット。記号を入力して Enter、または右側のボタンでも操作できます。',
+        helpSolver: '自動解法は Kociemba の 2 フェーズアルゴリズム（cube.js）を使い、通常 22 手以内の解を見つけます。1 手ずつ、または自動再生で実行できます。',
     },
 };
 function get(selector) {
@@ -21240,6 +22211,7 @@ function launch(entries) {
             case 'mines': return t.catMines;
             case 'shading': return t.catShading;
             case 'loops': return t.catLoops;
+            case 'spatial': return t.catSpatial;
         }
     }
     function activeLocale() {
@@ -21853,6 +22825,753 @@ function launch(entries) {
     setupVersionCheck();
     route();
 }
+var Rubik;
+(function (Rubik) {
+    Rubik.colors = ['#f8fafc', '#ef3344', '#08bc76', '#ffdb19', '#ff8217', '#1874ee'];
+    function stickerShape() {
+        const path = new THREE.Shape();
+        const r = .453, k = .335;
+        path.moveTo(-k, -r).lineTo(k, -r).quadraticCurveTo(r, -r, r, -k)
+            .lineTo(r, k).quadraticCurveTo(r, r, k, r)
+            .lineTo(-k, r).quadraticCurveTo(-r, r, -r, k)
+            .lineTo(-r, -k).quadraticCurveTo(-r, -r, -k, -r);
+        return new THREE.ShapeGeometry(path, 6);
+    }
+    function createView(canvas, turn) {
+        const { FACELETS, moveAxis, quarterTurns, layerTurn, rotate } = Rubik;
+        const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+        const scene = new THREE.Scene(), pivot = new THREE.Group();
+        const camera = new THREE.PerspectiveCamera(32, 1, .1, 60);
+        const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+        sun.position.set(4, 8, 5);
+        const fill = new THREE.DirectionalLight(0xdbeaff, 1.1);
+        fill.position.set(-4, 1, -5);
+        scene.add(pivot, sun, fill, new THREE.AmbientLight(0xffffff, 1.85));
+        const body = new THREE.RoundedBoxGeometry(.987, .987, .987, 3, .078);
+        const plastic = new THREE.MeshStandardMaterial({ color: '#151a23', roughness: .39 });
+        const pieces = [];
+        for (let x = -1; x <= 1; x++)
+            for (let y = -1; y <= 1; y++)
+                for (let z = -1; z <= 1; z++) {
+                    const piece = new THREE.Mesh(body, plastic);
+                    piece.position.set(x, y, z);
+                    pieces.push(piece);
+                    scene.add(piece);
+                }
+        const shape = stickerShape();
+        const materials = Rubik.colors.map(color => new THREE.MeshStandardMaterial({ color, roughness: .54 }));
+        const stickers = FACELETS.map(({ pos, normal }, index) => {
+            const sticker = new THREE.Mesh(shape, materials[Math.floor(index / 9)]);
+            const [x, y, z] = normal;
+            sticker.position.set(pos[0] + x * .495, pos[1] + y * .495, pos[2] + z * .495);
+            sticker.lookAt(pos[0] + x, pos[1] + y, pos[2] + z);
+            sticker.userData.index = index;
+            scene.add(sticker);
+            return sticker;
+        });
+        let yaw = .62, pitch = .49, zoom = 1;
+        function draw() { renderer.render(scene, camera); }
+        function orbit() {
+            const r = 10.9 / (Math.min(1, camera.aspect) * zoom);
+            camera.position.set(r * Math.sin(yaw) * Math.cos(pitch), r * Math.sin(pitch), r * Math.cos(yaw) * Math.cos(pitch));
+            camera.lookAt(0, 0, 0);
+            draw();
+        }
+        function reset() { yaw = .62; pitch = .49; zoom = 1; orbit(); }
+        function resize() {
+            const w = canvas.clientWidth, h = canvas.clientHeight;
+            if (!w || !h)
+                return;
+            renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+            renderer.setSize(w, h, false);
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            orbit();
+        }
+        new ResizeObserver(resize).observe(canvas);
+        resize();
+        canvas.addEventListener('webglcontextrestored', resize);
+        // Only the temporary parent moves. Recolor fixed slots after each turn
+        // so the rendered cube never accumulates floating-point rotations.
+        function show(state) {
+            pivot.rotation.set(0, 0, 0);
+            if (pivot.children.length)
+                scene.add(...pivot.children);
+            stickers.forEach((mesh, i) => { mesh.material = materials[state[i]]; });
+            draw();
+        }
+        function animate(move, progress) {
+            const { axis, layers } = moveAxis(move);
+            const key = ['x', 'y', 'z'][axis];
+            if (!pivot.children.length) {
+                for (const piece of pieces)
+                    if (layers.includes(piece.position[key]))
+                        pivot.add(piece);
+                stickers.forEach((mesh, i) => {
+                    if (layers.includes(FACELETS[i].pos[axis]))
+                        pivot.add(mesh);
+                });
+            }
+            pivot.rotation[key] = quarterTurns(move) * Math.PI / 2 * progress * progress * (3 - 2 * progress);
+            draw();
+        }
+        const ray = new THREE.Raycaster();
+        function pick(e) {
+            if (pivot.children.length)
+                return undefined;
+            const rect = canvas.getBoundingClientRect();
+            ray.setFromCamera(new THREE.Vector2(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height), camera);
+            return ray.intersectObjects(stickers, false)[0];
+        }
+        // Compare the swipe with the two possible positive rotation tangents
+        // projected at the actual hit point, including perspective foreshortening.
+        function swipe(hit, dx, dy) {
+            const face = FACELETS[hit.object.userData.index];
+            const from = hit.point.clone().project(camera);
+            let best = 0, move;
+            for (const axis of [0, 1, 2]) {
+                if (face.normal[axis])
+                    continue;
+                const tangent = new THREE.Vector3(...rotate(face.normal, axis, 1));
+                const to = hit.point.clone().add(tangent).project(camera);
+                const x = (to.x - from.x) * camera.aspect, y = from.y - to.y;
+                const score = (dx * x + dy * y) / Math.hypot(x, y);
+                if (Math.abs(score) > best) {
+                    best = Math.abs(score);
+                    move = layerTurn(axis, face.pos[axis], Math.sign(score));
+                }
+            }
+            if (move)
+                turn(move);
+        }
+        let drag;
+        canvas.onpointerdown = e => {
+            if (drag || e.button !== 0)
+                return;
+            canvas.setPointerCapture(e.pointerId);
+            drag = { id: e.pointerId, x: e.clientX, y: e.clientY, hit: pick(e) };
+        };
+        canvas.onpointermove = e => {
+            if (!drag || drag.id !== e.pointerId)
+                return;
+            const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+            if (drag.hit) {
+                if (Math.hypot(dx, dy) < 12)
+                    return;
+                if (!pivot.children.length)
+                    swipe(drag.hit, dx, dy);
+                drag = undefined;
+            }
+            else {
+                drag.x = e.clientX;
+                drag.y = e.clientY;
+                yaw -= dx * .009;
+                pitch = Math.max(-1.56, Math.min(1.56, pitch + dy * .009));
+                orbit();
+            }
+        };
+        canvas.onlostpointercapture = e => { if (drag?.id === e.pointerId)
+            drag = undefined; };
+        canvas.ondblclick = e => { if (!pick(e))
+            reset(); };
+        canvas.onwheel = e => {
+            e.preventDefault();
+            zoom = Math.max(.72, Math.min(1.48, zoom * Math.exp(-e.deltaY * .001)));
+            orbit();
+        };
+        return { show, animate, reset };
+    }
+    Rubik.createView = createView;
+})(Rubik || (Rubik = {}));
+var Rubik;
+(function (Rubik) {
+    Rubik.text = () => cubeText[language === 'auto' ? detectLanguage(navigator.languages) : language];
+    function parseError(error) {
+        return Rubik.text().parseError.replace('{token}', () => error.token.slice(0, 30));
+    }
+    Rubik.parseError = parseError;
+    function makeNet(host, paint) {
+        const { colors, FACES } = Rubik;
+        const cells = [];
+        const positions = ['2 / 1', '3 / 2', '2 / 2', '2 / 3', '1 / 2', '4 / 2'];
+        for (let f = 0; f < 6; f++) {
+            const face = document.createElement('div');
+            const [col, row] = positions[f].split(' / ');
+            face.style.gridColumn = col;
+            face.style.gridRow = row;
+            host.append(face);
+            for (let j = 0; j < 9; j++) {
+                const i = f * 9 + j;
+                const cell = document.createElement(paint && j !== 4 ? 'button' : 'span');
+                cell.dataset.cell = String(i);
+                if (j === 4)
+                    cell.textContent = FACES[f];
+                if (paint && j !== 4)
+                    cell.onclick = () => paint(i);
+                face.append(cell);
+                cells.push(cell);
+            }
+        }
+        if (paint) {
+            const dab = (e) => {
+                const target = document.elementFromPoint(e.clientX, e.clientY);
+                if (target instanceof HTMLButtonElement && host.contains(target))
+                    paint(Number(target.dataset.cell));
+            };
+            host.onpointerdown = e => {
+                if (e.button !== 0)
+                    return;
+                host.setPointerCapture(e.pointerId);
+                dab(e);
+            };
+            host.onpointermove = e => { if (host.hasPointerCapture(e.pointerId))
+                dab(e); };
+        }
+        return (state) => cells.forEach((cell, i) => {
+            const color = state[i];
+            cell.style.background = colors[color] ?? 'var(--key)';
+            cell.style.color = color === 5 ? 'white' : '#17212c';
+            cell.setAttribute('aria-label', FACES[Math.floor(i / 9)] + (i % 9 + 1) + ' · ' + (FACES[color] ?? '–'));
+        });
+    }
+    Rubik.makeNet = makeNet;
+    function setup(current, apply) {
+        const { colors, FACES, format, randomScramble, parseColorString, toColorString, solved, validate, parse, applyMoves } = Rubik;
+        const c = Rubik.text();
+        modal(c.setupTitle);
+        content.innerHTML = `
+      <div class="cube-editor">
+        <div class="cube-row"><button id="cubeAlgTab">${c.tabAlg}</button><button id="cubePaintTab">${c.tabPaint}</button></div>
+        <div id="cubeAlgPane">
+          <p>${c.algHelp}</p>
+          <textarea id="cubeAlg" rows="3" maxlength="4000" spellcheck="false" aria-label="${c.tabAlg}" placeholder="${c.commandPlaceholder}"></textarea>
+          <button id="cubeRandom">${c.randomAlg}</button>
+        </div>
+        <div id="cubePaintPane" hidden>
+          <p>${c.paintHelp}</p>
+          <div id="cubePalette" class="cube-row"></div>
+          <div id="cubePaint" class="cube-net"></div>
+          <div class="cube-row">
+            <button id="cubeLoad">${c.loadCurrent}</button><button id="cubeClear">${c.clearAll}</button>
+            <button id="cubeSolved">${c.solvedPreset}</button>
+          </div>
+          <label for="cubeString">${c.faceletString}</label>
+          <textarea id="cubeString" rows="2" spellcheck="false" maxlength="128"></textarea>
+        </div>
+        <div class="cube-error" role="alert" id="cubeSetupError"></div>
+        <button id="cubeApply" class="primary">${c.apply}</button>
+      </div>`;
+        const alg = get('#cubeAlg'), raw = get('#cubeString');
+        const error = get('#cubeSetupError');
+        let painting = false, color = 0, draft = current.slice();
+        function tab(paint) {
+            painting = paint;
+            get('#cubeAlgPane').hidden = paint;
+            get('#cubePaintPane').hidden = !paint;
+            button('cubeAlgTab').setAttribute('aria-pressed', String(!paint));
+            button('cubePaintTab').setAttribute('aria-pressed', String(paint));
+            error.textContent = '';
+        }
+        button('cubeAlgTab').onclick = () => tab(false);
+        button('cubePaintTab').onclick = () => tab(true);
+        button('cubeRandom').onclick = () => { alg.value = format(randomScramble()); error.textContent = ''; };
+        alg.oninput = () => { error.textContent = ''; };
+        const palette = get('#cubePalette');
+        for (let i = 0; i <= 6; i++) {
+            const swatch = document.createElement('button');
+            swatch.style.background = colors[i] ?? 'var(--key)';
+            swatch.style.color = i === 5 ? 'white' : i === 6 ? 'var(--ink)' : '#17212c';
+            swatch.setAttribute('aria-pressed', String(i === color));
+            if (i === 6) {
+                swatch.innerHTML = '<svg><use href="#eraser"/></svg>';
+                swatch.setAttribute('aria-label', c.eraser);
+            }
+            else
+                swatch.textContent = FACES[i];
+            swatch.onclick = () => {
+                color = i === 6 ? -1 : i;
+                for (const el of palette.children)
+                    el.setAttribute('aria-pressed', String(el === swatch));
+            };
+            palette.append(swatch);
+        }
+        const draw = makeNet(get('#cubePaint'), i => {
+            draft[i] = color;
+            update(draft);
+        });
+        function update(state) {
+            draft = state.slice();
+            raw.value = toColorString(draft);
+            error.textContent = '';
+            draw(draft);
+        }
+        raw.oninput = () => {
+            const parsed = parseColorString(raw.value);
+            error.textContent = parsed ? '' : c.invalidString;
+            if (parsed) {
+                draft = parsed;
+                draw(draft);
+            }
+        };
+        button('cubeLoad').onclick = () => update(current);
+        button('cubeClear').onclick = () => update(solved().map((v, i) => i % 9 === 4 ? v : -1));
+        button('cubeSolved').onclick = () => update(solved());
+        button('cubeApply').onclick = () => {
+            if (painting) {
+                const state = parseColorString(raw.value);
+                if (!state) {
+                    error.textContent = c.invalidString;
+                    return;
+                }
+                const problem = validate(state);
+                if (problem) {
+                    const errors = {
+                        unpainted: c.errUnpainted, count: c.errCount, centers: c.errCenters, piece: c.errPiece,
+                        duplicate: c.errDuplicate, twist: c.errTwist, flip: c.errFlip, parity: c.errParity,
+                    };
+                    error.textContent = errors[problem];
+                    return;
+                }
+                apply(state, '');
+            }
+            else {
+                const parsed = parse(alg.value);
+                if (!parsed.ok) {
+                    error.textContent = parseError(parsed);
+                    return;
+                }
+                apply(applyMoves(solved(), parsed.moves), format(parsed.moves));
+            }
+            closeModal();
+        };
+        update(current);
+        tab(false);
+        alg.focus();
+    }
+    Rubik.setup = setup;
+})(Rubik || (Rubik = {}));
+var Rubik;
+(function (Rubik) {
+    const key = 'cube.v1';
+    const speeds = [490, 240, 115, 0];
+    function clock(ms) {
+        const seconds = Math.floor(ms / 1000);
+        return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+    }
+    function game() {
+        // The lazy build transpiles each namespace file independently.
+        const { solved, isSolved, moveAxis, format, toColorString, parseColorString, parse, validate, applyMoves, applyMove, randomScramble, invert, toFaceletString, FACES, colors, createView, makeNet, setup, text, parseError } = Rubik;
+        const host = get('#cube');
+        host.innerHTML = `
+      <section class="panel cube-stage">
+        <canvas id="cubeCanvas" role="img"></canvas>
+        <div id="cubeFallback" hidden><div class="cube-net"></div><p></p></div>
+        <button id="cubeView"><svg viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M7 9l5-3 5 3v6l-5 3-5-3zM7 9l5 3 5-3M12 12v6"/></svg></button>
+        <div id="cubeHistory" dir="ltr"></div>
+      </section>
+      <div class="cube-side">
+        <section class="panel cube-status row">
+          <div class="row"><b id="cubeCount"></b><span id="cubeMoves"></span></div>
+          <div class="timer"><svg><use href="#clock"/></svg><time id="cubeTime"></time></div>
+          <div class="row">
+            <button id="cubeUndo"><svg><use href="#undoIcon"/></svg></button>
+            <button id="cubeReset"><svg><use href="#restart"/></svg></button>
+            <button id="cubeSettings"><svg><use href="#sliders"/></svg></button>
+          </div>
+        </section>
+        <section class="panel cube-controls">
+          <div id="cubeMessage" role="status"><h2></h2><p></p><small></small></div>
+          <div class="cube-row">
+            <button id="cubeScramble" class="primary"><svg><use href="#diceIcon"/></svg><span></span></button>
+            <button id="cubeCustom"><svg><use href="#pen"/></svg><span></span></button>
+          </div>
+          <div id="cubeTurns"></div>
+          <form id="cubeForm" class="cube-row">
+            <input id="cubeCommand" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="4000">
+            <button id="cubeRun"></button>
+          </form>
+          <div class="cube-error" role="alert" id="cubeError"></div>
+          <button id="cubeSolve"><svg><use href="#bulb"/></svg><span></span></button>
+          <div id="cubeSolution" hidden>
+            <div class="row"><b></b><button id="cubeClose"><svg><use href="#cross"/></svg></button></div>
+            <div id="cubeSteps"></div>
+            <div class="cube-row"><button id="cubeStep"></button><button id="cubePlay" class="primary"></button></div>
+          </div>
+        </section>
+      </div>`;
+        let initial = solved(), state = initial, algorithm = '';
+        let history = [], assisted = false, active = false;
+        let elapsed = 0, since;
+        let frame = 0, timer = 0;
+        let view;
+        let fallback;
+        const preference = read('cube.speed');
+        let speed = typeof preference === 'number' && speeds[preference] !== undefined ? preference :
+            matchMedia('(prefers-reduced-motion: reduce)').matches ? 3 : 1;
+        const input = get('#cubeCommand');
+        const faceButtons = new Map();
+        const error = get('#cubeError');
+        const canvas = get('#cubeCanvas');
+        let solution = [], step = 0, autoplay = false;
+        let worker, request = 0, solving = false;
+        let queue = [], undoing = false;
+        const playing = () => !isSolved(state);
+        const won = () => !playing() && history.some(m => moveAxis(m).layers.length < 3);
+        const elapsedMs = () => elapsed + (since === undefined ? 0 : performance.now() - since);
+        function tick() { get('#cubeTime').textContent = clock(elapsedMs()); }
+        function syncClock() {
+            if (active && !document.hidden && (playing() || queue.length)) {
+                since ??= performance.now();
+                if (!timer)
+                    timer = window.setInterval(tick, 500);
+            }
+            else {
+                elapsed = elapsedMs();
+                since = undefined;
+                clearInterval(timer);
+                timer = 0;
+            }
+            tick();
+        }
+        function persist() {
+            save(key, { initial: toColorString(initial), algorithm, history: format(history),
+                elapsed: elapsedMs(), assisted, playing: playing() });
+        }
+        function restore() {
+            const data = read(key);
+            if (!isObject(data) || typeof data.initial !== 'string' || typeof data.history !== 'string')
+                return;
+            const base = parseColorString(data.initial);
+            const moves = parse(data.history, 100000);
+            if (!base || validate(base) || !moves.ok)
+                return;
+            initial = base;
+            history = moves.moves;
+            state = applyMoves(initial, history);
+            algorithm = typeof data.algorithm === 'string' ? data.algorithm : '';
+            assisted = data.assisted === true;
+            elapsed = typeof data.elapsed === 'number' && data.elapsed >= 0 ? data.elapsed : 0;
+        }
+        restore();
+        document.addEventListener('visibilitychange', () => {
+            if (!active)
+                return;
+            syncClock();
+            if (document.hidden)
+                persist();
+        });
+        window.addEventListener('pagehide', () => { if (active)
+            persist(); });
+        function draw() {
+            view?.show(state);
+            fallback?.(state);
+            for (const [el, center] of faceButtons)
+                el.style.setProperty('--face', colors[state[center]]);
+        }
+        function status() {
+            const c = text(), done = won(), busy = !!queue.length;
+            const showing = solving || solution.length > 0;
+            syncClock();
+            get('#cubeCount').textContent = String(history.length);
+            get('#cubeHistory').textContent = format(history.slice(-10));
+            get('#cubeMessage h2').textContent = done ? c.wonTitle : playing() ? c.playingTitle : c.idleTitle;
+            get('#cubeMessage p').hidden = showing && !done;
+            get('#cubeMessage p').textContent = done ?
+                (assisted ? c.wonAssisted : c.wonDesc).replace('{n}', String(history.length)).replace('{time}', clock(elapsedMs())) :
+                playing() ? c.playingDesc : c.idleDesc;
+            get('#cubeMessage small').textContent = algorithm ? c.scrambleDesc.replace('{alg}', algorithm) :
+                !isSolved(initial) ? c.customDesc : '';
+            get('#cubeScramble span').textContent = done ? c.again : c.scramble;
+            button('cubeUndo').disabled = busy || solving || !history.length;
+            button('cubeReset').disabled = !busy && !solving && !history.length && !showing;
+            button('cubeCustom').disabled = busy || solving;
+            button('cubeRun').disabled = busy || solving;
+            button('cubeSolve').hidden = showing;
+            button('cubeSolve').disabled = busy || !playing();
+            get('#cubeTurns').hidden = showing;
+            get('#cubeForm').hidden = showing;
+            for (const el of get('#cubeTurns').querySelectorAll('button'))
+                el.disabled = undoing;
+            get('#cubeSolution').hidden = !showing;
+            if (!showing)
+                return;
+            get('#cubeSolution b').textContent = solving ? c.solving : step === solution.length ? c.solutionDone :
+                c.solutionTitle.replace('{n}', String(solution.length));
+            const steps = get('#cubeSteps');
+            steps.replaceChildren();
+            if (solving && !worker)
+                steps.textContent = c.initSolver;
+            solution.forEach((move, i) => {
+                const token = document.createElement('span');
+                token.textContent = format([move]);
+                token.className = i < step ? 'past' : i === step ? 'next' : '';
+                steps.append(token);
+            });
+            button('cubeStep').disabled = busy || step >= solution.length;
+            button('cubePlay').disabled = step >= solution.length;
+            button('cubePlay').textContent = autoplay ? c.pause : c.play;
+        }
+        function clearSolution() {
+            request++;
+            solving = autoplay = false;
+            solution = [];
+            step = 0;
+            error.textContent = '';
+        }
+        function stop() {
+            cancelAnimationFrame(frame);
+            queue = [];
+            undoing = false;
+            clearSolution();
+            draw();
+        }
+        function start(base, alg) {
+            initial = state = base;
+            algorithm = alg;
+            history = [];
+            assisted = false;
+            input.value = '';
+            elapsed = 0;
+            since = undefined;
+            stop();
+            status();
+            persist();
+        }
+        function scramble() {
+            const moves = randomScramble();
+            start(applyMoves(solved(), moves), format(moves));
+        }
+        // Commit one move only when its animation completes. Reset, exit and
+        // cancelling a solution can always snap back to the last committed state.
+        function advance() {
+            const move = queue[0];
+            const duration = view ? speeds[speed] * (move.turns === 2 ? 1.35 : 1) : 0;
+            const startTime = performance.now();
+            function renderTurn(now) {
+                if (now - startTime < duration) {
+                    view.animate(move, Math.max(0, (now - startTime) / duration));
+                    frame = requestAnimationFrame(renderTurn);
+                    return;
+                }
+                do {
+                    const next = queue.shift();
+                    state = applyMove(state, next);
+                    if (undoing)
+                        history.pop();
+                    else
+                        history.push(next);
+                    undoing = false;
+                    if (solution.length)
+                        step++;
+                } while (!duration && queue.length);
+                draw();
+                if (step >= solution.length)
+                    autoplay = false;
+                status();
+                persist();
+                if (queue.length)
+                    advance();
+                else if (autoplay)
+                    frame = requestAnimationFrame(() => { if (autoplay)
+                        nextStep(); });
+                else if (won()) {
+                    tone(660);
+                    tone(880, .12);
+                }
+                else if (duration)
+                    tone(320);
+            }
+            renderTurn(startTime);
+        }
+        function execute(moves, undo = false) {
+            if (!moves.length || solving || undoing || (queue.length && solution.length))
+                return;
+            clearSolution();
+            const running = queue.length > 0;
+            undoing = undo;
+            queue.push(...moves);
+            if (!running) {
+                status();
+                advance();
+            }
+        }
+        function nextStep() {
+            if (queue.length || step >= solution.length)
+                return;
+            queue.push(solution[step]);
+            status();
+            advance();
+        }
+        function failure(reason) {
+            clearSolution();
+            worker?.terminate();
+            worker = undefined;
+            error.textContent = text().solveFailed.replace('{error}', () => reason);
+            status();
+        }
+        async function solve() {
+            if (!playing() || solving || queue.length)
+                return;
+            clearSolution();
+            const id = request;
+            solving = true;
+            status();
+            try {
+                if (!worker) {
+                    await loadScript('dist/vendor/cube-solver.js');
+                    if (id !== request)
+                        return;
+                    const url = URL.createObjectURL(new Blob(['(', cubeSolverWorker.toString(), ').call(self);'], { type: 'text/javascript' }));
+                    try {
+                        worker = new Worker(url);
+                    }
+                    finally {
+                        URL.revokeObjectURL(url);
+                    }
+                    worker.onerror = e => failure(e.message || text().solve);
+                    worker.onmessage = ({ data }) => {
+                        if (data.id !== request)
+                            return;
+                        const result = data.ok && typeof data.solution === 'string' ? parse(data.solution) : null;
+                        if (!result?.ok || !isSolved(applyMoves(state, result.moves))) {
+                            failure(data.error || text().solve);
+                            return;
+                        }
+                        solving = false;
+                        assisted = true;
+                        solution = result.moves;
+                        persist();
+                        status();
+                    };
+                }
+                worker.postMessage({ cmd: 'solve', id, facelets: toFaceletString(state) });
+            }
+            catch (err) {
+                if (id === request)
+                    failure(String(err));
+            }
+        }
+        for (const turns of [1, 3, 2]) {
+            for (const base of 'RLUDFB') {
+                const el = document.createElement('button');
+                const move = { base, turns };
+                if (turns === 1)
+                    faceButtons.set(el, FACES.indexOf(base) * 9 + 4);
+                el.textContent = format([move]);
+                el.onclick = () => execute([move]);
+                get('#cubeTurns').append(el);
+            }
+        }
+        get('#cubeForm').onsubmit = e => {
+            e.preventDefault();
+            if (queue.length || solving)
+                return;
+            const parsed = parse(input.value);
+            if (!parsed.ok) {
+                error.textContent = parseError(parsed);
+                input.focus();
+                input.setSelectionRange(parsed.index, parsed.index + parsed.token.length);
+            }
+            else {
+                error.textContent = '';
+                execute(parsed.moves);
+                input.select();
+            }
+        };
+        input.oninput = () => { error.textContent = ''; };
+        button('cubeView').onclick = () => view?.reset();
+        button('cubeScramble').onclick = scramble;
+        button('cubeReset').onclick = () => start(initial, algorithm);
+        button('cubeUndo').onclick = () => execute(invert(history.slice(-1)), true);
+        button('cubeCustom').onclick = () => setup(state, start);
+        button('cubeSolve').onclick = () => { void solve(); };
+        button('cubeClose').onclick = () => { stop(); status(); };
+        button('cubeStep').onclick = nextStep;
+        button('cubePlay').onclick = () => {
+            autoplay = !autoplay;
+            if (autoplay && !queue.length)
+                nextStep();
+            else
+                status();
+        };
+        function settings() {
+            const c = text();
+            modal(c.speed);
+            [c.speedSlow, c.speedNormal, c.speedFast, c.speedInstant].forEach((name, index) => {
+                action(name, () => { speed = index; save('cube.speed', speed); closeModal(); }, speed === index);
+            });
+        }
+        button('cubeSettings').onclick = settings;
+        function render() {
+            active = true;
+            const c = text();
+            label('cubeUndo', c.undo);
+            label('cubeReset', c.reset);
+            label('cubeSettings', c.speed);
+            label('cubeView', c.resetView);
+            label('cubeClose', c.close);
+            label('cubeCommand', c.command);
+            canvas.setAttribute('aria-label', c.helpControls);
+            label('cubeTime', t.time);
+            get('#cubeMoves').textContent = c.moves;
+            get('#cubeCustom span').textContent = c.custom;
+            get('#cubeSolve span').textContent = c.solve;
+            get('#cubeRun').textContent = c.run;
+            get('#cubeStep').textContent = c.step;
+            input.placeholder = c.commandPlaceholder;
+            if (!view && !fallback) {
+                try {
+                    view = createView(canvas, move => execute([move]));
+                }
+                catch (err) {
+                    console.warn(err);
+                    canvas.hidden = button('cubeView').hidden = true;
+                    get('#cubeFallback').hidden = false;
+                    fallback = makeNet(get('#cubeFallback .cube-net'));
+                }
+            }
+            get('#cubeFallback p').textContent = c.webglFailed;
+            if (!queue.length)
+                draw();
+            status();
+        }
+        return {
+            id: 'cube', title: () => text().title, category: () => t.catSpatial, description: () => text().intro,
+            preview: cubePreview, resumable: playing, render,
+            leave() {
+                active = false;
+                stop();
+                syncClock();
+                persist();
+            },
+            launch(options) {
+                if (options.state) {
+                    const base = parseColorString(options.state);
+                    if (base && !validate(base))
+                        start(base, '');
+                    else
+                        error.textContent = text().invalidString;
+                }
+                else if (options.start) {
+                    const parsed = parse(options.start);
+                    if (parsed.ok)
+                        start(applyMoves(solved(), parsed.moves), format(parsed.moves));
+                    else
+                        error.textContent = parseError(parsed);
+                }
+                else if (options.fresh)
+                    scramble();
+            },
+            help() {
+                const c = text();
+                modal(c.title);
+                [c.helpRules, c.helpControls, c.helpNotation, c.helpSolver].forEach(paragraph);
+            },
+        };
+    }
+    Rubik.game = game;
+})(Rubik || (Rubik = {}));
+registerBundle('cube', () => [Rubik.game()]);
 const puzzleShell = (() => {
     let active = null;
     let altMode = false;

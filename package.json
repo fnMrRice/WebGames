@@ -4,6 +4,7 @@
   "license": "MIT",
   "private": true,
   "scripts": {
+    "vendor": "node tools/build-vendor.mjs",
     "build": "tsc -p tsconfig.json && node tools/build-bundles.mjs",
     "check": "tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit && tsc -p tools/jigsaw.json --noEmit",
     "bank:jigsaw": "tsc -p tools/jigsaw.json && node .cache/build-jigsaw.cjs",
@@ -12,8 +13,11 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "cubejs": "1.3.2",
+    "esbuild": "0.28.2",
     "hodoku-core-js": "1.4.0",
     "sudoku": "0.0.4",
+    "three": "0.187.0",
     "typescript": "5.9.3"
   }
 }

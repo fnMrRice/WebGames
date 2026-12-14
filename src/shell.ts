@@ -311,6 +311,7 @@ function launch(entries: readonly GameEntry[]) {
       case 'mines': return t.catMines;
       case 'shading': return t.catShading;
       case 'loops': return t.catLoops;
+      case 'spatial': return t.catSpatial;
     }
   }
 
