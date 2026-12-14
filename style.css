@@ -33,15 +33,20 @@ svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8;
 svg.down { width:16px;height:16px; stroke-width:2.4 }
 header, nav,.brand,.timer,.row { display:flex;align-items:center }
 header { width:min(90%,1320px); margin:auto; padding:clamp(20px,3.8vh,44px) 0; justify-content:space-between }
-.brand { gap:13px }
-.brand svg { width:48px;height:48px;stroke:none;color:var(--deep) }
+.brand { gap:12px }
+.back-btn {
+  width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow-sm);
+  transition:background .16s,color .16s,transform .16s,box-shadow .16s;
+}
+.back-btn svg { width:20px; height:20px; stroke-width:2.1 }
 h1,h2,p { margin:0 }
 h1 { font-family:"Songti SC",SimSun,"Yu Mincho",serif; font-size:29px; letter-spacing:.085em; font-weight:900 }
 :lang(en) h1 { font: bold 29px Georgia,serif; letter-spacing:-1px }
-nav { gap:12px }
+nav { gap:12px; margin-left:auto }
 #audio.muted { background:var(--pink); color:var(--red) }
-nav button,#home, #close, #dismiss { height:42px; min-width:42px; border-radius:32px }
-nav button, #home { background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow-sm) }
+nav button, #close, #dismiss { height:42px; min-width:42px; border-radius:32px }
+nav button { background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow-sm) }
 #language { gap:8px; font-size:14px; font-weight:500; padding:0 14px }
 #language svg:first-child { width:19px }
 #settings { display:none }
@@ -285,6 +290,7 @@ dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px
 }
 #notice { position:fixed;bottom:8px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);padding:8px 14px;border-radius:12px;box-shadow:var(--shadow-sm) }
 @media(hover:hover) {
+  .brand:hover .back-btn { background:var(--wash); color:var(--accent); transform:translateX(-2px); box-shadow:0 3px 10px rgb(0 0 0 / .1) }
   nav button:hover,.tools button:hover:not(:disabled) svg,#pause:hover,#difficulty:hover,#pad button:hover:not(:disabled) { transform:translateY(-2px);box-shadow:0 3px 10px rgb(0 0 0 / .1) }
   button.primary:hover,#apply:hover { filter:brightness(1.1) }
   #pad button:hover:not(:disabled),.choice:hover,#dismiss:hover,#close:hover,#board .cell:hover:not(.selected,.bad) { background:var(--match) }
@@ -307,14 +313,15 @@ dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px
   body { padding:0 0 18px; align-content:start;grid-template-rows:auto auto }
   header { width:min(93%,560px);padding:16px 0 }
   nav { gap:6px }
-  nav button,#home { height:36px;min-width:36px }
+  nav button { height:36px;min-width:36px }
   nav svg { width:19px }
-  #home,#audio,#help,#theme,#language { display:none }
+  #audio,#help,#theme,#language { display:none }
   #settings { display:flex }
   #language { padding:0 8px; gap:5px;font-size:13px }
   #language .down { display:none }
-  .brand { gap:7px }
-  .brand svg { width:36px;height:36px }
+  .brand { gap:10px }
+  .back-btn { width:36px;height:36px }
+  .back-btn svg { width:18px;height:18px }
   h1,:lang(en) h1 { font-size:20px; letter-spacing:0 }
   #sudoku { grid-template-columns:var(--size); grid-template-rows:auto auto auto;gap:12px }
   .paper { grid-row:2; padding:2%;border-radius:15px }
@@ -343,7 +350,7 @@ dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px
   #sudoku { gap:9px }
 }
 @media(max-width:365px),(max-height:660px) and (max-width:860px) {
-  .brand svg,#difficulty svg:first-child {display:none}
+  #difficulty svg:first-child {display:none}
   .stats { gap:7px }
   header { padding:9px 0 }
   .tools button {font-size:12px;gap:2px}
@@ -352,7 +359,7 @@ dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px
 }
 @media(prefers-reduced-motion:reduce) { button {transition:none} }
 a { text-decoration:none; color:inherit; touch-action:manipulation }
-#home,.category,.play { display:flex;align-items:center;justify-content:center }
+.category,.play { display:flex;align-items:center;justify-content:center }
 #ratings span { display:grid;justify-items:center;gap:3px;color:var(--muted);font:500 13px "Segoe UI",sans-serif;flex:1 }
 #ratings span + span { border-left:1px solid color-mix(in srgb,var(--line) 50%,transparent) }
 #ratings:hover b { color:var(--accent) }

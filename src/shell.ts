@@ -176,17 +176,17 @@ function launch(games: readonly Game[]) {
     t = messages[locale];
     document.documentElement.lang = locale;
     syncTheme();
-    document.title = current ? current.title() + ' · ' + t.brand : t.brand;
-    get('#brand').textContent = current?.title() ?? t.brand;
+    document.title = current ? current.title() : t.home;
+    get('#brand').textContent = current?.title() ?? '';
     get('#language span').textContent = languages[locale];
     renderSound();
     label('language', t.language);
     label('theme', t.theme);
     label('close', t.close);
-    label('home', t.home);
+    label('back', t.home);
     label('help', t.help);
     label('settings', t.settings);
-    button('help').hidden = get('#home').hidden = !current;
+    button('help').hidden = get('#back').hidden = !current;
     lobby.hidden = !!current;
     if (current) current.render();
     else listGames();
@@ -499,7 +499,7 @@ function launch(games: readonly Game[]) {
       menu.append(el);
       return el;
     }
-    if (current) item('homeIcon', t.home, () => { closeModal(); location.hash = ''; });
+    if (current) item('backIcon', t.home, () => { closeModal(); location.hash = ''; });
     const soundBtn = item(sound ? 'volume' : 'mute', sound ? t.soundOff : t.soundOn, () => {
       toggleSound();
       soundBtn.querySelector('use')!.setAttribute('href', sound ? '#volume' : '#mute');
