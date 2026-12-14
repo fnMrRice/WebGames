@@ -28,6 +28,12 @@
 | 星辰战（Stars） | `index.html#stars` | 每行、每列与每个分区放一颗互不相邻的星 |
 | 对称星系（Galaxies） | `index.html#galaxies` | 沿格边划出以中心点呈 180° 旋转对称的星系 |
 | 路标连号（Signpost） | `index.html#signpost` | 顺着八方向箭头将全盘连成 1 → N 唯一路径 |
+| 旋转管网（Net） | `index.html#net` | 旋转管道把全部终端连通到中心电源且不形成闭环 |
+| 铁轨连线（Tracks） | `index.html#tracks` | 从入口 A 到出口 B 铺设唯一铁轨并满足行列轨格数 |
+| 正负磁铁（Magnets） | `index.html#magnets` | 在多米诺槽位放 +/− 磁铁，同极不相邻并满足行列总数 |
+| 十字视野（Range） | `index.html#range` | 涂黑非相邻墙格，使每个数字等于十字方向可见白格总数 |
+| 连块填数（Filling） | `index.html#filling` | 填入数字使每个同数字连通区域面积恰好等于该数字 |
+| 镜中幽灵（Undead） | `index.html#undead` | 在 45° 斜镜网中放置幽灵/吸血鬼/僵尸满足四周反射视数 |
 
 语言默认按浏览器偏好依次匹配简体中文、繁體中文、英语、日语，无匹配时使用英语。语言、外观模式（浅色 / 深色 / 跟随系统 / 自定义多色）和主题色可在顶部切换。点击顶部喇叭或按 `M` 可静音或恢复音效，所有游戏共用这一设置。游戏进度和设置保存在当前浏览器的本地存储里。浏览器限制本地文件存储时，跨会话保存可能不可用。
 
@@ -263,7 +269,43 @@
 
 - **规则与操作**：从一格按住拖拽到其箭头方向射线上的目标格即可串联相邻编号（右键断开出边），将全盘连成 `1 → N` 的完整路径。
 
-> 以上十八款逻辑游戏共用通用操作栏，支持难度与种子复现、自动存档、进度条、暂停模糊与纠错优先智能提示，以及统一快捷键：`Z` 撤回、`H` 提示、`R` 重置、`Space` 暂停（填数类另支持 `1–9`、`Backspace`、方向键与 `N` 切换草稿）。
+## 旋转管网（Net）
+
+树状拓扑旋转谜题，三档难度（简单 5×5、中等 7×7、困难 9×9）。
+
+- **规则与操作**：左键顺时针、右键逆时针旋转管段，使全盘所有节点连通到中心电源且无悬空接口与闭环。
+
+## 铁轨连线（Tracks）
+
+路径计数谜题，三档难度（简单 5×5、中等 6×6、困难 7×7），保证唯一解。
+
+- **规则与操作**：点击或跨格拖拽铺设从入口 A 到出口 B 的唯一不分岔铁轨，满足每行每列的铁轨格数提示。
+
+## 正负磁铁（Magnets）
+
+极性平衡多米诺谜题，三档难度（简单 4×5、中等 5×6、困难 6×6），保证唯一解。
+
+- **规则与操作**：左键切换槽位极性（`+/−`、`−/+`、空），右键标记中性空块，同极不可相邻且满足四边正负极计数。
+
+## 十字视野（Range）
+
+经典黑墙视野推理谜题，三档难度（简单 5×5、中等 6×6、困难 7×7），保证唯一解。
+
+- **规则与操作**：黑墙不可相邻、白格全连通，每个数字等于其上下左右可见白格总数（含自身）。左键涂黑墙，右键标白格。
+
+## 连块填数（Filling）
+
+多联骨牌填数谜题，三档难度（简单 5×5、中等 6×6、困难 7×7），保证唯一解。
+
+- **规则与操作**：每块相同数字的上下左右连通区域面积恰好等于该数字，且不同同数字区域不可紧邻。支持数字键与草稿模式。
+
+## 镜中幽灵（Undead）
+
+斜镜光学推理谜题，三档难度（简单 4×4、中等 4×4、困难 5×5），保证唯一解。
+
+- **规则与操作**：在 45° 镜面网格中放置幽灵（G，仅镜中可见）、吸血鬼（V，仅直视可见）和僵尸（Z，皆可见），满足四周反射视线计数值与总数量限制。
+
+> 以上二十四款逻辑游戏共用通用操作栏，支持难度与种子复现、自动存档、进度条、暂停模糊与纠错优先智能提示，以及统一快捷键：`Z` 撤回、`H` 提示、`R` 重置、`Space` 暂停（填数类另支持 `1–9`、`Backspace`、方向键与 `N` 切换草稿）。
 
 ## 开发
 
@@ -305,7 +347,7 @@ npm test
 
 本项目中的所有游戏引擎、求解器、界面与题库均使用 TypeScript 原创编写；玩法规则与通用命名参考了以下开源项目与公共领域经典逻辑谜题：
 
-- **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
+- **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost`、`Net`、`Tracks`、`Magnets`、`Range`、`Filling`、`Undead` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
 - **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）。
 - **数独评分与技巧参考**：[Sudoku Explainer](https://github.com/1to9only/SudokuExplainer)、[HoDoKu](https://github.com/starxmaker/Hodoku)（[hodoku-core-js](https://www.npmjs.com/package/hodoku-core-js)）与 [sudoku / ratepuzzle](https://www.npmjs.com/package/sudoku)。
 

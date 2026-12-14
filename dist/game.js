@@ -1121,6 +1121,163 @@ function createCatalog() {
         </g>
       `),
         },
+        {
+            id: 'net',
+            view: 'puzzleView',
+            category: 'loops',
+            bundle: 'net',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/net.js'],
+            styles: ['static/styles/puzzles.css'],
+            titles: { 'zh-CN': '旋转管网', 'zh-TW': '旋轉管網', en: 'Net', ja: 'ネットワーク' },
+            resumable: () => hasSavedProgress('puzzle.net.v1', raw => {
+                const g = raw.game;
+                return isObject(g) && Array.isArray(g.history) && g.history.length > 0;
+            }),
+            preview: () => catalogSvgPreview(`
+        <path d="M40 0v120M80 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1"/>
+        <g stroke="var(--accent)" stroke-width="5" stroke-linecap="round" fill="none">
+          <path d="M60 60V20M60 60h40M60 60H20M60 60v40"/>
+          <path d="M20 60V20M100 60v40"/>
+        </g>
+        <rect x="50" y="50" width="20" height="20" rx="5" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+        <circle cx="20" cy="20" r="7" fill="var(--accent)"/>
+        <circle cx="60" cy="20" r="7" fill="var(--accent)"/>
+        <circle cx="60" cy="100" r="7" fill="var(--accent)"/>
+        <circle cx="100" cy="100" r="7" fill="var(--accent)"/>
+      `),
+        },
+        {
+            id: 'tracks',
+            view: 'puzzleView',
+            category: 'loops',
+            bundle: 'tracks',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/tracks.js'],
+            styles: ['static/styles/puzzles.css'],
+            titles: { 'zh-CN': '铁轨连线', 'zh-TW': '鐵軌連線', en: 'Tracks', ja: '線路パズル' },
+            resumable: () => hasSavedProgress('puzzle.tracks.v1', raw => {
+                const g = raw.game;
+                return isObject(g) && Array.isArray(g.edges) && g.edges.some(v => v === 1 || v === 2);
+            }),
+            preview: () => catalogSvgPreview(`
+        <path d="M20 20h80v80H20z M47 20v80M73 20v80M20 47h80M20 73h80" stroke="var(--line)" stroke-width="1.2" fill="none"/>
+        <path d="M6 33 H60 V60 H87 V87 H114" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+        <g font-size="11" font-weight="800" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="12" y="24">A</text><text x="108" y="102">B</text>
+        </g>
+        <g font-size="11" font-weight="700" text-anchor="middle" fill="var(--muted)" font-family="system-ui,sans-serif">
+          <text x="33" y="14">1</text><text x="60" y="14">2</text><text x="87" y="14">2</text>
+          <text x="110" y="37">2</text><text x="110" y="64">2</text><text x="110" y="90">1</text>
+        </g>
+      `),
+        },
+        {
+            id: 'magnets',
+            view: 'puzzleView',
+            category: 'shading',
+            bundle: 'magnets',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/magnets.js'],
+            styles: ['static/styles/puzzles.css'],
+            titles: { 'zh-CN': '正负磁铁', 'zh-TW': '正負磁鐵', en: 'Magnets', ja: 'マグネット' },
+            resumable: () => hasSavedProgress('puzzle.magnets.v1', raw => {
+                const g = raw.game;
+                return isObject(g) && Array.isArray(g.states) && g.states.some(v => v !== 0);
+            }),
+            preview: () => catalogSvgPreview(`
+        <rect x="12" y="18" width="44" height="24" rx="5" fill="#ef4444" opacity="0.85"/>
+        <rect x="56" y="18" width="44" height="24" rx="5" fill="#3b82f6" opacity="0.85"/>
+        <rect x="12" y="48" width="44" height="24" rx="5" fill="#3b82f6" opacity="0.85"/>
+        <rect x="56" y="48" width="44" height="24" rx="5" fill="#ef4444" opacity="0.85"/>
+        <rect x="12" y="78" width="88" height="24" rx="5" fill="var(--key)" stroke="var(--line)" stroke-width="1.5"/>
+        <g font-size="16" font-weight="800" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif">
+          <text x="34" y="35">+</text><text x="78" y="35">−</text>
+          <text x="34" y="65">−</text><text x="78" y="65">+</text>
+        </g>
+        <text x="56" y="95" font-size="13" font-weight="700" text-anchor="middle" fill="var(--muted)" font-family="system-ui,sans-serif">×</text>
+      `),
+        },
+        {
+            id: 'range',
+            view: 'puzzleView',
+            category: 'shading',
+            bundle: 'range',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/range.js'],
+            styles: ['static/styles/puzzles.css'],
+            titles: { 'zh-CN': '十字视野', 'zh-TW': '十字視野', en: 'Range', ja: 'くろます' },
+            resumable: () => hasSavedProgress('puzzle.range.v1', raw => Array.isArray(raw.marks) && raw.marks.some(v => v !== 0)),
+            preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)"/>
+        <g stroke="var(--line)" stroke-width="1.5">
+          <line x1="34" y1="8" x2="34" y2="112"/><line x1="60" y1="8" x2="60" y2="112"/><line x1="86" y1="8" x2="86" y2="112"/>
+          <line x1="8" y1="34" x2="112" y2="34"/><line x1="8" y1="60" x2="112" y2="60"/><line x1="8" y1="86" x2="112" y2="86"/>
+        </g>
+        <rect x="35" y="9" width="24" height="24" rx="3" fill="#25323d"/>
+        <rect x="87" y="35" width="24" height="24" rx="3" fill="#25323d"/>
+        <rect x="9" y="61" width="24" height="24" rx="3" fill="#25323d"/>
+        <rect x="61" y="87" width="24" height="24" rx="3" fill="#25323d"/>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="14" text-anchor="middle" fill="var(--ink)">
+          <text x="21" y="26">2</text><text x="73" y="52">4</text><text x="47" y="78">5</text><text x="99" y="104">2</text>
+        </g>
+      `),
+        },
+        {
+            id: 'filling',
+            view: 'puzzleView',
+            category: 'numbers',
+            bundle: 'filling',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/filling.js'],
+            styles: ['static/styles/puzzles.css'],
+            titles: { 'zh-CN': '连块填数', 'zh-TW': '連塊填數', en: 'Filling', ja: 'フィルオミノ' },
+            resumable: () => hasSavedProgress('puzzle.filling.v1', raw => Array.isArray(raw.values) && raw.values.some(v => typeof v === 'number' && v > 0)),
+            preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)"/>
+        <rect x="9" y="9" width="50" height="50" fill="rgba(59,130,246,0.18)"/>
+        <rect x="61" y="9" width="50" height="24" fill="rgba(245,158,11,0.2)"/>
+        <rect x="61" y="35" width="50" height="50" fill="rgba(16,185,129,0.18)"/>
+        <rect x="9" y="61" width="50" height="50" fill="rgba(139,92,246,0.18)"/>
+        <g stroke="var(--line)" stroke-width="1.2">
+          <line x1="34" y1="8" x2="34" y2="112"/><line x1="86" y1="8" x2="86" y2="112"/>
+          <line x1="8" y1="34" x2="112" y2="34"/><line x1="8" y1="86" x2="112" y2="86"/>
+        </g>
+        <g stroke="var(--ink)" stroke-width="2.4" fill="none">
+          <line x1="60" y1="8" x2="60" y2="112"/><line x1="8" y1="60" x2="60" y2="60"/>
+          <line x1="60" y1="34" x2="112" y2="34"/><line x1="60" y1="86" x2="112" y2="86"/>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="14" text-anchor="middle" fill="var(--ink)">
+          <text x="21" y="26">4</text><text x="47" y="52">4</text><text x="73" y="26">2</text><text x="99" y="26">2</text>
+          <text x="21" y="104">4</text><text x="73" y="78">4</text><text x="73" y="104">2</text>
+        </g>
+      `),
+        },
+        {
+            id: 'undead',
+            view: 'puzzleView',
+            category: 'mines',
+            bundle: 'undead',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/undead.js'],
+            styles: ['static/styles/puzzles.css'],
+            titles: { 'zh-CN': '镜中幽灵', 'zh-TW': '鏡中幽靈', en: 'Undead', ja: 'アンデッド' },
+            resumable: () => hasSavedProgress('puzzle.undead.v1', raw => Array.isArray(raw.values) && raw.values.some(v => typeof v === 'number' && v > 0)),
+            preview: () => catalogSvgPreview(`
+        <rect x="20" y="20" width="80" height="80" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.8"/>
+        <g stroke="var(--line)" stroke-width="1.2">
+          <line x1="47" y1="20" x2="47" y2="100"/><line x1="73" y1="20" x2="73" y2="100"/>
+          <line x1="20" y1="47" x2="100" y2="47"/><line x1="20" y1="73" x2="100" y2="73"/>
+        </g>
+        <g stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round">
+          <line x1="25" y1="42" x2="42" y2="25"/>
+          <line x1="78" y1="52" x2="95" y2="69"/>
+          <line x1="52" y1="95" x2="69" y2="78"/>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="800" font-size="14" text-anchor="middle">
+          <text x="60" y="38" fill="#a78bfa">G</text><text x="33" y="65" fill="#f43f5e">V</text><text x="87" y="92" fill="#10b981">Z</text>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="11" text-anchor="middle" fill="var(--muted)">
+          <text x="33" y="15">2</text><text x="60" y="15">1</text><text x="87" y="15">1</text>
+          <text x="12" y="37">1</text><text x="12" y="64">2</text><text x="12" y="90">1</text>
+          <text x="108" y="37">2</text><text x="108" y="64">1</text><text x="108" y="90">2</text>
+        </g>
+      `),
+        },
     ];
 }
 function adjacentCells(i) {
@@ -16360,6 +16517,2436 @@ var Signpost;
     }
     Signpost.Game = Game;
 })(Signpost || (Signpost = {}));
+var Net;
+(function (Net) {
+    Net.DIFFICULTIES = PuzzleCore.DIFFICULTIES;
+    /** Bitmask of pipe openings: 1=Up, 2=Right, 4=Down, 8=Left */
+    Net.UP = 1;
+    Net.RIGHT = 2;
+    Net.DOWN = 4;
+    Net.LEFT = 8;
+    const SIZES = {
+        easy: { n: 5 },
+        medium: { n: 7 },
+        hard: { n: 9 },
+    };
+    function rotateCW(mask, times = 1) {
+        let m = mask & 15;
+        const t = ((times % 4) + 4) % 4;
+        for (let i = 0; i < t; i++) {
+            m = ((m << 1) & 15) | ((m & 8) ? 1 : 0);
+        }
+        return m;
+    }
+    Net.rotateCW = rotateCW;
+    function generate(difficulty, rawSeed) {
+        const seed = PuzzleCore.normalizeSeed(rawSeed);
+        const n = SIZES[difficulty].n;
+        const total = n * n;
+        const root = Math.floor(n / 2) * n + Math.floor(n / 2);
+        const rng = PuzzleCore.createRng(`net:${difficulty}:${seed}`);
+        // Randomized spanning tree from root (avoiding 4-way crosses when possible)
+        const visited = new Uint8Array(total);
+        const masks = new Array(total).fill(0);
+        const deg = new Int8Array(total);
+        visited[root] = 1;
+        const frontier = [root];
+        const dirs = [
+            [-1, 0, Net.UP, Net.DOWN],
+            [0, 1, Net.RIGHT, Net.LEFT],
+            [1, 0, Net.DOWN, Net.UP],
+            [0, -1, Net.LEFT, Net.RIGHT],
+        ];
+        let count = 1;
+        while (count < total && frontier.length > 0) {
+            // Pick mostly recent frontier for interesting winding branches
+            const pickPos = rng() < 0.65
+                ? Math.max(0, frontier.length - 1 - Math.floor(rng() * Math.min(3, frontier.length)))
+                : Math.floor(rng() * frontier.length);
+            const cur = frontier[pickPos];
+            const r = Math.floor(cur / n);
+            const c = cur % n;
+            const cands = [];
+            for (const [dr, dc, bitA, bitB] of dirs) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
+                    const ni = nr * n + nc;
+                    if (!visited[ni])
+                        cands.push({ ni, bitA, bitB });
+                }
+            }
+            // Avoid degree 4 unless forced
+            if (cands.length === 0 || (deg[cur] >= 3 && frontier.length > 1)) {
+                frontier.splice(pickPos, 1);
+                continue;
+            }
+            const pick = cands[Math.floor(rng() * cands.length)];
+            visited[pick.ni] = 1;
+            masks[cur] = masks[cur] | pick.bitA;
+            masks[pick.ni] = masks[pick.ni] | pick.bitB;
+            deg[cur] = deg[cur] + 1;
+            deg[pick.ni] = deg[pick.ni] + 1;
+            frontier.push(pick.ni);
+            count++;
+        }
+        // If any cells remain unvisited due to degree-3 cap, connect them freely
+        while (count < total) {
+            for (let i = 0; i < total; i++) {
+                if (visited[i])
+                    continue;
+                const r = Math.floor(i / n);
+                const c = i % n;
+                for (const [dr, dc, bitA, bitB] of dirs) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr >= 0 && nr < n && nc >= 0 && nc < n && visited[nr * n + nc]) {
+                        const nb = nr * n + nc;
+                        visited[i] = 1;
+                        masks[i] = masks[i] | bitA;
+                        masks[nb] = masks[nb] | bitB;
+                        count++;
+                        break;
+                    }
+                }
+            }
+        }
+        // Scramble rotations
+        const initialMasks = masks.map(m => {
+            const rot = PuzzleCore.randInt(rng, 0, 3);
+            return rotateCW(m, rot);
+        });
+        // Guarantee at least root is scrambled if all landed aligned
+        if (initialMasks.every((m, i) => m === masks[i])) {
+            initialMasks[root] = rotateCW(masks[root], 1);
+        }
+        return { size: n, difficulty, seed, root, solutionMasks: masks, initialMasks };
+    }
+    Net.generate = generate;
+    function evaluate(puzzle, masks) {
+        const n = puzzle.size;
+        const total = n * n;
+        const powered = new Array(total).fill(false);
+        // BFS from root along mutually connected pipes & count edges in powered component
+        const q = [puzzle.root];
+        powered[puzzle.root] = true;
+        let poweredEdges2 = 0;
+        const dirs = [
+            [-1, 0, Net.UP, Net.DOWN],
+            [0, 1, Net.RIGHT, Net.LEFT],
+            [1, 0, Net.DOWN, Net.UP],
+            [0, -1, Net.LEFT, Net.RIGHT],
+        ];
+        for (let qi = 0; qi < q.length; qi++) {
+            const cur = q[qi];
+            const m = masks[cur];
+            const r = Math.floor(cur / n);
+            const c = cur % n;
+            for (const [dr, dc, bitA, bitB] of dirs) {
+                if (!(m & bitA))
+                    continue;
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr < 0 || nr >= n || nc < 0 || nc >= n)
+                    continue;
+                const ni = nr * n + nc;
+                if (masks[ni] & bitB) {
+                    poweredEdges2++;
+                    if (!powered[ni]) {
+                        powered[ni] = true;
+                        q.push(ni);
+                    }
+                }
+            }
+        }
+        const poweredCount = q.length;
+        const poweredEdges = poweredEdges2 / 2;
+        const hasLoop = poweredEdges >= poweredCount;
+        const solved = poweredCount === total && !hasLoop;
+        return { powered, poweredCount, totalCells: total, hasLoop, solved };
+    }
+    Net.evaluate = evaluate;
+    class Game {
+        puzzle;
+        masks;
+        history = [];
+        started = false;
+        won = false;
+        constructor(difficulty = 'easy', seed, existing) {
+            this.puzzle = existing ?? generate(difficulty, seed);
+            this.masks = this.puzzle.initialMasks.slice();
+        }
+        get status() {
+            return evaluate(this.puzzle, this.masks);
+        }
+        get canUndo() {
+            return this.history.length > 0;
+        }
+        rotate(index, delta = 1) {
+            if (index < 0 || index >= this.masks.length)
+                return false;
+            this.masks[index] = rotateCW(this.masks[index], delta);
+            this.history.push({ index, delta });
+            this.started = true;
+            this.won = this.status.solved;
+            return true;
+        }
+        undo() {
+            const step = this.history.pop();
+            if (!step)
+                return false;
+            this.masks[step.index] = rotateCW(this.masks[step.index], -step.delta);
+            this.won = this.status.solved;
+            return true;
+        }
+        reset() {
+            for (let i = 0; i < this.masks.length; i++)
+                this.masks[i] = this.puzzle.initialMasks[i];
+            this.history.length = 0;
+            this.started = false;
+            this.won = false;
+        }
+        hint() {
+            if (this.won)
+                return null;
+            for (let i = 0; i < this.masks.length; i++) {
+                if (this.masks[i] !== this.puzzle.solutionMasks[i]) {
+                    for (let t = 1; t <= 3; t++) {
+                        if (rotateCW(this.masks[i], t) === this.puzzle.solutionMasks[i]) {
+                            return { index: i, turns: t };
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+        toJSON() {
+            return {
+                v: 1,
+                difficulty: this.puzzle.difficulty,
+                seed: this.puzzle.seed,
+                masks: this.masks.slice(),
+                history: this.history.slice(-250),
+            };
+        }
+        static restore(raw) {
+            if (!raw || typeof raw !== 'object')
+                return null;
+            const obj = raw;
+            if (obj.v !== 1)
+                return null;
+            const diff = obj.difficulty;
+            if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard')
+                return null;
+            if (typeof obj.seed !== 'string' || !obj.seed.trim())
+                return null;
+            if (!Array.isArray(obj.masks))
+                return null;
+            const game = new Game(diff, obj.seed);
+            if (obj.masks.length !== game.masks.length)
+                return null;
+            for (let i = 0; i < obj.masks.length; i++) {
+                const m = obj.masks[i];
+                if (typeof m !== 'number' || !Number.isInteger(m) || m < 1 || m > 15)
+                    return null;
+                game.masks[i] = m;
+            }
+            game.started = game.masks.some((m, i) => m !== game.puzzle.initialMasks[i]);
+            game.won = game.status.solved;
+            return game;
+        }
+    }
+    Net.Game = Game;
+})(Net || (Net = {}));
+var Tracks;
+(function (Tracks) {
+    Tracks.DIFFICULTIES = PuzzleCore.DIFFICULTIES;
+    const SIZES = {
+        easy: { w: 5, h: 5 },
+        medium: { w: 6, h: 6 },
+        hard: { w: 7, h: 7 },
+    };
+    function hEdgeCount(w, h) {
+        return h * (w - 1);
+    }
+    Tracks.hEdgeCount = hEdgeCount;
+    function totalEdgeCount(w, h) {
+        return h * (w - 1) + (h - 1) * w;
+    }
+    Tracks.totalEdgeCount = totalEdgeCount;
+    function hEdgeId(w, r, c) {
+        return r * (w - 1) + c;
+    }
+    Tracks.hEdgeId = hEdgeId;
+    function vEdgeId(w, h, r, c) {
+        return h * (w - 1) + r * w + c;
+    }
+    Tracks.vEdgeId = vEdgeId;
+    function edgeEndpoints(w, h, edge) {
+        const hc = hEdgeCount(w, h);
+        if (edge < hc) {
+            const r = Math.floor(edge / (w - 1));
+            const c = edge % (w - 1);
+            return [r * w + c, r * w + c + 1];
+        }
+        const idx = edge - hc;
+        const r = Math.floor(idx / w);
+        const c = idx % w;
+        return [r * w + c, (r + 1) * w + c];
+    }
+    Tracks.edgeEndpoints = edgeEndpoints;
+    function edgeBetween(w, h, a, b) {
+        const ra = Math.floor(a / w), ca = a % w;
+        const rb = Math.floor(b / w), cb = b % w;
+        if (ra === rb && Math.abs(ca - cb) === 1)
+            return hEdgeId(w, ra, Math.min(ca, cb));
+        if (ca === cb && Math.abs(ra - rb) === 1)
+            return vEdgeId(w, h, Math.min(ra, rb), ca);
+        return -1;
+    }
+    Tracks.edgeBetween = edgeBetween;
+    function countSolutions(w, h, start, end, rowClues, colClues, lockedEdges, limit = 2, nodeLimit = 22000) {
+        const n = w * h;
+        const edgeCount = totalEdgeCount(w, h);
+        const totalTargetCells = rowClues.reduce((a, b) => a + b, 0);
+        const lockedList = [];
+        for (let e = 0; e < edgeCount; e++)
+            if (lockedEdges[e])
+                lockedList.push(e);
+        const visited = new Uint8Array(n);
+        const usedEdge = new Uint8Array(edgeCount);
+        const rowUsed = new Int8Array(h);
+        const colUsed = new Int8Array(w);
+        visited[start] = 1;
+        rowUsed[Math.floor(start / w)] = 1;
+        colUsed[start % w] = 1;
+        let solutions = 0;
+        let firstSol = null;
+        let nodes = 0;
+        function search(cur, depth) {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            if (cur === end) {
+                if (depth !== totalTargetCells)
+                    return;
+                for (let r = 0; r < h; r++)
+                    if (rowUsed[r] !== rowClues[r])
+                        return;
+                for (let c = 0; c < w; c++)
+                    if (colUsed[c] !== colClues[c])
+                        return;
+                for (const le of lockedList)
+                    if (!usedEdge[le])
+                        return;
+                solutions++;
+                if (!firstSol)
+                    firstSol = Array.from(usedEdge, v => v === 1);
+                return;
+            }
+            const rem = totalTargetCells - depth;
+            const dist = Math.abs(Math.floor(cur / w) - Math.floor(end / w)) + Math.abs((cur % w) - (end % w));
+            if (dist > rem)
+                return;
+            const r = Math.floor(cur / w);
+            const c = cur % w;
+            for (const [dr, dc] of PuzzleCore.DIRS4) {
+                if (solutions >= limit || nodes >= nodeLimit)
+                    break;
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                    continue;
+                const ni = nr * w + nc;
+                if (visited[ni])
+                    continue;
+                if (rowUsed[nr] + 1 > rowClues[nr] || colUsed[nc] + 1 > colClues[nc])
+                    continue;
+                const e = edgeBetween(w, h, cur, ni);
+                visited[ni] = 1;
+                usedEdge[e] = 1;
+                rowUsed[nr] = rowUsed[nr] + 1;
+                colUsed[nc] = colUsed[nc] + 1;
+                search(ni, depth + 1);
+                visited[ni] = 0;
+                usedEdge[e] = 0;
+                rowUsed[nr] = rowUsed[nr] - 1;
+                colUsed[nc] = colUsed[nc] - 1;
+            }
+        }
+        search(start, 1);
+        return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
+    }
+    Tracks.countSolutions = countSolutions;
+    function randomSelfAvoidingPath(w, h, start, end, minLen, maxLen, rng) {
+        const n = w * h;
+        const vis = new Uint8Array(n);
+        const path = [start];
+        vis[start] = 1;
+        let steps = 0;
+        function dfs(cur) {
+            if (++steps > 4000)
+                return false;
+            if (cur === end)
+                return path.length >= minLen;
+            if (path.length >= maxLen)
+                return false;
+            const r = Math.floor(cur / w);
+            const c = cur % w;
+            const dirs = PuzzleCore.shuffle(PuzzleCore.DIRS4.slice(), rng);
+            for (const [dr, dc] of dirs) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                    continue;
+                const ni = nr * w + nc;
+                if (vis[ni])
+                    continue;
+                if (ni === end && path.length + 1 < minLen)
+                    continue;
+                vis[ni] = 1;
+                path.push(ni);
+                if (dfs(ni))
+                    return true;
+                path.pop();
+                vis[ni] = 0;
+            }
+            return false;
+        }
+        return dfs(start) ? path : null;
+    }
+    function generate(difficulty, rawSeed) {
+        const seed = PuzzleCore.normalizeSeed(rawSeed);
+        const cfg = SIZES[difficulty];
+        const w = cfg.w;
+        const h = cfg.h;
+        const edgeCount = totalEdgeCount(w, h);
+        const rng = PuzzleCore.createRng(`tracks:${difficulty}:${seed}`);
+        const minLen = Math.floor(w * h * 0.48);
+        const maxLen = Math.floor(w * h * 0.72);
+        for (let attempt = 0; attempt < 90; attempt++) {
+            const startRow = PuzzleCore.randInt(rng, 0, h - 2);
+            const endCol = PuzzleCore.randInt(rng, 1, w - 1);
+            const start = startRow * w;
+            const end = (h - 1) * w + endCol;
+            const path = randomSelfAvoidingPath(w, h, start, end, minLen, maxLen, rng);
+            if (!path)
+                continue;
+            const rowClues = new Array(h).fill(0);
+            const colClues = new Array(w).fill(0);
+            for (const cell of path) {
+                rowClues[Math.floor(cell / w)] = rowClues[Math.floor(cell / w)] + 1;
+                colClues[cell % w] = colClues[cell % w] + 1;
+            }
+            const solution = new Array(edgeCount).fill(false);
+            const pathEdges = [];
+            for (let i = 0; i < path.length - 1; i++) {
+                const e = edgeBetween(w, h, path[i], path[i + 1]);
+                solution[e] = true;
+                pathEdges.push(e);
+            }
+            const lockedEdges = new Array(edgeCount).fill(false);
+            let check = countSolutions(w, h, start, end, rowClues, colClues, lockedEdges, 2, 12000);
+            // Lock up to 3 track segments if needed to guarantee uniqueness
+            const candLocks = PuzzleCore.shuffle(pathEdges.slice(), rng);
+            for (let k = 0; k < 3 && (check.count !== 1 || check.truncated) && k < candLocks.length; k++) {
+                lockedEdges[candLocks[k]] = true;
+                check = countSolutions(w, h, start, end, rowClues, colClues, lockedEdges, 2, 12000);
+            }
+            if (check.count === 1 && !check.truncated) {
+                return { width: w, height: h, difficulty, seed, start, end, rowClues, colClues, lockedEdges, solution };
+            }
+        }
+        // Guaranteed unique L-shaped fallback
+        const start = 0;
+        const end = (h - 1) * w + (w - 1);
+        const path = [];
+        for (let c = 0; c < w; c++)
+            path.push(c);
+        for (let r = 1; r < h; r++)
+            path.push(r * w + (w - 1));
+        const rowClues = new Array(h).fill(0);
+        const colClues = new Array(w).fill(0);
+        for (const cell of path) {
+            rowClues[Math.floor(cell / w)] = rowClues[Math.floor(cell / w)] + 1;
+            colClues[cell % w] = colClues[cell % w] + 1;
+        }
+        const solution = new Array(edgeCount).fill(false);
+        for (let i = 0; i < path.length - 1; i++)
+            solution[edgeBetween(w, h, path[i], path[i + 1])] = true;
+        const lockedEdges = new Array(edgeCount).fill(false);
+        return { width: w, height: h, difficulty, seed, start, end, rowClues, colClues, lockedEdges, solution };
+    }
+    Tracks.generate = generate;
+    function evaluate(puzzle, edges) {
+        const { width: w, height: h, start, end, rowClues, colClues, solution } = puzzle;
+        const n = w * h;
+        const edgeCount = totalEdgeCount(w, h);
+        const deg = new Int8Array(n);
+        const adj = Array.from({ length: n }, () => []);
+        let trackCount = 0;
+        let targetTracks = 0;
+        for (let e = 0; e < edgeCount; e++) {
+            if (solution[e])
+                targetTracks++;
+            if (edges[e] === 1) {
+                trackCount++;
+                const [a, b] = edgeEndpoints(w, h, e);
+                deg[a] = deg[a] + 1;
+                deg[b] = deg[b] + 1;
+                adj[a].push(b);
+                adj[b].push(a);
+            }
+        }
+        const cellError = new Array(n).fill(false);
+        let errorCount = 0;
+        for (let i = 0; i < n; i++) {
+            const maxDeg = i === start || i === end ? 1 : 2;
+            if (deg[i] > maxDeg) {
+                cellError[i] = true;
+                errorCount++;
+            }
+        }
+        const hasTrack = (i) => i === start || i === end || deg[i] > 0;
+        const rowState = new Array(h).fill(0);
+        const colState = new Array(w).fill(0);
+        let cluesOk = true;
+        for (let r = 0; r < h; r++) {
+            let cnt = 0;
+            for (let c = 0; c < w; c++)
+                if (hasTrack(r * w + c))
+                    cnt++;
+            if (cnt > rowClues[r]) {
+                rowState[r] = 2;
+                errorCount++;
+                cluesOk = false;
+            }
+            else if (cnt === rowClues[r])
+                rowState[r] = 1;
+            else
+                cluesOk = false;
+        }
+        for (let c = 0; c < w; c++) {
+            let cnt = 0;
+            for (let r = 0; r < h; r++)
+                if (hasTrack(r * w + c))
+                    cnt++;
+            if (cnt > colClues[c]) {
+                colState[c] = 2;
+                errorCount++;
+                cluesOk = false;
+            }
+            else if (cnt === colClues[c])
+                colState[c] = 1;
+            else
+                cluesOk = false;
+        }
+        // Verify single simple path from start to end using all drawn edges
+        let singlePath = false;
+        if (errorCount === 0 && cluesOk && deg[start] === 1 && deg[end] === 1) {
+            const vis = new Uint8Array(n);
+            let cur = start;
+            let prev = -1;
+            let steps = 0;
+            while (cur >= 0) {
+                vis[cur] = 1;
+                if (cur === end)
+                    break;
+                const nexts = adj[cur].filter(nb => nb !== prev);
+                if (nexts.length !== 1)
+                    break;
+                prev = cur;
+                cur = nexts[0];
+                if (vis[cur])
+                    break;
+                steps++;
+            }
+            singlePath = cur === end && steps === trackCount;
+        }
+        const solved = singlePath && cluesOk && errorCount === 0;
+        return { rowState, colState, cellError, trackCount, targetTracks, errorCount, solved };
+    }
+    Tracks.evaluate = evaluate;
+    class Game {
+        puzzle;
+        edges;
+        history = [];
+        started = false;
+        won = false;
+        constructor(difficulty = 'easy', seed, existing) {
+            this.puzzle = existing ?? generate(difficulty, seed);
+            this.edges = this.puzzle.lockedEdges.map(b => (b ? 1 : 0));
+        }
+        get status() {
+            return evaluate(this.puzzle, this.edges);
+        }
+        get canUndo() {
+            return this.history.length > 0;
+        }
+        setEdge(edge, next) {
+            if (edge < 0 || edge >= this.edges.length || this.puzzle.lockedEdges[edge])
+                return false;
+            const prev = this.edges[edge];
+            if (prev === next)
+                return false;
+            this.edges[edge] = next;
+            this.history.push({ edge, prev, next });
+            this.started = true;
+            this.won = this.status.solved;
+            return true;
+        }
+        toggleTrack(edge) {
+            if (edge < 0 || edge >= this.edges.length || this.puzzle.lockedEdges[edge])
+                return false;
+            return this.setEdge(edge, this.edges[edge] === 1 ? 0 : 1);
+        }
+        toggleCross(edge) {
+            if (edge < 0 || edge >= this.edges.length || this.puzzle.lockedEdges[edge])
+                return false;
+            return this.setEdge(edge, this.edges[edge] === 2 ? 0 : 2);
+        }
+        undo() {
+            const step = this.history.pop();
+            if (!step)
+                return false;
+            this.edges[step.edge] = step.prev;
+            this.won = this.status.solved;
+            return true;
+        }
+        reset() {
+            for (let i = 0; i < this.edges.length; i++)
+                this.edges[i] = this.puzzle.lockedEdges[i] ? 1 : 0;
+            this.history.length = 0;
+            this.started = false;
+            this.won = false;
+        }
+        hint() {
+            if (this.won)
+                return null;
+            const sol = this.puzzle.solution;
+            for (let e = 0; e < this.edges.length; e++) {
+                if (this.edges[e] === 1 && !sol[e])
+                    return { edge: e, action: 'remove' };
+            }
+            for (let e = 0; e < this.edges.length; e++) {
+                if (sol[e] && this.edges[e] !== 1)
+                    return { edge: e, action: 'add' };
+            }
+            return null;
+        }
+        toJSON() {
+            return {
+                v: 1,
+                difficulty: this.puzzle.difficulty,
+                seed: this.puzzle.seed,
+                edges: this.edges.slice(),
+                history: this.history.slice(-250),
+            };
+        }
+        static restore(raw) {
+            if (!raw || typeof raw !== 'object')
+                return null;
+            const obj = raw;
+            if (obj.v !== 1)
+                return null;
+            const diff = obj.difficulty;
+            if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard')
+                return null;
+            if (typeof obj.seed !== 'string' || !obj.seed.trim())
+                return null;
+            if (!Array.isArray(obj.edges))
+                return null;
+            const game = new Game(diff, obj.seed);
+            if (obj.edges.length !== game.edges.length)
+                return null;
+            for (let i = 0; i < obj.edges.length; i++) {
+                const m = obj.edges[i];
+                if (m !== 0 && m !== 1 && m !== 2)
+                    return null;
+                if (game.puzzle.lockedEdges[i] && m !== 1)
+                    return null;
+                game.edges[i] = m;
+            }
+            game.started = game.edges.some((m, i) => m !== (game.puzzle.lockedEdges[i] ? 1 : 0));
+            game.won = game.status.solved;
+            return game;
+        }
+    }
+    Tracks.Game = Game;
+})(Tracks || (Tracks = {}));
+var Magnets;
+(function (Magnets) {
+    Magnets.DIFFICULTIES = PuzzleCore.DIFFICULTIES;
+    const SIZES = {
+        easy: { w: 4, h: 4 },
+        medium: { w: 6, h: 5 },
+        hard: { w: 6, h: 6 },
+    };
+    function randomSlots(w, h, rng) {
+        const n = w * h;
+        const partner = new Int32Array(n).fill(-1);
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c += 2) {
+                const a = r * w + c;
+                partner[a] = a + 1;
+                partner[a + 1] = a;
+            }
+        }
+        for (let step = 0; step < n * 25; step++) {
+            const r = Math.floor(rng() * (h - 1));
+            const c = Math.floor(rng() * (w - 1));
+            const tl = r * w + c, tr = tl + 1, bl = tl + w, br = bl + 1;
+            if (partner[tl] === tr && partner[bl] === br) {
+                partner[tl] = bl;
+                partner[bl] = tl;
+                partner[tr] = br;
+                partner[br] = tr;
+            }
+            else if (partner[tl] === bl && partner[tr] === br) {
+                partner[tl] = tr;
+                partner[tr] = tl;
+                partner[bl] = br;
+                partner[br] = bl;
+            }
+        }
+        const slots = [];
+        for (let i = 0; i < n; i++) {
+            if (partner[i] > i)
+                slots.push({ id: slots.length, a: i, b: partner[i] });
+        }
+        return slots;
+    }
+    function poleAt(slot, mark, cell) {
+        if (mark === 0 || mark === 3)
+            return 0;
+        if (cell === slot.a)
+            return mark === 1 ? 1 : -1;
+        return mark === 1 ? -1 : 1;
+    }
+    Magnets.poleAt = poleAt;
+    function countSolutions(w, h, slots, rowPos, rowNeg, colPos, colNeg, limit = 2, nodeLimit = 22000) {
+        const n = w * h;
+        const cellVal = new Int8Array(n); // 0 neutral/unk, 1 = +, -1 = -
+        const slotMark = new Int8Array(slots.length);
+        const rP = new Int8Array(h), rN = new Int8Array(h);
+        const cP = new Int8Array(w), cN = new Int8Array(w);
+        const rRem = new Int8Array(h).fill(w);
+        const cRem = new Int8Array(w).fill(h);
+        let solutions = 0;
+        let firstSol = null;
+        let nodes = 0;
+        function poleConflict(idx, val) {
+            const r = Math.floor(idx / w);
+            const c = idx % w;
+            for (const [dr, dc] of PuzzleCore.DIRS4) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < h && nc >= 0 && nc < w && cellVal[nr * w + nc] === val)
+                    return true;
+            }
+            return false;
+        }
+        function search(si) {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            if (si === slots.length) {
+                for (let r = 0; r < h; r++)
+                    if (rP[r] !== rowPos[r] || rN[r] !== rowNeg[r])
+                        return;
+                for (let c = 0; c < w; c++)
+                    if (cP[c] !== colPos[c] || cN[c] !== colNeg[c])
+                        return;
+                solutions++;
+                if (!firstSol)
+                    firstSol = Array.from(slotMark);
+                return;
+            }
+            const sl = slots[si];
+            const ra = Math.floor(sl.a / w), ca = sl.a % w;
+            const rb = Math.floor(sl.b / w), cb = sl.b % w;
+            rRem[ra] = rRem[ra] - 1;
+            rRem[rb] = rRem[rb] - 1;
+            cRem[ca] = cRem[ca] - 1;
+            cRem[cb] = cRem[cb] - 1;
+            const tryState = (mark, va, vb) => {
+                if (solutions >= limit || nodes >= nodeLimit)
+                    return;
+                if (va !== 0 && poleConflict(sl.a, va))
+                    return;
+                if (vb !== 0 && poleConflict(sl.b, vb))
+                    return;
+                if (va === 1) {
+                    rP[ra] = rP[ra] + 1;
+                    cP[ca] = cP[ca] + 1;
+                }
+                else if (va === -1) {
+                    rN[ra] = rN[ra] + 1;
+                    cN[ca] = cN[ca] + 1;
+                }
+                if (vb === 1) {
+                    rP[rb] = rP[rb] + 1;
+                    cP[cb] = cP[cb] + 1;
+                }
+                else if (vb === -1) {
+                    rN[rb] = rN[rb] + 1;
+                    cN[cb] = cN[cb] + 1;
+                }
+                const feasible = rP[ra] <= rowPos[ra] && rN[ra] <= rowNeg[ra] &&
+                    rP[rb] <= rowPos[rb] && rN[rb] <= rowNeg[rb] &&
+                    cP[ca] <= colPos[ca] && cN[ca] <= colNeg[ca] &&
+                    cP[cb] <= colPos[cb] && cN[cb] <= colNeg[cb] &&
+                    rP[ra] + rRem[ra] >= rowPos[ra] && rN[ra] + rRem[ra] >= rowNeg[ra] &&
+                    rP[rb] + rRem[rb] >= rowPos[rb] && rN[rb] + rRem[rb] >= rowNeg[rb] &&
+                    cP[ca] + cRem[ca] >= colPos[ca] && cN[ca] + cRem[ca] >= colNeg[ca] &&
+                    cP[cb] + cRem[cb] >= colPos[cb] && cN[cb] + cRem[cb] >= colNeg[cb];
+                if (feasible) {
+                    cellVal[sl.a] = va;
+                    cellVal[sl.b] = vb;
+                    slotMark[si] = mark;
+                    search(si + 1);
+                    cellVal[sl.a] = 0;
+                    cellVal[sl.b] = 0;
+                    slotMark[si] = 0;
+                }
+                if (va === 1) {
+                    rP[ra] = rP[ra] - 1;
+                    cP[ca] = cP[ca] - 1;
+                }
+                else if (va === -1) {
+                    rN[ra] = rN[ra] - 1;
+                    cN[ca] = cN[ca] - 1;
+                }
+                if (vb === 1) {
+                    rP[rb] = rP[rb] - 1;
+                    cP[cb] = cP[cb] - 1;
+                }
+                else if (vb === -1) {
+                    rN[rb] = rN[rb] - 1;
+                    cN[cb] = cN[cb] - 1;
+                }
+            };
+            tryState(1, 1, -1);
+            tryState(2, -1, 1);
+            tryState(3, 0, 0);
+            rRem[ra] = rRem[ra] + 1;
+            rRem[rb] = rRem[rb] + 1;
+            cRem[ca] = cRem[ca] + 1;
+            cRem[cb] = cRem[cb] + 1;
+        }
+        search(0);
+        return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
+    }
+    Magnets.countSolutions = countSolutions;
+    function generate(difficulty, rawSeed) {
+        const seed = PuzzleCore.normalizeSeed(rawSeed);
+        const { w, h } = SIZES[difficulty];
+        const n = w * h;
+        const rng = PuzzleCore.createRng(`magnets:${difficulty}:${seed}`);
+        for (let attempt = 0; attempt < 200; attempt++) {
+            const slots = randomSlots(w, h, rng);
+            const cellVal = new Int8Array(n);
+            const sol = new Array(slots.length).fill(3);
+            const order = slots.map(s => s.id);
+            PuzzleCore.shuffle(order, rng);
+            let magnets = 0;
+            for (const sid of order) {
+                const sl = slots[sid];
+                if (rng() < 0.25)
+                    continue; // leave neutral
+                const opts = rng() < 0.5 ? [1, 2] : [2, 1];
+                for (const m of opts) {
+                    const va = m === 1 ? 1 : -1;
+                    const vb = m === 1 ? -1 : 1;
+                    let clash = false;
+                    for (const [cell, v] of [[sl.a, va], [sl.b, vb]]) {
+                        const r = Math.floor(cell / w), c = cell % w;
+                        for (const [dr, dc] of PuzzleCore.DIRS4) {
+                            const nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < h && nc >= 0 && nc < w && cellVal[nr * w + nc] === v) {
+                                clash = true;
+                                break;
+                            }
+                        }
+                        if (clash)
+                            break;
+                    }
+                    if (!clash) {
+                        cellVal[sl.a] = va;
+                        cellVal[sl.b] = vb;
+                        sol[sid] = m;
+                        magnets++;
+                        break;
+                    }
+                }
+            }
+            if (magnets < Math.floor(slots.length * 0.45))
+                continue;
+            const rowPos = new Array(h).fill(0);
+            const rowNeg = new Array(h).fill(0);
+            const colPos = new Array(w).fill(0);
+            const colNeg = new Array(w).fill(0);
+            for (let r = 0; r < h; r++) {
+                for (let c = 0; c < w; c++) {
+                    const v = cellVal[r * w + c];
+                    if (v === 1) {
+                        rowPos[r] = rowPos[r] + 1;
+                        colPos[c] = colPos[c] + 1;
+                    }
+                    else if (v === -1) {
+                        rowNeg[r] = rowNeg[r] + 1;
+                        colNeg[c] = colNeg[c] + 1;
+                    }
+                }
+            }
+            const check = countSolutions(w, h, slots, rowPos, rowNeg, colPos, colNeg, 2, 16000);
+            if (check.count === 1 && !check.truncated) {
+                const cellSlot = new Array(n).fill(0);
+                for (const sl of slots) {
+                    cellSlot[sl.a] = sl.id;
+                    cellSlot[sl.b] = sl.id;
+                }
+                return { width: w, height: h, difficulty, seed, slots, cellSlot, rowPos, rowNeg, colPos, colNeg, solution: sol };
+            }
+        }
+        // Fallback: alternating guaranteed unique horizontal magnets
+        const slots = [];
+        const cellSlot = new Array(n).fill(0);
+        const sol = [];
+        const rowPos = new Array(h).fill(w / 2);
+        const rowNeg = new Array(h).fill(w / 2);
+        const colPos = new Array(w).fill(0);
+        const colNeg = new Array(w).fill(0);
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c += 2) {
+                const id = slots.length;
+                slots.push({ id, a: r * w + c, b: r * w + c + 1 });
+                cellSlot[r * w + c] = id;
+                cellSlot[r * w + c + 1] = id;
+                const m = (r % 2 === 0) ? 1 : 2;
+                sol.push(m);
+                if (m === 1) {
+                    colPos[c] = colPos[c] + 1;
+                    colNeg[c + 1] = colNeg[c + 1] + 1;
+                }
+                else {
+                    colNeg[c] = colNeg[c] + 1;
+                    colPos[c + 1] = colPos[c + 1] + 1;
+                }
+            }
+        }
+        return { width: w, height: h, difficulty, seed, slots, cellSlot, rowPos, rowNeg, colPos, colNeg, solution: sol };
+    }
+    Magnets.generate = generate;
+    function evaluate(puzzle, marks) {
+        const { width: w, height: h, slots, rowPos, rowNeg, colPos, colNeg, solution } = puzzle;
+        const n = w * h;
+        const poles = new Int8Array(n);
+        const cellError = new Array(n).fill(false);
+        let magnetCount = 0;
+        let targetMagnets = 0;
+        for (let i = 0; i < slots.length; i++) {
+            if (solution[i] !== 3)
+                targetMagnets++;
+            const m = marks[i];
+            if (m === 1 || m === 2) {
+                magnetCount++;
+                const sl = slots[i];
+                poles[sl.a] = m === 1 ? 1 : -1;
+                poles[sl.b] = m === 1 ? -1 : 1;
+            }
+        }
+        let errorCount = 0;
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                const i = r * w + c;
+                const v = poles[i];
+                if (v === 0)
+                    continue;
+                if (c + 1 < w && poles[i + 1] === v) {
+                    cellError[i] = true;
+                    cellError[i + 1] = true;
+                }
+                if (r + 1 < h && poles[i + w] === v) {
+                    cellError[i] = true;
+                    cellError[i + w] = true;
+                }
+            }
+        }
+        for (let i = 0; i < n; i++)
+            if (cellError[i])
+                errorCount++;
+        const rowPosState = new Array(h).fill(0);
+        const rowNegState = new Array(h).fill(0);
+        const colPosState = new Array(w).fill(0);
+        const colNegState = new Array(w).fill(0);
+        let cluesOk = true;
+        for (let r = 0; r < h; r++) {
+            let p = 0, ng = 0;
+            for (let c = 0; c < w; c++) {
+                if (poles[r * w + c] === 1)
+                    p++;
+                else if (poles[r * w + c] === -1)
+                    ng++;
+            }
+            if (p > rowPos[r]) {
+                rowPosState[r] = 2;
+                errorCount++;
+                cluesOk = false;
+            }
+            else if (p === rowPos[r])
+                rowPosState[r] = 1;
+            else
+                cluesOk = false;
+            if (ng > rowNeg[r]) {
+                rowNegState[r] = 2;
+                errorCount++;
+                cluesOk = false;
+            }
+            else if (ng === rowNeg[r])
+                rowNegState[r] = 1;
+            else
+                cluesOk = false;
+        }
+        for (let c = 0; c < w; c++) {
+            let p = 0, ng = 0;
+            for (let r = 0; r < h; r++) {
+                if (poles[r * w + c] === 1)
+                    p++;
+                else if (poles[r * w + c] === -1)
+                    ng++;
+            }
+            if (p > colPos[c]) {
+                colPosState[c] = 2;
+                errorCount++;
+                cluesOk = false;
+            }
+            else if (p === colPos[c])
+                colPosState[c] = 1;
+            else
+                cluesOk = false;
+            if (ng > colNeg[c]) {
+                colNegState[c] = 2;
+                errorCount++;
+                cluesOk = false;
+            }
+            else if (ng === colNeg[c])
+                colNegState[c] = 1;
+            else
+                cluesOk = false;
+        }
+        const solved = errorCount === 0 && cluesOk;
+        return { cellError, rowPosState, rowNegState, colPosState, colNegState, magnetCount, targetMagnets, errorCount, solved };
+    }
+    Magnets.evaluate = evaluate;
+    class Game {
+        puzzle;
+        marks;
+        history = [];
+        started = false;
+        won = false;
+        constructor(difficulty = 'easy', seed, existing) {
+            this.puzzle = existing ?? generate(difficulty, seed);
+            this.marks = new Array(this.puzzle.slots.length).fill(0);
+        }
+        get status() {
+            return evaluate(this.puzzle, this.marks);
+        }
+        get canUndo() {
+            return this.history.length > 0;
+        }
+        setSlot(slotId, next) {
+            if (slotId < 0 || slotId >= this.marks.length)
+                return false;
+            const prev = this.marks[slotId];
+            if (prev === next)
+                return false;
+            this.marks[slotId] = next;
+            this.history.push({ slotId, prev, next });
+            this.started = true;
+            this.won = this.status.solved;
+            return true;
+        }
+        cycleSlot(slotId) {
+            if (slotId < 0 || slotId >= this.marks.length)
+                return false;
+            const cur = this.marks[slotId];
+            const next = cur === 0 ? 1 : cur === 1 ? 2 : 0;
+            return this.setSlot(slotId, next);
+        }
+        toggleNeutral(slotId) {
+            if (slotId < 0 || slotId >= this.marks.length)
+                return false;
+            return this.setSlot(slotId, this.marks[slotId] === 3 ? 0 : 3);
+        }
+        undo() {
+            const step = this.history.pop();
+            if (!step)
+                return false;
+            this.marks[step.slotId] = step.prev;
+            this.won = this.status.solved;
+            return true;
+        }
+        reset() {
+            this.marks.fill(0);
+            this.history.length = 0;
+            this.started = false;
+            this.won = false;
+        }
+        hint() {
+            if (this.won)
+                return null;
+            for (let i = 0; i < this.marks.length; i++) {
+                const want = this.puzzle.solution[i];
+                if ((this.marks[i] === 1 || this.marks[i] === 2) && this.marks[i] !== want) {
+                    return { slotId: i, target: want };
+                }
+            }
+            for (let i = 0; i < this.marks.length; i++) {
+                const want = this.puzzle.solution[i];
+                if (want !== 3 && this.marks[i] !== want)
+                    return { slotId: i, target: want };
+            }
+            return null;
+        }
+        toJSON() {
+            return {
+                v: 1,
+                difficulty: this.puzzle.difficulty,
+                seed: this.puzzle.seed,
+                marks: this.marks.slice(),
+                history: this.history.slice(-200),
+            };
+        }
+        static restore(raw) {
+            if (!raw || typeof raw !== 'object')
+                return null;
+            const obj = raw;
+            if (obj.v !== 1)
+                return null;
+            const diff = obj.difficulty;
+            if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard')
+                return null;
+            if (typeof obj.seed !== 'string' || !obj.seed.trim())
+                return null;
+            if (!Array.isArray(obj.marks))
+                return null;
+            const game = new Game(diff, obj.seed);
+            if (obj.marks.length !== game.marks.length)
+                return null;
+            for (let i = 0; i < obj.marks.length; i++) {
+                const m = obj.marks[i];
+                if (m !== 0 && m !== 1 && m !== 2 && m !== 3)
+                    return null;
+                game.marks[i] = m;
+            }
+            game.started = game.marks.some(m => m !== 0);
+            game.won = game.status.solved;
+            return game;
+        }
+    }
+    Magnets.Game = Game;
+})(Magnets || (Magnets = {}));
+// Range (Kuromasu): shade non-adjacent black walls so white cells stay connected
+// and each numbered white cell sees exactly that many white cells orthogonally (including itself).
+var RangePuzzle;
+(function (RangePuzzle) {
+    const DIRS = [
+        [-1, 0], [1, 0], [0, -1], [0, 1],
+    ];
+    const CONFIG = {
+        easy: { width: 5, height: 5, wallRatio: 0.28, minClueRatio: 0.28 },
+        medium: { width: 6, height: 6, wallRatio: 0.29, minClueRatio: 0.24 },
+        hard: { width: 7, height: 7, wallRatio: 0.30, minClueRatio: 0.20 },
+    };
+    function isWhiteConnected(w, h, isWall) {
+        const n = w * h;
+        let first = -1;
+        let totalWhite = 0;
+        for (let i = 0; i < n; i++) {
+            if (!isWall(i)) {
+                if (first < 0)
+                    first = i;
+                totalWhite++;
+            }
+        }
+        if (totalWhite === 0)
+            return false;
+        const seen = new Uint8Array(n);
+        const q = [first];
+        seen[first] = 1;
+        let head = 0;
+        while (head < q.length) {
+            const cur = q[head++];
+            const r = Math.floor(cur / w);
+            const c = cur % w;
+            for (const [dr, dc] of DIRS) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                    continue;
+                const ni = nr * w + nc;
+                if (seen[ni] || isWall(ni))
+                    continue;
+                seen[ni] = 1;
+                q.push(ni);
+            }
+        }
+        return q.length === totalWhite;
+    }
+    function countVisible(w, h, idx, isWall) {
+        if (isWall(idx))
+            return 0;
+        const r0 = Math.floor(idx / w);
+        const c0 = idx % w;
+        let vis = 1;
+        for (const [dr, dc] of DIRS) {
+            let r = r0 + dr;
+            let c = c0 + dc;
+            while (r >= 0 && r < h && c >= 0 && c < w) {
+                if (isWall(r * w + c))
+                    break;
+                vis++;
+                r += dr;
+                c += dc;
+            }
+        }
+        return vis;
+    }
+    RangePuzzle.countVisible = countVisible;
+    function countSolutions(w, h, clues, limit = 2, nodeLimit = 35000) {
+        const n = w * h;
+        // -1 = unknown, 0 = white, 1 = black
+        const state = new Int8Array(n).fill(-1);
+        const clueIdx = [];
+        for (let i = 0; i < n; i++) {
+            if (clues[i] > 0) {
+                state[i] = 0;
+                clueIdx.push(i);
+            }
+        }
+        let solutions = 0;
+        let sample = null;
+        let nodes = 0;
+        function assign(st, idx, val, queue) {
+            const cur = st[idx];
+            if (cur === val)
+                return true;
+            if (cur !== -1)
+                return false;
+            st[idx] = val;
+            queue.push(idx);
+            return true;
+        }
+        function checkWhiteConn(st) {
+            let first = -1;
+            let defWhite = 0;
+            for (let i = 0; i < n; i++) {
+                if (st[i] === 0) {
+                    if (first < 0)
+                        first = i;
+                    defWhite++;
+                }
+            }
+            if (defWhite <= 1)
+                return true;
+            const seen = new Uint8Array(n);
+            const q = [first];
+            seen[first] = 1;
+            let reached = 0;
+            let head = 0;
+            while (head < q.length) {
+                const cur = q[head++];
+                if (st[cur] === 0)
+                    reached++;
+                const r = Math.floor(cur / w);
+                const c = cur % w;
+                for (const [dr, dc] of DIRS) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                        continue;
+                    const ni = nr * w + nc;
+                    if (seen[ni] || st[ni] === 1)
+                        continue;
+                    seen[ni] = 1;
+                    q.push(ni);
+                }
+            }
+            return reached === defWhite;
+        }
+        function propagate(st) {
+            const queue = [];
+            for (let i = 0; i < n; i++) {
+                if (st[i] === 1)
+                    queue.push(i);
+            }
+            let changed = true;
+            while (changed) {
+                changed = false;
+                while (queue.length > 0) {
+                    const cur = queue.pop();
+                    if (st[cur] === 1) {
+                        const r = Math.floor(cur / w);
+                        const c = cur % w;
+                        for (const [dr, dc] of DIRS) {
+                            const nr = r + dr;
+                            const nc = c + dc;
+                            if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                                continue;
+                            const ni = nr * w + nc;
+                            if (st[ni] === 1)
+                                return false;
+                            if (st[ni] === -1) {
+                                if (!assign(st, ni, 0, queue))
+                                    return false;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                for (let ci = 0; ci < clueIdx.length; ci++) {
+                    const idx = clueIdx[ci];
+                    const target = clues[idx];
+                    const r0 = Math.floor(idx / w);
+                    const c0 = idx % w;
+                    let minSum = 1;
+                    let maxSum = 1;
+                    const dirMin = [0, 0, 0, 0];
+                    const dirMax = [0, 0, 0, 0];
+                    const stopUnk = [-1, -1, -1, -1];
+                    for (let d = 0; d < 4; d++) {
+                        const dr = DIRS[d][0];
+                        const dc = DIRS[d][1];
+                        let r = r0 + dr;
+                        let c = c0 + dc;
+                        let hitUnk = false;
+                        while (r >= 0 && r < h && c >= 0 && c < w) {
+                            const ni = r * w + c;
+                            const v = st[ni];
+                            if (v === 1)
+                                break;
+                            dirMax[d]++;
+                            if (!hitUnk) {
+                                if (v === 0) {
+                                    dirMin[d]++;
+                                }
+                                else {
+                                    hitUnk = true;
+                                    stopUnk[d] = ni;
+                                }
+                            }
+                            r += dr;
+                            c += dc;
+                        }
+                        minSum += dirMin[d];
+                        maxSum += dirMax[d];
+                    }
+                    if (minSum > target || maxSum < target)
+                        return false;
+                    // If minSum == target, every first-unknown cell on each ray must be black
+                    if (minSum === target) {
+                        for (let d = 0; d < 4; d++) {
+                            const u = stopUnk[d];
+                            if (u >= 0 && st[u] === -1) {
+                                if (!assign(st, u, 1, queue))
+                                    return false;
+                                changed = true;
+                            }
+                        }
+                    }
+                    // For each direction, check minimum required extension
+                    for (let d = 0; d < 4; d++) {
+                        const otherMax = maxSum - dirMax[d];
+                        const mustReach = target - otherMax;
+                        if (mustReach > dirMin[d]) {
+                            const dr = DIRS[d][0];
+                            const dc = DIRS[d][1];
+                            for (let step = 1; step <= mustReach; step++) {
+                                const ni = (r0 + dr * step) * w + (c0 + dc * step);
+                                if (st[ni] === 1)
+                                    return false;
+                                if (st[ni] === -1) {
+                                    if (!assign(st, ni, 0, queue))
+                                        return false;
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return checkWhiteConn(st);
+        }
+        function pickBranch(st) {
+            // Prefer unknown cell directly blocking a clue ray with smallest slack
+            let best = -1;
+            let bestScore = 1e9;
+            for (let ci = 0; ci < clueIdx.length; ci++) {
+                const idx = clueIdx[ci];
+                const target = clues[idx];
+                const r0 = Math.floor(idx / w);
+                const c0 = idx % w;
+                let minSum = 1;
+                let maxSum = 1;
+                let firstUnk = -1;
+                for (let d = 0; d < 4; d++) {
+                    const dr = DIRS[d][0];
+                    const dc = DIRS[d][1];
+                    let r = r0 + dr;
+                    let c = c0 + dc;
+                    let hitUnk = false;
+                    while (r >= 0 && r < h && c >= 0 && c < w) {
+                        const ni = r * w + c;
+                        const v = st[ni];
+                        if (v === 1)
+                            break;
+                        maxSum++;
+                        if (!hitUnk) {
+                            if (v === 0)
+                                minSum++;
+                            else {
+                                hitUnk = true;
+                                if (firstUnk < 0)
+                                    firstUnk = ni;
+                            }
+                        }
+                        r += dr;
+                        c += dc;
+                    }
+                }
+                if (firstUnk >= 0) {
+                    const slack = maxSum - target;
+                    if (slack < bestScore) {
+                        bestScore = slack;
+                        best = firstUnk;
+                    }
+                }
+            }
+            if (best >= 0)
+                return best;
+            for (let i = 0; i < n; i++) {
+                if (st[i] === -1)
+                    return i;
+            }
+            return -1;
+        }
+        function dfs(st) {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            if (!propagate(st))
+                return;
+            const pick = pickBranch(st);
+            if (pick < 0) {
+                if (isWhiteConnected(w, h, i => st[i] === 1)) {
+                    solutions++;
+                    if (!sample)
+                        sample = Array.from(st, v => (v === 1 ? 1 : 0));
+                }
+                return;
+            }
+            for (const val of [1, 0]) {
+                if (solutions >= limit || nodes >= nodeLimit)
+                    return;
+                const next = st.slice();
+                next[pick] = val;
+                dfs(next);
+            }
+        }
+        dfs(state);
+        return { count: solutions, sample, truncated: nodes >= nodeLimit && solutions < limit };
+    }
+    RangePuzzle.countSolutions = countSolutions;
+    function generate(difficulty, seed) {
+        const actualSeed = seed || PuzzleCore.randomSeed();
+        const rng = PuzzleCore.createRng(`range:${difficulty}:${actualSeed}`);
+        const cfg = CONFIG[difficulty];
+        const { width: w, height: h } = cfg;
+        const n = w * h;
+        const targetWalls = Math.max(3, Math.round(n * cfg.wallRatio));
+        for (let attempt = 0; attempt < 250; attempt++) {
+            const sol = new Array(n).fill(0);
+            const order = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
+            let placed = 0;
+            for (const idx of order) {
+                if (placed >= targetWalls)
+                    break;
+                const r = Math.floor(idx / w);
+                const c = idx % w;
+                let adjWall = false;
+                for (const [dr, dc] of DIRS) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr >= 0 && nr < h && nc >= 0 && nc < w && sol[nr * w + nc] === 1) {
+                        adjWall = true;
+                        break;
+                    }
+                }
+                if (adjWall)
+                    continue;
+                sol[idx] = 1;
+                if (!isWhiteConnected(w, h, i => sol[i] === 1)) {
+                    sol[idx] = 0;
+                }
+                else {
+                    placed++;
+                }
+            }
+            if (placed < Math.max(2, targetWalls - 2))
+                continue;
+            const clues = new Array(n).fill(0);
+            const whiteIdx = [];
+            for (let i = 0; i < n; i++) {
+                if (sol[i] === 0) {
+                    clues[i] = countVisible(w, h, i, k => sol[k] === 1);
+                    whiteIdx.push(i);
+                }
+            }
+            const init = countSolutions(w, h, clues, 2, 12000);
+            if (init.count !== 1 || init.truncated)
+                continue;
+            const minClues = Math.max(4, Math.round(n * cfg.minClueRatio));
+            let remaining = whiteIdx.length;
+            const pruneOrder = PuzzleCore.shuffle(whiteIdx, rng);
+            for (const idx of pruneOrder) {
+                if (remaining <= minClues)
+                    break;
+                const saved = clues[idx];
+                clues[idx] = 0;
+                const res = countSolutions(w, h, clues, 2, 12000);
+                if (res.count === 1 && !res.truncated) {
+                    remaining--;
+                }
+                else {
+                    clues[idx] = saved;
+                }
+            }
+            const finalCheck = countSolutions(w, h, clues, 2, 30000);
+            if (finalCheck.count === 1 && !finalCheck.truncated) {
+                return { width: w, height: h, difficulty, seed: actualSeed, clues, solution: sol };
+            }
+        }
+        // Deterministic fallback
+        const sol = new Array(n).fill(0);
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                if ((r + c) % 2 === 1 && r % 2 === 0 && c % 2 === 1)
+                    sol[r * w + c] = 1;
+            }
+        }
+        const clues = new Array(n).fill(0);
+        for (let i = 0; i < n; i++) {
+            if (sol[i] === 0)
+                clues[i] = countVisible(w, h, i, k => sol[k] === 1);
+        }
+        return { width: w, height: h, difficulty, seed: actualSeed, clues, solution: sol };
+    }
+    RangePuzzle.generate = generate;
+    function validate(puzzle, marks) {
+        const { width: w, height: h, clues } = puzzle;
+        const n = w * h;
+        const badWalls = [];
+        const badClues = [];
+        const satisfiedClues = [];
+        let totalClues = 0;
+        for (let i = 0; i < n; i++) {
+            if (marks[i] === 1) {
+                const r = Math.floor(i / w);
+                const c = i % w;
+                let adj = false;
+                for (const [dr, dc] of DIRS) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr >= 0 && nr < h && nc >= 0 && nc < w && marks[nr * w + nc] === 1) {
+                        adj = true;
+                        break;
+                    }
+                }
+                if (adj)
+                    badWalls.push(i);
+            }
+        }
+        const isWall = (i) => marks[i] === 1;
+        for (let i = 0; i < n; i++) {
+            const target = clues[i];
+            if (target <= 0)
+                continue;
+            totalClues++;
+            const vis = countVisible(w, h, i, isWall);
+            if (vis === target) {
+                satisfiedClues.push(i);
+            }
+            else if (vis < target) {
+                // Already blocked too tightly
+                badClues.push(i);
+            }
+        }
+        const connected = isWhiteConnected(w, h, isWall);
+        const allCluesOk = satisfiedClues.length === totalClues;
+        const disconnected = !connected;
+        const solved = allCluesOk && badWalls.length === 0 && connected;
+        const errorCount = badWalls.length + badClues.length + (disconnected ? 1 : 0);
+        return { solved, errorCount, disconnected, badClues, badWalls, satisfiedClues, totalClues };
+    }
+    RangePuzzle.validate = validate;
+    function getHint(puzzle, marks) {
+        const n = puzzle.width * puzzle.height;
+        // Fix wrongly placed walls first
+        for (let i = 0; i < n; i++) {
+            if (marks[i] === 1 && puzzle.solution[i] === 0) {
+                return { index: i, value: 2 };
+            }
+        }
+        // Suggest a missing wall
+        for (let i = 0; i < n; i++) {
+            if (puzzle.solution[i] === 1 && marks[i] !== 1) {
+                return { index: i, value: 1 };
+            }
+        }
+        return null;
+    }
+    RangePuzzle.getHint = getHint;
+})(RangePuzzle || (RangePuzzle = {}));
+// Filling (Fillomino): fill every cell with a digit so each orthogonal component
+// of identical digits has area equal to that digit, and no two same-digit regions touch.
+var Filling;
+(function (Filling) {
+    const DIRS = [
+        [-1, 0], [1, 0], [0, -1], [0, 1],
+    ];
+    const CONFIG = {
+        easy: { width: 5, height: 5, maxDigit: 5, minGivenRatio: 0.38 },
+        medium: { width: 6, height: 6, maxDigit: 6, minGivenRatio: 0.34 },
+        hard: { width: 7, height: 7, maxDigit: 7, minGivenRatio: 0.30 },
+    };
+    function generatePartition(w, h, maxDigit, rng) {
+        const n = w * h;
+        const reg = new Int32Array(n).fill(-1);
+        const sizes = [];
+        let regId = 0;
+        for (let start = 0; start < n; start++) {
+            if (reg[start] !== -1)
+                continue;
+            const r = rng();
+            let target = 1;
+            if (r < 0.14)
+                target = 1;
+            else if (r < 0.38)
+                target = 2;
+            else if (r < 0.64)
+                target = 3;
+            else if (r < 0.85)
+                target = Math.min(4, maxDigit);
+            else
+                target = Math.min(maxDigit, 4 + Math.floor(rng() * (maxDigit - 3)));
+            const cells = [start];
+            reg[start] = regId;
+            const forbiddenSizes = () => {
+                const bad = new Set();
+                for (const u of cells) {
+                    const ur = Math.floor(u / w);
+                    const uc = u % w;
+                    for (const [dr, dc] of DIRS) {
+                        const nr = ur + dr;
+                        const nc = uc + dc;
+                        if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                            continue;
+                        const nreg = reg[nr * w + nc];
+                        if (nreg !== -1 && nreg !== regId)
+                            bad.add(sizes[nreg]);
+                    }
+                }
+                return bad;
+            };
+            while (cells.length < maxDigit) {
+                const bad = forbiddenSizes();
+                if (cells.length >= target && !bad.has(cells.length))
+                    break;
+                const frontier = [];
+                for (const u of cells) {
+                    const ur = Math.floor(u / w);
+                    const uc = u % w;
+                    for (const [dr, dc] of DIRS) {
+                        const nr = ur + dr;
+                        const nc = uc + dc;
+                        if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                            continue;
+                        const ni = nr * w + nc;
+                        if (reg[ni] === -1 && !frontier.includes(ni))
+                            frontier.push(ni);
+                    }
+                }
+                if (frontier.length === 0)
+                    break;
+                const pick = frontier[Math.floor(rng() * frontier.length)];
+                reg[pick] = regId;
+                cells.push(pick);
+            }
+            sizes.push(cells.length);
+            regId++;
+        }
+        // Verify no two adjacent regions have the same size
+        for (let i = 0; i < n; i++) {
+            const r = Math.floor(i / w);
+            const c = i % w;
+            const ri = reg[i];
+            const si = sizes[ri];
+            if (si < 1 || si > maxDigit)
+                return null;
+            if (c + 1 < w) {
+                const rj = reg[i + 1];
+                if (rj !== ri && sizes[rj] === si)
+                    return null;
+            }
+            if (r + 1 < h) {
+                const rj = reg[i + w];
+                if (rj !== ri && sizes[rj] === si)
+                    return null;
+            }
+        }
+        const sol = new Array(n);
+        for (let i = 0; i < n; i++)
+            sol[i] = sizes[reg[i]];
+        return sol;
+    }
+    function countSolutions(w, h, givens, maxDigit, limit = 2, nodeLimit = 30000) {
+        const n = w * h;
+        const init = Int8Array.from(givens);
+        let solutions = 0;
+        let sample = null;
+        let nodes = 0;
+        const compId = new Int32Array(n);
+        const compSize = new Int32Array(n);
+        const seen = new Uint8Array(n);
+        const q = new Int32Array(n);
+        function computeComponents(g) {
+            compId.fill(-1);
+            let cid = 0;
+            for (let i = 0; i < n; i++) {
+                const d = g[i];
+                if (d === 0 || compId[i] !== -1)
+                    continue;
+                let head = 0;
+                let tail = 0;
+                q[tail++] = i;
+                compId[i] = cid;
+                while (head < tail) {
+                    const u = q[head++];
+                    const ur = Math.floor(u / w);
+                    const uc = u % w;
+                    for (const [dr, dc] of DIRS) {
+                        const nr = ur + dr;
+                        const nc = uc + dc;
+                        if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                            continue;
+                        const ni = nr * w + nc;
+                        if (compId[ni] === -1 && g[ni] === d) {
+                            compId[ni] = cid;
+                            q[tail++] = ni;
+                        }
+                    }
+                }
+                compSize[cid] = tail;
+                cid++;
+            }
+            return cid;
+        }
+        function canPlace(g, idx, d) {
+            const r = Math.floor(idx / w);
+            const c = idx % w;
+            let total = 1;
+            const seenCids = [];
+            for (const [dr, dc] of DIRS) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                    continue;
+                const ni = nr * w + nc;
+                if (g[ni] === d) {
+                    const cid = compId[ni];
+                    if (!seenCids.includes(cid)) {
+                        seenCids.push(cid);
+                        total += compSize[cid];
+                    }
+                }
+            }
+            return total <= d;
+        }
+        function propagate(g) {
+            let changed = true;
+            while (changed) {
+                changed = false;
+                const numC = computeComponents(g);
+                // Check component sizes and forced expansions
+                const checkedComp = new Uint8Array(numC);
+                for (let i = 0; i < n; i++) {
+                    const d = g[i];
+                    if (d === 0)
+                        continue;
+                    const cid = compId[i];
+                    if (checkedComp[cid])
+                        continue;
+                    checkedComp[cid] = 1;
+                    const sz = compSize[cid];
+                    if (sz > d)
+                        return false;
+                    if (sz === d)
+                        continue;
+                    // BFS reachable cells for this incomplete component
+                    seen.fill(0);
+                    let head = 0;
+                    let tail = 0;
+                    // Seed with all cells in this component
+                    for (let k = 0; k < n; k++) {
+                        if (compId[k] === cid) {
+                            seen[k] = 1;
+                            q[tail++] = k;
+                        }
+                    }
+                    const emptyFound = [];
+                    while (head < tail && tail <= d + 1) {
+                        const u = q[head++];
+                        const ur = Math.floor(u / w);
+                        const uc = u % w;
+                        for (const [dr, dc] of DIRS) {
+                            const nr = ur + dr;
+                            const nc = uc + dc;
+                            if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                                continue;
+                            const ni = nr * w + nc;
+                            if (seen[ni])
+                                continue;
+                            const nv = g[ni];
+                            if (nv === d) {
+                                const ncid = compId[ni];
+                                if (compSize[ncid] + sz <= d) {
+                                    seen[ni] = 1;
+                                    q[tail++] = ni;
+                                }
+                            }
+                            else if (nv === 0 && canPlace(g, ni, d)) {
+                                seen[ni] = 1;
+                                q[tail++] = ni;
+                                emptyFound.push(ni);
+                            }
+                        }
+                    }
+                    if (tail < d)
+                        return false;
+                    if (tail === d && emptyFound.length > 0) {
+                        for (const ei of emptyFound)
+                            g[ei] = d;
+                        changed = true;
+                        break;
+                    }
+                }
+                if (changed)
+                    continue;
+                // Check single-candidate empty cells
+                for (let i = 0; i < n; i++) {
+                    if (g[i] !== 0)
+                        continue;
+                    let only = 0;
+                    let cnt = 0;
+                    for (let d = 1; d <= maxDigit; d++) {
+                        if (canPlace(g, i, d)) {
+                            only = d;
+                            cnt++;
+                            if (cnt > 1)
+                                break;
+                        }
+                    }
+                    if (cnt === 0)
+                        return false;
+                    if (cnt === 1) {
+                        g[i] = only;
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            return true;
+        }
+        function dfs(g) {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            if (!propagate(g))
+                return;
+            // Pick MRV empty cell, preferring cells adjacent to incomplete components
+            computeComponents(g);
+            let bestIdx = -1;
+            let bestScore = 1e9;
+            let bestCands = [];
+            for (let i = 0; i < n; i++) {
+                if (g[i] !== 0)
+                    continue;
+                const r = Math.floor(i / w);
+                const c = i % w;
+                const cands = [];
+                const preferred = [];
+                let minSlack = 99;
+                for (const [dr, dc] of DIRS) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                        continue;
+                    const ni = nr * w + nc;
+                    const nd = g[ni];
+                    if (nd > 0) {
+                        const slack = nd - compSize[compId[ni]];
+                        if (slack > 0 && slack < minSlack)
+                            minSlack = slack;
+                        if (slack > 0 && !preferred.includes(nd))
+                            preferred.push(nd);
+                    }
+                }
+                for (let d = 1; d <= maxDigit; d++) {
+                    if (canPlace(g, i, d))
+                        cands.push(d);
+                }
+                if (cands.length === 0)
+                    return;
+                // Order preferred digits first
+                const ordered = [
+                    ...preferred.filter(d => cands.includes(d)),
+                    ...cands.filter(d => !preferred.includes(d)),
+                ];
+                const score = (minSlack < 99 ? minSlack * 10 : 500) + cands.length;
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestIdx = i;
+                    bestCands = ordered;
+                }
+            }
+            if (bestIdx < 0) {
+                // Verify all components match their digit
+                for (let i = 0; i < n; i++) {
+                    if (compSize[compId[i]] !== g[i])
+                        return;
+                }
+                solutions++;
+                if (!sample)
+                    sample = Array.from(g);
+                return;
+            }
+            for (const d of bestCands) {
+                if (solutions >= limit || nodes >= nodeLimit)
+                    return;
+                const next = g.slice();
+                next[bestIdx] = d;
+                dfs(next);
+            }
+        }
+        dfs(init);
+        return { count: solutions, sample, truncated: nodes >= nodeLimit && solutions < limit };
+    }
+    Filling.countSolutions = countSolutions;
+    function generate(difficulty, seed) {
+        const actualSeed = seed || PuzzleCore.randomSeed();
+        const rng = PuzzleCore.createRng(`filling:${difficulty}:${actualSeed}`);
+        const cfg = CONFIG[difficulty];
+        const { width: w, height: h, maxDigit } = cfg;
+        const n = w * h;
+        const minGivens = Math.max(6, Math.round(n * cfg.minGivenRatio));
+        for (let attempt = 0; attempt < 500; attempt++) {
+            const sol = generatePartition(w, h, maxDigit, rng);
+            if (!sol)
+                continue;
+            const givens = sol.slice();
+            let remaining = n;
+            const order = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
+            for (const idx of order) {
+                if (remaining <= minGivens)
+                    break;
+                const saved = givens[idx];
+                givens[idx] = 0;
+                const res = countSolutions(w, h, givens, maxDigit, 2, 8000);
+                if (res.count === 1 && !res.truncated) {
+                    remaining--;
+                }
+                else {
+                    givens[idx] = saved;
+                }
+            }
+            const finalCheck = countSolutions(w, h, givens, maxDigit, 2, 25000);
+            if (finalCheck.count === 1 && !finalCheck.truncated) {
+                return { width: w, height: h, maxDigit, difficulty, seed: actualSeed, givens, solution: sol };
+            }
+        }
+        // Fallback: deterministic checkerboard of 1s and 2s
+        const sol = new Array(n).fill(1);
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c += 2) {
+                if (c + 1 < w && r % 2 === 0) {
+                    sol[r * w + c] = 2;
+                    sol[r * w + c + 1] = 2;
+                }
+            }
+        }
+        return { width: w, height: h, maxDigit, difficulty, seed: actualSeed, givens: sol.slice(), solution: sol };
+    }
+    Filling.generate = generate;
+    function validate(puzzle, values) {
+        const { width: w, height: h } = puzzle;
+        const n = w * h;
+        const seen = new Uint8Array(n);
+        const badSet = new Set();
+        const completeSet = new Set();
+        let filledCount = 0;
+        for (let i = 0; i < n; i++) {
+            if (values[i] > 0)
+                filledCount++;
+        }
+        for (let i = 0; i < n; i++) {
+            const d = values[i];
+            if (d === 0 || seen[i])
+                continue;
+            const comp = [i];
+            seen[i] = 1;
+            let head = 0;
+            let touchesEmpty = false;
+            while (head < comp.length) {
+                const u = comp[head++];
+                const r = Math.floor(u / w);
+                const c = u % w;
+                for (const [dr, dc] of DIRS) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                        continue;
+                    const ni = nr * w + nc;
+                    if (values[ni] === 0)
+                        touchesEmpty = true;
+                    else if (!seen[ni] && values[ni] === d) {
+                        seen[ni] = 1;
+                        comp.push(ni);
+                    }
+                }
+            }
+            if (comp.length > d || (comp.length < d && !touchesEmpty)) {
+                for (const u of comp)
+                    badSet.add(u);
+            }
+            else if (comp.length === d) {
+                for (const u of comp)
+                    completeSet.add(u);
+            }
+        }
+        const solved = filledCount === n && badSet.size === 0 && completeSet.size === n;
+        return {
+            solved,
+            errorCount: badSet.size,
+            filledCount,
+            totalCells: n,
+            badCells: Array.from(badSet),
+            completeCells: Array.from(completeSet),
+        };
+    }
+    Filling.validate = validate;
+    function getHint(puzzle, values) {
+        const n = puzzle.width * puzzle.height;
+        for (let i = 0; i < n; i++) {
+            if (values[i] > 0 && values[i] !== puzzle.solution[i]) {
+                return { index: i, value: puzzle.solution[i], fix: true };
+            }
+        }
+        for (let i = 0; i < n; i++) {
+            if (values[i] === 0) {
+                return { index: i, value: puzzle.solution[i], fix: false };
+            }
+        }
+        return null;
+    }
+    Filling.getHint = getHint;
+})(Filling || (Filling = {}));
+// Undead: place Ghosts (G), Vampires (V), and Zombies (Z) in a grid with 45-degree mirrors
+// so every perimeter sightline sees the exact number of visible monsters.
+// Direct (unreflected): V & Z visible; Reflected: G & Z visible.
+var Undead;
+(function (Undead) {
+    // 0=N, 1=E, 2=S, 3=W
+    const DR = [-1, 0, 1, 0];
+    const DC = [0, 1, 0, -1];
+    const REFLECT_SLASH = [1, 0, 3, 2]; // '/'
+    const REFLECT_BACK = [3, 2, 1, 0]; // '\'
+    const CONFIG = {
+        easy: { width: 4, height: 4, mirrorRatio: 0.36 },
+        medium: { width: 4, height: 4, mirrorRatio: 0.28 },
+        hard: { width: 5, height: 5, mirrorRatio: 0.34 },
+    };
+    function traceRay(w, h, mirrors, startR, startC, startDir) {
+        const obs = [];
+        let r = startR;
+        let c = startC;
+        let d = startDir;
+        let reflected = false;
+        let guard = 0;
+        while (r >= 0 && r < h && c >= 0 && c < w && guard < w * h * 4 + 4) {
+            guard++;
+            const idx = r * w + c;
+            const m = mirrors[idx];
+            if (m === 1) {
+                d = REFLECT_SLASH[d];
+                reflected = true;
+            }
+            else if (m === 2) {
+                d = REFLECT_BACK[d];
+                reflected = true;
+            }
+            else {
+                obs.push({ cell: idx, reflected });
+            }
+            r += DR[d];
+            c += DC[d];
+        }
+        return obs;
+    }
+    Undead.traceRay = traceRay;
+    function isVisible(monster, reflected) {
+        if (monster === 3)
+            return true;
+        if (monster === 1)
+            return reflected;
+        if (monster === 2)
+            return !reflected;
+        return false;
+    }
+    function buildAllRays(w, h, mirrors) {
+        const rays = [];
+        for (let c = 0; c < w; c++)
+            rays.push(traceRay(w, h, mirrors, 0, c, 2)); // top -> S
+        for (let r = 0; r < h; r++)
+            rays.push(traceRay(w, h, mirrors, r, w - 1, 3)); // right -> W
+        for (let c = 0; c < w; c++)
+            rays.push(traceRay(w, h, mirrors, h - 1, c, 0)); // bottom -> N
+        for (let r = 0; r < h; r++)
+            rays.push(traceRay(w, h, mirrors, r, 0, 1)); // left -> E
+        return rays;
+    }
+    function countSolutions(w, h, mirrors, top, right, bottom, left, totals, limit = 2, nodeLimit = 30000) {
+        const n = w * h;
+        const rays = buildAllRays(w, h, mirrors);
+        const targets = [...top, ...right, ...bottom, ...left];
+        const slots = [];
+        const slotRays = Array.from({ length: n }, () => []);
+        for (let i = 0; i < n; i++) {
+            if (mirrors[i] === 0)
+                slots.push(i);
+        }
+        for (let ri = 0; ri < rays.length; ri++) {
+            const seenInRay = new Set();
+            for (const ob of rays[ri]) {
+                if (!seenInRay.has(ob.cell)) {
+                    seenInRay.add(ob.cell);
+                    slotRays[ob.cell].push(ri);
+                }
+            }
+        }
+        const state = new Uint8Array(n); // 0 unassigned, 1/2/3 monster
+        const rem = [totals[0], totals[1], totals[2]];
+        let solutions = 0;
+        let sample = null;
+        let nodes = 0;
+        function rayFeasible(ri) {
+            const ray = rays[ri];
+            const target = targets[ri];
+            let minV = 0;
+            let maxV = 0;
+            for (let k = 0; k < ray.length; k++) {
+                const ob = ray[k];
+                const v = state[ob.cell];
+                if (v !== 0) {
+                    if (isVisible(v, ob.reflected)) {
+                        minV++;
+                        maxV++;
+                    }
+                }
+                else {
+                    // Can this cell be visible?
+                    const canVis = rem[2] > 0 || (ob.reflected ? rem[0] > 0 : rem[1] > 0);
+                    const canHide = ob.reflected ? rem[1] > 0 : rem[0] > 0;
+                    if (canVis)
+                        maxV++;
+                    if (!canHide)
+                        minV++;
+                }
+            }
+            return minV <= target && maxV >= target;
+        }
+        // Check all rays initially
+        for (let ri = 0; ri < rays.length; ri++) {
+            if (!rayFeasible(ri))
+                return { count: 0, sample: null, truncated: false };
+        }
+        function dfs(assignedCount) {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            if (assignedCount === slots.length) {
+                if (rem[0] === 0 && rem[1] === 0 && rem[2] === 0) {
+                    solutions++;
+                    if (!sample)
+                        sample = Array.from(state);
+                }
+                return;
+            }
+            // Pick unassigned slot with most constrained rays (MRV)
+            let bestCell = -1;
+            let bestScore = 1e9;
+            for (let si = 0; si < slots.length; si++) {
+                const idx = slots[si];
+                if (state[idx] !== 0)
+                    continue;
+                // Count how many monster types are locally feasible
+                let validTypes = 0;
+                for (let m = 1; m <= 3; m++) {
+                    if (rem[m - 1] <= 0)
+                        continue;
+                    state[idx] = m;
+                    rem[m - 1]--;
+                    let ok = true;
+                    const rList = slotRays[idx];
+                    for (let k = 0; k < rList.length; k++) {
+                        if (!rayFeasible(rList[k])) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    rem[m - 1]++;
+                    state[idx] = 0;
+                    if (ok)
+                        validTypes++;
+                }
+                if (validTypes === 0)
+                    return;
+                const score = validTypes * 100 - slotRays[idx].length;
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestCell = idx;
+                    if (validTypes === 1)
+                        break;
+                }
+            }
+            if (bestCell < 0)
+                return;
+            for (let m = 1; m <= 3; m++) {
+                if (solutions >= limit || nodes >= nodeLimit)
+                    return;
+                if (rem[m - 1] <= 0)
+                    continue;
+                state[bestCell] = m;
+                rem[m - 1]--;
+                let ok = true;
+                const rList = slotRays[bestCell];
+                for (let k = 0; k < rList.length; k++) {
+                    if (!rayFeasible(rList[k])) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok)
+                    dfs(assignedCount + 1);
+                rem[m - 1]++;
+                state[bestCell] = 0;
+            }
+        }
+        dfs(0);
+        return { count: solutions, sample, truncated: nodes >= nodeLimit && solutions < limit };
+    }
+    Undead.countSolutions = countSolutions;
+    function generate(difficulty, seed) {
+        const actualSeed = seed || PuzzleCore.randomSeed();
+        const rng = PuzzleCore.createRng(`undead:${difficulty}:${actualSeed}`);
+        const cfg = CONFIG[difficulty];
+        const { width: w, height: h } = cfg;
+        const n = w * h;
+        const targetMirrors = Math.max(3, Math.round(n * cfg.mirrorRatio));
+        for (let attempt = 0; attempt < 400; attempt++) {
+            const mirrors = new Array(n).fill(0);
+            const order = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
+            for (let k = 0; k < targetMirrors; k++) {
+                mirrors[order[k]] = rng() < 0.5 ? 1 : 2;
+            }
+            const solution = new Array(n).fill(0);
+            const totals = [0, 0, 0];
+            for (let i = 0; i < n; i++) {
+                if (mirrors[i] !== 0)
+                    continue;
+                const m = (1 + Math.floor(rng() * 3));
+                solution[i] = m;
+                totals[m - 1]++;
+            }
+            if (totals[0] === 0 || totals[1] === 0 || totals[2] === 0)
+                continue;
+            const rays = buildAllRays(w, h, mirrors);
+            const counts = rays.map(ray => {
+                let vis = 0;
+                for (const ob of ray) {
+                    if (isVisible(solution[ob.cell], ob.reflected))
+                        vis++;
+                }
+                return vis;
+            });
+            const top = counts.slice(0, w);
+            const right = counts.slice(w, w + h);
+            const bottom = counts.slice(w + h, 2 * w + h);
+            const left = counts.slice(2 * w + h, 2 * w + 2 * h);
+            const res = countSolutions(w, h, mirrors, top, right, bottom, left, totals, 2, 20000);
+            if (res.count === 1 && !res.truncated) {
+                return { width: w, height: h, difficulty, seed: actualSeed, mirrors, top, right, bottom, left, totals, solution };
+            }
+        }
+        // Deterministic unique fallback
+        const mirrors = new Array(n).fill(0);
+        for (let i = 0; i < n; i++) {
+            const r = Math.floor(i / w);
+            const c = i % w;
+            if ((r + c) % 3 === 1)
+                mirrors[i] = (r % 2 === 0) ? 1 : 2;
+        }
+        const solution = new Array(n).fill(0);
+        const totals = [0, 0, 0];
+        let seq = 0;
+        for (let i = 0; i < n; i++) {
+            if (mirrors[i] !== 0)
+                continue;
+            const m = ((seq++ % 3) + 1);
+            solution[i] = m;
+            totals[m - 1]++;
+        }
+        const rays = buildAllRays(w, h, mirrors);
+        const counts = rays.map(ray => ray.filter(ob => isVisible(solution[ob.cell], ob.reflected)).length);
+        return {
+            width: w,
+            height: h,
+            difficulty,
+            seed: actualSeed,
+            mirrors,
+            top: counts.slice(0, w),
+            right: counts.slice(w, w + h),
+            bottom: counts.slice(w + h, 2 * w + h),
+            left: counts.slice(2 * w + h, 2 * w + 2 * h),
+            totals,
+            solution,
+        };
+    }
+    Undead.generate = generate;
+    function validate(puzzle, values) {
+        const { width: w, height: h, mirrors, top, right, bottom, left, totals } = puzzle;
+        const n = w * h;
+        let placedCount = 0;
+        let totalSlots = 0;
+        const counts = [0, 0, 0];
+        for (let i = 0; i < n; i++) {
+            if (mirrors[i] !== 0)
+                continue;
+            totalSlots++;
+            const v = values[i];
+            if (v >= 1 && v <= 3) {
+                placedCount++;
+                counts[v - 1]++;
+            }
+        }
+        const rays = buildAllRays(w, h, mirrors);
+        const targets = [...top, ...right, ...bottom, ...left];
+        const badTop = [];
+        const badRight = [];
+        const badBottom = [];
+        const badLeft = [];
+        const okTop = [];
+        const okRight = [];
+        const okBottom = [];
+        const okLeft = [];
+        let allRaysOk = true;
+        for (let ri = 0; ri < rays.length; ri++) {
+            const ray = rays[ri];
+            const target = targets[ri];
+            let seen = 0;
+            let unknowns = 0;
+            for (const ob of ray) {
+                const v = values[ob.cell];
+                if (v === 0)
+                    unknowns++;
+                else if (isVisible(v, ob.reflected))
+                    seen++;
+            }
+            const isBad = seen > target || (unknowns === 0 && seen !== target);
+            const isOk = unknowns === 0 && seen === target;
+            if (!isOk)
+                allRaysOk = false;
+            if (ri < w) {
+                if (isBad)
+                    badTop.push(ri);
+                else if (isOk)
+                    okTop.push(ri);
+            }
+            else if (ri < w + h) {
+                const idx = ri - w;
+                if (isBad)
+                    badRight.push(idx);
+                else if (isOk)
+                    okRight.push(idx);
+            }
+            else if (ri < 2 * w + h) {
+                const idx = ri - (w + h);
+                if (isBad)
+                    badBottom.push(idx);
+                else if (isOk)
+                    okBottom.push(idx);
+            }
+            else {
+                const idx = ri - (2 * w + h);
+                if (isBad)
+                    badLeft.push(idx);
+                else if (isOk)
+                    okLeft.push(idx);
+            }
+        }
+        const countsOver = (counts[0] > totals[0] ? 1 : 0)
+            + (counts[1] > totals[1] ? 1 : 0)
+            + (counts[2] > totals[2] ? 1 : 0);
+        const countsExact = counts[0] === totals[0] && counts[1] === totals[1] && counts[2] === totals[2];
+        const errorCount = badTop.length + badRight.length + badBottom.length + badLeft.length + countsOver;
+        const solved = placedCount === totalSlots && countsExact && allRaysOk && errorCount === 0;
+        return {
+            solved,
+            errorCount,
+            placedCount,
+            totalSlots,
+            counts,
+            badTop,
+            badRight,
+            badBottom,
+            badLeft,
+            okTop,
+            okRight,
+            okBottom,
+            okLeft,
+        };
+    }
+    Undead.validate = validate;
+    function getHint(puzzle, values) {
+        const n = puzzle.width * puzzle.height;
+        for (let i = 0; i < n; i++) {
+            if (puzzle.mirrors[i] !== 0)
+                continue;
+            if (values[i] !== 0 && values[i] !== puzzle.solution[i]) {
+                return { index: i, value: puzzle.solution[i] };
+            }
+        }
+        for (let i = 0; i < n; i++) {
+            if (puzzle.mirrors[i] !== 0)
+                continue;
+            if (values[i] === 0) {
+                return { index: i, value: puzzle.solution[i] };
+            }
+        }
+        return null;
+    }
+    Undead.getHint = getHint;
+})(Undead || (Undead = {}));
 const hintNames = {
     single: ['唯一候选数', '唯一候選數', 'Naked single', '唯一の候補'],
     row: ['行唯一位置', '橫列唯一位置', 'Hidden single in a row', '行の隠れシングル'],
@@ -24029,6 +26616,1589 @@ function signpostGame() {
     });
 }
 registerBundle('signpost', () => [signpostGame()]);
+function netGame() {
+    const storageKey = 'puzzle.net.v1';
+    const saved = read(storageKey);
+    const savedObj = isObject(saved) ? saved : null;
+    const restored = savedObj ? Net.Game.restore(savedObj.game) : null;
+    let game = restored ?? new Net.Game('easy');
+    let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
+        ? Math.max(0, savedObj.elapsed) : 0;
+    let hoverIdx = -1;
+    let hintIdx = -1;
+    let hintAt = 0;
+    function persist() {
+        save(storageKey, { game: game.toJSON(), elapsed });
+    }
+    function layout(width, height) {
+        const pad = 12;
+        const n = game.puzzle.size;
+        const cell = Math.floor((Math.min(width, height) - pad * 2) / n);
+        const bw = cell * n;
+        const ox = Math.floor((width - bw) / 2);
+        const oy = Math.floor((height - bw) / 2);
+        return { cell, bw, ox, oy };
+    }
+    function hitCell(x, y, width, height) {
+        const { cell, ox, oy } = layout(width, height);
+        const n = game.puzzle.size;
+        const c = Math.floor((x - ox) / cell);
+        const r = Math.floor((y - oy) / cell);
+        if (r < 0 || r >= n || c < 0 || c >= n)
+            return -1;
+        return r * n + c;
+    }
+    function preview() {
+        return puzzleShell.svgPreview(`
+      <path d="M40 0v120M80 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1"/>
+      <g stroke="var(--accent)" stroke-width="6" stroke-linecap="round" fill="none">
+        <path d="M60 20v80M20 60h80M20 20v40M100 60v40"/>
+      </g>
+      <circle cx="60" cy="60" r="10" fill="#f5b82e" stroke="#b45309" stroke-width="2"/>
+      <circle cx="20" cy="20" r="6" fill="var(--accent)"/>
+      <circle cx="60" cy="20" r="6" fill="var(--accent)"/>
+      <circle cx="60" cy="100" r="6" fill="var(--accent)"/>
+      <circle cx="100" cy="100" r="6" fill="var(--accent)"/>
+    `);
+    }
+    return puzzleShell.register({
+        id: 'net',
+        title: tx => tx.netTitle,
+        intro: tx => tx.netIntro,
+        rules: tx => [tx.netRules1, tx.netRules2, tx.netRules3],
+        modeLabels: tx => [tx.netModeA, tx.netModeB],
+        preview,
+        resumable: () => !game.won && game.started,
+        getInfo: tx => {
+            const st = game.status;
+            return {
+                statLabel: tx.netStat,
+                statValue: `${st.poweredCount}/${st.totalCells}`,
+                errorCount: st.hasLoop ? 1 : 0,
+                progressDone: st.poweredCount,
+                progressTotal: st.totalCells,
+                title: tx.netReady,
+                subtitle: tx.netSub,
+                won: game.won,
+                canUndo: game.canUndo,
+                difficulty: game.puzzle.difficulty,
+                seed: game.puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            game = new Net.Game(diff, seed);
+            hintIdx = -1;
+        },
+        reset: () => {
+            game.reset();
+            hintIdx = -1;
+        },
+        undo: () => {
+            hintIdx = -1;
+            return game.undo();
+        },
+        hint: tx => {
+            const h = game.hint();
+            if (!h)
+                return null;
+            hintIdx = h.index;
+            hintAt = performance.now();
+            return tx.netHintRotate;
+        },
+        draw: (ctx, width, height, colors, now) => {
+            const { cell, bw, ox, oy } = layout(width, height);
+            const n = game.puzzle.size;
+            const st = game.status;
+            ctx.fillStyle = colors.dark ? colors.key : colors.surface;
+            ctx.fillRect(ox, oy, bw, bw);
+            const pipeW = Math.max(4, Math.round(cell * 0.16));
+            const litColor = game.won ? '#10b981' : st.hasLoop ? '#f59e0b' : colors.accent;
+            const offColor = colors.dark ? '#526375' : '#94a3b8';
+            for (let r = 0; r < n; r++) {
+                for (let c = 0; c < n; c++) {
+                    const i = r * n + c;
+                    const x = ox + c * cell;
+                    const y = oy + r * cell;
+                    const cx = x + cell / 2;
+                    const cy = y + cell / 2;
+                    const m = game.masks[i];
+                    const lit = st.powered[i];
+                    if (i === hoverIdx && !game.won) {
+                        ctx.fillStyle = colors.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.045)';
+                        ctx.fillRect(x, y, cell, cell);
+                    }
+                    // Pipes
+                    ctx.strokeStyle = lit ? litColor : offColor;
+                    ctx.lineWidth = pipeW;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    if (m & Net.UP) {
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(cx, y);
+                    }
+                    if (m & Net.RIGHT) {
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(x + cell, cy);
+                    }
+                    if (m & Net.DOWN) {
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(cx, y + cell);
+                    }
+                    if (m & Net.LEFT) {
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(x, cy);
+                    }
+                    ctx.stroke();
+                    // Hub or terminal node
+                    const bits = ((m & 1) ? 1 : 0) + ((m & 2) ? 1 : 0) + ((m & 4) ? 1 : 0) + ((m & 8) ? 1 : 0);
+                    if (i === game.puzzle.root) {
+                        ctx.fillStyle = '#f5b82e';
+                        ctx.strokeStyle = '#b45309';
+                        ctx.lineWidth = 2.2;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, Math.max(6, cell * 0.22), 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+                    else if (bits === 1) {
+                        ctx.fillStyle = lit ? litColor : colors.surface;
+                        ctx.strokeStyle = lit ? litColor : offColor;
+                        ctx.lineWidth = 2.2;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, Math.max(4.5, cell * 0.16), 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+                }
+            }
+            // Grid lines
+            ctx.strokeStyle = colors.line;
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let i = 1; i < n; i++) {
+                ctx.moveTo(ox, oy + i * cell + 0.5);
+                ctx.lineTo(ox + bw, oy + i * cell + 0.5);
+                ctx.moveTo(ox + i * cell + 0.5, oy);
+                ctx.lineTo(ox + i * cell + 0.5, oy + bw);
+            }
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = colors.ink;
+            ctx.lineWidth = 2.2;
+            ctx.strokeRect(ox, oy, bw, bw);
+            if (hintIdx >= 0 && now - hintAt < 6000) {
+                const hr = Math.floor(hintIdx / n);
+                const hc = hintIdx % n;
+                const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);
+                ctx.save();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 3 + pulse * 2;
+                ctx.strokeRect(ox + hc * cell + 2, oy + hr * cell + 2, cell - 4, cell - 4);
+                ctx.restore();
+            }
+        },
+        onPointerDown: (x, y, button, altMode, width, height) => {
+            if (game.won)
+                return false;
+            const idx = hitCell(x, y, width, height);
+            if (idx < 0)
+                return false;
+            hintIdx = -1;
+            const ccw = button === 2 || altMode;
+            return game.rotate(idx, ccw ? -1 : 1);
+        },
+        onPointerMove: (x, y, _buttons, _altMode, width, height) => {
+            hoverIdx = hitCell(x, y, width, height);
+            return false;
+        },
+        onPointerLeave: () => { hoverIdx = -1; },
+        clearTransient: () => { hoverIdx = -1; hintIdx = -1; },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    });
+}
+registerBundle('net', () => [netGame()]);
+function tracksGame() {
+    const storageKey = 'puzzle.tracks.v1';
+    const saved = read(storageKey);
+    const savedObj = isObject(saved) ? saved : null;
+    const restored = savedObj ? Tracks.Game.restore(savedObj.game) : null;
+    let game = restored ?? new Tracks.Game('easy');
+    let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
+        ? Math.max(0, savedObj.elapsed) : 0;
+    let hoverEdge = -1;
+    let dragCell = -1;
+    let hintEdge = -1;
+    let hintAt = 0;
+    function persist() {
+        save(storageKey, { game: game.toJSON(), elapsed });
+    }
+    function layout(width, height) {
+        const pad = 10;
+        const cols = game.puzzle.width + 1;
+        const rows = game.puzzle.height + 1;
+        const cell = Math.floor(Math.min((width - pad * 2) / cols, (height - pad * 2) / rows));
+        const totalW = cell * cols;
+        const totalH = cell * rows;
+        const ox = Math.floor((width - totalW) / 2);
+        const oy = Math.floor((height - totalH) / 2);
+        return { cell, ox, oy, gx: ox + cell, gy: oy + cell, gw: cell * game.puzzle.width, gh: cell * game.puzzle.height };
+    }
+    function cellCenter(idx, cell, gx, gy) {
+        const r = Math.floor(idx / game.puzzle.width);
+        const c = idx % game.puzzle.width;
+        return [gx + (c + 0.5) * cell, gy + (r + 0.5) * cell];
+    }
+    function hitCell(x, y, width, height) {
+        const { cell, gx, gy } = layout(width, height);
+        const c = Math.floor((x - gx) / cell);
+        const r = Math.floor((y - gy) / cell);
+        if (r < 0 || r >= game.puzzle.height || c < 0 || c >= game.puzzle.width)
+            return -1;
+        return r * game.puzzle.width + c;
+    }
+    function hitEdge(x, y, width, height) {
+        const { cell, gx, gy } = layout(width, height);
+        const { width: w, height: h } = game.puzzle;
+        const total = Tracks.totalEdgeCount(w, h);
+        const maxD = Math.max(12, cell * 0.34);
+        let best = -1;
+        let bestD = maxD;
+        for (let e = 0; e < total; e++) {
+            const [a, b] = Tracks.edgeEndpoints(w, h, e);
+            const [x1, y1] = cellCenter(a, cell, gx, gy);
+            const [x2, y2] = cellCenter(b, cell, gx, gy);
+            const d = Math.hypot(x - (x1 + x2) / 2, y - (y1 + y2) / 2);
+            if (d < bestD) {
+                bestD = d;
+                best = e;
+            }
+        }
+        return best;
+    }
+    function preview() {
+        return puzzleShell.svgPreview(`
+      <g font-size="11" font-weight="700" text-anchor="middle" fill="var(--muted)" font-family="system-ui,sans-serif">
+        <text x="43" y="20">2</text><text x="69" y="20">3</text><text x="95" y="20">2</text>
+        <text x="19" y="45">3</text><text x="19" y="71">2</text><text x="19" y="97">2</text>
+      </g>
+      <rect x="30" y="28" width="78" height="78" rx="6" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+      <path d="M56 28v78M82 28v78M30 54h78M30 80h78" stroke="var(--line)" stroke-width="1"/>
+      <path d="M30 41 H95 V67 H69 V106" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="43" cy="41" r="6" fill="#10b981"/><circle cx="69" cy="93" r="6" fill="#ef4444"/>
+    `);
+    }
+    return puzzleShell.register({
+        id: 'tracks',
+        title: tx => tx.tracksTitle,
+        intro: tx => tx.tracksIntro,
+        rules: tx => [tx.tracksRules1, tx.tracksRules2, tx.tracksRules3],
+        modeLabels: tx => [tx.tracksModeA, tx.tracksModeB],
+        preview,
+        resumable: () => !game.won && game.started,
+        getInfo: tx => {
+            const st = game.status;
+            return {
+                statLabel: tx.tracksStat,
+                statValue: `${st.trackCount}/${st.targetTracks}`,
+                errorCount: st.errorCount,
+                progressDone: Math.min(st.trackCount, st.targetTracks),
+                progressTotal: st.targetTracks,
+                title: tx.tracksReady,
+                subtitle: tx.tracksSub,
+                won: game.won,
+                canUndo: game.canUndo,
+                difficulty: game.puzzle.difficulty,
+                seed: game.puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            game = new Tracks.Game(diff, seed);
+            hoverEdge = dragCell = hintEdge = -1;
+        },
+        reset: () => {
+            game.reset();
+            hoverEdge = dragCell = hintEdge = -1;
+        },
+        undo: () => {
+            hintEdge = -1;
+            return game.undo();
+        },
+        hint: tx => {
+            const h = game.hint();
+            if (!h)
+                return null;
+            hintEdge = h.edge;
+            hintAt = performance.now();
+            return h.action === 'remove' ? tx.tracksHintRemove : tx.tracksHintAdd;
+        },
+        draw: (ctx, width, height, colors, now) => {
+            const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);
+            const { width: w, height: h, start, end, rowClues, colClues, lockedEdges } = game.puzzle;
+            const st = game.status;
+            const total = Tracks.totalEdgeCount(w, h);
+            // Edge row/col clues
+            ctx.font = `700 ${Math.round(cell * 0.42)}px system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (let r = 0; r < h; r++) {
+                const rs = st.rowState[r];
+                ctx.fillStyle = rs === 2 ? '#ef4444' : rs === 1 ? colors.muted : colors.ink;
+                ctx.globalAlpha = rs === 1 ? 0.4 : 1;
+                ctx.fillText(String(rowClues[r]), ox + cell * 0.5, gy + (r + 0.5) * cell);
+            }
+            for (let c = 0; c < w; c++) {
+                const cs = st.colState[c];
+                ctx.fillStyle = cs === 2 ? '#ef4444' : cs === 1 ? colors.muted : colors.ink;
+                ctx.globalAlpha = cs === 1 ? 0.4 : 1;
+                ctx.fillText(String(colClues[c]), gx + (c + 0.5) * cell, oy + cell * 0.5);
+            }
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = colors.dark ? colors.key : colors.surface;
+            ctx.fillRect(gx, gy, gw, gh);
+            // Grid lines
+            ctx.strokeStyle = colors.line;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let r = 0; r <= h; r++) {
+                ctx.moveTo(gx, gy + r * cell + 0.5);
+                ctx.lineTo(gx + gw, gy + r * cell + 0.5);
+            }
+            for (let c = 0; c <= w; c++) {
+                ctx.moveTo(gx + c * cell + 0.5, gy);
+                ctx.lineTo(gx + c * cell + 0.5, gy + gh);
+            }
+            ctx.stroke();
+            // Error cells
+            for (let i = 0; i < w * h; i++) {
+                if (!st.cellError[i])
+                    continue;
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+                ctx.fillRect(gx + (i % w) * cell, gy + Math.floor(i / w) * cell, cell, cell);
+            }
+            // Hover preview
+            if (hoverEdge >= 0 && !game.won && !lockedEdges[hoverEdge]) {
+                const [a, b] = Tracks.edgeEndpoints(w, h, hoverEdge);
+                const [x1, y1] = cellCenter(a, cell, gx, gy);
+                const [x2, y2] = cellCenter(b, cell, gx, gy);
+                ctx.save();
+                ctx.strokeStyle = colors.accent;
+                ctx.globalAlpha = 0.28;
+                ctx.lineWidth = Math.max(7, cell * 0.18);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            // Drawn railway tracks & crosses
+            ctx.lineCap = 'round';
+            for (let e = 0; e < total; e++) {
+                const m = game.edges[e];
+                if (m === 0)
+                    continue;
+                const [a, b] = Tracks.edgeEndpoints(w, h, e);
+                const [x1, y1] = cellCenter(a, cell, gx, gy);
+                const [x2, y2] = cellCenter(b, cell, gx, gy);
+                if (m === 1) {
+                    ctx.strokeStyle = game.won ? '#10b981' : lockedEdges[e] ? colors.ink : colors.accent;
+                    ctx.lineWidth = Math.max(4.2, cell * 0.14);
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                }
+                else {
+                    const mx = (x1 + x2) / 2;
+                    const my = (y1 + y2) / 2;
+                    const r = Math.max(3.2, cell * 0.09);
+                    ctx.strokeStyle = colors.muted;
+                    ctx.globalAlpha = 0.72;
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(mx - r, my - r);
+                    ctx.lineTo(mx + r, my + r);
+                    ctx.moveTo(mx + r, my - r);
+                    ctx.lineTo(mx - r, my + r);
+                    ctx.stroke();
+                    ctx.globalAlpha = 1;
+                }
+            }
+            // Start A and End B badges
+            const drawStation = (idx, labelChar, fill) => {
+                const [cx, cy] = cellCenter(idx, cell, gx, gy);
+                const rad = Math.max(8, cell * 0.28);
+                ctx.fillStyle = fill;
+                ctx.beginPath();
+                ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = `800 ${Math.round(rad * 1.15)}px system-ui, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(labelChar, cx, cy + 1);
+            };
+            drawStation(start, 'A', '#10b981');
+            drawStation(end, 'B', '#ef4444');
+            // Hint pulse
+            if (hintEdge >= 0 && now - hintAt < 6000) {
+                const [a, b] = Tracks.edgeEndpoints(w, h, hintEdge);
+                const [x1, y1] = cellCenter(a, cell, gx, gy);
+                const [x2, y2] = cellCenter(b, cell, gx, gy);
+                const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);
+                ctx.save();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = Math.max(5, cell * 0.16) + pulse * 3;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.strokeStyle = colors.ink;
+            ctx.lineWidth = 2.2;
+            ctx.strokeRect(gx, gy, gw, gh);
+        },
+        onPointerDown: (x, y, button, altMode, width, height) => {
+            if (game.won)
+                return false;
+            hintEdge = -1;
+            const e = hitEdge(x, y, width, height);
+            const cellIdx = hitCell(x, y, width, height);
+            const useCross = button === 2 || altMode;
+            if (e >= 0) {
+                dragCell = -1;
+                return useCross ? game.toggleCross(e) : game.toggleTrack(e);
+            }
+            if (!useCross && cellIdx >= 0)
+                dragCell = cellIdx;
+            return false;
+        },
+        onPointerMove: (x, y, buttons, altMode, width, height) => {
+            if (dragCell >= 0 && buttons !== 0 && !altMode && !game.won) {
+                const cur = hitCell(x, y, width, height);
+                if (cur >= 0 && cur !== dragCell) {
+                    const e = Tracks.edgeBetween(game.puzzle.width, game.puzzle.height, dragCell, cur);
+                    if (e >= 0) {
+                        dragCell = cur;
+                        return game.toggleTrack(e);
+                    }
+                }
+                return false;
+            }
+            hoverEdge = hitEdge(x, y, width, height);
+            return false;
+        },
+        onPointerUp: () => { dragCell = -1; return false; },
+        onPointerLeave: () => { hoverEdge = -1; dragCell = -1; },
+        clearTransient: () => { hoverEdge = -1; dragCell = -1; hintEdge = -1; },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    });
+}
+registerBundle('tracks', () => [tracksGame()]);
+function magnetsGame() {
+    const storageKey = 'puzzle.magnets.v1';
+    const saved = read(storageKey);
+    const savedObj = isObject(saved) ? saved : null;
+    const restored = savedObj ? Magnets.Game.restore(savedObj.game) : null;
+    let game = restored ?? new Magnets.Game('easy');
+    let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
+        ? Math.max(0, savedObj.elapsed) : 0;
+    let hoverSlot = -1;
+    let hintSlot = -1;
+    let hintAt = 0;
+    function persist() {
+        save(storageKey, { game: game.toJSON(), elapsed });
+    }
+    function layout(width, height) {
+        const pad = 10;
+        const cols = game.puzzle.width + 2;
+        const rows = game.puzzle.height + 2;
+        const cell = Math.floor(Math.min((width - pad * 2) / cols, (height - pad * 2) / rows));
+        const totalW = cell * cols;
+        const totalH = cell * rows;
+        const ox = Math.floor((width - totalW) / 2);
+        const oy = Math.floor((height - totalH) / 2);
+        return { cell, ox, oy, gx: ox + cell, gy: oy + cell, gw: cell * game.puzzle.width, gh: cell * game.puzzle.height };
+    }
+    function hitSlot(x, y, width, height) {
+        const { cell, gx, gy } = layout(width, height);
+        const c = Math.floor((x - gx) / cell);
+        const r = Math.floor((y - gy) / cell);
+        if (r < 0 || r >= game.puzzle.height || c < 0 || c >= game.puzzle.width)
+            return -1;
+        return game.puzzle.cellSlot[r * game.puzzle.width + c];
+    }
+    function preview() {
+        return puzzleShell.svgPreview(`
+      <rect x="8" y="16" width="50" height="26" rx="5" fill="#ef4444"/><rect x="33" y="16" width="25" height="26" rx="3" fill="#3b82f6"/>
+      <rect x="64" y="16" width="48" height="26" rx="5" fill="var(--key)" stroke="var(--line)" stroke-width="1.5"/>
+      <rect x="8" y="48" width="26" height="56" rx="5" fill="#3b82f6"/><rect x="8" y="76" width="26" height="28" rx="3" fill="#ef4444"/>
+      <rect x="40" y="48" width="72" height="26" rx="5" fill="#ef4444"/><rect x="76" y="48" width="36" height="26" rx="3" fill="#3b82f6"/>
+      <rect x="40" y="80" width="72" height="24" rx="5" fill="#3b82f6"/><rect x="76" y="80" width="36" height="24" rx="3" fill="#ef4444"/>
+      <g font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif">
+        <text x="20" y="34">+</text><text x="45" y="34">−</text>
+        <text x="21" y="66">−</text><text x="21" y="95">+</text>
+        <text x="58" y="66">+</text><text x="94" y="66">−</text>
+        <text x="58" y="97">−</text><text x="94" y="97">+</text>
+      </g>
+    `);
+    }
+    return puzzleShell.register({
+        id: 'magnets',
+        title: tx => tx.magnetsTitle,
+        intro: tx => tx.magnetsIntro,
+        rules: tx => [tx.magnetsRules1, tx.magnetsRules2, tx.magnetsRules3],
+        modeLabels: tx => [tx.magnetsModeA, tx.magnetsModeB],
+        preview,
+        resumable: () => !game.won && game.started,
+        getInfo: tx => {
+            const st = game.status;
+            return {
+                statLabel: tx.magnetsStat,
+                statValue: `${st.magnetCount}/${st.targetMagnets}`,
+                errorCount: st.errorCount,
+                progressDone: Math.min(st.magnetCount, st.targetMagnets),
+                progressTotal: st.targetMagnets,
+                title: tx.magnetsReady,
+                subtitle: tx.magnetsSub,
+                won: game.won,
+                canUndo: game.canUndo,
+                difficulty: game.puzzle.difficulty,
+                seed: game.puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            game = new Magnets.Game(diff, seed);
+            hoverSlot = hintSlot = -1;
+        },
+        reset: () => {
+            game.reset();
+            hoverSlot = hintSlot = -1;
+        },
+        undo: () => {
+            hintSlot = -1;
+            return game.undo();
+        },
+        hint: tx => {
+            const h = game.hint();
+            if (!h)
+                return null;
+            hintSlot = h.slotId;
+            hintAt = performance.now();
+            return tx.magnetsHintSet;
+        },
+        draw: (ctx, width, height, colors, now) => {
+            const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);
+            const { width: w, height: h, slots, rowPos, rowNeg, colPos, colNeg } = game.puzzle;
+            const st = game.status;
+            // Perimeter + / - counts
+            ctx.font = `700 ${Math.round(cell * 0.36)}px system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const drawClue = (txt, state, cx, cy, pos) => {
+                ctx.fillStyle = state === 2 ? '#ef4444' : state === 1 ? colors.muted : (pos ? '#e05252' : '#3b82f6');
+                ctx.globalAlpha = state === 1 ? 0.42 : 1;
+                ctx.fillText(txt, cx, cy);
+            };
+            for (let c = 0; c < w; c++) {
+                drawClue(`+${colPos[c]}`, st.colPosState[c], gx + (c + 0.5) * cell, oy + cell * 0.52, true);
+                drawClue(`−${colNeg[c]}`, st.colNegState[c], gx + (c + 0.5) * cell, gy + gh + cell * 0.48, false);
+            }
+            for (let r = 0; r < h; r++) {
+                drawClue(`+${rowPos[r]}`, st.rowPosState[r], ox + cell * 0.5, gy + (r + 0.5) * cell, true);
+                drawClue(`−${rowNeg[r]}`, st.rowNegState[r], gx + gw + cell * 0.5, gy + (r + 0.5) * cell, false);
+            }
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = colors.dark ? colors.key : colors.surface;
+            ctx.fillRect(gx, gy, gw, gh);
+            // Draw slots
+            for (const sl of slots) {
+                const m = game.marks[sl.id];
+                const ra = Math.floor(sl.a / w), ca = sl.a % w;
+                const rb = Math.floor(sl.b / w), cb = sl.b % w;
+                const x = gx + Math.min(ca, cb) * cell;
+                const y = gy + Math.min(ra, rb) * cell;
+                const sw = (Math.abs(ca - cb) + 1) * cell;
+                const sh = (Math.abs(ra - rb) + 1) * cell;
+                if (m === 1 || m === 2) {
+                    for (const cellIdx of [sl.a, sl.b]) {
+                        const cr = Math.floor(cellIdx / w), cc = cellIdx % w;
+                        const p = Magnets.poleAt(sl, m, cellIdx);
+                        const cx = gx + cc * cell;
+                        const cy = gy + cr * cell;
+                        ctx.fillStyle = p === 1
+                            ? (colors.dark ? '#992b2b' : '#ef4444')
+                            : (colors.dark ? '#1d4ed8' : '#3b82f6');
+                        ctx.fillRect(cx + 2, cy + 2, cell - 4, cell - 4);
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = `800 ${Math.round(cell * 0.52)}px system-ui, sans-serif`;
+                        ctx.fillText(p === 1 ? '+' : '−', cx + cell / 2, cy + cell / 2 + 1);
+                        if (st.cellError[cellIdx]) {
+                            ctx.strokeStyle = '#fbbf24';
+                            ctx.lineWidth = 3;
+                            ctx.strokeRect(cx + 3, cy + 3, cell - 6, cell - 6);
+                        }
+                    }
+                }
+                else if (m === 3) {
+                    ctx.fillStyle = colors.dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+                    ctx.fillRect(x + 2, y + 2, sw - 4, sh - 4);
+                    ctx.fillStyle = colors.muted;
+                    ctx.font = `700 ${Math.round(cell * 0.42)}px system-ui, sans-serif`;
+                    ctx.fillText('×', x + sw / 2, y + sh / 2 + 1);
+                }
+                else if (sl.id === hoverSlot && !game.won) {
+                    ctx.fillStyle = colors.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.045)';
+                    ctx.fillRect(x + 2, y + 2, sw - 4, sh - 4);
+                }
+                // Bold slot outline
+                ctx.strokeStyle = sl.id === hoverSlot && !game.won ? colors.accent : colors.ink;
+                ctx.lineWidth = sl.id === hoverSlot && !game.won ? 2.6 : 2;
+                ctx.strokeRect(x + 1, y + 1, sw - 2, sh - 2);
+            }
+            // Hint pulse
+            if (hintSlot >= 0 && now - hintAt < 6000) {
+                const sl = slots[hintSlot];
+                const ra = Math.floor(sl.a / w), ca = sl.a % w;
+                const rb = Math.floor(sl.b / w), cb = sl.b % w;
+                const x = gx + Math.min(ca, cb) * cell;
+                const y = gy + Math.min(ra, rb) * cell;
+                const sw = (Math.abs(ca - cb) + 1) * cell;
+                const sh = (Math.abs(ra - rb) + 1) * cell;
+                const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);
+                ctx.save();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 3.2 + pulse * 2;
+                ctx.strokeRect(x + 2, y + 2, sw - 4, sh - 4);
+                ctx.restore();
+            }
+        },
+        onPointerDown: (x, y, button, altMode, width, height) => {
+            if (game.won)
+                return false;
+            const sid = hitSlot(x, y, width, height);
+            if (sid < 0)
+                return false;
+            hintSlot = -1;
+            const useNeutral = button === 2 || altMode;
+            return useNeutral ? game.toggleNeutral(sid) : game.cycleSlot(sid);
+        },
+        onPointerMove: (x, y, _buttons, _altMode, width, height) => {
+            hoverSlot = hitSlot(x, y, width, height);
+            return false;
+        },
+        onPointerLeave: () => { hoverSlot = -1; },
+        clearTransient: () => { hoverSlot = -1; hintSlot = -1; },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    });
+}
+registerBundle('magnets', () => [magnetsGame()]);
+const rangeGame = () => {
+    const SAVE_KEY = 'puzzle.range.v1';
+    let puzzle = RangePuzzle.generate('easy');
+    let marks = new Array(puzzle.width * puzzle.height).fill(0);
+    let history = [];
+    let elapsed = 0;
+    let hintCell = -1;
+    let hintTimer = 0;
+    let dragMode = null;
+    let dragChanged = false;
+    let preDragSnap = null;
+    function loadSave() {
+        const raw = read(SAVE_KEY);
+        if (!isObject(raw) || !Array.isArray(raw.marks) || typeof raw.seed !== 'string')
+            return false;
+        const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
+            ? raw.difficulty : 'easy';
+        const p = RangePuzzle.generate(diff, raw.seed);
+        if (raw.marks.length !== p.width * p.height)
+            return false;
+        puzzle = p;
+        marks = raw.marks.map((v, i) => (p.clues[i] > 0 ? 0 : (v === 1 || v === 2 ? v : 0)));
+        history = [];
+        elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+        hintCell = -1;
+        return true;
+    }
+    function persist() {
+        save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, marks, elapsed });
+    }
+    function cellAt(x, y, w, h) {
+        const pad = 16;
+        const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
+        const ox = Math.floor((w - cell * puzzle.width) / 2);
+        const oy = Math.floor((h - cell * puzzle.height) / 2);
+        const c = Math.floor((x - ox) / cell);
+        const r = Math.floor((y - oy) / cell);
+        if (r < 0 || r >= puzzle.height || c < 0 || c >= puzzle.width)
+            return -1;
+        return r * puzzle.width + c;
+    }
+    const controller = {
+        id: 'range',
+        title: tx => tx.rangeTitle,
+        intro: tx => tx.rangeIntro,
+        rules: tx => [tx.rangeRules1, tx.rangeRules2, tx.rangeRules3],
+        modeLabels: tx => [tx.rangeModeA, tx.rangeModeB],
+        preview: () => puzzleShell.svgPreview(`
+      <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)"/>
+      <g stroke="var(--line)" stroke-width="1.5">
+        <line x1="34" y1="8" x2="34" y2="112"/><line x1="60" y1="8" x2="60" y2="112"/><line x1="86" y1="8" x2="86" y2="112"/>
+        <line x1="8" y1="34" x2="112" y2="34"/><line x1="8" y1="60" x2="112" y2="60"/><line x1="8" y1="86" x2="112" y2="86"/>
+      </g>
+      <rect x="35" y="9" width="24" height="24" rx="3" fill="#25323d"/>
+      <rect x="87" y="35" width="24" height="24" rx="3" fill="#25323d"/>
+      <rect x="9" y="61" width="24" height="24" rx="3" fill="#25323d"/>
+      <rect x="61" y="87" width="24" height="24" rx="3" fill="#25323d"/>
+      <g font-family="system-ui,sans-serif" font-weight="700" font-size="14" text-anchor="middle" fill="var(--ink)">
+        <text x="21" y="26">2</text>
+        <text x="73" y="52">4</text>
+        <text x="47" y="78">5</text>
+        <text x="99" y="104">2</text>
+      </g>
+    `),
+        resumable: () => {
+            if (loadSave())
+                return true;
+            puzzle = RangePuzzle.generate('easy');
+            marks = new Array(puzzle.width * puzzle.height).fill(0);
+            return false;
+        },
+        getInfo: tx => {
+            const v = RangePuzzle.validate(puzzle, marks);
+            return {
+                statLabel: tx.rangeStat,
+                statValue: `${v.satisfiedClues.length}/${v.totalClues}`,
+                errorCount: v.errorCount,
+                progressDone: v.satisfiedClues.length,
+                progressTotal: Math.max(1, v.totalClues),
+                title: v.solved ? tx.won : tx.rangeReady,
+                subtitle: v.solved ? tx.wonSub.replace('{time}', '') : tx.rangeSub,
+                won: v.solved,
+                canUndo: history.length > 0,
+                difficulty: puzzle.difficulty,
+                seed: puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            puzzle = RangePuzzle.generate(diff, seed);
+            marks = new Array(puzzle.width * puzzle.height).fill(0);
+            history = [];
+            elapsed = 0;
+            hintCell = -1;
+            persist();
+        },
+        reset: () => {
+            if (marks.every(m => m === 0))
+                return;
+            history.push(marks.slice());
+            marks = new Array(puzzle.width * puzzle.height).fill(0);
+            hintCell = -1;
+            persist();
+        },
+        undo: () => {
+            const prev = history.pop();
+            if (!prev)
+                return false;
+            marks = prev;
+            hintCell = -1;
+            persist();
+            return true;
+        },
+        hint: tx => {
+            const h = RangePuzzle.getHint(puzzle, marks);
+            if (!h)
+                return null;
+            hintCell = h.index;
+            hintTimer = performance.now() + 2600;
+            return h.value === 1 ? tx.rangeHintWall : tx.rangeHintWhite;
+        },
+        onPointerDown: (x, y, button, altMode, w, h) => {
+            const idx = cellAt(x, y, w, h);
+            if (idx < 0 || puzzle.clues[idx] > 0)
+                return false;
+            const isWhiteMode = button === 2 || (button === 0 && altMode);
+            const target = isWhiteMode ? 2 : 1;
+            const nextVal = marks[idx] === target ? 0 : target;
+            preDragSnap = marks.slice();
+            dragMode = nextVal;
+            dragChanged = true;
+            marks[idx] = nextVal;
+            hintCell = -1;
+            return true;
+        },
+        onPointerMove: (x, y, buttons, _altMode, w, h) => {
+            if (dragMode === null || buttons === 0)
+                return false;
+            const idx = cellAt(x, y, w, h);
+            if (idx < 0 || puzzle.clues[idx] > 0)
+                return false;
+            if (marks[idx] === dragMode)
+                return false;
+            marks[idx] = dragMode;
+            dragChanged = true;
+            return true;
+        },
+        onPointerUp: () => {
+            if (dragChanged && preDragSnap) {
+                history.push(preDragSnap);
+                if (history.length > 200)
+                    history.shift();
+                persist();
+            }
+            dragMode = null;
+            dragChanged = false;
+            preDragSnap = null;
+            return false;
+        },
+        onPointerLeave: () => {
+            if (dragChanged && preDragSnap) {
+                history.push(preDragSnap);
+                persist();
+            }
+            dragMode = null;
+            dragChanged = false;
+            preDragSnap = null;
+        },
+        draw: (ctx, w, h, colors, now) => {
+            const pad = 16;
+            const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
+            const bw = cell * puzzle.width;
+            const bh = cell * puzzle.height;
+            const ox = Math.floor((w - bw) / 2);
+            const oy = Math.floor((h - bh) / 2);
+            const v = RangePuzzle.validate(puzzle, marks);
+            const badWallSet = new Set(v.badWalls);
+            const badClueSet = new Set(v.badClues);
+            const satClueSet = new Set(v.satisfiedClues);
+            ctx.fillStyle = colors.surface;
+            ctx.fillRect(ox, oy, bw, bh);
+            for (let i = 0; i < puzzle.width * puzzle.height; i++) {
+                const r = Math.floor(i / puzzle.width);
+                const c = i % puzzle.width;
+                const x = ox + c * cell;
+                const y = oy + r * cell;
+                const m = marks[i];
+                const clue = puzzle.clues[i];
+                if (m === 1) {
+                    ctx.fillStyle = badWallSet.has(i) ? '#dc2626' : (colors.dark ? '#0f172a' : '#25323d');
+                    ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+                }
+                else if (m === 2) {
+                    ctx.fillStyle = colors.dark ? 'rgba(96,165,250,0.12)' : 'rgba(37,99,235,0.08)';
+                    ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+                    ctx.fillStyle = colors.muted;
+                    ctx.beginPath();
+                    ctx.arc(x + cell / 2, y + cell / 2, Math.max(2.5, cell * 0.08), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                if (clue > 0) {
+                    if (satClueSet.has(i)) {
+                        ctx.fillStyle = colors.dark ? 'rgba(52,211,153,0.14)' : 'rgba(22,163,74,0.10)';
+                        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+                    }
+                    else if (badClueSet.has(i)) {
+                        ctx.fillStyle = colors.dark ? 'rgba(239,68,68,0.2)' : 'rgba(220,38,38,0.12)';
+                        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+                    }
+                    ctx.fillStyle = badClueSet.has(i)
+                        ? '#ef4444'
+                        : satClueSet.has(i)
+                            ? (colors.dark ? '#34d399' : '#15803d')
+                            : colors.ink;
+                    ctx.font = `700 ${Math.round(cell * 0.44)}px system-ui, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(String(clue), x + cell / 2, y + cell / 2 + 1);
+                }
+                if (i === hintCell && now < hintTimer) {
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);
+                }
+            }
+            // Grid lines
+            ctx.strokeStyle = colors.line;
+            ctx.lineWidth = 1;
+            for (let r = 0; r <= puzzle.height; r++) {
+                ctx.beginPath();
+                ctx.moveTo(ox, oy + r * cell + 0.5);
+                ctx.lineTo(ox + bw, oy + r * cell + 0.5);
+                ctx.stroke();
+            }
+            for (let c = 0; c <= puzzle.width; c++) {
+                ctx.beginPath();
+                ctx.moveTo(ox + c * cell + 0.5, oy);
+                ctx.lineTo(ox + c * cell + 0.5, oy + bh);
+                ctx.stroke();
+            }
+            ctx.strokeStyle = colors.ink;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(ox, oy, bw, bh);
+        },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    };
+    return puzzleShell.register(controller);
+};
+registerBundle('range', () => [rangeGame()]);
+const fillingGame = () => {
+    const SAVE_KEY = 'puzzle.filling.v1';
+    const LIGHT_TINTS = [
+        'transparent',
+        'rgba(239,68,68,0.12)',
+        'rgba(245,158,11,0.14)',
+        'rgba(16,185,129,0.13)',
+        'rgba(59,130,246,0.13)',
+        'rgba(139,92,246,0.13)',
+        'rgba(236,72,153,0.13)',
+        'rgba(20,184,166,0.13)',
+    ];
+    const DARK_TINTS = [
+        'transparent',
+        'rgba(248,113,113,0.16)',
+        'rgba(251,191,36,0.16)',
+        'rgba(52,211,153,0.16)',
+        'rgba(96,165,250,0.16)',
+        'rgba(167,139,250,0.16)',
+        'rgba(244,114,182,0.16)',
+        'rgba(45,212,191,0.16)',
+    ];
+    let puzzle = Filling.generate('easy');
+    let values = puzzle.givens.slice();
+    let notes = new Array(puzzle.width * puzzle.height).fill(0);
+    let history = [];
+    let selected = -1;
+    let elapsed = 0;
+    let hintCell = -1;
+    let hintTimer = 0;
+    function initState() {
+        values = puzzle.givens.slice();
+        notes = new Array(puzzle.width * puzzle.height).fill(0);
+        history = [];
+        selected = values.findIndex(v => v === 0);
+        hintCell = -1;
+    }
+    function loadSave() {
+        const raw = read(SAVE_KEY);
+        if (!isObject(raw) || !Array.isArray(raw.values) || typeof raw.seed !== 'string')
+            return false;
+        const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
+            ? raw.difficulty : 'easy';
+        const p = Filling.generate(diff, raw.seed);
+        if (raw.values.length !== p.width * p.height)
+            return false;
+        puzzle = p;
+        values = raw.values.map((v, i) => (p.givens[i] > 0 ? p.givens[i] : (typeof v === 'number' && v >= 0 && v <= p.maxDigit ? v : 0)));
+        notes = Array.isArray(raw.notes) && raw.notes.length === p.width * p.height
+            ? raw.notes.map(v => Number(v) || 0)
+            : new Array(p.width * p.height).fill(0);
+        history = [];
+        selected = values.findIndex(v => v === 0);
+        elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+        hintCell = -1;
+        return true;
+    }
+    function persist() {
+        save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes, elapsed });
+    }
+    function cellAt(x, y, w, h) {
+        const pad = 16;
+        const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
+        const ox = Math.floor((w - cell * puzzle.width) / 2);
+        const oy = Math.floor((h - cell * puzzle.height) / 2);
+        const c = Math.floor((x - ox) / cell);
+        const r = Math.floor((y - oy) / cell);
+        if (r < 0 || r >= puzzle.height || c < 0 || c >= puzzle.width)
+            return -1;
+        return r * puzzle.width + c;
+    }
+    const controller = {
+        id: 'filling',
+        title: tx => tx.fillingTitle,
+        intro: tx => tx.fillingIntro,
+        rules: tx => [tx.fillingRules1, tx.fillingRules2, tx.fillingRules3],
+        modeLabels: tx => [tx.fillingModeA, tx.fillingModeB],
+        numberPad: () => puzzle.maxDigit,
+        preview: () => puzzleShell.svgPreview(`
+      <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)"/>
+      <rect x="9" y="9" width="50" height="50" fill="rgba(59,130,246,0.18)"/>
+      <rect x="61" y="9" width="50" height="24" fill="rgba(245,158,11,0.2)"/>
+      <rect x="61" y="35" width="50" height="50" fill="rgba(16,185,129,0.18)"/>
+      <rect x="9" y="61" width="50" height="50" fill="rgba(139,92,246,0.18)"/>
+      <g stroke="var(--line)" stroke-width="1.2">
+        <line x1="34" y1="8" x2="34" y2="112"/><line x1="86" y1="8" x2="86" y2="112"/>
+        <line x1="8" y1="34" x2="112" y2="34"/><line x1="8" y1="86" x2="112" y2="86"/>
+      </g>
+      <g stroke="var(--ink)" stroke-width="2.4" fill="none">
+        <line x1="60" y1="8" x2="60" y2="112"/>
+        <line x1="8" y1="60" x2="60" y2="60"/>
+        <line x1="60" y1="34" x2="112" y2="34"/>
+        <line x1="60" y1="86" x2="112" y2="86"/>
+      </g>
+      <g font-family="system-ui,sans-serif" font-weight="700" font-size="14" text-anchor="middle" fill="var(--ink)">
+        <text x="21" y="26">4</text><text x="47" y="52">4</text>
+        <text x="73" y="26">2</text><text x="99" y="26">2</text>
+        <text x="21" y="104">4</text><text x="73" y="78">4</text>
+        <text x="73" y="104">2</text>
+      </g>
+    `),
+        resumable: () => {
+            if (loadSave())
+                return true;
+            puzzle = Filling.generate('easy');
+            initState();
+            return false;
+        },
+        getInfo: tx => {
+            const v = Filling.validate(puzzle, values);
+            return {
+                statLabel: tx.fillingStat,
+                statValue: `${v.filledCount}/${v.totalCells}`,
+                errorCount: v.errorCount,
+                progressDone: v.filledCount,
+                progressTotal: v.totalCells,
+                title: v.solved ? tx.won : tx.fillingReady,
+                subtitle: v.solved ? tx.wonSub.replace('{time}', '') : tx.fillingSub,
+                won: v.solved,
+                canUndo: history.length > 0,
+                difficulty: puzzle.difficulty,
+                seed: puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            puzzle = Filling.generate(diff, seed);
+            initState();
+            elapsed = 0;
+            persist();
+        },
+        reset: () => {
+            history.push({ values: values.slice(), notes: notes.slice() });
+            values = puzzle.givens.slice();
+            notes = new Array(puzzle.width * puzzle.height).fill(0);
+            hintCell = -1;
+            persist();
+        },
+        undo: () => {
+            const prev = history.pop();
+            if (!prev)
+                return false;
+            values = prev.values;
+            notes = prev.notes;
+            hintCell = -1;
+            persist();
+            return true;
+        },
+        hint: tx => {
+            const h = Filling.getHint(puzzle, values);
+            if (!h)
+                return null;
+            selected = h.index;
+            hintCell = h.index;
+            hintTimer = performance.now() + 2600;
+            return h.fix ? tx.fillingHintFix : tx.fillingHintPlace.replace('{n}', String(h.value));
+        },
+        onPointerDown: (x, y, button, _altMode, w, h) => {
+            const idx = cellAt(x, y, w, h);
+            if (idx < 0)
+                return false;
+            selected = idx;
+            if (button === 2 && puzzle.givens[idx] === 0) {
+                if (values[idx] !== 0 || notes[idx] !== 0) {
+                    history.push({ values: values.slice(), notes: notes.slice() });
+                    values[idx] = 0;
+                    notes[idx] = 0;
+                    persist();
+                }
+            }
+            hintCell = -1;
+            return true;
+        },
+        onDigit: (digit, altMode) => {
+            if (selected < 0 || puzzle.givens[selected] > 0)
+                return false;
+            if (digit > puzzle.maxDigit)
+                return false;
+            history.push({ values: values.slice(), notes: notes.slice() });
+            if (history.length > 200)
+                history.shift();
+            if (digit === 0) {
+                values[selected] = 0;
+                notes[selected] = 0;
+            }
+            else if (altMode) {
+                values[selected] = 0;
+                notes[selected] = notes[selected] ^ (1 << digit);
+            }
+            else {
+                values[selected] = values[selected] === digit ? 0 : digit;
+                notes[selected] = 0;
+            }
+            hintCell = -1;
+            persist();
+            return true;
+        },
+        onArrow: (dr, dc) => {
+            if (selected < 0) {
+                selected = 0;
+                return true;
+            }
+            const r = (Math.floor(selected / puzzle.width) + dr + puzzle.height) % puzzle.height;
+            const c = (selected % puzzle.width + dc + puzzle.width) % puzzle.width;
+            selected = r * puzzle.width + c;
+            return true;
+        },
+        draw: (ctx, w, h, colors, now) => {
+            const pad = 16;
+            const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
+            const bw = cell * puzzle.width;
+            const bh = cell * puzzle.height;
+            const ox = Math.floor((w - bw) / 2);
+            const oy = Math.floor((h - bh) / 2);
+            const v = Filling.validate(puzzle, values);
+            const badSet = new Set(v.badCells);
+            const compSet = new Set(v.completeCells);
+            const tints = colors.dark ? DARK_TINTS : LIGHT_TINTS;
+            ctx.fillStyle = colors.surface;
+            ctx.fillRect(ox, oy, bw, bh);
+            for (let i = 0; i < puzzle.width * puzzle.height; i++) {
+                const r = Math.floor(i / puzzle.width);
+                const c = i % puzzle.width;
+                const x = ox + c * cell;
+                const y = oy + r * cell;
+                const val = values[i];
+                if (badSet.has(i)) {
+                    ctx.fillStyle = colors.dark ? 'rgba(239,68,68,0.28)' : 'rgba(239,68,68,0.16)';
+                    ctx.fillRect(x, y, cell, cell);
+                }
+                else if (compSet.has(i) && val > 0) {
+                    ctx.fillStyle = tints[val % tints.length];
+                    ctx.fillRect(x, y, cell, cell);
+                }
+                if (i === selected) {
+                    ctx.fillStyle = colors.dark ? 'rgba(96,165,250,0.22)' : 'rgba(37,99,235,0.14)';
+                    ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+                }
+                if (val > 0) {
+                    const isGiven = puzzle.givens[i] > 0;
+                    ctx.fillStyle = badSet.has(i)
+                        ? '#ef4444'
+                        : isGiven
+                            ? colors.ink
+                            : colors.accent;
+                    ctx.font = `${isGiven ? 800 : 600} ${Math.round(cell * 0.48)}px system-ui, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(String(val), x + cell / 2, y + cell / 2 + 1);
+                }
+                else if (notes[i] > 0) {
+                    ctx.fillStyle = colors.muted;
+                    ctx.font = `600 ${Math.max(9, Math.round(cell * 0.22))}px system-ui, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    for (let d = 1; d <= puzzle.maxDigit; d++) {
+                        if ((notes[i] & (1 << d)) === 0)
+                            continue;
+                        const gr = Math.floor((d - 1) / 3);
+                        const gc = (d - 1) % 3;
+                        ctx.fillText(String(d), x + cell * (0.22 + gc * 0.28), y + cell * (0.24 + gr * 0.26));
+                    }
+                }
+                if (i === hintCell && now < hintTimer) {
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);
+                }
+            }
+            // Thin grid lines
+            ctx.strokeStyle = colors.line;
+            ctx.lineWidth = 1;
+            for (let r = 0; r <= puzzle.height; r++) {
+                ctx.beginPath();
+                ctx.moveTo(ox, oy + r * cell + 0.5);
+                ctx.lineTo(ox + bw, oy + r * cell + 0.5);
+                ctx.stroke();
+            }
+            for (let c = 0; c <= puzzle.width; c++) {
+                ctx.beginPath();
+                ctx.moveTo(ox + c * cell + 0.5, oy);
+                ctx.lineTo(ox + c * cell + 0.5, oy + bh);
+                ctx.stroke();
+            }
+            // Bold borders between different filled digits
+            ctx.strokeStyle = colors.ink;
+            ctx.lineWidth = 2.4;
+            for (let r = 0; r < puzzle.height; r++) {
+                for (let c = 0; c < puzzle.width; c++) {
+                    const i = r * puzzle.width + c;
+                    const a = values[i];
+                    if (c + 1 < puzzle.width) {
+                        const b = values[i + 1];
+                        if (a > 0 && b > 0 && a !== b) {
+                            ctx.beginPath();
+                            ctx.moveTo(ox + (c + 1) * cell, oy + r * cell);
+                            ctx.lineTo(ox + (c + 1) * cell, oy + (r + 1) * cell);
+                            ctx.stroke();
+                        }
+                    }
+                    if (r + 1 < puzzle.height) {
+                        const b = values[i + puzzle.width];
+                        if (a > 0 && b > 0 && a !== b) {
+                            ctx.beginPath();
+                            ctx.moveTo(ox + c * cell, oy + (r + 1) * cell);
+                            ctx.lineTo(ox + (c + 1) * cell, oy + (r + 1) * cell);
+                            ctx.stroke();
+                        }
+                    }
+                }
+            }
+            if (selected >= 0) {
+                const sr = Math.floor(selected / puzzle.width);
+                const sc = selected % puzzle.width;
+                ctx.strokeStyle = colors.accent;
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(ox + sc * cell + 1.5, oy + sr * cell + 1.5, cell - 3, cell - 3);
+            }
+            ctx.strokeStyle = colors.ink;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(ox, oy, bw, bh);
+        },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    };
+    return puzzleShell.register(controller);
+};
+registerBundle('filling', () => [fillingGame()]);
+const undeadGame = () => {
+    const SAVE_KEY = 'puzzle.undead.v1';
+    let puzzle = Undead.generate('easy');
+    let values = new Array(puzzle.width * puzzle.height).fill(0);
+    let history = [];
+    let selected = -1;
+    let elapsed = 0;
+    let hintCell = -1;
+    let hintTimer = 0;
+    function firstSlot(p) {
+        return p.mirrors.findIndex(m => m === 0);
+    }
+    function loadSave() {
+        const raw = read(SAVE_KEY);
+        if (!isObject(raw) || !Array.isArray(raw.values) || typeof raw.seed !== 'string')
+            return false;
+        const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
+            ? raw.difficulty : 'easy';
+        const p = Undead.generate(diff, raw.seed);
+        if (raw.values.length !== p.width * p.height)
+            return false;
+        puzzle = p;
+        values = raw.values.map((v, i) => (p.mirrors[i] !== 0 ? 0 : (v === 1 || v === 2 || v === 3 ? v : 0)));
+        history = [];
+        selected = firstSlot(p);
+        elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+        hintCell = -1;
+        return true;
+    }
+    function persist() {
+        save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, elapsed });
+    }
+    function layout(w, h) {
+        const headerH = 30;
+        const availW = w - 16;
+        const availH = h - headerH - 12;
+        const cell = Math.floor(Math.min(availW / (puzzle.width + 1.6), availH / (puzzle.height + 1.6)));
+        const bw = cell * puzzle.width;
+        const bh = cell * puzzle.height;
+        const ox = Math.floor((w - bw) / 2);
+        const oy = Math.floor(headerH + (availH - bh) / 2);
+        return { cell, bw, bh, ox, oy, headerH };
+    }
+    function cellAt(x, y, w, h) {
+        const { cell, ox, oy } = layout(w, h);
+        const c = Math.floor((x - ox) / cell);
+        const r = Math.floor((y - oy) / cell);
+        if (r < 0 || r >= puzzle.height || c < 0 || c >= puzzle.width)
+            return -1;
+        return r * puzzle.width + c;
+    }
+    const MONSTER_LABELS = ['', 'G', 'V', 'Z'];
+    const controller = {
+        id: 'undead',
+        title: tx => tx.undeadTitle,
+        intro: tx => tx.undeadIntro,
+        rules: tx => [tx.undeadRules1, tx.undeadRules2, tx.undeadRules3],
+        modeLabels: tx => [tx.undeadModeA, tx.undeadModeB],
+        numberPad: () => 3,
+        preview: () => puzzleShell.svgPreview(`
+      <rect x="20" y="20" width="80" height="80" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.8"/>
+      <g stroke="var(--line)" stroke-width="1.2">
+        <line x1="47" y1="20" x2="47" y2="100"/><line x1="73" y1="20" x2="73" y2="100"/>
+        <line x1="20" y1="47" x2="100" y2="47"/><line x1="20" y1="73" x2="100" y2="73"/>
+      </g>
+      <g stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round">
+        <line x1="25" y1="42" x2="42" y2="25"/>
+        <line x1="78" y1="52" x2="95" y2="69"/>
+        <line x1="52" y1="95" x2="69" y2="78"/>
+      </g>
+      <g font-family="system-ui,sans-serif" font-weight="800" font-size="14" text-anchor="middle">
+        <text x="60" y="38" fill="#a78bfa">G</text>
+        <text x="33" y="65" fill="#f43f5e">V</text>
+        <text x="87" y="92" fill="#10b981">Z</text>
+      </g>
+      <g font-family="system-ui,sans-serif" font-weight="700" font-size="11" text-anchor="middle" fill="var(--muted)">
+        <text x="33" y="15">2</text><text x="60" y="15">1</text><text x="87" y="15">1</text>
+        <text x="12" y="37">1</text><text x="12" y="64">2</text><text x="12" y="90">1</text>
+        <text x="108" y="37">2</text><text x="108" y="64">1</text><text x="108" y="90">2</text>
+      </g>
+    `),
+        resumable: () => {
+            if (loadSave())
+                return true;
+            puzzle = Undead.generate('easy');
+            values = new Array(puzzle.width * puzzle.height).fill(0);
+            selected = firstSlot(puzzle);
+            return false;
+        },
+        getInfo: tx => {
+            const v = Undead.validate(puzzle, values);
+            return {
+                statLabel: tx.undeadStat,
+                statValue: `${v.placedCount}/${v.totalSlots}`,
+                errorCount: v.errorCount,
+                progressDone: v.placedCount,
+                progressTotal: Math.max(1, v.totalSlots),
+                title: v.solved ? tx.won : tx.undeadReady,
+                subtitle: v.solved ? tx.wonSub.replace('{time}', '') : tx.undeadSub,
+                won: v.solved,
+                canUndo: history.length > 0,
+                difficulty: puzzle.difficulty,
+                seed: puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            puzzle = Undead.generate(diff, seed);
+            values = new Array(puzzle.width * puzzle.height).fill(0);
+            history = [];
+            selected = firstSlot(puzzle);
+            elapsed = 0;
+            hintCell = -1;
+            persist();
+        },
+        reset: () => {
+            if (values.every(v => v === 0))
+                return;
+            history.push(values.slice());
+            values = new Array(puzzle.width * puzzle.height).fill(0);
+            hintCell = -1;
+            persist();
+        },
+        undo: () => {
+            const prev = history.pop();
+            if (!prev)
+                return false;
+            values = prev;
+            hintCell = -1;
+            persist();
+            return true;
+        },
+        hint: tx => {
+            const h = Undead.getHint(puzzle, values);
+            if (!h)
+                return null;
+            selected = h.index;
+            hintCell = h.index;
+            hintTimer = performance.now() + 2600;
+            return `${tx.undeadHintPlace} (${MONSTER_LABELS[h.value]})`;
+        },
+        onPointerDown: (x, y, button, altMode, w, h) => {
+            const idx = cellAt(x, y, w, h);
+            if (idx < 0 || puzzle.mirrors[idx] !== 0)
+                return false;
+            selected = idx;
+            const isClear = button === 2 || (button === 0 && altMode);
+            const next = isClear ? 0 : ((values[idx] + 1) % 4);
+            if (next === values[idx])
+                return true;
+            history.push(values.slice());
+            if (history.length > 200)
+                history.shift();
+            values[idx] = next;
+            hintCell = -1;
+            persist();
+            return true;
+        },
+        onDigit: (digit, _altMode) => {
+            if (selected < 0 || puzzle.mirrors[selected] !== 0)
+                return false;
+            if (digit < 0 || digit > 3)
+                return false;
+            const next = digit === 0 ? 0 : (values[selected] === digit ? 0 : digit);
+            history.push(values.slice());
+            if (history.length > 200)
+                history.shift();
+            values[selected] = next;
+            hintCell = -1;
+            persist();
+            return true;
+        },
+        onArrow: (dr, dc) => {
+            if (selected < 0) {
+                selected = firstSlot(puzzle);
+                return true;
+            }
+            let r = Math.floor(selected / puzzle.width);
+            let c = selected % puzzle.width;
+            for (let step = 0; step < puzzle.width * puzzle.height; step++) {
+                r = (r + dr + puzzle.height) % puzzle.height;
+                c = (c + dc + puzzle.width) % puzzle.width;
+                const ni = r * puzzle.width + c;
+                if (puzzle.mirrors[ni] === 0) {
+                    selected = ni;
+                    return true;
+                }
+            }
+            return false;
+        },
+        draw: (ctx, w, h, colors, now) => {
+            const { cell, bw, bh, ox, oy } = layout(w, h);
+            const v = Undead.validate(puzzle, values);
+            const mColors = colors.dark
+                ? ['', '#c084fc', '#fb7185', '#34d399']
+                : ['', '#7c3aed', '#e11d48', '#059669'];
+            const mBg = colors.dark
+                ? ['', 'rgba(192,132,252,0.16)', 'rgba(251,113,133,0.16)', 'rgba(52,211,153,0.16)']
+                : ['', 'rgba(124,58,237,0.10)', 'rgba(225,29,72,0.10)', 'rgba(5,150,105,0.10)'];
+            // Top totals legend: G / V / Z
+            ctx.font = '700 13px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const items = [
+                { label: 'G', cur: v.counts[0], tot: puzzle.totals[0], col: mColors[1] },
+                { label: 'V', cur: v.counts[1], tot: puzzle.totals[1], col: mColors[2] },
+                { label: 'Z', cur: v.counts[2], tot: puzzle.totals[2], col: mColors[3] },
+            ];
+            items.forEach((it, k) => {
+                const cx = w / 2 + (k - 1) * 92;
+                const over = it.cur > it.tot;
+                const done = it.cur === it.tot;
+                ctx.fillStyle = over ? '#ef4444' : done ? (colors.dark ? '#34d399' : '#15803d') : it.col;
+                ctx.fillText(`${it.label}: ${it.cur}/${it.tot}`, cx, 16);
+            });
+            // Board background
+            ctx.fillStyle = colors.surface;
+            ctx.fillRect(ox, oy, bw, bh);
+            for (let i = 0; i < puzzle.width * puzzle.height; i++) {
+                const r = Math.floor(i / puzzle.width);
+                const c = i % puzzle.width;
+                const x = ox + c * cell;
+                const y = oy + r * cell;
+                const mir = puzzle.mirrors[i];
+                if (mir !== 0) {
+                    ctx.fillStyle = colors.dark ? 'rgba(56,189,248,0.08)' : 'rgba(14,165,233,0.07)';
+                    ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+                    ctx.strokeStyle = colors.dark ? '#38bdf8' : '#0284c7';
+                    ctx.lineWidth = Math.max(3, cell * 0.08);
+                    ctx.lineCap = 'round';
+                    const m = cell * 0.2;
+                    ctx.beginPath();
+                    if (mir === 1) {
+                        ctx.moveTo(x + m, y + cell - m);
+                        ctx.lineTo(x + cell - m, y + m);
+                    }
+                    else {
+                        ctx.moveTo(x + m, y + m);
+                        ctx.lineTo(x + cell - m, y + cell - m);
+                    }
+                    ctx.stroke();
+                }
+                else {
+                    const mon = values[i];
+                    if (mon > 0) {
+                        ctx.fillStyle = mBg[mon];
+                        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+                        ctx.fillStyle = mColors[mon];
+                        ctx.font = `800 ${Math.round(cell * 0.46)}px system-ui, sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(MONSTER_LABELS[mon], x + cell / 2, y + cell / 2 + 1);
+                    }
+                    if (i === selected) {
+                        ctx.strokeStyle = colors.accent;
+                        ctx.lineWidth = 2.5;
+                        ctx.strokeRect(x + 2, y + 2, cell - 4, cell - 4);
+                    }
+                }
+                if (i === hintCell && now < hintTimer) {
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);
+                }
+            }
+            // Grid lines
+            ctx.strokeStyle = colors.line;
+            ctx.lineWidth = 1;
+            for (let r = 0; r <= puzzle.height; r++) {
+                ctx.beginPath();
+                ctx.moveTo(ox, oy + r * cell + 0.5);
+                ctx.lineTo(ox + bw, oy + r * cell + 0.5);
+                ctx.stroke();
+            }
+            for (let c = 0; c <= puzzle.width; c++) {
+                ctx.beginPath();
+                ctx.moveTo(ox + c * cell + 0.5, oy);
+                ctx.lineTo(ox + c * cell + 0.5, oy + bh);
+                ctx.stroke();
+            }
+            ctx.strokeStyle = colors.ink;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(ox, oy, bw, bh);
+            // Sightline perimeter numbers
+            const drawClue = (val, cx, cy, bad, ok) => {
+                ctx.fillStyle = bad
+                    ? '#ef4444'
+                    : ok
+                        ? (colors.dark ? '#34d399' : '#15803d')
+                        : colors.ink;
+                ctx.font = `700 ${Math.max(12, Math.round(cell * 0.34))}px system-ui, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(String(val), cx, cy);
+            };
+            const offset = Math.max(15, cell * 0.42);
+            const badTop = new Set(v.badTop);
+            const okTop = new Set(v.okTop);
+            const badRight = new Set(v.badRight);
+            const okRight = new Set(v.okRight);
+            const badBottom = new Set(v.badBottom);
+            const okBottom = new Set(v.okBottom);
+            const badLeft = new Set(v.badLeft);
+            const okLeft = new Set(v.okLeft);
+            for (let c = 0; c < puzzle.width; c++) {
+                drawClue(puzzle.top[c], ox + (c + 0.5) * cell, oy - offset, badTop.has(c), okTop.has(c));
+                drawClue(puzzle.bottom[c], ox + (c + 0.5) * cell, oy + bh + offset, badBottom.has(c), okBottom.has(c));
+            }
+            for (let r = 0; r < puzzle.height; r++) {
+                drawClue(puzzle.left[r], ox - offset, oy + (r + 0.5) * cell, badLeft.has(r), okLeft.has(r));
+                drawClue(puzzle.right[r], ox + bw + offset, oy + (r + 0.5) * cell, badRight.has(r), okRight.has(r));
+            }
+        },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    };
+    return puzzleShell.register(controller);
+};
+registerBundle('undead', () => [undeadGame()]);
 function minesGame() {
     const key = 'mines.v1';
     const prefsKey = 'mines.prefs.v1';

@@ -191,6 +191,48 @@ const BUNDLES = [
       'src/signpost-ui.ts',
     ],
   },
+  {
+    out: 'dist/games/net.js',
+    files: [
+      'src/net.ts',
+      'src/net-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/tracks.js',
+    files: [
+      'src/tracks.ts',
+      'src/tracks-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/magnets.js',
+    files: [
+      'src/magnets.ts',
+      'src/magnets-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/range.js',
+    files: [
+      'src/range.ts',
+      'src/range-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/filling.js',
+    files: [
+      'src/filling.ts',
+      'src/filling-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/undead.js',
+    files: [
+      'src/undead.ts',
+      'src/undead-ui.ts',
+    ],
+  },
 ];
 
 const compilerOptions = {

@@ -661,5 +661,162 @@ function createCatalog(): readonly GameEntry[] {
         </g>
       `),
     },
+    {
+      id: 'net',
+      view: 'puzzleView',
+      category: 'loops',
+      bundle: 'net',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/net.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '旋转管网', 'zh-TW': '旋轉管網', en: 'Net', ja: 'ネットワーク' },
+      resumable: () => hasSavedProgress('puzzle.net.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.history) && g.history.length > 0;
+      }),
+      preview: () => catalogSvgPreview(`
+        <path d="M40 0v120M80 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1"/>
+        <g stroke="var(--accent)" stroke-width="5" stroke-linecap="round" fill="none">
+          <path d="M60 60V20M60 60h40M60 60H20M60 60v40"/>
+          <path d="M20 60V20M100 60v40"/>
+        </g>
+        <rect x="50" y="50" width="20" height="20" rx="5" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+        <circle cx="20" cy="20" r="7" fill="var(--accent)"/>
+        <circle cx="60" cy="20" r="7" fill="var(--accent)"/>
+        <circle cx="60" cy="100" r="7" fill="var(--accent)"/>
+        <circle cx="100" cy="100" r="7" fill="var(--accent)"/>
+      `),
+    },
+    {
+      id: 'tracks',
+      view: 'puzzleView',
+      category: 'loops',
+      bundle: 'tracks',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/tracks.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '铁轨连线', 'zh-TW': '鐵軌連線', en: 'Tracks', ja: '線路パズル' },
+      resumable: () => hasSavedProgress('puzzle.tracks.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.edges) && g.edges.some(v => v === 1 || v === 2);
+      }),
+      preview: () => catalogSvgPreview(`
+        <path d="M20 20h80v80H20z M47 20v80M73 20v80M20 47h80M20 73h80" stroke="var(--line)" stroke-width="1.2" fill="none"/>
+        <path d="M6 33 H60 V60 H87 V87 H114" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+        <g font-size="11" font-weight="800" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="12" y="24">A</text><text x="108" y="102">B</text>
+        </g>
+        <g font-size="11" font-weight="700" text-anchor="middle" fill="var(--muted)" font-family="system-ui,sans-serif">
+          <text x="33" y="14">1</text><text x="60" y="14">2</text><text x="87" y="14">2</text>
+          <text x="110" y="37">2</text><text x="110" y="64">2</text><text x="110" y="90">1</text>
+        </g>
+      `),
+    },
+    {
+      id: 'magnets',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'magnets',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/magnets.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '正负磁铁', 'zh-TW': '正負磁鐵', en: 'Magnets', ja: 'マグネット' },
+      resumable: () => hasSavedProgress('puzzle.magnets.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.states) && g.states.some(v => v !== 0);
+      }),
+      preview: () => catalogSvgPreview(`
+        <rect x="12" y="18" width="44" height="24" rx="5" fill="#ef4444" opacity="0.85"/>
+        <rect x="56" y="18" width="44" height="24" rx="5" fill="#3b82f6" opacity="0.85"/>
+        <rect x="12" y="48" width="44" height="24" rx="5" fill="#3b82f6" opacity="0.85"/>
+        <rect x="56" y="48" width="44" height="24" rx="5" fill="#ef4444" opacity="0.85"/>
+        <rect x="12" y="78" width="88" height="24" rx="5" fill="var(--key)" stroke="var(--line)" stroke-width="1.5"/>
+        <g font-size="16" font-weight="800" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif">
+          <text x="34" y="35">+</text><text x="78" y="35">−</text>
+          <text x="34" y="65">−</text><text x="78" y="65">+</text>
+        </g>
+        <text x="56" y="95" font-size="13" font-weight="700" text-anchor="middle" fill="var(--muted)" font-family="system-ui,sans-serif">×</text>
+      `),
+    },
+    {
+      id: 'range',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'range',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/range.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '十字视野', 'zh-TW': '十字視野', en: 'Range', ja: 'くろます' },
+      resumable: () => hasSavedProgress('puzzle.range.v1', raw => Array.isArray(raw.marks) && raw.marks.some(v => v !== 0)),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)"/>
+        <g stroke="var(--line)" stroke-width="1.5">
+          <line x1="34" y1="8" x2="34" y2="112"/><line x1="60" y1="8" x2="60" y2="112"/><line x1="86" y1="8" x2="86" y2="112"/>
+          <line x1="8" y1="34" x2="112" y2="34"/><line x1="8" y1="60" x2="112" y2="60"/><line x1="8" y1="86" x2="112" y2="86"/>
+        </g>
+        <rect x="35" y="9" width="24" height="24" rx="3" fill="#25323d"/>
+        <rect x="87" y="35" width="24" height="24" rx="3" fill="#25323d"/>
+        <rect x="9" y="61" width="24" height="24" rx="3" fill="#25323d"/>
+        <rect x="61" y="87" width="24" height="24" rx="3" fill="#25323d"/>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="14" text-anchor="middle" fill="var(--ink)">
+          <text x="21" y="26">2</text><text x="73" y="52">4</text><text x="47" y="78">5</text><text x="99" y="104">2</text>
+        </g>
+      `),
+    },
+    {
+      id: 'filling',
+      view: 'puzzleView',
+      category: 'numbers',
+      bundle: 'filling',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/filling.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '连块填数', 'zh-TW': '連塊填數', en: 'Filling', ja: 'フィルオミノ' },
+      resumable: () => hasSavedProgress('puzzle.filling.v1', raw => Array.isArray(raw.values) && raw.values.some(v => typeof v === 'number' && v > 0)),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)"/>
+        <rect x="9" y="9" width="50" height="50" fill="rgba(59,130,246,0.18)"/>
+        <rect x="61" y="9" width="50" height="24" fill="rgba(245,158,11,0.2)"/>
+        <rect x="61" y="35" width="50" height="50" fill="rgba(16,185,129,0.18)"/>
+        <rect x="9" y="61" width="50" height="50" fill="rgba(139,92,246,0.18)"/>
+        <g stroke="var(--line)" stroke-width="1.2">
+          <line x1="34" y1="8" x2="34" y2="112"/><line x1="86" y1="8" x2="86" y2="112"/>
+          <line x1="8" y1="34" x2="112" y2="34"/><line x1="8" y1="86" x2="112" y2="86"/>
+        </g>
+        <g stroke="var(--ink)" stroke-width="2.4" fill="none">
+          <line x1="60" y1="8" x2="60" y2="112"/><line x1="8" y1="60" x2="60" y2="60"/>
+          <line x1="60" y1="34" x2="112" y2="34"/><line x1="60" y1="86" x2="112" y2="86"/>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="14" text-anchor="middle" fill="var(--ink)">
+          <text x="21" y="26">4</text><text x="47" y="52">4</text><text x="73" y="26">2</text><text x="99" y="26">2</text>
+          <text x="21" y="104">4</text><text x="73" y="78">4</text><text x="73" y="104">2</text>
+        </g>
+      `),
+    },
+    {
+      id: 'undead',
+      view: 'puzzleView',
+      category: 'mines',
+      bundle: 'undead',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/undead.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '镜中幽灵', 'zh-TW': '鏡中幽靈', en: 'Undead', ja: 'アンデッド' },
+      resumable: () => hasSavedProgress('puzzle.undead.v1', raw => Array.isArray(raw.values) && raw.values.some(v => typeof v === 'number' && v > 0)),
+      preview: () => catalogSvgPreview(`
+        <rect x="20" y="20" width="80" height="80" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.8"/>
+        <g stroke="var(--line)" stroke-width="1.2">
+          <line x1="47" y1="20" x2="47" y2="100"/><line x1="73" y1="20" x2="73" y2="100"/>
+          <line x1="20" y1="47" x2="100" y2="47"/><line x1="20" y1="73" x2="100" y2="73"/>
+        </g>
+        <g stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round">
+          <line x1="25" y1="42" x2="42" y2="25"/>
+          <line x1="78" y1="52" x2="95" y2="69"/>
+          <line x1="52" y1="95" x2="69" y2="78"/>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="800" font-size="14" text-anchor="middle">
+          <text x="60" y="38" fill="#a78bfa">G</text><text x="33" y="65" fill="#f43f5e">V</text><text x="87" y="92" fill="#10b981">Z</text>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="11" text-anchor="middle" fill="var(--muted)">
+          <text x="33" y="15">2</text><text x="60" y="15">1</text><text x="87" y="15">1</text>
+          <text x="12" y="37">1</text><text x="12" y="64">2</text><text x="12" y="90">1</text>
+          <text x="108" y="37">2</text><text x="108" y="64">1</text><text x="108" y="90">2</text>
+        </g>
+      `),
+    },
   ];
 }
