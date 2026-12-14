@@ -7,17 +7,23 @@ const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const rng = Object.create(Math);
 const M = vm.runInNewContext(js.split('const prefs =')[0] + '\nMines', { Math: rng });
 const base = new M.Game('normal').board;
-const nearby = base.cells.map(i => base.cells.filter(j => i !== j &&
-  Math.abs(i % 10 - j % 10) <= 1 && Math.abs(Math.floor(i / 10) - Math.floor(j / 10)) <= 1));
+function neighbors(cells, side) {
+  return cells.map(i => cells.filter(j => i !== j &&
+    Math.abs(i % side - j % side) <= 1 &&
+    Math.abs(Math.floor(i / side) - Math.floor(j / side)) <= 1));
+}
+const nearby = neighbors(base.cells, base.side);
 
 // Independent player. Only use numbers on the screen and the public mine total.
 function finish(game) {
+  const { cells, side, total } = game.board;
+  const adjacent = neighbors(cells, side);
   const known = new Set();
   while (!game.over) {
     const before = game.open.size + known.size;
     for (const i of [...game.open, -1]) {
-      const group = i < 0 ? base.cells : nearby[i];
-      const remaining = (i < 0 ? 16 : game.clue(i)) - group.filter(j => known.has(j)).length;
+      const group = i < 0 ? cells : adjacent[i];
+      const remaining = (i < 0 ? total : game.clue(i)) - group.filter(j => known.has(j)).length;
       const unknown = group.filter(j => !game.open.has(j) && !known.has(j));
       if (!remaining) {
         for (const j of unknown) if (!game.open.has(j)) game.reveal(j);
@@ -28,7 +34,7 @@ function finish(game) {
     assert.ok(game.open.size + known.size > before, 'a guess was required');
   }
   assert.ok(game.won);
-  assert.equal(game.flags.size, 16);
+  assert.equal(game.flags.size, total);
   for (const i of game.open) assert.ok(!game.layout.has(i));
 }
 
@@ -46,6 +52,36 @@ test('every first click opens a zero and permits a no-guess win, including fallb
     }
   }
   rng.random = Math.random;
+});
+
+test('all 15 size and difficulty combinations survive reload and can be solved in expert mode', () => {
+  let seed = 167;
+  rng.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2**32;
+  for (const side of [10, 16, 20, 24, 32]) {
+    for (const [level, density] of Object.entries({ easy: .12, medium: .16, hard: .20 })) {
+      const game = new M.Game('expert', side, level);
+      const first = side * side / 2 + side / 2;
+      game.reveal(first);
+      assert.equal(game.clue(first), 0);
+      assert.equal(game.board.cells.length, side * side);
+      assert.equal(game.layout.size, Math.round(side * side * density));
+      const saved = M.Game.restore(JSON.parse(JSON.stringify(game)));
+      assert.equal(saved.board.side, side);
+      assert.equal(saved.board.level, level);
+      assert.equal(saved.benchmark, game.benchmark);
+      assert.ok(saved.benchmark > 1);
+      finish(saved);
+    }
+  }
+  rng.random = Math.random;
+});
+
+test('3BV counts disconnected openings and isolated numbers only once', () => {
+  assert.equal(base.benchmark(new Set()), 1);
+  const wall = new Set(base.cells.filter(i => i % 10 === 5));
+  assert.equal(base.benchmark(wall), 2);
+  wall.delete(55);
+  assert.equal(base.benchmark(wall), 3);
 });
 
 function example(mode) {
@@ -134,6 +170,10 @@ test('restore preserves play and rejects corrupted saves', () => {
   game.flag([...game.layout][0]);
   const data = JSON.parse(JSON.stringify(game));
   assert.equal(JSON.stringify(M.Game.restore(data)), JSON.stringify(data));
+  const { side, level, ...legacy } = data;
+  assert.equal(JSON.stringify(M.Game.restore(legacy)), JSON.stringify(data));
+  assert.equal(M.Game.restore({ ...data, side: 11 }), undefined);
+  assert.equal(M.Game.restore({ ...data, level: 'unknown' }), undefined);
   assert.equal(M.Game.restore({ ...data, flags: [44] }), undefined);
   assert.equal(M.Game.restore({ ...data, layout: [101] }), undefined);
 });
