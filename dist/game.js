@@ -1761,6 +1761,7 @@ var Mines;
         flagCount = 0;
         hit = -1;
         guessed = false;
+        lastOpened = [];
         constructor(mode, side, level = 'medium') {
             this.mode = mode;
             const total = Mines.mineCount(side, level);
@@ -1859,10 +1860,13 @@ var Mines;
                 }
             }
             const queue = [];
+            this.lastOpened = [];
             for (const j of targets) {
                 if (!this.opened[j] && !this.flagged[j]) {
                     this.opened[j] = 1;
                     this.openCount++;
+                    if (this.lastOpened.length < 600)
+                        this.lastOpened.push(j);
                     if (this.clues[j] === 0)
                         queue.push(j);
                 }
@@ -1879,6 +1883,8 @@ var Mines;
                         if (!this.opened[j] && !this.flagged[j] && !this.mines[j]) {
                             this.opened[j] = 1;
                             this.openCount++;
+                            if (this.lastOpened.length < 600)
+                                this.lastOpened.push(j);
                             if (this.clues[j] === 0)
                                 queue.push(j);
                         }
@@ -6555,7 +6561,6 @@ function minesGame() {
     const viewport = get('#mineWindow');
     const canvas = get('#mineCanvas');
     const ctx = canvas.getContext('2d');
-    const tiles = [];
     const timer = get('#mines time');
     const progress = get('#mines progress');
     const text = () => mineText[document.documentElement.lang];
@@ -6572,7 +6577,6 @@ function minesGame() {
     const defaultMarking = () => tapFlag;
     const restored = isObject(saved) && Mines.Game.restore(saved.game);
     let game = restored || Mines.create('normal');
-    const isCanvasMode = () => game.board.side > Mines.maxNoGuessSide;
     let elapsed = restored && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
         ? Math.max(0, saved.elapsed) : 0;
     let last = performance.now();
@@ -6585,6 +6589,7 @@ function minesGame() {
     let zoomY;
     let canvasFrame = 0;
     let hoverTile = -1;
+    let showFocus = false;
     let tapTile = -1;
     let tapX = 0;
     let tapY = 0;
@@ -6597,11 +6602,9 @@ function minesGame() {
     let bothDragging = false;
     let dragX = 0;
     let dragY = 0;
-    const animOpen = new Set();
-    const animFlags = new Set();
-    let animOrigin = 0;
-    let animHit = false;
-    let animWin = false;
+    const animItems = new Map();
+    let shakeStart = 0;
+    let winStart = 0;
     let focus = restored && typeof saved.focus === 'number' && saved.focus >= 0 && saved.focus < game.cellCount
         ? saved.focus : restored ? restored.open.values().next().value ?? 0 : 0;
     const resumable = () => !game.over && !!(game.openCount || game.flagCount);
@@ -6630,14 +6633,18 @@ function minesGame() {
     });
     window.addEventListener('pagehide', () => { if (!root.hidden)
         persist(); });
+    function canAnimate() {
+        return animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
     function move(i, flag) {
         if (game.over || dialog.open || i < 0 || i >= game.cellCount)
             return;
         tick();
         focus = i;
+        const animate = canAnimate();
         const domGame = game instanceof Mines.Game ? game : undefined;
-        const prevOpen = animations && domGame ? new Set(domGame.open) : undefined;
-        const prevFlags = animations && domGame ? new Set(domGame.flags) : undefined;
+        const prevOpen = animate && domGame ? new Set(domGame.open) : undefined;
+        const prevFlagged = game.isFlag(i);
         const prevWon = game.won;
         const prevHit = game.hit;
         const before = game.openCount, flags = game.flagCount;
@@ -6645,19 +6652,34 @@ function minesGame() {
             game.flag(i);
         else
             game.reveal(i);
-        if (animations && domGame && prevOpen && prevFlags) {
-            animOrigin = i;
-            for (const cell of domGame.open)
-                if (!prevOpen.has(cell))
-                    animOpen.add(cell);
-            for (const cell of domGame.flags)
-                if (!prevFlags.has(cell))
-                    animFlags.add(cell);
-            animHit = prevHit < 0 && game.hit >= 0;
-            animWin = !prevWon && game.won;
-        }
-        else if (animations) {
-            animHit = prevHit < 0 && game.hit >= 0;
+        if (animate) {
+            const now = performance.now();
+            const { side } = game.board;
+            const ox = i % side, oy = Math.floor(i / side);
+            if (domGame && prevOpen) {
+                for (const cell of domGame.open) {
+                    if (!prevOpen.has(cell)) {
+                        const dist = Math.hypot((cell % side) - ox, Math.floor(cell / side) - oy);
+                        animItems.set(cell, { kind: 'reveal', start: now + Math.min(180, Math.round(dist * 16)), duration: 180 });
+                    }
+                }
+            }
+            else if (game instanceof Mines.LargeGame && game.lastOpened.length) {
+                for (const cell of game.lastOpened) {
+                    const dist = Math.hypot((cell % side) - ox, Math.floor(cell / side) - oy);
+                    animItems.set(cell, { kind: 'reveal', start: now + Math.min(180, Math.round(dist * 16)), duration: 180 });
+                }
+                game.lastOpened = [];
+            }
+            if (!prevFlagged && game.isFlag(i)) {
+                animItems.set(i, { kind: 'flag', start: now, duration: 200 });
+            }
+            if (prevHit < 0 && game.hit >= 0) {
+                shakeStart = now;
+                animItems.set(game.hit, { kind: 'hit', start: now, duration: 240 });
+            }
+            if (!prevWon && game.won)
+                winStart = now;
         }
         if (game.hit >= 0)
             tone(135);
@@ -6684,10 +6706,7 @@ function minesGame() {
         return row * side + col;
     }
     function tileIndex(event) {
-        if (isCanvasMode())
-            return tileAtPoint(event.clientX, event.clientY);
-        const el = event.target instanceof Element ? event.target.closest('.mine-tile') : null;
-        return el && el.dataset.i !== undefined ? Number(el.dataset.i) : -1;
+        return tileAtPoint(event.clientX, event.clientY);
     }
     function resetMouseState() {
         leftDown = rightDown = bothDragging = false;
@@ -6734,7 +6753,7 @@ function minesGame() {
             dragY = event.clientY;
             return;
         }
-        if (isCanvasMode() && !root.hidden && !dialog.open) {
+        if (!root.hidden && !dialog.open) {
             const next = tileAtPoint(event.clientX, event.clientY);
             if (next !== hoverTile) {
                 hoverTile = next;
@@ -6771,6 +6790,7 @@ function minesGame() {
         if (pressedTile >= 0 && pressedButton === event.button) {
             suppressClickUntil = performance.now() + 120;
             if (tileIndex(event) === pressedTile) {
+                showFocus = false;
                 move(pressedTile, pressedButton === 2 ? !swapButtons : marking);
             }
         }
@@ -6802,17 +6822,10 @@ function minesGame() {
         panFrame = requestAnimationFrame(stepPan);
     }
     function moveFocus(dir) {
-        if (isCanvasMode())
-            return;
         const delta = { left: -1, right: 1, up: -game.board.side, down: game.board.side }[dir];
-        const next = (focus + delta + game.cellCount) % game.cellCount;
-        if (tiles[focus])
-            tiles[focus].tabIndex = -1;
-        focus = next;
-        if (tiles[next]) {
-            tiles[next].tabIndex = 0;
-            tiles[next].focus();
-        }
+        focus = (focus + delta + game.cellCount) % game.cellCount;
+        showFocus = true;
+        scheduleCanvas();
     }
     const keyToDir = {
         w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down',
@@ -6833,6 +6846,16 @@ function minesGame() {
         if (key === 'e') {
             event.preventDefault();
             applyZoom(targetZoom * 1.2);
+            return;
+        }
+        if (key === 'f') {
+            event.preventDefault();
+            move(focus, true);
+            return;
+        }
+        if ((key === 'enter' || key === ' ') && showFocus && event.target === board) {
+            event.preventDefault();
+            move(focus, marking);
             return;
         }
         const dir = keyToDir[key];
@@ -6858,30 +6881,14 @@ function minesGame() {
             heldDirs.delete(dir);
     });
     window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
-    function createTile(i) {
-        const tile = document.createElement('button');
-        tile.dataset.i = String(i);
-        tile.onclick = () => {
-            if (performance.now() < suppressClickUntil)
-                return;
-            move(i, marking);
-        };
-        tile.oncontextmenu = event => event.preventDefault();
-        tile.onkeydown = event => {
-            if (event.altKey || event.metaKey || event.ctrlKey)
-                return;
-            if (event.key.toLowerCase() === 'f') {
-                move(i, true);
-                event.preventDefault();
-            }
-        };
-        return tile;
-    }
     function reset(mode, side = game.board.side, level = game.board.level) {
         closeModal();
         game = Mines.create(mode, side, level);
         elapsed = focus = 0;
         hoverTile = -1;
+        showFocus = false;
+        animItems.clear();
+        shakeStart = winStart = 0;
         marking = defaultMarking();
         stopZoom();
         zoom = targetZoom = 1;
@@ -6987,13 +6994,13 @@ function minesGame() {
         if (!isDesktopLayout())
             return 1;
         const fit = Math.min(viewport.clientWidth || 320, viewport.clientHeight || 320) / (game.board.side * defaultTile);
-        return Math.min(1, Math.max(isCanvasMode() ? 0.12 : 0.35, fit));
+        return Math.min(1, Math.max(game.board.side > Mines.maxNoGuessSide ? 0.12 : 0.35, fit));
     }
     function maxZoom() {
         if (isDesktopLayout())
             return 3;
         const width = viewport.clientWidth || 320;
-        return Math.min(isCanvasMode() ? 80 : 6, Math.max(3, (game.board.side * 48) / width));
+        return Math.min(game.board.side > Mines.maxNoGuessSide ? 80 : 6, Math.max(3, (game.board.side * 48) / width));
     }
     function stopZoom() {
         if (zoomFrame) {
@@ -7026,8 +7033,7 @@ function minesGame() {
             viewport.scrollLeft = rx * board.offsetWidth - ox;
             viewport.scrollTop = ry * board.offsetHeight - oy;
         }
-        if (isCanvasMode())
-            scheduleCanvas();
+        scheduleCanvas();
     }
     function stepZoom(now) {
         const dt = Math.min(0.05, (now - zoomLast) / 1000);
@@ -7080,7 +7086,7 @@ function minesGame() {
             pinchDist = touchDist(event.touches[0], event.touches[1]);
             pinchZoom = zoom;
         }
-        else if (event.touches.length === 1 && isCanvasMode()) {
+        else if (event.touches.length === 1) {
             const t0 = event.touches[0];
             tapTile = tileAtPoint(t0.clientX, t0.clientY);
             tapX = t0.clientX;
@@ -7109,25 +7115,35 @@ function minesGame() {
         else if (tapTile >= 0 && event.touches.length === 0) {
             const i = tapTile;
             tapTile = -1;
-            if (performance.now() >= suppressClickUntil)
+            if (performance.now() >= suppressClickUntil) {
+                showFocus = false;
                 move(i, marking);
+            }
         }
     }, { passive: true });
     viewport.addEventListener('touchcancel', () => { pinchDist = 0; tapTile = -1; }, { passive: true });
-    viewport.addEventListener('scroll', () => { if (isCanvasMode())
-        scheduleCanvas(); }, { passive: true });
-    window.addEventListener('resize', () => { if (isCanvasMode() && !root.hidden)
+    viewport.addEventListener('scroll', () => scheduleCanvas(), { passive: true });
+    window.addEventListener('resize', () => { if (!root.hidden)
         scheduleCanvas(); });
     function scheduleCanvas() {
-        if (canvasFrame || !isCanvasMode())
+        if (canvasFrame || root.hidden)
             return;
-        canvasFrame = requestAnimationFrame(() => {
+        canvasFrame = requestAnimationFrame(now => {
             canvasFrame = 0;
-            drawCanvas();
+            drawCanvas(now);
         });
     }
-    function drawCanvas() {
-        if (!ctx || !isCanvasMode() || root.hidden)
+    function fillRounded(c, x, y, w, h, r) {
+        if (r <= 0.5) {
+            c.fillRect(x, y, w, h);
+            return;
+        }
+        c.beginPath();
+        c.roundRect(x, y, w, h, r);
+        c.fill();
+    }
+    function drawCanvas(now = performance.now()) {
+        if (!ctx || root.hidden)
             return;
         const w = viewport.clientWidth;
         const h = viewport.clientHeight;
@@ -7150,8 +7166,27 @@ function minesGame() {
         const { side } = game.board;
         if (!bRect.width)
             return;
+        const animate = canAnimate();
+        let shakeOffset = 0;
+        let needsMore = false;
+        if (animate && shakeStart > 0) {
+            const tShake = (now - shakeStart) / 280;
+            if (tShake < 1) {
+                shakeOffset = Math.sin(tShake * Math.PI * 5) * (1 - tShake) * 6;
+                needsMore = true;
+            }
+            else
+                shakeStart = 0;
+        }
+        else
+            shakeStart = 0;
+        const winElapsed = animate && winStart > 0 ? now - winStart : -1;
+        if (winElapsed >= 0 && winElapsed < 650)
+            needsMore = true;
+        else
+            winStart = 0;
         const pitch = bRect.width / side;
-        const ox = bRect.left - vRect.left;
+        const ox = bRect.left - vRect.left + shakeOffset;
         const oy = bRect.top - vRect.top;
         const c0 = Math.max(0, Math.floor(-ox / pitch));
         const c1 = Math.min(side - 1, Math.ceil((w - ox) / pitch));
@@ -7164,12 +7199,14 @@ function minesGame() {
         const cLine = style.getPropertyValue('--line').trim() || '#acc2b9';
         const cPink = style.getPropertyValue('--pink').trim() || '#ffe4db';
         const cRed = style.getPropertyValue('--red').trim() || '#d14e4a';
+        const cAccent = style.getPropertyValue('--accent').trim() || '#18765f';
         const cInk = style.getPropertyValue('--ink').trim() || '#1a3934';
         const dark = document.body.dataset.mode === 'dark';
         const numColors = dark
             ? ['', '#91caff', '#92edc3', '#ffa591', '#d8b6ff', '#ffbed4', '#7beaf5', cInk, cInk]
             : ['', '#2866bd', '#137750', '#c14730', '#7351b5', '#973750', '#04748b', cInk, cInk];
         const gap = pitch >= 10 ? 1 : 0;
+        const radius = pitch >= 14 ? Math.min(4, pitch * 0.09) : 0;
         const lost = game.hit >= 0;
         const bx = Math.max(0, ox), by = Math.max(0, oy);
         const bx2 = Math.min(w, ox + bRect.width), by2 = Math.min(h, oy + bRect.height);
@@ -7183,6 +7220,12 @@ function minesGame() {
         ctx.textBaseline = 'middle';
         const fontSize = Math.max(7, Math.floor(pitch * 0.52));
         ctx.font = '700 ' + fontSize + 'px "Segoe UI",system-ui,sans-serif';
+        for (const [k, item] of animItems) {
+            if (!animate || now >= item.start + item.duration)
+                animItems.delete(k);
+        }
+        if (animItems.size > 0)
+            needsMore = true;
         for (let r = r0; r <= r1; r++) {
             const y = oy + r * pitch;
             const row = r * side;
@@ -7194,6 +7237,43 @@ function minesGame() {
                 const mine = lost && game.isMine(i);
                 const wrong = lost && flag && !mine;
                 const size = Math.max(1, pitch - gap);
+                const cx = x + size / 2, cy = y + size / 2;
+                const anim = animate ? animItems.get(i) : undefined;
+                let tileScale = 1, tileAlpha = 1, iconScale = 1;
+                if (anim) {
+                    const p = Math.min(1, Math.max(0, (now - anim.start) / anim.duration));
+                    if (anim.kind === 'reveal') {
+                        if (now < anim.start) {
+                            // Still waiting for wave delay: draw covered tile before popping open.
+                            ctx.fillStyle = cMatch;
+                            fillRounded(ctx, x, y, size, size, radius);
+                            continue;
+                        }
+                        const ease = 1 - Math.pow(1 - p, 3);
+                        tileScale = 0.84 + 0.16 * ease;
+                        tileAlpha = 0.4 + 0.6 * ease;
+                    }
+                    else if (anim.kind === 'flag') {
+                        iconScale = p < 0.65 ? 0.35 + (p / 0.65) * 0.8 : 1.15 - ((p - 0.65) / 0.35) * 0.15;
+                    }
+                    else if (anim.kind === 'hit') {
+                        tileScale = p < 0.45 ? 0.84 + (p / 0.45) * 0.24 : 1.08 - ((p - 0.45) / 0.55) * 0.08;
+                    }
+                }
+                if (winElapsed >= 0 && flag) {
+                    const delay = Math.min(260, (r + c) * 12);
+                    const p = (winElapsed - delay) / 340;
+                    if (p > 0 && p < 1)
+                        iconScale = 1 + Math.sin(p * Math.PI) * 0.18;
+                }
+                const isCovered = !open && !mine && !wrong;
+                if (tileScale !== 1 || tileAlpha !== 1) {
+                    ctx.save();
+                    ctx.globalAlpha = tileAlpha;
+                    ctx.translate(cx, cy);
+                    ctx.scale(tileScale, tileScale);
+                    ctx.translate(-cx, -cy);
+                }
                 if (i === game.hit)
                     ctx.fillStyle = '#e45a45';
                 else if (wrong)
@@ -7202,54 +7282,95 @@ function minesGame() {
                     ctx.fillStyle = cSurface;
                 else
                     ctx.fillStyle = i === hoverTile && !game.over ? cSelected : cMatch;
-                ctx.fillRect(x, y, size, size);
-                if (pitch < 7)
-                    continue;
-                const cx = x + size / 2, cy = y + size / 2;
-                if (wrong) {
-                    const s = size * 0.24;
-                    ctx.strokeStyle = cRed;
-                    ctx.lineWidth = Math.max(1.5, size * 0.08);
-                    ctx.beginPath();
-                    ctx.moveTo(cx - s, cy - s);
-                    ctx.lineTo(cx + s, cy + s);
-                    ctx.moveTo(cx + s, cy - s);
-                    ctx.lineTo(cx - s, cy + s);
-                    ctx.stroke();
-                }
-                else if (flag) {
-                    const s = size * 0.28;
-                    ctx.strokeStyle = cInk;
-                    ctx.lineWidth = Math.max(1.4, size * 0.08);
-                    ctx.beginPath();
-                    ctx.moveTo(cx - s * 0.2, cy + s);
-                    ctx.lineTo(cx - s * 0.2, cy - s);
-                    ctx.moveTo(cx - s * 0.8, cy + s);
-                    ctx.lineTo(cx + s * 0.8, cy + s);
-                    ctx.stroke();
-                    ctx.fillStyle = '#f76145';
-                    ctx.beginPath();
-                    ctx.moveTo(cx - s * 0.1, cy - s);
-                    ctx.lineTo(cx + s, cy - s * 0.4);
-                    ctx.lineTo(cx - s * 0.1, cy + s * 0.2);
-                    ctx.closePath();
-                    ctx.fill();
-                }
-                else if (mine) {
-                    ctx.fillStyle = i === game.hit ? '#ffffff' : cInk;
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, size * 0.24, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-                else if (open) {
-                    const n = game.clue(i);
-                    if (n > 0) {
-                        ctx.fillStyle = numColors[n] || cInk;
-                        ctx.fillText(String(n), cx, cy + size * 0.03);
+                fillRounded(ctx, x, y, size, size, isCovered ? radius : 0);
+                if (pitch >= 7) {
+                    if (iconScale !== 1) {
+                        ctx.save();
+                        ctx.translate(cx, cy);
+                        ctx.scale(iconScale, iconScale);
+                        ctx.translate(-cx, -cy);
                     }
+                    if (wrong) {
+                        const s = size * 0.24;
+                        ctx.strokeStyle = cRed;
+                        ctx.lineWidth = Math.max(1.5, size * 0.08);
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(cx - s, cy - s);
+                        ctx.lineTo(cx + s, cy + s);
+                        ctx.moveTo(cx + s, cy - s);
+                        ctx.lineTo(cx - s, cy + s);
+                        ctx.stroke();
+                    }
+                    else if (flag) {
+                        const s = size * 0.28;
+                        ctx.strokeStyle = cInk;
+                        ctx.lineWidth = Math.max(1.5, size * 0.08);
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(cx - s * 0.2, cy + s);
+                        ctx.lineTo(cx - s * 0.2, cy - s);
+                        ctx.moveTo(cx - s * 0.85, cy + s);
+                        ctx.lineTo(cx + s * 0.85, cy + s);
+                        ctx.stroke();
+                        ctx.fillStyle = '#f76145';
+                        ctx.beginPath();
+                        ctx.moveTo(cx - s * 0.1, cy - s);
+                        ctx.lineTo(cx + s, cy - s * 0.42);
+                        ctx.lineTo(cx - s * 0.1, cy + s * 0.16);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                    else if (mine) {
+                        const mColor = i === game.hit ? '#ffffff' : cInk;
+                        const mr = size * 0.22;
+                        const spike = size * 0.32;
+                        ctx.strokeStyle = mColor;
+                        ctx.lineWidth = Math.max(1.4, size * 0.075);
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(cx - spike, cy);
+                        ctx.lineTo(cx + spike, cy);
+                        ctx.moveTo(cx, cy - spike);
+                        ctx.lineTo(cx, cy + spike);
+                        const ds = spike * 0.72;
+                        ctx.moveTo(cx - ds, cy - ds);
+                        ctx.lineTo(cx + ds, cy + ds);
+                        ctx.moveTo(cx + ds, cy - ds);
+                        ctx.lineTo(cx - ds, cy + ds);
+                        ctx.stroke();
+                        ctx.fillStyle = mColor;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, mr, 0, Math.PI * 2);
+                        ctx.fill();
+                        if (size >= 16) {
+                            ctx.fillStyle = i === game.hit ? '#e45a45' : cSurface;
+                            ctx.beginPath();
+                            ctx.arc(cx - mr * 0.35, cy - mr * 0.35, mr * 0.24, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                    else if (open) {
+                        const n = game.clue(i);
+                        if (n > 0) {
+                            ctx.fillStyle = numColors[n] || cInk;
+                            ctx.fillText(String(n), cx, cy + size * 0.03);
+                        }
+                    }
+                    if (iconScale !== 1)
+                        ctx.restore();
+                }
+                if (tileScale !== 1 || tileAlpha !== 1)
+                    ctx.restore();
+                if (showFocus && i === focus) {
+                    ctx.strokeStyle = cAccent;
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2));
                 }
             }
         }
+        if (needsMore)
+            scheduleCanvas();
     }
     function renderSettings(container) {
         const m = text();
@@ -7364,22 +7485,8 @@ function minesGame() {
     function render() {
         const m = text();
         const { side, level } = game.board;
-        const useCanvas = isCanvasMode();
         root.classList.toggle('no-anim', !animations);
-        board.classList.toggle('canvas-mode', useCanvas);
-        canvas.hidden = !useCanvas;
         board.style.setProperty('--side', String(side));
-        if (useCanvas) {
-            if (tiles.length) {
-                tiles.length = 0;
-                board.replaceChildren();
-            }
-        }
-        else if (game instanceof Mines.Game && tiles.length !== game.board.cells.length) {
-            tiles.length = 0;
-            tiles.push(...game.board.cells.map(createTile));
-            board.replaceChildren(...tiles);
-        }
         const colon = document.documentElement.lang === 'en' ? ': ' : '：';
         get('#mineSetup span').textContent = t.difficulty + colon + side + '×' + side + ' · ' + t[level];
         label('mineRestart', m.restart);
@@ -7420,62 +7527,7 @@ function minesGame() {
         button('mineFlag').setAttribute('aria-pressed', String(marking));
         button('mineDig').disabled = button('mineFlag').disabled = game.over;
         get('#mineNew span').textContent = t.newGame;
-        if (useCanvas) {
-            scheduleCanvas();
-        }
-        else {
-            tiles.forEach((tile, i) => {
-                const n = game.isOpen(i) ? game.clue(i) : undefined;
-                const flag = game.isFlag(i);
-                const mine = lost && game.isMine(i);
-                const wrong = lost && flag && !mine;
-                drawTile(tile, n, wrong ? 'cross' : flag ? 'pennant' : mine ? 'mineIcon' : undefined);
-                if (wrong || mine)
-                    tile.classList.remove('covered');
-                if (wrong)
-                    tile.classList.add('missed');
-                if (i === game.hit)
-                    tile.classList.add('hit');
-                if (animations && animOpen.has(i)) {
-                    const dist = Math.hypot((i % side) - (animOrigin % side), Math.floor(i / side) - Math.floor(animOrigin / side));
-                    tile.style.setProperty('--delay', Math.min(180, Math.round(dist * 16)) + 'ms');
-                    tile.classList.add('anim-reveal');
-                }
-                else if (animations && animFlags.has(i)) {
-                    tile.style.removeProperty('--delay');
-                    tile.classList.add('anim-flag');
-                }
-                else if (animations && animHit && i === game.hit) {
-                    tile.style.removeProperty('--delay');
-                    tile.classList.add('anim-hit');
-                }
-                else if (animations && animWin && flag) {
-                    const wave = Math.floor(i / side) + (i % side);
-                    tile.style.setProperty('--delay', Math.min(260, wave * 12) + 'ms');
-                    tile.classList.add('anim-win');
-                }
-                else {
-                    tile.style.removeProperty('--delay');
-                }
-                tile.disabled = game.over;
-                tile.tabIndex = i === focus ? 0 : -1;
-                const at = t.at.replace('{r}', String(Math.floor(i / side) + 1)).replace('{c}', String(i % side + 1));
-                const state = wrong ? m.wrong : flag ? m.marked : mine ? m.mine : n ?? m.closed;
-                tile.setAttribute('aria-label', at + ' · ' + state);
-            });
-        }
-        if (animations && animHit) {
-            board.classList.remove('anim-shake');
-            void board.offsetWidth;
-            board.classList.add('anim-shake');
-        }
-        else if (!lost) {
-            board.classList.remove('anim-shake');
-        }
-        animOpen.clear();
-        animFlags.clear();
-        animHit = false;
-        animWin = false;
+        scheduleCanvas();
     }
     function preview() {
         const sample = document.createElement('div');

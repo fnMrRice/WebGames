@@ -293,6 +293,7 @@ namespace Mines {
     flagCount = 0;
     hit = -1;
     guessed = false;
+    lastOpened: number[] = [];
 
     constructor(readonly mode: Mode, side: number, level: Difficulty = 'medium') {
       const total = mineCount(side, level);
@@ -383,10 +384,12 @@ namespace Mines {
         }
       }
       const queue: number[] = [];
+      this.lastOpened = [];
       for (const j of targets) {
         if (!this.opened[j] && !this.flagged[j]) {
           this.opened[j] = 1;
           this.openCount++;
+          if (this.lastOpened.length < 600) this.lastOpened.push(j);
           if (this.clues[j] === 0) queue.push(j);
         }
       }
@@ -402,6 +405,7 @@ namespace Mines {
             if (!this.opened[j] && !this.flagged[j] && !this.mines[j]) {
               this.opened[j] = 1;
               this.openCount++;
+              if (this.lastOpened.length < 600) this.lastOpened.push(j);
               if (this.clues[j] === 0) queue.push(j);
             }
           }
