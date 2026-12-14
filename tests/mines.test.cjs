@@ -97,6 +97,36 @@ test('the total can rule out a mine outside all visible clues', () => {
   assert.equal(M.withMine(game.layout, game.open, 99), null);
 });
 
+test('expert decisions agree with exhaustive enumeration of a 3×4 hidden corner', () => {
+  // The revealed neighbors of each isolated mine force these 12 positions.
+  const fixed = [0, 2, 4, 6, 8, 20, 22, 24, 26, 28, 40, 42];
+  const corner = [76, 77, 78, 79, 86, 87, 88, 89, 96, 97, 98, 99];
+  const open = new Set(M.cells.filter(i => !fixed.includes(i) && !corner.includes(i)));
+  const border = [...open].filter(i => nearby[i].some(j => corner.includes(j)));
+  const signature = layout => border.map(i => nearby[i].filter(j => layout.has(j)).length).join('');
+  const groups = new Map();
+  for (let mask = 0; mask < 2 ** corner.length; mask++) {
+    const mines = corner.filter((_, bit) => mask & (1 << bit));
+    if (mines.length !== 4) continue;
+    const layout = new Set([...fixed, ...mines]);
+    const key = signature(layout);
+    if (!groups.has(key)) groups.set(key, { layout, possible: new Set() });
+    for (const i of mines) groups.get(key).possible.add(i);
+  }
+  for (const [key, { layout, possible }] of groups) {
+    for (const i of corner) {
+      const witness = M.withMine(layout, open, i);
+      assert.equal(!!witness, possible.has(i), 'clues ' + key + ', target ' + i);
+      if (!witness) continue;
+      assert.ok(witness.has(i));
+      assert.equal(witness.size, 16);
+      assert.equal(signature(witness), key);
+      for (const j of fixed) assert.ok(witness.has(j));
+      for (const j of open) assert.ok(!witness.has(j));
+    }
+  }
+});
+
 test('restore preserves play and rejects corrupted saves', () => {
   const game = new M.Game('expert');
   game.reveal(44);
