@@ -9,15 +9,39 @@ type Hint = { i: number; n: Digit } & (
   | { type: 'trial'; rejected: Digit[] }
 );
 
-// The grid is row-major. Each bit from 1 to 9 represents one candidate.
-const Sudoku = (() => {
+function adjacentCells(i: number): number[] {
+  const neighbors: number[] = [];
+  if (i >= 9) neighbors.push(i - 9);
+  if (i < 72) neighbors.push(i + 9);
+  if (i % 9) neighbors.push(i - 1);
+  if (i % 9 !== 8) neighbors.push(i + 1);
+  return neighbors;
+}
+
+function connectedRegion(cells: readonly number[]): boolean {
+  if (cells.length !== 9) return false;
+  const pending = new Set(cells);
+  const stack = [cells[0]!];
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (pending.delete(i)) stack.push(...adjacentCells(i));
+  }
+  return pending.size === 0;
+}
+
+// Each digit in a region map is the zero-based region of one row-major cell.
+function createSudoku(regions?: string) {
   const indices = Array.from({ length: 81 }, (_, i) => i);
   const digits: readonly Digit[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const row = (i: number) => Math.floor(i / 9);
   const col = (i: number) => i % 9;
-  const box = (i: number) => Math.floor(row(i) / 3) * 3 + Math.floor(col(i) / 3);
+  if (regions !== undefined && !/^[0-8]{81}$/.test(regions)) throw new Error('Invalid region map');
+  const box = regions === undefined
+    ? (i: number) => Math.floor(row(i) / 3) * 3 + Math.floor(col(i) / 3)
+    : (i: number) => Number(regions[i]);
   const units = [row, col, box].flatMap(fn =>
     digits.map(n => indices.filter(i => fn(i) === n - 1)));
+  if (!units.slice(18).every(connectedRegion)) throw new Error('Expected nine connected regions of nine cells');
   const groups = indices.map(i => [row(i), 9 + col(i), 18 + box(i)] as const);
   const peers = indices.map(i =>
     [...new Set(groups[i]!.flatMap(g => units[g]!))].filter(j => i !== j));
@@ -33,7 +57,7 @@ const Sudoku = (() => {
   }
 
   // Stop at two solutions for uniqueness checks, or one for generation/proofs.
-  function search(values: Grid, limit = 2, random = false) {
+  function search(values: Grid, limit = 2, random = false, maxVisits = Infinity) {
     const grid = values.slice(), used = Array<number>(27).fill(0);
     let count = 0, solution: Digit[] | undefined;
     for (const i of indices) {
@@ -45,6 +69,7 @@ const Sudoku = (() => {
       }
     }
     function visit() {
+      if (--maxVisits < 0) throw new RangeError('Search budget exceeded');
       let index = -1, options: Digit[] | undefined;
       for (const i of indices) {
         if (grid[i]) continue;
@@ -122,4 +147,6 @@ const Sudoku = (() => {
   }
 
   return { shuffle, search, hint, candidates, candidateMask, peers, row, col, box, digits, bits };
-})();
+}
+
+const Sudoku = createSudoku();
