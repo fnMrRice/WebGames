@@ -7,7 +7,32 @@ const library = require('sudoku');
 const code = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const { Sudoku, Session, bank, difficultyOf, detectLanguage, messages } =
   vm.runInNewContext(code.split('const prefs =')[0] +
-    '\n({Sudoku, Session, bank, difficultyOf, detectLanguage, messages})');
+    '\n({Sudoku, Session, bank, difficultyOf, detectLanguage, messages})', { TextEncoder });
+
+test('numbered seeds round-trip every rating and grid, including old saves', () => {
+  for (const entry of bank) {
+    const game = new Session(entry);
+    assert.equal(Session.fromSeed(game.seed).entry, entry);
+    const old = JSON.parse(JSON.stringify(game));
+    delete old.seed;
+    assert.equal(Session.restore(old).seed, game.seed);
+  }
+});
+
+test('custom seeds reproduce clues, solution and difficulty independent of progress', () => {
+  assert.equal(Session.fromSeed('  '),undefined);
+  for (const seed of ['0','123456','山水🌱','S-480','winter 09']) {
+    const first = Session.fromSeed(seed);
+    first.input(1);
+    const restored = Session.restore(JSON.parse(JSON.stringify(first)));
+    assert.equal(restored.seed, seed);
+    const second = Session.fromSeed('  ' + seed + '  ');
+    assert.equal(first.entry,second.entry);
+    assert.deepEqual(first.solution,second.solution);
+    assert.deepEqual(second.step.values,first.clues);
+  }
+  assert.equal(Session.fromSeed('é').entry,Session.fromSeed('e\u0301').entry);
+});
 
 test('all rated puzzles are unique, solvable and consistent with the independent solver', () => {
   assert.ok(bank.length >= 3);

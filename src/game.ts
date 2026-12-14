@@ -140,8 +140,17 @@ function sudokuGame(): Game {
     const [,se,hd,rp] = game.entry;
     return 'SE ' + se.toFixed(1) + ' · HoDoKu ' + hd + ' · ratepuzzle ' + rp;
   }
+  function showSeed() {
+    const row = document.createElement('div');
+    row.className = 'current-seed';
+    const code = document.createElement('code');
+    code.textContent = game.seed;
+    row.append(t.currentSeed, code);
+    content.append(row);
+  }
   function chooseGame() {
     modal(t.newGame);
+    showSeed();
     const candidates = ([0,1,2] as const).map(i => Session.fresh(i, game.entry));
     const ratings = document.createElement('div');
     ratings.className = 'puzzle-options';
@@ -154,16 +163,26 @@ function sudokuGame(): Game {
     ratings.append(header);
     content.append(ratings);
     let next = candidates[level()]!;
-    const options = candidates.map(candidate => {
+    const visibleChoice = (i: number) => difficultyOf(next.entry) === i ? next : candidates[i]!;
+    const field = document.createElement('input');
+    field.id = 'seed';
+    field.type = 'text';
+    field.autocomplete = 'off';
+    field.spellcheck = false;
+    field.autocapitalize = 'off';
+    field.onfocus = () => field.select();
+    const options = candidates.map((_,i) => {
       const el = document.createElement('button');
-      el.onclick = () => selectPuzzle(candidate);
+      el.onclick = () => selectPuzzle(visibleChoice(i));
       ratings.append(el);
       return el;
     });
-    function selectPuzzle(puzzle: Session) {
+    function selectPuzzle(puzzle: Session, editing = false) {
       next = puzzle;
+      if (!editing) field.value = puzzle.seed;
+      field.placeholder = puzzle.seed;
       options.forEach((el, i) => {
-        const choice = candidates[i]!;
+        const choice = visibleChoice(i);
         const [,se,hd,rp] = choice.entry;
         el.setAttribute('aria-pressed', String(next === choice));
         el.replaceChildren();
@@ -175,18 +194,45 @@ function sudokuGame(): Game {
       });
     }
     selectPuzzle(next);
+    const seedRow = document.createElement('div');
+    seedRow.className = 'seed-row';
+    const caption = document.createElement('label');
+    caption.htmlFor = field.id;
+    caption.textContent = t.seed;
+    const shuffle = document.createElement('button');
+    shuffle.textContent = t.shuffle;
+    shuffle.onclick = () => {
+      const index = difficultyOf(next.entry);
+      for (const i of [0,1,2] as const) candidates[i] = Session.fresh(i, visibleChoice(i).entry);
+      selectPuzzle(candidates[index]!);
+    };
+    seedRow.append(caption, field, shuffle);
+    content.append(seedRow);
+    const help = document.createElement('small');
+    help.id = 'seed-help';
+    help.textContent = t.seedHelp;
+    field.setAttribute('aria-describedby', help.id);
+    content.append(help);
+    field.oninput = () => {
+      const entered = Session.fromSeed(field.value);
+      selectPuzzle(entered ?? candidates[difficultyOf(next.entry)]!, true);
+    };
     if (game.history.length && !game.won) paragraph(t.confirm);
-    action(t.start, () => {
+    const start = action(t.start, () => {
       game = next;
       suggestion = null;
       closeModal();
       render();
       persist();
     });
+    field.onkeydown = e => {
+      if (e.key === 'Enter' && !e.isComposing) start.click();
+    };
   }
   button('newGame').onclick = button('difficulty').onclick = chooseGame;
   button('ratings').onclick = () => {
     modal(t.ratings);
+    showSeed();
     paragraph(ratingText());
     paragraph(t.scoring);
   };

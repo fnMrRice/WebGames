@@ -8,6 +8,19 @@ interface Step {
 function difficultyOf(entry: Entry): Level {
   return entry[1] >= 4 || entry[2] >= 800 ? 2 : entry[1] >= 1.5 || entry[2] >= 300 ? 1 : 0;
 }
+
+// Numbered seeds address a bank row. Other strings use FNV-1a over UTF-8.
+// Neither the active difficulty nor the previous game participates in the lookup.
+function seededEntry(seed: string): Entry {
+  const numbered = /^S-(\d+)$/i.exec(seed);
+  const entry = numbered && bank[Number(numbered[1]) - 1];
+  if (entry) return entry;
+  let hash = 2166136261;
+  for (const byte of new TextEncoder().encode(seed)) {
+    hash = Math.imul(hash ^ byte, 16777619);
+  }
+  return bank[(hash >>> 0) % bank.length]!;
+}
 function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null;
 }
@@ -23,6 +36,7 @@ function validStep(data: unknown, clues: Grid): data is Step {
 
 class Session {
   readonly entry: Entry;
+  readonly seed: string;
   readonly clues: Grid;
   readonly solution: Digit[];
   step: Step;
@@ -31,8 +45,9 @@ class Session {
   started = false;
   pencil = false;
 
-  constructor(entry: Entry) {
+  constructor(entry: Entry, seed?: string) {
     this.entry = entry;
+    this.seed = seed ?? 'S-' + String(bank.indexOf(entry) + 1).padStart(3, '0');
     this.clues = Array.from(entry[0], n => Number(n) as Cell);
     const result = Sudoku.search(this.clues);
     if (result.count !== 1 || !result.solution) throw new Error('Invalid puzzle');
@@ -48,11 +63,18 @@ class Session {
     return new Session(choices[Math.floor(Math.random() * choices.length)]!);
   }
 
+  static fromSeed(raw: string): Session | undefined {
+    const seed = raw.trim().normalize('NFC');
+    if (!seed) return undefined;
+    return new Session(seededEntry(seed), seed);
+  }
+
   static restore(data: unknown) {
     if (!isObject(data)) return;
     const entry = bank.find(e => e[0] === data.id);
     if (!entry) return;
-    const session = new Session(entry);
+    const seeded = typeof data.seed === 'string' ? Session.fromSeed(data.seed) : undefined;
+    const session = seeded?.entry === entry ? seeded : new Session(entry);
     if (!validStep(data.step, session.clues) || !Array.isArray(data.history) ||
         !data.history.every((x: unknown) => validStep(x, session.clues))) return;
     session.step = data.step;
@@ -65,7 +87,7 @@ class Session {
 
   toJSON() {
     const { step, history, elapsed, started, pencil } = this;
-    return { id: this.entry[0], step, history, elapsed, started, pencil };
+    return { id: this.entry[0], seed: this.seed, step, history, elapsed, started, pencil };
   }
 
   get won() { return this.solution.every((n, i) => n === this.step.values[i]); }

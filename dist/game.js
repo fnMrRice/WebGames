@@ -597,6 +597,19 @@ const bank = [
 function difficultyOf(entry) {
     return entry[1] >= 4 || entry[2] >= 800 ? 2 : entry[1] >= 1.5 || entry[2] >= 300 ? 1 : 0;
 }
+// Numbered seeds address a bank row. Other strings use FNV-1a over UTF-8.
+// Neither the active difficulty nor the previous game participates in the lookup.
+function seededEntry(seed) {
+    const numbered = /^S-(\d+)$/i.exec(seed);
+    const entry = numbered && bank[Number(numbered[1]) - 1];
+    if (entry)
+        return entry;
+    let hash = 2166136261;
+    for (const byte of new TextEncoder().encode(seed)) {
+        hash = Math.imul(hash ^ byte, 16777619);
+    }
+    return bank[(hash >>> 0) % bank.length];
+}
 function isObject(x) {
     return typeof x === 'object' && x !== null;
 }
@@ -610,6 +623,7 @@ function validStep(data, clues) {
 }
 class Session {
     entry;
+    seed;
     clues;
     solution;
     step;
@@ -617,8 +631,9 @@ class Session {
     elapsed = 0;
     started = false;
     pencil = false;
-    constructor(entry) {
+    constructor(entry, seed) {
         this.entry = entry;
+        this.seed = seed ?? 'S-' + String(bank.indexOf(entry) + 1).padStart(3, '0');
         this.clues = Array.from(entry[0], n => Number(n));
         const result = Sudoku.search(this.clues);
         if (result.count !== 1 || !result.solution)
@@ -633,13 +648,20 @@ class Session {
         const choices = bank.filter(e => difficultyOf(e) === level && e !== current);
         return new Session(choices[Math.floor(Math.random() * choices.length)]);
     }
+    static fromSeed(raw) {
+        const seed = raw.trim().normalize('NFC');
+        if (!seed)
+            return undefined;
+        return new Session(seededEntry(seed), seed);
+    }
     static restore(data) {
         if (!isObject(data))
             return;
         const entry = bank.find(e => e[0] === data.id);
         if (!entry)
             return;
-        const session = new Session(entry);
+        const seeded = typeof data.seed === 'string' ? Session.fromSeed(data.seed) : undefined;
+        const session = seeded?.entry === entry ? seeded : new Session(entry);
         if (!validStep(data.step, session.clues) || !Array.isArray(data.history) ||
             !data.history.every((x) => validStep(x, session.clues)))
             return;
@@ -652,7 +674,7 @@ class Session {
     }
     toJSON() {
         const { step, history, elapsed, started, pencil } = this;
-        return { id: this.entry[0], step, history, elapsed, started, pencil };
+        return { id: this.entry[0], seed: this.seed, step, history, elapsed, started, pencil };
     }
     get won() { return this.solution.every((n, i) => n === this.step.values[i]); }
     input(n, applyHint = false) {
@@ -929,6 +951,8 @@ const english = {
     help: 'How to play', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
     difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
     ratings: 'Puzzle ratings', time: 'Time',
+    seed: 'Seed', currentSeed: 'Current seed', shuffle: 'Shuffle',
+    seedHelp: 'Enter a seed to match its puzzle and difficulty.',
     undo: 'Undo', erase: 'Erase', notes: 'Notes', hint: 'Hint', newGame: 'New game',
     pause: 'Pause', paused: 'Game paused', resume: 'Resume', close: 'Close', cancel: 'Cancel',
     start: 'Start game', confirm: 'Starting a new puzzle will replace your current progress.',
@@ -956,6 +980,8 @@ const messages = {
         help: '玩法说明', soundOn: '开启音效', soundOff: '关闭音效',
         difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
         ratings: '题目难度评分', time: '用时',
+        seed: '种子 Seed', currentSeed: '当前种子', shuffle: '换一组',
+        seedHelp: '输入相同种子可复现同一题，难度会自动匹配。',
         undo: '撤回', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新游戏',
         pause: '暂停', paused: '游戏已暂停', resume: '继续游戏', close: '关闭', cancel: '取消',
         start: '开始游戏', confirm: '开始新游戏将替换当前进度。',
@@ -981,6 +1007,8 @@ const messages = {
         help: '玩法說明', soundOn: '開啟音效', soundOff: '關閉音效',
         difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
         ratings: '題目難度評分', time: '用時',
+        seed: '種子 Seed', currentSeed: '目前種子', shuffle: '換一組',
+        seedHelp: '輸入相同種子可重現同一題，難度會自動配對。',
         undo: '復原', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新遊戲',
         pause: '暫停', paused: '遊戲已暫停', resume: '繼續遊戲', close: '關閉', cancel: '取消',
         start: '開始遊戲', confirm: '開始新遊戲將取代目前的進度。',
@@ -1006,6 +1034,8 @@ const messages = {
         help: '遊び方', soundOn: '音をオン', soundOff: '音をオフ',
         difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
         ratings: '問題の難易度評価', time: '時間',
+        seed: 'シード', currentSeed: '現在のシード', shuffle: '入れ替え',
+        seedHelp: '同じシードを入力すると同じ問題と難易度になります。',
         undo: '戻す', erase: '消す', notes: 'メモ', hint: 'ヒント', newGame: '新しいゲーム',
         pause: '一時停止', paused: '一時停止中', resume: '再開', close: '閉じる', cancel: 'キャンセル',
         start: '開始する', confirm: '新しいゲームを始めると、現在の進行状況は失われます。',
@@ -1797,8 +1827,17 @@ function sudokuGame() {
         const [, se, hd, rp] = game.entry;
         return 'SE ' + se.toFixed(1) + ' · HoDoKu ' + hd + ' · ratepuzzle ' + rp;
     }
+    function showSeed() {
+        const row = document.createElement('div');
+        row.className = 'current-seed';
+        const code = document.createElement('code');
+        code.textContent = game.seed;
+        row.append(t.currentSeed, code);
+        content.append(row);
+    }
     function chooseGame() {
         modal(t.newGame);
+        showSeed();
         const candidates = [0, 1, 2].map(i => Session.fresh(i, game.entry));
         const ratings = document.createElement('div');
         ratings.className = 'puzzle-options';
@@ -1811,16 +1850,27 @@ function sudokuGame() {
         ratings.append(header);
         content.append(ratings);
         let next = candidates[level()];
-        const options = candidates.map(candidate => {
+        const visibleChoice = (i) => difficultyOf(next.entry) === i ? next : candidates[i];
+        const field = document.createElement('input');
+        field.id = 'seed';
+        field.type = 'text';
+        field.autocomplete = 'off';
+        field.spellcheck = false;
+        field.autocapitalize = 'off';
+        field.onfocus = () => field.select();
+        const options = candidates.map((_, i) => {
             const el = document.createElement('button');
-            el.onclick = () => selectPuzzle(candidate);
+            el.onclick = () => selectPuzzle(visibleChoice(i));
             ratings.append(el);
             return el;
         });
-        function selectPuzzle(puzzle) {
+        function selectPuzzle(puzzle, editing = false) {
             next = puzzle;
+            if (!editing)
+                field.value = puzzle.seed;
+            field.placeholder = puzzle.seed;
             options.forEach((el, i) => {
-                const choice = candidates[i];
+                const choice = visibleChoice(i);
                 const [, se, hd, rp] = choice.entry;
                 el.setAttribute('aria-pressed', String(next === choice));
                 el.replaceChildren();
@@ -1832,19 +1882,48 @@ function sudokuGame() {
             });
         }
         selectPuzzle(next);
+        const seedRow = document.createElement('div');
+        seedRow.className = 'seed-row';
+        const caption = document.createElement('label');
+        caption.htmlFor = field.id;
+        caption.textContent = t.seed;
+        const shuffle = document.createElement('button');
+        shuffle.textContent = t.shuffle;
+        shuffle.onclick = () => {
+            const index = difficultyOf(next.entry);
+            for (const i of [0, 1, 2])
+                candidates[i] = Session.fresh(i, visibleChoice(i).entry);
+            selectPuzzle(candidates[index]);
+        };
+        seedRow.append(caption, field, shuffle);
+        content.append(seedRow);
+        const help = document.createElement('small');
+        help.id = 'seed-help';
+        help.textContent = t.seedHelp;
+        field.setAttribute('aria-describedby', help.id);
+        content.append(help);
+        field.oninput = () => {
+            const entered = Session.fromSeed(field.value);
+            selectPuzzle(entered ?? candidates[difficultyOf(next.entry)], true);
+        };
         if (game.history.length && !game.won)
             paragraph(t.confirm);
-        action(t.start, () => {
+        const start = action(t.start, () => {
             game = next;
             suggestion = null;
             closeModal();
             render();
             persist();
         });
+        field.onkeydown = e => {
+            if (e.key === 'Enter' && !e.isComposing)
+                start.click();
+        };
     }
     button('newGame').onclick = button('difficulty').onclick = chooseGame;
     button('ratings').onclick = () => {
         modal(t.ratings);
+        showSeed();
         paragraph(ratingText());
         paragraph(t.scoring);
     };
