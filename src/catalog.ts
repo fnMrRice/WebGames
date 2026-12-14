@@ -520,5 +520,146 @@ function createCatalog(): readonly GameEntry[] {
         <circle cx="45" cy="75" r="3.5" fill="var(--accent)"/><circle cx="15" cy="105" r="3.5" fill="var(--accent)"/>
       `),
     },
+    {
+      id: 'singles',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'singles',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/singles.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '数壹', 'zh-TW': '數壹', en: 'Singles', ja: 'ひとりにしてくれ' },
+      resumable: puzzleResumable('puzzle.singles.v1', 'marks'),
+      preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="30" height="30" fill="#25323d"/><rect x="60" y="30" width="30" height="30" fill="#25323d"/>
+        <rect x="30" y="90" width="30" height="30" fill="#25323d"/><rect x="90" y="60" width="30" height="30" fill="#25323d"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1.2"/>
+        <circle cx="45" cy="15" r="10" fill="none" stroke="var(--accent)" stroke-width="2"/>
+        <circle cx="15" cy="45" r="10" fill="none" stroke="var(--accent)" stroke-width="2"/>
+        <g font-size="15" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="45" y="21">2</text><text x="75" y="21">3</text><text x="105" y="21">1</text>
+          <text x="15" y="51">3</text><text x="45" y="51">1</text><text x="105" y="51">4</text>
+          <text x="15" y="81">1</text><text x="45" y="81">4</text><text x="75" y="81">2</text>
+          <text x="15" y="111">4</text><text x="75" y="111">1</text><text x="105" y="111">2</text>
+        </g>
+      `),
+    },
+    {
+      id: 'dominosa',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'dominosa',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/dominosa.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '多米诺', 'zh-TW': '多米諾', en: 'Dominosa', ja: 'ドミノ分割' },
+      resumable: () => hasSavedProgress('puzzle.dominosa.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.partner) && g.partner.some(v => typeof v === 'number' && v >= 0);
+      }),
+      preview: () => catalogSvgPreview(`
+        <rect x="6" y="10" width="50" height="28" rx="6" fill="var(--wash)" stroke="var(--accent)" stroke-width="2.2"/>
+        <rect x="64" y="10" width="50" height="28" rx="6" fill="var(--wash)" stroke="var(--accent)" stroke-width="2.2"/>
+        <rect x="6" y="46" width="28" height="64" rx="6" fill="var(--match)" stroke="var(--ink)" stroke-width="2"/>
+        <rect x="42" y="46" width="72" height="28" rx="6" fill="var(--wash)" stroke="var(--accent)" stroke-width="2.2"/>
+        <rect x="42" y="82" width="72" height="28" rx="6" fill="var(--match)" stroke="var(--ink)" stroke-width="2"/>
+        <g font-size="14" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="19" y="29">0</text><text x="43" y="29">1</text><text x="77" y="29">2</text><text x="101" y="29">2</text>
+          <text x="20" y="65">1</text><text x="20" y="99">3</text>
+          <text x="60" y="65">0</text><text x="96" y="65">3</text>
+          <text x="60" y="101">2</text><text x="96" y="101">1</text>
+        </g>
+      `),
+    },
+    {
+      id: 'flip',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'flip',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/flip.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '翻转熄灯', 'zh-TW': '翻轉熄燈', en: 'Flip', ja: 'フリップ' },
+      resumable: () => hasSavedProgress('puzzle.flip.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.history) && g.history.length > 0;
+      }),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="30" height="30" rx="6" fill="#f5b82e"/><rect x="45" y="8" width="30" height="30" rx="6" fill="#25323d"/><rect x="82" y="8" width="30" height="30" rx="6" fill="#f5b82e"/>
+        <rect x="8" y="45" width="30" height="30" rx="6" fill="#25323d"/><rect x="45" y="45" width="30" height="30" rx="6" fill="#f5b82e"/><rect x="82" y="45" width="30" height="30" rx="6" fill="#25323d"/>
+        <rect x="8" y="82" width="30" height="30" rx="6" fill="#f5b82e"/><rect x="45" y="82" width="30" height="30" rx="6" fill="#f5b82e"/><rect x="82" y="82" width="30" height="30" rx="6" fill="#25323d"/>
+      `),
+    },
+    {
+      id: 'stars',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'stars',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/stars.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '星辰战', 'zh-TW': '星辰戰', en: 'Stars', ja: 'スターバトル' },
+      resumable: puzzleResumable('puzzle.stars.v1', 'marks'),
+      preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="60" height="40" fill="rgba(59,130,246,0.28)"/>
+        <rect x="60" y="0" width="60" height="60" fill="rgba(16,185,129,0.26)"/>
+        <rect x="0" y="40" width="60" height="80" fill="rgba(245,158,11,0.24)"/>
+        <rect x="60" y="60" width="60" height="60" fill="rgba(168,85,247,0.26)"/>
+        <path d="M60 0v120M0 40h60M60 60h60" stroke="var(--ink)" stroke-width="2.6"/>
+        <polygon points="24,10 27,17 34,17 28,22 30,29 24,25 18,29 20,22 14,17 21,17" fill="#f5b82e" stroke="#b45309" stroke-width="1.2"/>
+        <polygon points="90,20 93,27 100,27 94,32 96,39 90,35 84,39 86,32 80,27 87,27" fill="#f5b82e" stroke="#b45309" stroke-width="1.2"/>
+        <polygon points="36,75 39,82 46,82 40,87 42,94 36,90 30,94 32,87 26,82 33,82" fill="#f5b82e" stroke="#b45309" stroke-width="1.2"/>
+        <polygon points="90,82 93,89 100,89 94,94 96,101 90,97 84,101 86,94 80,89 87,89" fill="#f5b82e" stroke="#b45309" stroke-width="1.2"/>
+      `),
+    },
+    {
+      id: 'galaxies',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'galaxies',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/galaxies.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '对称星系', 'zh-TW': '對稱星系', en: 'Galaxies', ja: '天体ショー' },
+      resumable: () => hasSavedProgress('puzzle.galaxies.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.edges) && g.edges.some(Boolean);
+      }),
+      preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="60" height="60" fill="var(--wash)" opacity="0.7"/>
+        <rect x="60" y="60" width="60" height="60" fill="var(--wash)" opacity="0.7"/>
+        <rect x="60" y="0" width="60" height="60" fill="var(--match)" opacity="0.5"/>
+        <rect x="0" y="60" width="60" height="60" fill="var(--match)" opacity="0.5"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1"/>
+        <path d="M60 0v120M0 60h120" stroke="var(--ink)" stroke-width="3"/>
+        <circle cx="30" cy="30" r="6.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.4"/>
+        <circle cx="90" cy="30" r="6.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.4"/>
+        <circle cx="30" cy="90" r="6.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.4"/>
+        <circle cx="90" cy="90" r="6.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.4"/>
+      `),
+    },
+    {
+      id: 'signpost',
+      view: 'puzzleView',
+      category: 'loops',
+      bundle: 'signpost',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/signpost.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '路标连号', 'zh-TW': '路標連號', en: 'Signpost', ja: 'サインポスト' },
+      resumable: () => hasSavedProgress('puzzle.signpost.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.next) && g.next.some(v => typeof v === 'number' && v >= 0);
+      }),
+      preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="40" height="40" fill="var(--wash)" opacity="0.8"/>
+        <rect x="40" y="0" width="40" height="40" fill="var(--wash)" opacity="0.6"/>
+        <rect x="80" y="40" width="40" height="40" fill="var(--wash)" opacity="0.6"/>
+        <rect x="80" y="80" width="40" height="40" fill="rgba(245,184,46,0.28)"/>
+        <path d="M40 0v120M80 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1.2"/>
+        <g font-size="14" font-weight="800" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="10" y="20">1</text><text x="50" y="20">2</text><text x="90" y="102">9</text>
+        </g>
+        <g stroke="var(--accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 30h14m-4-4 4 4-4 4"/>
+          <path d="M58 26l10 10m-5 0h5v-5"/>
+          <path d="M98 60v12m-4-4 4 4 4-4"/>
+        </g>
+      `),
+    },
   ];
 }

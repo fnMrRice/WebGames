@@ -149,6 +149,48 @@ const BUNDLES = [
       'src/islands-ui.ts',
     ],
   },
+  {
+    out: 'dist/games/singles.js',
+    files: [
+      'src/singles.ts',
+      'src/singles-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/dominosa.js',
+    files: [
+      'src/dominosa.ts',
+      'src/dominosa-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/flip.js',
+    files: [
+      'src/flip.ts',
+      'src/flip-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/stars.js',
+    files: [
+      'src/stars.ts',
+      'src/stars-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/galaxies.js',
+    files: [
+      'src/galaxies.ts',
+      'src/galaxies-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/signpost.js',
+    files: [
+      'src/signpost.ts',
+      'src/signpost-ui.ts',
+    ],
+  },
 ];
 
 const compilerOptions = {
