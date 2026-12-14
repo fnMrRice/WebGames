@@ -330,11 +330,6 @@ function minesGame(): Game {
     const width = viewport.clientWidth || 320;
     return Math.min(6, Math.max(3, (game.board.side * 48) / width));
   }
-  function defaultZoom() {
-    if (isDesktopLayout()) return 1.6;
-    const width = viewport.clientWidth || 320;
-    return Math.min(maxZoom(), Math.max(1.45, (game.board.side * 34) / width));
-  }
   function applyZoom(next: number, clientX?: number, clientY?: number) {
     const low = minZoom();
     const clamped = Math.min(maxZoom(), Math.max(low, next));
@@ -359,27 +354,7 @@ function minesGame(): Game {
       viewport.scrollLeft = rx * board.offsetWidth - ox;
       viewport.scrollTop = ry * board.offsetHeight - oy;
     }
-    renderZoom();
   }
-  button('mineZoom').onclick = () => {
-    if (isDesktopLayout()) {
-      if (Math.abs(zoom - 1) > 0.01) applyZoom(1);
-      else if (board.offsetWidth > viewport.clientWidth || board.offsetHeight > viewport.clientHeight) applyZoom(minZoom());
-      else applyZoom(defaultZoom());
-    } else if (zoom > 1) {
-      applyZoom(1);
-    } else {
-      zoom = defaultZoom();
-      board.classList.add('zoomed');
-      board.style.setProperty('--zoom', zoom.toFixed(4));
-      const { side } = game.board;
-      const pitch = board.offsetWidth / side;
-      const i = game.open.size || game.flags.size ? focus : Math.floor(side / 2) * (side + 1);
-      viewport.scrollTo((i % side + .5) * pitch - viewport.clientWidth / 2,
-        (Math.floor(i / side) + .5) * pitch - viewport.clientHeight / 2);
-      renderZoom();
-    }
-  };
   viewport.addEventListener('wheel', event => {
     if (dialog.open) return;
     event.preventDefault();
@@ -416,11 +391,6 @@ function minesGame(): Game {
   }, { passive: true });
   viewport.addEventListener('touchcancel', () => { pinchDist = 0; }, { passive: true });
 
-  function renderZoom() {
-    const zoomed = zoom > 1;
-    label('mineZoom', zoomed ? text().fit : text().zoom);
-    button('mineZoom').setAttribute('aria-pressed', String(zoomed));
-  }
   function renderSettings(container: HTMLElement) {
     const m = text();
     const box = document.createElement('div');
@@ -541,7 +511,6 @@ function minesGame(): Game {
     button('mineRating').title = m.rating;
     get('#mineOptions span').textContent = t.settings;
     label('mineOptions', m.settings);
-    renderZoom();
     const lost = game.hit >= 0;
     const expert = game.mode === 'expert';
     const remaining = game.board.total - game.flags.size;
