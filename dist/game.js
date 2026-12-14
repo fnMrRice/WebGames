@@ -9495,6 +9495,18 @@ function nonogramGames() {
         // Row & column clue numbers
         const monoFill = tk.dark ? tk.accent : tk.deep;
         const numFontSize = Math.max(9, Math.min(15, Math.floor(cell * 0.44)));
+        const drawStrike = (cx, cy, halfW, color) => {
+            ctx.save();
+            ctx.globalAlpha = 0.88;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = Math.max(1.6, numFontSize * 0.14);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(cx - halfW, cy);
+            ctx.lineTo(cx + halfW, cy);
+            ctx.stroke();
+            ctx.restore();
+        };
         // Column clues
         for (let c = 0; c < n; c++) {
             const clues = game.colClues[c];
@@ -9505,11 +9517,14 @@ function nonogramGames() {
             const badgeW = Math.min(cell - 4, Math.max(numFontSize + 5, slotH * 0.92));
             const badgeH = Math.min(slotH - 2, badgeW);
             if (clues.length === 0) {
-                ctx.globalAlpha = status.complete ? 0.35 : 0.7;
+                const cy = gridY - slotH / 2 - 2;
+                ctx.globalAlpha = status.complete ? 0.42 : 0.7;
                 ctx.fillStyle = tk.muted;
                 ctx.font = `600 ${numFontSize}px "Segoe UI", system-ui, sans-serif`;
-                ctx.fillText('0', cx, gridY - slotH / 2 - 2);
+                ctx.fillText('0', cx, cy);
                 ctx.globalAlpha = 1;
+                if (status.complete)
+                    drawStrike(cx, cy, Math.max(5, numFontSize * 0.46), tk.muted);
             }
             else {
                 for (let k = 0; k < clues.length; k++) {
@@ -9517,20 +9532,30 @@ function nonogramGames() {
                     const idxFromBottom = clues.length - 1 - k;
                     const cy = gridY - 4 - idxFromBottom * slotH - slotH / 2;
                     const matched = status.complete || status.flags[k];
-                    ctx.globalAlpha = matched ? 0.32 : 1;
+                    const fontSize = Math.min(numFontSize, Math.floor(badgeH * 0.85));
+                    const textStr = String(clue.count);
+                    ctx.globalAlpha = matched ? 0.42 : 1;
+                    let strikeColor = tk.ink;
                     if (isColor) {
                         const hex = game.puzzle.palette[clue.color - 1].hex;
                         ctx.fillStyle = hex;
                         roundRectPath(cx - badgeW / 2, cy - badgeH / 2, badgeW, badgeH, 4);
                         ctx.fill();
-                        ctx.fillStyle = contrastInk(hex);
+                        strikeColor = contrastInk(hex);
+                        ctx.fillStyle = strikeColor;
                     }
                     else {
                         ctx.fillStyle = tk.ink;
                     }
-                    ctx.font = `700 ${Math.min(numFontSize, Math.floor(badgeH * 0.85))}px "Segoe UI", system-ui, sans-serif`;
-                    ctx.fillText(String(clue.count), cx, cy + 0.5);
+                    ctx.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+                    ctx.fillText(textStr, cx, cy + 0.5);
                     ctx.globalAlpha = 1;
+                    if (matched) {
+                        const halfW = isColor
+                            ? Math.max(5, badgeW * 0.42)
+                            : Math.max(5, Math.min(cell * 0.36, ctx.measureText(textStr).width * 0.65 + 2));
+                        drawStrike(cx, cy + 0.5, halfW, strikeColor);
+                    }
                 }
             }
         }
@@ -9544,11 +9569,14 @@ function nonogramGames() {
             const badgeH = Math.min(cell - 4, Math.max(numFontSize + 5, slotW * 0.92));
             const badgeW = Math.min(slotW - 2, badgeH);
             if (clues.length === 0) {
-                ctx.globalAlpha = status.complete ? 0.35 : 0.7;
+                const cx = gridX - slotW / 2 - 2;
+                ctx.globalAlpha = status.complete ? 0.42 : 0.7;
                 ctx.fillStyle = tk.muted;
                 ctx.font = `600 ${numFontSize}px "Segoe UI", system-ui, sans-serif`;
-                ctx.fillText('0', gridX - slotW / 2 - 2, cy + 0.5);
+                ctx.fillText('0', cx, cy + 0.5);
                 ctx.globalAlpha = 1;
+                if (status.complete)
+                    drawStrike(cx, cy + 0.5, Math.max(5, numFontSize * 0.46), tk.muted);
             }
             else {
                 for (let k = 0; k < clues.length; k++) {
@@ -9556,20 +9584,30 @@ function nonogramGames() {
                     const idxFromRight = clues.length - 1 - k;
                     const cx = gridX - 4 - idxFromRight * slotW - slotW / 2;
                     const matched = status.complete || status.flags[k];
-                    ctx.globalAlpha = matched ? 0.32 : 1;
+                    const fontSize = Math.min(numFontSize, Math.floor(badgeW * 0.85));
+                    const textStr = String(clue.count);
+                    ctx.globalAlpha = matched ? 0.42 : 1;
+                    let strikeColor = tk.ink;
                     if (isColor) {
                         const hex = game.puzzle.palette[clue.color - 1].hex;
                         ctx.fillStyle = hex;
                         roundRectPath(cx - badgeW / 2, cy - badgeH / 2, badgeW, badgeH, 4);
                         ctx.fill();
-                        ctx.fillStyle = contrastInk(hex);
+                        strikeColor = contrastInk(hex);
+                        ctx.fillStyle = strikeColor;
                     }
                     else {
                         ctx.fillStyle = tk.ink;
                     }
-                    ctx.font = `700 ${Math.min(numFontSize, Math.floor(badgeW * 0.85))}px "Segoe UI", system-ui, sans-serif`;
-                    ctx.fillText(String(clue.count), cx, cy + 0.5);
+                    ctx.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+                    ctx.fillText(textStr, cx, cy + 0.5);
                     ctx.globalAlpha = 1;
+                    if (matched) {
+                        const halfW = isColor
+                            ? Math.max(5, badgeW * 0.42)
+                            : Math.max(5, Math.min(slotW * 0.44, ctx.measureText(textStr).width * 0.65 + 2));
+                        drawStrike(cx, cy + 0.5, halfW, strikeColor);
+                    }
                 }
             }
         }
