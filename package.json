@@ -1,0 +1,15 @@
+{
+  "name": "mountain-sudoku",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "sudoku": "0.0.4",
+    "typescript": "5.9.3"
+  }
+}

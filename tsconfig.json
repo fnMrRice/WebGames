@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "types": [],
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "none",
+    "outFile": "dist/game.js",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmitOnError": true
+  },
+  "files": ["src/sudoku.ts", "src/bank.ts", "src/i18n.ts", "src/landscape.ts", "src/game.ts"]
+}
