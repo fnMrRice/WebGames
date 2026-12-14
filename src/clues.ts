@@ -1,0 +1,614 @@
+// Clues: original pure-text logic deduction puzzle inspired by Zebra / Clues by Sam.
+// Uses exact 2^N bitmask enumeration (N <= 16) to guarantee 100% pure-logic solvability with zero guessing.
+
+namespace Clues {
+  export type Difficulty = PuzzleCore.Difficulty;
+
+  export type ClueKind =
+    | 'neigh_count'
+    | 'row_count'
+    | 'col_count'
+    | 'row_conn'
+    | 'col_conn'
+    | 'more_row'
+    | 'more_col'
+    | 'equal_row'
+    | 'equal_col'
+    | 'pair_same'
+    | 'pair_diff'
+    | 'corners_count'
+    | 'total_count'
+    | 'dir_above'
+    | 'dir_below'
+    | 'dir_left'
+    | 'dir_right';
+
+  export interface ClueSpec {
+    readonly kind: ClueKind;
+    readonly a: number; // target cell / row / col
+    readonly b: number; // secondary cell / row / col
+    readonly k: number; // count value if applicable
+  }
+
+  export interface CluesPuzzle {
+    readonly cols: number;
+    readonly rows: number;
+    readonly difficulty: Difficulty;
+    readonly seed: string;
+    readonly solutionMask: number; // bit i = 1 => Criminal, 0 => Innocent
+    readonly initialRevealed: readonly number[];
+    readonly clues: readonly ClueSpec[]; // one truthful clue per card
+  }
+
+  export interface ForcedDeduction {
+    readonly index: number;
+    readonly isCriminal: boolean;
+  }
+
+  const CONFIG: Record<Difficulty, {
+    cols: number; rows: number; preferHard: boolean;
+  }> = {
+    easy: { cols: 3, rows: 4, preferHard: false },
+    medium: { cols: 4, rows: 4, preferHard: false },
+    hard: { cols: 4, rows: 4, preferHard: true },
+  };
+
+  function popcount(x: number): number {
+    let v = x;
+    let c = 0;
+    while (v) { v &= v - 1; c++; }
+    return c;
+  }
+
+  function neighborsMask(cols: number, rows: number, idx: number): number {
+    const r = Math.floor(idx / cols);
+    const c = idx % cols;
+    let m = 0;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+          m |= 1 << (nr * cols + nc);
+        }
+      }
+    }
+    return m;
+  }
+
+  function rowMask(cols: number, r: number): number {
+    let m = 0;
+    for (let c = 0; c < cols; c++) m |= 1 << (r * cols + c);
+    return m;
+  }
+
+  function colMask(cols: number, rows: number, c: number): number {
+    let m = 0;
+    for (let r = 0; r < rows; r++) m |= 1 << (r * cols + c);
+    return m;
+  }
+
+  function dirMask(cols: number, rows: number, idx: number, dir: 'above' | 'below' | 'left' | 'right'): number {
+    const r = Math.floor(idx / cols);
+    const c = idx % cols;
+    let m = 0;
+    if (dir === 'above') { for (let rr = 0; rr < r; rr++) m |= 1 << (rr * cols + c); }
+    if (dir === 'below') { for (let rr = r + 1; rr < rows; rr++) m |= 1 << (rr * cols + c); }
+    if (dir === 'left') { for (let cc = 0; cc < c; cc++) m |= 1 << (r * cols + cc); }
+    if (dir === 'right') { for (let cc = c + 1; cc < cols; cc++) m |= 1 << (r * cols + cc); }
+    return m;
+  }
+
+  function isLineConnected(bits: number[]): boolean {
+    let seen = false;
+    let ended = false;
+    for (let i = 0; i < bits.length; i++) {
+      if (bits[i] === 1) {
+        if (ended) return false;
+        seen = true;
+      } else if (seen) {
+        ended = true;
+      }
+    }
+    return true;
+  }
+
+  export function evalClue(cols: number, rows: number, clue: ClueSpec, world: number): boolean {
+    switch (clue.kind) {
+      case 'neigh_count':
+        return popcount(world & neighborsMask(cols, rows, clue.a)) === clue.k;
+      case 'row_count':
+        return popcount(world & rowMask(cols, clue.a)) === clue.k;
+      case 'col_count':
+        return popcount(world & colMask(cols, rows, clue.a)) === clue.k;
+      case 'row_conn': {
+        const bits: number[] = [];
+        for (let c = 0; c < cols; c++) bits.push((world >>> (clue.a * cols + c)) & 1);
+        return isLineConnected(bits);
+      }
+      case 'col_conn': {
+        const bits: number[] = [];
+        for (let r = 0; r < rows; r++) bits.push((world >>> (r * cols + clue.a)) & 1);
+        return isLineConnected(bits);
+      }
+      case 'more_row':
+        return popcount(world & rowMask(cols, clue.a)) > popcount(world & rowMask(cols, clue.b));
+      case 'more_col':
+        return popcount(world & colMask(cols, rows, clue.a)) > popcount(world & colMask(cols, rows, clue.b));
+      case 'equal_row':
+        return popcount(world & rowMask(cols, clue.a)) === popcount(world & rowMask(cols, clue.b));
+      case 'equal_col':
+        return popcount(world & colMask(cols, rows, clue.a)) === popcount(world & colMask(cols, rows, clue.b));
+      case 'pair_same':
+        return ((world >>> clue.a) & 1) === ((world >>> clue.b) & 1);
+      case 'pair_diff':
+        return ((world >>> clue.a) & 1) !== ((world >>> clue.b) & 1);
+      case 'corners_count': {
+        const cm = (1 << 0) | (1 << (cols - 1)) | (1 << ((rows - 1) * cols)) | (1 << (rows * cols - 1));
+        return popcount(world & cm) === clue.k;
+      }
+      case 'total_count':
+        return popcount(world) === clue.k;
+      case 'dir_above':
+        return popcount(world & dirMask(cols, rows, clue.a, 'above')) === clue.k;
+      case 'dir_below':
+        return popcount(world & dirMask(cols, rows, clue.a, 'below')) === clue.k;
+      case 'dir_left':
+        return popcount(world & dirMask(cols, rows, clue.a, 'left')) === clue.k;
+      case 'dir_right':
+        return popcount(world & dirMask(cols, rows, clue.a, 'right')) === clue.k;
+    }
+  }
+
+  function makePredicate(cols: number, rows: number, clue: ClueSpec): (world: number) => boolean {
+    if (clue.kind === 'neigh_count') {
+      const m = neighborsMask(cols, rows, clue.a);
+      const k = clue.k;
+      return w => popcount(w & m) === k;
+    }
+    if (clue.kind === 'row_count') {
+      const m = rowMask(cols, clue.a);
+      const k = clue.k;
+      return w => popcount(w & m) === k;
+    }
+    if (clue.kind === 'col_count') {
+      const m = colMask(cols, rows, clue.a);
+      const k = clue.k;
+      return w => popcount(w & m) === k;
+    }
+    if (clue.kind === 'corners_count') {
+      const m = (1 << 0) | (1 << (cols - 1)) | (1 << ((rows - 1) * cols)) | (1 << (rows * cols - 1));
+      const k = clue.k;
+      return w => popcount(w & m) === k;
+    }
+    if (clue.kind === 'total_count') {
+      const k = clue.k;
+      return w => popcount(w) === k;
+    }
+    if (clue.kind === 'more_row') {
+      const ma = rowMask(cols, clue.a);
+      const mb = rowMask(cols, clue.b);
+      return w => popcount(w & ma) > popcount(w & mb);
+    }
+    if (clue.kind === 'more_col') {
+      const ma = colMask(cols, rows, clue.a);
+      const mb = colMask(cols, rows, clue.b);
+      return w => popcount(w & ma) > popcount(w & mb);
+    }
+    if (clue.kind === 'equal_row') {
+      const ma = rowMask(cols, clue.a);
+      const mb = rowMask(cols, clue.b);
+      return w => popcount(w & ma) === popcount(w & mb);
+    }
+    if (clue.kind === 'equal_col') {
+      const ma = colMask(cols, rows, clue.a);
+      const mb = colMask(cols, rows, clue.b);
+      return w => popcount(w & ma) === popcount(w & mb);
+    }
+    if (clue.kind === 'pair_same') {
+      const a = clue.a;
+      const b = clue.b;
+      return w => ((w >>> a) & 1) === ((w >>> b) & 1);
+    }
+    if (clue.kind === 'pair_diff') {
+      const a = clue.a;
+      const b = clue.b;
+      return w => ((w >>> a) & 1) !== ((w >>> b) & 1);
+    }
+    if (clue.kind === 'dir_above') {
+      const m = dirMask(cols, rows, clue.a, 'above');
+      const k = clue.k;
+      return w => popcount(w & m) === k;
+    }
+    if (clue.kind === 'dir_below') {
+      const m = dirMask(cols, rows, clue.a, 'below');
+      const k = clue.k;
+      return w => popcount(w & m) === k;
+    }
+    if (clue.kind === 'dir_left') {
+      const m = dirMask(cols, rows, clue.a, 'left');
+      const k = clue.k;
+      return w => popcount(w & m) === k;
+    }
+    if (clue.kind === 'dir_right') {
+      const m = dirMask(cols, rows, clue.a, 'right');
+      const k = clue.k;
+      return w => popcount(w & m) === k;
+    }
+    return w => evalClue(cols, rows, clue, w);
+  }
+
+  function buildCandidatePool(cols: number, rows: number, sol: number): ClueSpec[] {
+    const n = cols * rows;
+    const pool: ClueSpec[] = [];
+
+    for (let i = 0; i < n; i++) {
+      const k = popcount(sol & neighborsMask(cols, rows, i));
+      pool.push({ kind: 'neigh_count', a: i, b: 0, k });
+
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      if (r >= 2) pool.push({ kind: 'dir_above', a: i, b: 0, k: popcount(sol & dirMask(cols, rows, i, 'above')) });
+      if (rows - 1 - r >= 2) pool.push({ kind: 'dir_below', a: i, b: 0, k: popcount(sol & dirMask(cols, rows, i, 'below')) });
+      if (c >= 2) pool.push({ kind: 'dir_left', a: i, b: 0, k: popcount(sol & dirMask(cols, rows, i, 'left')) });
+      if (cols - 1 - c >= 2) pool.push({ kind: 'dir_right', a: i, b: 0, k: popcount(sol & dirMask(cols, rows, i, 'right')) });
+    }
+
+    for (let r = 0; r < rows; r++) {
+      const k = popcount(sol & rowMask(cols, r));
+      pool.push({ kind: 'row_count', a: r, b: 0, k });
+      if (k >= 2 && k < cols) {
+        const c: ClueSpec = { kind: 'row_conn', a: r, b: 0, k: 0 };
+        if (evalClue(cols, rows, c, sol)) pool.push(c);
+      }
+    }
+
+    for (let c = 0; c < cols; c++) {
+      const k = popcount(sol & colMask(cols, rows, c));
+      pool.push({ kind: 'col_count', a: c, b: 0, k });
+      if (k >= 2 && k < rows) {
+        const cl: ClueSpec = { kind: 'col_conn', a: c, b: 0, k: 0 };
+        if (evalClue(cols, rows, cl, sol)) pool.push(cl);
+      }
+    }
+
+    for (let r1 = 0; r1 < rows; r1++) {
+      for (let r2 = r1 + 1; r2 < rows; r2++) {
+        const k1 = popcount(sol & rowMask(cols, r1));
+        const k2 = popcount(sol & rowMask(cols, r2));
+        if (k1 > k2) pool.push({ kind: 'more_row', a: r1, b: r2, k: 0 });
+        else if (k2 > k1) pool.push({ kind: 'more_row', a: r2, b: r1, k: 0 });
+        else pool.push({ kind: 'equal_row', a: r1, b: r2, k: 0 });
+      }
+    }
+
+    for (let c1 = 0; c1 < cols; c1++) {
+      for (let c2 = c1 + 1; c2 < cols; c2++) {
+        const k1 = popcount(sol & colMask(cols, rows, c1));
+        const k2 = popcount(sol & colMask(cols, rows, c2));
+        if (k1 > k2) pool.push({ kind: 'more_col', a: c1, b: c2, k: 0 });
+        else if (k2 > k1) pool.push({ kind: 'more_col', a: c2, b: c1, k: 0 });
+        else pool.push({ kind: 'equal_col', a: c1, b: c2, k: 0 });
+      }
+    }
+
+    // Pairs (orthogonal or knight-step pairs so they feel cohesive)
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const same = ((sol >>> i) & 1) === ((sol >>> j) & 1);
+        pool.push({ kind: same ? 'pair_same' : 'pair_diff', a: i, b: j, k: 0 });
+      }
+    }
+
+    const cm = (1 << 0) | (1 << (cols - 1)) | (1 << ((rows - 1) * cols)) | (1 << (rows * cols - 1));
+    pool.push({ kind: 'corners_count', a: 0, b: 0, k: popcount(sol & cm) });
+    pool.push({ kind: 'total_count', a: 0, b: 0, k: popcount(sol) });
+
+    return pool;
+  }
+
+  function forcedFromWorlds(n: number, worlds: Int32Array, len: number, revealedMask: number): ForcedDeduction[] {
+    if (len === 0) return [];
+    const full = (1 << n) - 1;
+    let allOne = full;
+    let allZero = full;
+    for (let i = 0; i < len; i++) {
+      const w = worlds[i]!;
+      allOne &= w;
+      allZero &= (~w) & full;
+      if ((allOne | allZero) === 0) break;
+    }
+    const out: ForcedDeduction[] = [];
+    for (let i = 0; i < n; i++) {
+      const bit = 1 << i;
+      if (revealedMask & bit) continue;
+      if (allOne & bit) out.push({ index: i, isCriminal: true });
+      else if (allZero & bit) out.push({ index: i, isCriminal: false });
+    }
+    return out;
+  }
+
+  export function computeForced(puzzle: CluesPuzzle, revealed: readonly boolean[]): ForcedDeduction[] {
+    const n = puzzle.cols * puzzle.rows;
+    const totalWorlds = 1 << n;
+    let revealedMask = 0;
+    let knownOne = 0;
+    const preds: ((w: number) => boolean)[] = [];
+
+    for (let i = 0; i < n; i++) {
+      if (!revealed[i]) continue;
+      revealedMask |= 1 << i;
+      if ((puzzle.solutionMask >>> i) & 1) knownOne |= 1 << i;
+      preds.push(makePredicate(puzzle.cols, puzzle.rows, puzzle.clues[i]!));
+    }
+
+    const full = totalWorlds - 1;
+    let allOne = full;
+    let allZero = full;
+    let count = 0;
+
+    for (let w = 0; w < totalWorlds; w++) {
+      if ((w & revealedMask) !== knownOne) continue;
+      let ok = true;
+      for (let p = 0; p < preds.length; p++) {
+        if (!preds[p]!(w)) { ok = false; break; }
+      }
+      if (!ok) continue;
+      count++;
+      allOne &= w;
+      allZero &= (~w) & full;
+      if (((allOne | allZero) & ~revealedMask) === 0) break;
+    }
+
+    if (count === 0) return [];
+    const out: ForcedDeduction[] = [];
+    for (let i = 0; i < n; i++) {
+      const bit = 1 << i;
+      if (revealedMask & bit) continue;
+      if (allOne & bit) out.push({ index: i, isCriminal: true });
+      else if (allZero & bit) out.push({ index: i, isCriminal: false });
+    }
+    return out;
+  }
+
+  export function verifyNoGuess(puzzle: CluesPuzzle): boolean {
+    const n = puzzle.cols * puzzle.rows;
+    const rev = new Array<boolean>(n).fill(false);
+    for (const idx of puzzle.initialRevealed) rev[idx] = true;
+    let revCount = puzzle.initialRevealed.length;
+
+    while (revCount < n) {
+      const forced = computeForced(puzzle, rev);
+      if (forced.length === 0) return false;
+      for (const f of forced) {
+        const truth = ((puzzle.solutionMask >>> f.index) & 1) === 1;
+        if (f.isCriminal !== truth) return false;
+        if (!rev[f.index]) {
+          rev[f.index] = true;
+          revCount++;
+        }
+      }
+    }
+    return true;
+  }
+
+  function clueKey(c: ClueSpec): string {
+    return `${c.kind}:${c.a}:${c.b}:${c.k}`;
+  }
+
+  export function generate(difficulty: Difficulty, seed?: string): CluesPuzzle {
+    const actualSeed = seed || PuzzleCore.randomSeed();
+    const rng = PuzzleCore.createRng(`clues:${difficulty}:${actualSeed}`);
+    const cfg = CONFIG[difficulty];
+    const { cols, rows, preferHard } = cfg;
+    const n = cols * rows;
+    const totalWorlds = 1 << n;
+
+    for (let attempt = 0; attempt < 30; attempt++) {
+      // Balanced criminal count (between ~35% and ~65%)
+      let sol = 0;
+      const minCrim = Math.floor(n * 0.35);
+      const maxCrim = Math.ceil(n * 0.65);
+      for (let g = 0; g < 20; g++) {
+        let m = 0;
+        for (let i = 0; i < n; i++) if (rng() < 0.5) m |= 1 << i;
+        const pc = popcount(m);
+        if (pc >= minCrim && pc <= maxCrim) { sol = m; break; }
+      }
+
+      const startIdx = Math.floor(rng() * n);
+      let revealedMask = 1 << startIdx;
+      const revealedList: number[] = [startIdx];
+      const clues: (ClueSpec | null)[] = new Array(n).fill(null);
+      const usedKeys = new Set<string>();
+
+      // Maintain surviving worlds in a compact typed array
+      let worlds: Int32Array = new Int32Array(totalWorlds >>> 1);
+      let wLen = 0;
+      const startBit = (sol >>> startIdx) & 1;
+      for (let w = 0; w < totalWorlds; w++) {
+        if (((w >>> startIdx) & 1) === startBit) worlds[wLen++] = w;
+      }
+
+      const pool = PuzzleCore.shuffle(buildCandidatePool(cols, rows, sol), rng);
+      const poolPreds = pool.map(c => makePredicate(cols, rows, c));
+
+      let failed = false;
+      while (revealedList.length < n) {
+        // Check if any unrevealed card is already forced
+        const already = forcedFromWorlds(n, worlds, wLen, revealedMask);
+        if (already.length > 0) {
+          for (const f of already) {
+            if (!(revealedMask & (1 << f.index))) {
+              revealedMask |= 1 << f.index;
+              revealedList.push(f.index);
+            }
+          }
+          continue;
+        }
+
+        // Find a revealed card that has not yet been assigned a clue
+        const openSlots = revealedList.filter(idx => clues[idx] === null);
+        if (openSlots.length === 0) { failed = true; break; }
+        const speaker = openSlots[Math.floor(rng() * openSlots.length)]!;
+
+        // Sample up to 60 unused candidate clues and score them
+        let bestIdx = -1;
+        let bestScore = -1e9;
+        let bestFiltered: Int32Array | null = null;
+        let bestFilteredLen = 0;
+        let sampled = 0;
+        const startScan = Math.floor(rng() * pool.length);
+
+        for (let step = 0; step < pool.length && sampled < 80; step++) {
+          const pi = (startScan + step) % pool.length;
+          const cand = pool[pi]!;
+          const key = clueKey(cand);
+          if (usedKeys.has(key)) continue;
+          // Don't give trivial pair_same/pair_diff if BOTH are already revealed
+          if ((cand.kind === 'pair_same' || cand.kind === 'pair_diff')
+            && (revealedMask & (1 << cand.a)) && (revealedMask & (1 << cand.b))) continue;
+          sampled++;
+
+          const pred = poolPreds[pi]!;
+          const nextW = new Int32Array(wLen);
+          let nextLen = 0;
+          for (let i = 0; i < wLen; i++) {
+            const w = worlds[i]!;
+            if (pred(w)) nextW[nextLen++] = w;
+          }
+          if (nextLen === wLen || nextLen === 0) continue;
+
+          const forced = forcedFromWorlds(n, nextW, nextLen, revealedMask);
+          const fCount = forced.length;
+          const reduction = 1 - nextLen / wLen;
+
+          // Score: prefer clues that force 1..2 cards on hard, 1..4 on easy/medium
+          let score = 0;
+          if (fCount > 0) {
+            if (preferHard) {
+              score = 100 - Math.abs(fCount - 1) * 18 + reduction * 15;
+              if (cand.kind === 'more_row' || cand.kind === 'more_col' || cand.kind === 'equal_row'
+                || cand.kind === 'equal_col' || cand.kind === 'row_conn' || cand.kind === 'col_conn') {
+                score += 12;
+              }
+            } else {
+              score = 100 - Math.abs(fCount - 2) * 10 + reduction * 20;
+            }
+          } else {
+            // Even if it doesn't immediately force, strong reduction helps when combined with next clue
+            score = reduction * 40;
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = pi;
+            bestFiltered = nextW;
+            bestFilteredLen = nextLen;
+            if (fCount === 1 && preferHard && score > 105) break;
+          }
+        }
+
+        if (bestIdx < 0 || !bestFiltered) { failed = true; break; }
+        const chosen = pool[bestIdx]!;
+        clues[speaker] = chosen;
+        usedKeys.add(clueKey(chosen));
+        worlds = bestFiltered;
+        wLen = bestFilteredLen;
+      }
+
+      if (failed) continue;
+
+      // Fill any remaining unassigned cards with truthful unused clues
+      for (let i = 0; i < n; i++) {
+        if (clues[i] !== null) continue;
+        let picked: ClueSpec | null = null;
+        for (const cand of pool) {
+          const k = clueKey(cand);
+          if (!usedKeys.has(k)) {
+            picked = cand;
+            usedKeys.add(k);
+            break;
+          }
+        }
+        clues[i] = picked ?? { kind: 'neigh_count', a: i, b: 0, k: popcount(sol & neighborsMask(cols, rows, i)) };
+      }
+
+      const puzzle: CluesPuzzle = {
+        cols,
+        rows,
+        difficulty,
+        seed: actualSeed,
+        solutionMask: sol,
+        initialRevealed: [startIdx],
+        clues: clues as ClueSpec[],
+      };
+
+      if (verifyNoGuess(puzzle)) return puzzle;
+    }
+
+    // Ultra-safe deterministic fallback (pair chain from cell 0)
+    const sol = 0b010110100101 & ((1 << n) - 1);
+    const clues: ClueSpec[] = [];
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      const same = ((sol >>> i) & 1) === ((sol >>> next) & 1);
+      clues.push({ kind: same ? 'pair_same' : 'pair_diff', a: i, b: next, k: 0 });
+    }
+    return { cols, rows, difficulty, seed: actualSeed, solutionMask: sol, initialRevealed: [0], clues };
+  }
+
+  export function coordLabel(cols: number, idx: number): string {
+    const r = Math.floor(idx / cols);
+    const c = idx % cols;
+    return `${String.fromCharCode(65 + c)}${r + 1}`;
+  }
+
+  export function formatClue(
+    cols: number,
+    clue: ClueSpec,
+    tx: CluesMessages,
+  ): string {
+    const names = tx.names.split(',');
+    const nameOf = (idx: number) => `${names[idx % names.length]!} (${coordLabel(cols, idx)})`;
+    const colLetter = (c: number) => String.fromCharCode(65 + c);
+
+    switch (clue.kind) {
+      case 'neigh_count':
+        return tx.clueNeighCount.replace('{name}', nameOf(clue.a)).replace('{k}', String(clue.k));
+      case 'row_count':
+        return tx.clueRowCount.replace('{row}', String(clue.a + 1)).replace('{k}', String(clue.k));
+      case 'col_count':
+        return tx.clueColCount.replace('{col}', colLetter(clue.a)).replace('{k}', String(clue.k));
+      case 'row_conn':
+        return tx.clueRowConn.replace('{row}', String(clue.a + 1));
+      case 'col_conn':
+        return tx.clueColConn.replace('{col}', colLetter(clue.a));
+      case 'more_row':
+        return tx.clueMoreRow.replace('{a}', String(clue.a + 1)).replace('{b}', String(clue.b + 1));
+      case 'more_col':
+        return tx.clueMoreCol.replace('{a}', colLetter(clue.a)).replace('{b}', colLetter(clue.b));
+      case 'equal_row':
+        return tx.clueEqualRow.replace('{a}', String(clue.a + 1)).replace('{b}', String(clue.b + 1));
+      case 'equal_col':
+        return tx.clueEqualCol.replace('{a}', colLetter(clue.a)).replace('{b}', colLetter(clue.b));
+      case 'pair_same':
+        return tx.cluePairSame.replace('{a}', nameOf(clue.a)).replace('{b}', nameOf(clue.b));
+      case 'pair_diff':
+        return tx.cluePairDiff.replace('{a}', nameOf(clue.a)).replace('{b}', nameOf(clue.b));
+      case 'corners_count':
+        return tx.clueCornersCount.replace('{k}', String(clue.k));
+      case 'total_count':
+        return tx.clueTotalCount.replace('{k}', String(clue.k));
+      case 'dir_above':
+        return tx.clueDirAbove.replace('{name}', nameOf(clue.a)).replace('{k}', String(clue.k));
+      case 'dir_below':
+        return tx.clueDirBelow.replace('{name}', nameOf(clue.a)).replace('{k}', String(clue.k));
+      case 'dir_left':
+        return tx.clueDirLeft.replace('{name}', nameOf(clue.a)).replace('{k}', String(clue.k));
+      case 'dir_right':
+        return tx.clueDirRight.replace('{name}', nameOf(clue.a)).replace('{k}', String(clue.k));
+    }
+  }
+}

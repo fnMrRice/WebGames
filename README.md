@@ -34,6 +34,13 @@
 | 十字视野（Range） | `index.html#range` | 涂黑非相邻墙格，使每个数字等于十字方向可见白格总数 |
 | 连块填数（Filling） | `index.html#filling` | 填入数字使每个同数字连通区域面积恰好等于该数字 |
 | 镜中幽灵（Undead） | `index.html#undead` | 在 45° 斜镜网中放置幽灵/吸血鬼/僵尸满足四周反射视数 |
+| 等分栅栏（Palisade） | `index.html#palisade` | 沿格边筑墙把棋盘等分为固定面积区域并满足墙边数字 |
+| 解开缠结（Untangle） | `index.html#untangle` | 自由拖动平面图节点，消除全部线段交叉 |
+| 数和（Cross Sums） | `index.html#crosssums` | 经典数和（Kakuro），横纵连续白格填 1–9 无重复求和 |
+| 四色地图（Map） | `index.html#map` | 用四种颜色为不规则平面地图上色，相邻区域不同色 |
+| 色彩泛滥（Flood） | `index.html#flood` | 从左上角切换颜色同化邻块，在步数上限内统一全盘 |
+| 十五数码（Fifteen） | `index.html#fifteen` | 经典 3×3 / 4×4 / 5×5 滑块拼图，支持整排滑动与方向键 |
+| 证词推理（Clues） | `index.html#clues` | 原创纯文字逻辑推理游戏：依证词无猜查明每位嫌疑人身份 |
 
 语言默认按浏览器偏好依次匹配简体中文、繁體中文、英语、日语，无匹配时使用英语。语言、外观模式（浅色 / 深色 / 跟随系统 / 自定义多色）和主题色可在顶部切换。点击顶部喇叭或按 `M` 可静音或恢复音效，所有游戏共用这一设置。游戏进度和设置保存在当前浏览器的本地存储里。浏览器限制本地文件存储时，跨会话保存可能不可用。
 
@@ -305,7 +312,49 @@
 
 - **规则与操作**：在 45° 镜面网格中放置幽灵（G，仅镜中可见）、吸血鬼（V，仅直视可见）和僵尸（Z，皆可见），满足四周反射视线计数值与总数量限制。
 
-> 以上二十四款逻辑游戏共用通用操作栏，支持难度与种子复现、自动存档、进度条、暂停模糊与纠错优先智能提示，以及统一快捷键：`Z` 撤回、`H` 提示、`R` 重置、`Space` 暂停（填数类另支持 `1–9`、`Backspace`、方向键与 `N` 切换草稿）。
+## 等分栅栏（Palisade）
+
+等面积切分逻辑谜题，三档难度（简单 4×4 / 4 格、中等 5×4 / 4 格、困难 6×5 / 5 格），保证唯一解。
+
+- **规则与操作**：左键在格边筑墙、右键打叉标记连通，使每个区域面积完全相等并满足格内墙边数（含棋盘外框）。
+
+## 解开缠结（Untangle）
+
+平面图拓扑解谜，三档难度（简单 8 节点、中等 12 节点、困难 16 节点）。
+
+- **规则与操作**：自由拖拽顶点消除所有红色交叉线段；支持撤回与智能节点提示。
+
+## 数和（Cross Sums）
+
+经典斜线数和（Kakuro）填数谜题，三档难度（简单 5×5、中等 6×6、困难 7×7），保证唯一解。
+
+- **规则与操作**：在白格填入 1–9 且同一横段/纵段内不重复，满足黑格右上（横）与左下（纵）的和数提示；支持草稿模式与方向键。
+
+## 四色地图（Map）
+
+四色定理地图填色谜题，三档难度（简单 10 区、中等 16 区、困难 22 区）。
+
+- **规则与操作**：点击区域循环换色或用 `1–4` 键直接填色，使任意共享边界的相邻区域不同色。
+
+## 色彩泛滥（Flood）
+
+策略染色谜题，三档难度（简单 8×8 五色、中等 10×10 六色、困难 12×12 六色）。
+
+- **规则与操作**：点击棋盘颜色或按 `1–6` 从左上角向外同化，在步数上限内把全盘统一为同一颜色。
+
+## 十五数码（Fifteen）
+
+经典滑块排序谜题，三档难度（简单 3×3、中等 4×4、困难 5×5），保证可解奇偶性。
+
+- **规则与操作**：点击与空格同行或同列的方块可整排滑动，亦支持方向键与智能单步提示。
+
+## 证词推理（Clues）
+
+原创纯文字逻辑推理游戏（受斑马谜题 / Clues by Sam 启发），三档难度（简单 3×4、中等 4×4、困难 4×4），内置精确 $2^N$ 位掩码枚举求解器保证 **100% 全程无猜**。
+
+- **规则与操作**：每位嫌疑人不是「无辜」（绿）就是「罪犯」（红）。只有当当前已翻开的文字证词足以 100% 唯一证明某人身份时，点击「无辜」或「罪犯」才会揭晓该卡片并解锁其新证词；猜测会被自动拦截。点击已翻开的卡片可给已用完的证词划删除线，支持四语自然语言证词与逻辑提示。
+
+> 以上三十一款扩展逻辑游戏均支持难度与种子复现、自动存档、进度追踪与智能提示；画布类谜题共用统一快捷键：`Z` 撤回、`H` 提示、`R` 重置、`Space` 暂停（填数类另支持 `1–9`、`Backspace`、方向键与 `N` 切换草稿）。
 
 ## 开发
 
@@ -347,8 +396,8 @@ npm test
 
 本项目中的所有游戏引擎、求解器、界面与题库均使用 TypeScript 原创编写；玩法规则与通用命名参考了以下开源项目与公共领域经典逻辑谜题：
 
-- **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost`、`Net`、`Tracks`、`Magnets`、`Range`、`Filling`、`Undead` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
-- **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）。
+- **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost`、`Net`、`Tracks`、`Magnets`、`Range`、`Filling`、`Undead`、`Palisade`、`Untangle`、`Map`、`Flood`、`Fifteen` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
+- **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）、数和（Cross Sums / Kakuro）、证词推理（Clues，受斑马谜题与 Clues by Sam 风格启发）。
 - **数独评分与技巧参考**：[Sudoku Explainer](https://github.com/1to9only/SudokuExplainer)、[HoDoKu](https://github.com/starxmaker/Hodoku)（[hodoku-core-js](https://www.npmjs.com/package/hodoku-core-js)）与 [sudoku / ratepuzzle](https://www.npmjs.com/package/sudoku)。
 
 ## 开源协议
