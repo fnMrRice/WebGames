@@ -200,15 +200,16 @@ namespace Zebra {
     const direct = PuzzleCore.shuffle(pool.filter(cl => cl.kind === 'at_house'), rng);
     const ordered = [...relational, ...secondary, ...direct];
 
+    const CAP = 2000;
     const chosen: ZebraClue[] = [];
-    let curCount = countSolutions(houses, categories, chosen, 200);
+    let curCount = countSolutions(houses, categories, chosen, CAP);
 
-    // Greedily add clues that strictly reduce solution count until unique
+    // Greedily add clues until unique; while above CAP, add informative relational clues to drop below CAP
     for (const cl of ordered) {
       if (curCount === 1) break;
       chosen.push(cl);
-      const nextCount = countSolutions(houses, categories, chosen, Math.min(curCount, 200));
-      if (nextCount < curCount) {
+      const nextCount = countSolutions(houses, categories, chosen, CAP);
+      if (nextCount < curCount || (curCount === CAP && chosen.length < houses * categories + 2)) {
         curCount = nextCount;
       } else {
         chosen.pop();

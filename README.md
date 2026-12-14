@@ -41,6 +41,9 @@
 | 色彩泛滥（Flood） | `index.html#flood` | 从左上角切换颜色同化邻块，在步数上限内统一全盘 |
 | 十五数码（Fifteen） | `index.html#fifteen` | 经典 3×3 / 4×4 / 5×5 滑块拼图，支持整排滑动与方向键 |
 | 证词推理（Clues） | `index.html#clues` | 原创纯文字逻辑推理游戏：依证词无猜查明每位嫌疑人身份 |
+| 骑士与无赖（Knights & Knaves） | `index.html#knights` | 经典真假话逻辑推理：骑士只说真话、无赖只说假话，推导出唯一真相 |
+| 斑马逻辑表（Logic Grid） | `index.html#zebra` | 经典爱因斯坦斑马谜题：读文字线索，在交互矩阵中消元匹配每栋房屋属性 |
+| 字母算式（Cryptarithm） | `index.html#cryptarithm` | 经典覆面算（含 `SEND+MORE=MONEY`）：每字母对应唯一数字 0–9 使竖式成立 |
 | 三阶魔方 | `index.html#cube` | 拖动转层、公式输入、手动涂色和离线分步求解 |
 
 语言默认按浏览器偏好依次匹配简体中文、繁體中文、英语、日语，无匹配时使用英语。语言、外观模式（浅色 / 深色 / 跟随系统 / 自定义多色）和主题色可在顶部切换。点击顶部喇叭或按 `M` 可静音或恢复音效，所有游戏共用这一设置。游戏进度和设置保存在当前浏览器的本地存储里。浏览器限制本地文件存储时，跨会话保存可能不可用。
@@ -362,7 +365,25 @@
 
 - **规则与操作**：每位嫌疑人不是「无辜」（绿）就是「罪犯」（红）。只有当当前已翻开的文字证词足以 100% 唯一证明某人身份时，点击「无辜」或「罪犯」才会揭晓该卡片并解锁其新证词；猜测会被自动拦截。点击已翻开的卡片可给已用完的证词划删除线，支持四语自然语言证词与逻辑提示。
 
-> 以上三十一款扩展逻辑游戏均支持难度与种子复现、自动存档、进度追踪与智能提示；画布类谜题共用统一快捷键：`Z` 撤回、`H` 提示、`R` 重置、`Space` 暂停（填数类另支持 `1–9`、`Backspace`、方向键与 `N` 切换草稿）。
+## 骑士与无赖（Knights & Knaves）
+
+经典真假话逻辑悖论推理，三档难度（简单 4 人、中等 5 人、困难 6 人），精确枚举保证唯一解。
+
+- **规则与操作**：骑士永远说真话，无赖永远说假话。阅读每位岛民的发言并为其指派「骑士」或「无赖」，系统实时校验每条发言是否自洽，支持四语发言、撤回与智能提示。
+
+## 斑马逻辑表（Logic Grid）
+
+经典爱因斯坦斑马多维逻辑矩阵谜题，三档难度（简单 3×3、中等 4×3、困难 4×4），精确排列求解器保证唯一解。
+
+- **规则与操作**：在交互消元矩阵中左键打 `✓`（自动排除同行同列冲突项）、右键打 `×`，上方房屋总览卡片实时同步更新；点击右侧线索可划删除线标记已用完。
+
+## 字母算式（Cryptarithm）
+
+经典覆面算（Alphametic）算术推理，三档难度（3 位、4 位及经典名题，输入种子 `MONEY` 可直达 `SEND + MORE = MONEY`），右向左进位求解器保证唯一解。
+
+- **规则与操作**：点击任意字母格后按 `0–9`（或键盘输入）为每个不同字母分配唯一数字，首位字母不能为 0；支持实时重号/首零冲突高亮、撤回与提示。
+
+> 以上三十四款扩展逻辑游戏均支持难度与种子复现、自动存档、进度追踪与智能提示；画布类谜题共用统一快捷键：`Z` 撤回、`H` 提示、`R` 重置、`Space` 暂停（填数类另支持 `1–9`、`Backspace`、方向键与 `N` 切换草稿）。
 
 ## 开发
 
@@ -405,7 +426,7 @@ npm test
 本项目中的所有游戏引擎、求解器、界面与题库均使用 TypeScript 原创编写；玩法规则与通用命名参考了以下开源项目与公共领域经典逻辑谜题：
 
 - **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost`、`Net`、`Tracks`、`Magnets`、`Range`、`Filling`、`Undead`、`Palisade`、`Untangle`、`Map`、`Flood`、`Fifteen` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
-- **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）、数和（Cross Sums / Kakuro）、证词推理（Clues，受斑马谜题与 Clues by Sam 风格启发）。
+- **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）、数和（Cross Sums / Kakuro）、证词推理（Clues，受斑马谜题与 Clues by Sam 风格启发）、骑士与无赖（Knights & Knaves）、斑马逻辑表（Logic Grid / Zebra Puzzle）、字母算式（Cryptarithm）。
 - **数独评分与技巧参考**：[Sudoku Explainer](https://github.com/1to9only/SudokuExplainer)、[HoDoKu](https://github.com/starxmaker/Hodoku)（[hodoku-core-js](https://www.npmjs.com/package/hodoku-core-js)）与 [sudoku / ratepuzzle](https://www.npmjs.com/package/sudoku)。
 
 ## 开源协议
