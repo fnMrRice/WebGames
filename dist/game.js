@@ -1964,10 +1964,11 @@ function minesGame() {
         ? Math.max(0, saved.elapsed) : 0;
     let last = performance.now();
     let marking = false;
-    let focus = 0;
+    let focus = restored && typeof saved.focus === 'number' && game.board.cells.includes(saved.focus)
+        ? saved.focus : game.open.values().next().value ?? 0;
     const resumable = () => !game.over && !!(game.open.size || game.flags.size);
     function persist() {
-        save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed });
+        save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
     }
     function showTime() {
         const seconds = Math.floor(elapsed / 1000);
@@ -2115,8 +2116,10 @@ function minesGame() {
     button('mineZoom').onclick = () => {
         const zoomed = board.classList.toggle('zoomed');
         if (zoomed) {
-            const i = game.open.size ? focus : Math.floor(game.board.side / 2) * (game.board.side + 1);
-            tiles[i].scrollIntoView({ block: 'center', inline: 'center' });
+            const { side } = game.board;
+            const pitch = board.offsetWidth / side;
+            const i = game.open.size || game.flags.size ? focus : Math.floor(side / 2) * (side + 1);
+            viewport.scrollTo((i % side + .5) * pitch - viewport.clientWidth / 2, (Math.floor(i / side) + .5) * pitch - viewport.clientHeight / 2);
         }
         renderZoom();
     };
