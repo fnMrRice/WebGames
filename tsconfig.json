@@ -16,10 +16,13 @@
     "noEmitOnError": true
   },
   "files": [
+    "src/i18n.ts", "src/theme.ts", "src/catalog.ts",
     "src/sudoku.ts", "src/bank.ts", "src/jigsaw-bank.ts", "src/techniques.ts", "src/session.ts", "src/records.ts",
     "src/mines.ts", "src/hexcells.ts", "src/nonogram.ts", "src/nonogram-bank.ts",
-    "src/i18n.ts", "src/hints.ts", "src/mines-i18n.ts", "src/hexcells-i18n.ts", "src/nonogram-i18n.ts",
-    "src/theme.ts", "src/shell.ts",
+    "src/puzzle-core.ts", "src/lightup.ts", "src/tents.ts", "src/loopy.ts", "src/bridges.ts",
+    "src/hints.ts", "src/mines-i18n.ts", "src/hexcells-i18n.ts", "src/nonogram-i18n.ts", "src/puzzles-i18n.ts",
+    "src/shell.ts",
+    "src/puzzle-shell.ts", "src/lightup-ui.ts", "src/tents-ui.ts", "src/loopy-ui.ts", "src/bridges-ui.ts",
     "src/mines-ui.ts", "src/hexcells-ui.ts", "src/nonogram-ui.ts", "src/records-ui.ts", "src/game.ts",
     "src/main.ts"
   ]

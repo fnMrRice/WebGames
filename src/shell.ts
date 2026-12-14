@@ -147,32 +147,221 @@ interface Game {
   settings?: (container: HTMLElement) => void;
 }
 
-function launch(games: readonly Game[]) {
+const bundleFactories = new Map<string, () => readonly Game[]>();
+function registerBundle(name: string, factory: () => readonly Game[]) {
+  bundleFactories.set(name, factory);
+}
+
+const loadedStyles = new Map<string, Promise<void>>();
+function loadStyle(href: string): Promise<void> {
+  const existing = loadedStyles.get(href);
+  if (existing) return existing;
+  if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
+    const done = Promise.resolve();
+    loadedStyles.set(href, done);
+    return done;
+  }
+  const promise = new Promise<void>((resolve, reject) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.onload = () => resolve();
+    link.onerror = () => {
+      loadedStyles.delete(href);
+      link.remove();
+      reject(new Error('Failed to load stylesheet ' + href));
+    };
+    document.head.append(link);
+  });
+  loadedStyles.set(href, promise);
+  return promise;
+}
+
+const loadedScripts = new Map<string, Promise<void>>();
+function loadScript(src: string): Promise<void> {
+  const existing = loadedScripts.get(src);
+  if (existing) return existing;
+  const promise = new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = false;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      loadedScripts.delete(src);
+      script.remove();
+      reject(new Error('Failed to load script ' + src));
+    };
+    document.head.append(script);
+  });
+  loadedScripts.set(src, promise);
+  return promise;
+}
+
+function launch(entries: readonly GameEntry[]) {
   let current: Game | undefined;
+  let currentEntry: GameEntry | undefined;
+  let routeToken = 0;
+  let activeCategory: CategoryFilter = 'all';
+  let currentPage = 1;
+
+  const loadedGames = new Map<string, Game>();
+  const bundlePromises = new Map<string, Promise<void>>();
   const lobby = get('#lobby');
+
+  const allViews = new Set(entries.map(e => e.view));
+
+  function categoryLabel(cat: CategoryFilter): string {
+    switch (cat) {
+      case 'all': return t.catAll;
+      case 'numbers': return t.catNumbers;
+      case 'mines': return t.catMines;
+      case 'shading': return t.catShading;
+      case 'loops': return t.catLoops;
+    }
+  }
+
+  function activeLocale(): Locale {
+    return language === 'auto' ? detectLanguage(navigator.languages) : language;
+  }
+
+  async function ensureEntryLoaded(entry: GameEntry): Promise<Game> {
+    const cached = loadedGames.get(entry.id);
+    if (cached) return cached;
+
+    let pending = bundlePromises.get(entry.bundle);
+    if (!pending) {
+      pending = (async () => {
+        await Promise.all(entry.styles.map(loadStyle));
+        if (!bundleFactories.has(entry.bundle)) {
+          for (const src of entry.scripts) await loadScript(src);
+        }
+        const factory = bundleFactories.get(entry.bundle);
+        if (!factory) throw new Error('Missing bundle factory ' + entry.bundle);
+        for (const game of factory()) {
+          loadedGames.set(game.id, game);
+        }
+      })().catch(err => {
+        bundlePromises.delete(entry.bundle);
+        throw err;
+      });
+      bundlePromises.set(entry.bundle, pending);
+    }
+
+    await pending;
+    const game = loadedGames.get(entry.id);
+    if (!game) throw new Error('Game not registered in bundle: ' + entry.id);
+    return game;
+  }
+
   function listGames() {
+    const locale = activeLocale();
     lobby.replaceChildren();
-    for (const game of games) {
+
+    const tabs = document.createElement('div');
+    tabs.className = 'lobby-tabs';
+    tabs.setAttribute('role', 'tablist');
+    for (const cat of GAME_CATEGORIES) {
+      const count = filterCatalog(entries, cat).length;
+      if (cat !== 'all' && count === 0) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lobby-tab';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(activeCategory === cat));
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = categoryLabel(cat);
+      const badge = document.createElement('small');
+      badge.textContent = String(count);
+      btn.append(labelSpan, badge);
+      btn.onclick = () => {
+        if (activeCategory === cat) return;
+        activeCategory = cat;
+        currentPage = 1;
+        listGames();
+      };
+      tabs.append(btn);
+    }
+    lobby.append(tabs);
+
+    const filtered = filterCatalog(entries, activeCategory);
+    const paged = paginateCatalog(filtered, currentPage, LOBBY_PAGE_SIZE);
+    currentPage = paged.page;
+
+    const grid = document.createElement('div');
+    grid.className = 'lobby-grid';
+    for (const entry of paged.items) {
+      const loaded = loadedGames.get(entry.id);
+      const titleText = loaded ? loaded.title() : entry.titles[locale];
+      const isResumable = loaded ? loaded.resumable() : entry.resumable();
+
       const card = document.createElement('article');
       card.className = 'feature panel';
       const copy = document.createElement('div');
       copy.className = 'copy';
       const h2 = document.createElement('h2');
-      h2.textContent = game.title();
+      h2.textContent = titleText;
       const link = document.createElement('a');
       link.className = 'play';
-      link.href = '#' + game.id;
-      link.textContent = game.resumable() ? t.resume : t.play;
+      link.href = '#' + entry.id;
+      link.textContent = isResumable ? t.resume : t.play;
       link.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>');
       copy.append(h2, link);
       const art = document.createElement('a');
       art.className = 'art';
       art.href = link.href;
-      art.setAttribute('aria-label', game.title());
+      art.setAttribute('aria-label', titleText);
       art.tabIndex = -1;
-      art.append(game.preview());
+      art.append(loaded ? loaded.preview() : entry.preview());
       card.append(copy, art);
-      lobby.append(card);
+      grid.append(card);
+    }
+    lobby.append(grid);
+
+    if (paged.totalPages > 1) {
+      const pager = document.createElement('nav');
+      pager.className = 'lobby-pager';
+
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button';
+      prevBtn.className = 'pager-btn';
+      prevBtn.textContent = t.prevPage;
+      prevBtn.disabled = paged.page <= 1;
+      prevBtn.onclick = () => {
+        currentPage = Math.max(1, paged.page - 1);
+        listGames();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      const pagesWrap = document.createElement('div');
+      pagesWrap.className = 'pager-pages';
+      for (let p = 1; p <= paged.totalPages; p++) {
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = 'pager-num';
+        pBtn.textContent = String(p);
+        pBtn.setAttribute('aria-current', p === paged.page ? 'page' : 'false');
+        pBtn.onclick = () => {
+          if (currentPage === p) return;
+          currentPage = p;
+          listGames();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+        pagesWrap.append(pBtn);
+      }
+
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.className = 'pager-btn';
+      nextBtn.textContent = t.nextPage;
+      nextBtn.disabled = paged.page >= paged.totalPages;
+      nextBtn.onclick = () => {
+        currentPage = Math.min(paged.totalPages, paged.page + 1);
+        listGames();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      pager.append(prevBtn, pagesWrap, nextBtn);
+      lobby.append(pager);
     }
   }
   const colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -188,12 +377,13 @@ function launch(games: readonly Game[]) {
     return modeLabel + ' · ' + colorName(themePrefs[activeMode()]);
   }
   function render() {
-    const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
+    const locale = activeLocale();
     t = messages[locale];
     document.documentElement.lang = locale;
     syncTheme();
-    document.title = current ? current.title() : t.brand;
-    get('#brand').textContent = current?.title() ?? '';
+    const title = current ? current.title() : currentEntry ? currentEntry.titles[locale] : t.brand;
+    document.title = title;
+    get('#brand').textContent = current ? current.title() : currentEntry ? currentEntry.titles[locale] : '';
     get('#language span').textContent = languages[locale];
     renderSound();
     label('language', t.language);
@@ -202,23 +392,68 @@ function launch(games: readonly Game[]) {
     label('back', t.home);
     label('help', t.help);
     label('settings', t.settings);
-    button('help').hidden = get('#back').hidden = !current;
-    button('language').hidden = !!current;
-    lobby.hidden = !!current;
+    renderUpdateBanner();
+    const inGame = !!(current || currentEntry);
+    button('help').hidden = !current;
+    get('#back').hidden = !inGame;
+    button('language').hidden = inGame;
+    lobby.hidden = inGame;
     if (current) current.render();
-    else listGames();
+    else if (!currentEntry) listGames();
+  }
+  function hideAllViews() {
+    for (const id of allViews) get('#' + id).hidden = true;
   }
   function route() {
+    const token = ++routeToken;
     closeModal();
     current?.leave();
-    current = games.find(game => game.id === location.hash.slice(1));
-    const view = current?.view ?? current?.id;
-    for (const game of games) {
-      const id = game.view ?? game.id;
-      get('#' + id).hidden = id !== view;
+    current = undefined;
+    const hashId = location.hash.slice(1);
+    const entry = entries.find(e => e.id === hashId);
+    currentEntry = entry;
+    const notice = get('#notice');
+
+    if (!entry) {
+      notice.hidden = true;
+      hideAllViews();
+      render();
+      window.scrollTo(0, 0);
+      return;
     }
+
+    const cached = loadedGames.get(entry.id);
+    if (cached) {
+      notice.hidden = true;
+      current = cached;
+      const view = cached.view ?? cached.id;
+      for (const id of allViews) get('#' + id).hidden = id !== view;
+      render();
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    hideAllViews();
     render();
-    window.scrollTo(0,0);
+    notice.textContent = t.loadingGame;
+    notice.hidden = false;
+
+    void ensureEntryLoaded(entry).then(game => {
+      if (token !== routeToken) return;
+      notice.hidden = true;
+      current = game;
+      const view = game.view ?? game.id;
+      for (const id of allViews) get('#' + id).hidden = id !== view;
+      render();
+      window.scrollTo(0, 0);
+    }).catch(() => {
+      if (token !== routeToken) return;
+      currentEntry = undefined;
+      hideAllViews();
+      render();
+      notice.textContent = t.loadFailed;
+      notice.hidden = false;
+    });
   }
   function preferences() {
     saveSettings();
@@ -534,6 +769,66 @@ function launch(games: readonly Game[]) {
     if (!current) item('globe', t.language, openLanguage, languages[locale]);
     content.append(menu);
   }
+  const updateBanner = get('#updateBanner');
+  const updateText = get('#updateBanner span');
+  const updateApply = button('updateApply');
+  const updateDismiss = button('updateDismiss');
+  let pendingVersion: string | null = null;
+  let dismissedVersion: string | null = null;
+  function renderUpdateBanner() {
+    updateText.textContent = t.updateReady;
+    updateApply.textContent = t.updateNow;
+    label('updateDismiss', t.close);
+    updateBanner.hidden = !pendingVersion || pendingVersion === dismissedVersion;
+  }
+  updateApply.onclick = () => {
+    const next = pendingVersion ?? String(Date.now());
+    const url = new URL(location.href);
+    url.searchParams.set('_v', next);
+    location.replace(url.toString());
+  };
+  updateDismiss.onclick = () => {
+    dismissedVersion = pendingVersion;
+    updateBanner.hidden = true;
+  };
+  function setupVersionCheck() {
+    const cleanUrl = new URL(location.href);
+    if (cleanUrl.searchParams.has('_v')) {
+      cleanUrl.searchParams.delete('_v');
+      history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
+    const currentVersion = document.querySelector<HTMLMetaElement>('meta[name="app-version"]')?.content.trim() ?? '';
+    if (!currentVersion) return;
+    let checking = false;
+    let lastChecked = 0;
+    const check = async (force = false) => {
+      if (checking || document.hidden) return;
+      const now = Date.now();
+      if (!force && now - lastChecked < 60_000) return;
+      checking = true;
+      lastChecked = now;
+      try {
+        const res = await fetch('version.json?t=' + now, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data: unknown = await res.json();
+        const remote = isObject(data) && typeof data.version === 'string' ? data.version.trim() : '';
+        if (remote && remote !== currentVersion) {
+          pendingVersion = remote;
+          renderUpdateBanner();
+        }
+      } catch {
+        // Ignore transient offline or network failures.
+      } finally {
+        checking = false;
+      }
+    };
+    window.setTimeout(() => { void check(true); }, 3000);
+    window.setInterval(() => { void check(false); }, 5 * 60_000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) void check(false);
+    });
+  }
+
   button('language').onclick = openLanguage;
   button('theme').onclick = openTheme;
   button('settings').onclick = openSettings;
@@ -541,5 +836,6 @@ function launch(games: readonly Game[]) {
   window.addEventListener('languagechange', () => { if (language === 'auto') { closeModal(); render(); } });
   colorScheme?.addEventListener?.('change', () => { if (themePrefs.mode === 'auto') syncTheme(); });
   window.addEventListener('hashchange', route);
+  setupVersionCheck();
   route();
 }

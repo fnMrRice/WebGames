@@ -1566,3 +1566,5 @@ function hexcellsGame(): Game {
     settings: renderSettings,
   };
 }
+
+registerBundle('hexcells', () => [hexcellsGame()]);

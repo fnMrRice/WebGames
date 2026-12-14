@@ -1096,3 +1096,5 @@ function minesGame(): Game {
     settings: renderSettings
   };
 }
+
+registerBundle('mines', () => [minesGame()]);

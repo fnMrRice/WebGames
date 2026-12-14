@@ -1,0 +1,321 @@
+type GameCategory = 'numbers' | 'mines' | 'shading' | 'loops';
+type CategoryFilter = 'all' | GameCategory;
+
+const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'shading', 'loops'];
+const LOBBY_PAGE_SIZE = 6;
+
+interface GameEntry {
+  readonly id: string;
+  readonly view: string;
+  readonly category: GameCategory;
+  readonly bundle: string;
+  readonly scripts: readonly string[];
+  readonly styles: readonly string[];
+  readonly titles: Record<Locale, string>;
+  readonly resumable: () => boolean;
+  readonly preview: () => HTMLElement;
+}
+
+function filterCatalog(entries: readonly GameEntry[], category: CategoryFilter): readonly GameEntry[] {
+  return category === 'all' ? entries : entries.filter(e => e.category === category);
+}
+
+function paginateCatalog<T>(items: readonly T[], page: number, pageSize = LOBBY_PAGE_SIZE): {
+  readonly items: readonly T[];
+  readonly page: number;
+  readonly totalPages: number;
+  readonly totalItems: number;
+} {
+  const totalItems = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.floor(page)));
+  const start = (safePage - 1) * pageSize;
+  return {
+    items: items.slice(start, start + pageSize),
+    page: safePage,
+    totalPages,
+    totalItems,
+  };
+}
+
+function hasSavedProgress(key: string, check: (raw: Record<string, unknown>) => boolean): boolean {
+  try {
+    const text = localStorage.getItem('mountain.' + key);
+    if (!text) return false;
+    const raw: unknown = JSON.parse(text);
+    return isObject(raw) && check(raw);
+  } catch {
+    return false;
+  }
+}
+
+function catalogSvgPreview(inner: string): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'pz-preview-wrap';
+  wrap.innerHTML = `<svg viewBox="0 0 120 120" class="pz-preview" aria-hidden="true">${inner}</svg>`;
+  return wrap;
+}
+
+function createCatalog(): readonly GameEntry[] {
+  const sudokuResumable = (key: string) => () =>
+    hasSavedProgress(key, raw => raw.started === true && raw.won !== true);
+
+  const puzzleResumable = (key: string, arrayKey: string) => () =>
+    hasSavedProgress(key, raw => {
+      const g = raw.game;
+      if (!isObject(g)) return false;
+      const arr = g[arrayKey];
+      return Array.isArray(arr) && arr.some(v => typeof v === 'number' && v !== 0);
+    });
+
+  return [
+    {
+      id: 'sudoku',
+      view: 'sudoku',
+      category: 'numbers',
+      bundle: 'sudoku',
+      scripts: ['dist/games/sudoku.js'],
+      styles: [],
+      titles: { 'zh-CN': '经典数独', 'zh-TW': '經典數獨', en: 'Classic Sudoku', ja: '数独' },
+      resumable: sudokuResumable('sudoku.v1'),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)" stroke="var(--grid)" stroke-width="2.4"/>
+        <path d="M42.7 8v104M77.3 8v104M8 42.7h104M8 77.3h104" stroke="var(--grid)" stroke-width="2"/>
+        <path d="M25.3 8v104M60 8v104M94.7 8v104M8 25.3h104M8 60h104M8 94.7h104" stroke="var(--line)" stroke-width="0.9"/>
+        <rect x="42.7" y="42.7" width="17.3" height="17.3" fill="var(--selected)"/>
+        <g font-family="system-ui,sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="var(--ink)">
+          <text x="16.7" y="20">5</text><text x="34" y="20">3</text><text x="68.7" y="20">7</text>
+          <text x="16.7" y="37">6</text><text x="51.3" y="37">1</text><text x="68.7" y="37">9</text>
+          <text x="34" y="55">9</text><text x="51.3" y="55" fill="var(--accent)">5</text><text x="103" y="55">6</text>
+          <text x="16.7" y="72">8</text><text x="68.7" y="72">6</text><text x="103" y="72">3</text>
+          <text x="51.3" y="90">8</text><text x="86" y="90">2</text><text x="103" y="106">9</text>
+        </g>
+      `),
+    },
+    {
+      id: 'jigsaw',
+      view: 'sudoku',
+      category: 'numbers',
+      bundle: 'sudoku',
+      scripts: ['dist/games/sudoku.js'],
+      styles: [],
+      titles: { 'zh-CN': '异形数独', 'zh-TW': '異形數獨', en: 'Jigsaw Sudoku', ja: 'ジグソー数独' },
+      resumable: sudokuResumable('jigsaw.v1'),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)" stroke="var(--grid)" stroke-width="2.4"/>
+        <path d="M8 8h52v26H34v26H8z" fill="var(--wash)"/>
+        <path d="M60 8h52v52H86V34H60z" fill="var(--match)" opacity="0.6"/>
+        <path d="M8 60h52v52H8z" fill="var(--match)" opacity="0.45"/>
+        <path d="M60 60h52v52H60z" fill="var(--wash)" opacity="0.8"/>
+        <path d="M60 8v26H34v26H8 M60 34h26v26h26 M60 60v52" fill="none" stroke="var(--grid)" stroke-width="2.4"/>
+        <g font-family="system-ui,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="var(--ink)">
+          <text x="21" y="26">4</text><text x="47" y="26">7</text><text x="98" y="26">2</text>
+          <text x="73" y="52" fill="var(--accent)">9</text><text x="21" y="78">1</text>
+          <text x="47" y="102">8</text><text x="98" y="102">5</text>
+        </g>
+      `),
+    },
+    {
+      id: 'mines',
+      view: 'mines',
+      category: 'mines',
+      bundle: 'mines',
+      scripts: ['dist/games/mines.js'],
+      styles: ['mines.css'],
+      titles: { 'zh-CN': '无猜扫雷', 'zh-TW': '無猜掃雷', en: 'Minesweeper', ja: 'マインスイーパー' },
+      resumable: () => hasSavedProgress('mines.v1', raw => raw.state === 'playing'),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="10" y="10" width="25" height="25" fill="var(--key)"/><rect x="35" y="10" width="25" height="25" fill="var(--key)"/>
+        <rect x="10" y="35" width="25" height="25" fill="var(--key)"/><rect x="85" y="85" width="25" height="25" fill="var(--key)"/>
+        <path d="M35 10v100M60 10v100M85 10v100M10 35h100M10 60h100M10 85h100" stroke="var(--line)" stroke-width="1.2"/>
+        <path d="M22 16v13M22 16l9 3.5-9 3.5z" fill="#f76145" stroke="#d84934" stroke-width="1.4"/>
+        <g font-family="system-ui,sans-serif" font-size="14" font-weight="800" text-anchor="middle">
+          <text x="72.5" y="27" fill="#2563eb">1</text>
+          <text x="47.5" y="52" fill="#16a34a">2</text>
+          <text x="72.5" y="52" fill="#2563eb">1</text>
+          <text x="47.5" y="77" fill="#dc2626">3</text>
+          <text x="72.5" y="77" fill="#16a34a">2</text>
+        </g>
+        <circle cx="97.5" cy="97.5" r="6" fill="var(--ink)"/>
+      `),
+    },
+    {
+      id: 'hexcells',
+      view: 'hexcells',
+      category: 'mines',
+      bundle: 'hexcells',
+      scripts: ['dist/games/hexcells.js'],
+      styles: ['hexcells.css'],
+      titles: { 'zh-CN': '蜂巢扫雷', 'zh-TW': '蜂巢掃雷', en: 'Hexcells', ja: 'ヘックスセルズ' },
+      resumable: () => hasSavedProgress('hexcells.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.revealed) && g.revealed.length > 0 && g.won !== true;
+      }),
+      preview: () => catalogSvgPreview(`
+        <g stroke-width="2" stroke-linejoin="round">
+          <polygon points="60,16 79,27 79,49 60,60 41,49 41,27" fill="#189ee6" stroke="#0d7bb8"/>
+          <polygon points="41,49 60,60 60,82 41,93 22,82 22,60" fill="#f0a524" stroke="#c78110"/>
+          <polygon points="79,49 98,60 98,82 79,93 60,82 60,60" fill="#34434b" stroke="#243036"/>
+          <polygon points="60,82 79,93 79,109 60,115 41,109 41,93" fill="#189ee6" stroke="#0d7bb8"/>
+        </g>
+        <text x="79" y="77" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">2</text>
+        <text x="60" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">{2}</text>
+      `),
+    },
+    {
+      id: 'nonogram',
+      view: 'nonogram',
+      category: 'shading',
+      bundle: 'nonogram',
+      scripts: ['dist/games/nonogram.js'],
+      styles: ['nonogram.css'],
+      titles: { 'zh-CN': '黑白数织', 'zh-TW': '黑白數織', en: 'Nonogram', ja: 'ノノグラム' },
+      resumable: () => hasSavedProgress('nonogram.mono.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.cells) && g.cells.some(c => c !== 0);
+      }),
+      preview: () => catalogSvgPreview(`
+        <rect x="26" y="26" width="84" height="84" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <g fill="var(--ink)">
+          <rect x="44" y="30" width="14" height="14" rx="2"/><rect x="76" y="30" width="14" height="14" rx="2"/>
+          <rect x="30" y="46" width="14" height="14" rx="2"/><rect x="44" y="46" width="14" height="14" rx="2"/><rect x="60" y="46" width="14" height="14" rx="2"/><rect x="76" y="46" width="14" height="14" rx="2"/><rect x="92" y="46" width="14" height="14" rx="2"/>
+          <rect x="30" y="62" width="14" height="14" rx="2"/><rect x="44" y="62" width="14" height="14" rx="2"/><rect x="60" y="62" width="14" height="14" rx="2"/><rect x="76" y="62" width="14" height="14" rx="2"/><rect x="92" y="62" width="14" height="14" rx="2"/>
+          <rect x="44" y="78" width="14" height="14" rx="2"/><rect x="60" y="78" width="14" height="14" rx="2"/><rect x="76" y="78" width="14" height="14" rx="2"/>
+          <rect x="60" y="94" width="14" height="14" rx="2"/>
+        </g>
+        <g font-size="10" font-weight="700" fill="var(--muted)" text-anchor="middle" font-family="system-ui,sans-serif">
+          <text x="51" y="20">3</text><text x="67" y="20">4</text><text x="83" y="20">3</text>
+          <text x="16" y="56">5</text><text x="16" y="72">5</text><text x="16" y="88">3</text>
+        </g>
+      `),
+    },
+    {
+      id: 'nonogram-color',
+      view: 'nonogram',
+      category: 'shading',
+      bundle: 'nonogram',
+      scripts: ['dist/games/nonogram.js'],
+      styles: ['nonogram.css'],
+      titles: { 'zh-CN': '彩色数织', 'zh-TW': '彩色數織', en: 'Color Nonogram', ja: 'カラーノノグラム' },
+      resumable: () => hasSavedProgress('nonogram.color.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.cells) && g.cells.some(c => c !== 0);
+      }),
+      preview: () => catalogSvgPreview(`
+        <rect x="26" y="26" width="84" height="84" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="44" y="30" width="14" height="14" rx="2" fill="#e5484d"/><rect x="76" y="30" width="14" height="14" rx="2" fill="#e5484d"/>
+        <rect x="30" y="46" width="76" height="14" rx="2" fill="#e5484d"/>
+        <rect x="30" y="62" width="76" height="14" rx="2" fill="#f5c418"/>
+        <rect x="44" y="78" width="46" height="14" rx="2" fill="#2b7de9"/>
+        <rect x="60" y="94" width="14" height="14" rx="2" fill="#8e4ec6"/>
+        <g font-size="10" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">
+          <text x="16" y="56" fill="#e5484d">5</text><text x="16" y="72" fill="#d99b00">5</text><text x="16" y="88" fill="#2b7de9">3</text>
+        </g>
+      `),
+    },
+    {
+      id: 'lightup',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'lightup',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/lightup.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '点灯', 'zh-TW': '點燈', en: 'Light Up', ja: 'ライトアップ' },
+      resumable: puzzleResumable('puzzle.lightup.v1', 'marks'),
+      preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="30" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="60" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="90" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="0" y="30" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="0" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="60" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="90" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="30" y="30" width="30" height="30" fill="#25323d"/>
+        <rect x="90" y="90" width="30" height="30" fill="#25323d"/>
+        <text x="45" y="51" text-anchor="middle" font-size="18" font-weight="700" fill="#f8fafc">2</text>
+        <text x="105" y="111" text-anchor="middle" font-size="18" font-weight="700" fill="#f8fafc">1</text>
+        <circle cx="15" cy="15" r="8.5" fill="#f5b82e" stroke="#b45309" stroke-width="1.6"/>
+        <circle cx="75" cy="75" r="8.5" fill="#f5b82e" stroke="#b45309" stroke-width="1.6"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1.4"/>
+      `),
+    },
+    {
+      id: 'tents',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'tents',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/tents.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '帐篷与树', 'zh-TW': '帳篷與樹', en: 'Tents', ja: 'テントと木' },
+      resumable: puzzleResumable('puzzle.tents.v1', 'marks'),
+      preview: () => catalogSvgPreview(`
+        <text x="43" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+        <text x="69" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">0</text>
+        <text x="95" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+        <text x="19" y="45" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+        <text x="19" y="71" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">0</text>
+        <text x="19" y="97" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+        <rect x="30" y="28" width="78" height="78" rx="6" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="30" y="54" width="26" height="26" fill="rgba(46,139,87,0.16)"/>
+        <rect x="56" y="28" width="26" height="26" fill="rgba(46,139,87,0.16)"/>
+        <path d="M56 28v78M82 28v78M30 54h78M30 80h78" stroke="var(--line)" stroke-width="1.2"/>
+        <polygon points="43,33 52,49 34,49" fill="#e06d3b"/>
+        <polygon points="69,59 78,74 60,74" fill="#2e8b57"/>
+        <polygon points="95,85 104,101 86,101" fill="#e06d3b"/>
+        <polygon points="69,85 78,100 60,100" fill="#2e8b57"/>
+      `),
+    },
+    {
+      id: 'loopy',
+      view: 'puzzleView',
+      category: 'loops',
+      bundle: 'loopy',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/loopy.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '数回', 'zh-TW': '數回', en: 'Loopy', ja: 'ルーピー' },
+      resumable: puzzleResumable('puzzle.loopy.v1', 'edges'),
+      preview: () => catalogSvgPreview(`
+        <path d="M20 20h80v80H20z M46.7 20v80 M73.3 20v80 M20 46.7h80 M20 73.3h80" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="2 3" fill="none"/>
+        <path d="M20 20 L73.3 20 L73.3 46.7 L100 46.7 L100 100 L46.7 100 L46.7 73.3 L20 73.3 Z" fill="none" stroke="var(--accent)" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+        <text x="33.3" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+        <text x="60" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+        <text x="86.7" y="66" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+        <text x="60" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+        <text x="86.7" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--muted)">1</text>
+        <g fill="var(--ink)">
+          <circle cx="20" cy="20" r="3"/><circle cx="46.7" cy="20" r="3"/><circle cx="73.3" cy="20" r="3"/><circle cx="100" cy="20" r="3"/>
+          <circle cx="20" cy="46.7" r="3"/><circle cx="46.7" cy="46.7" r="3"/><circle cx="73.3" cy="46.7" r="3"/><circle cx="100" cy="46.7" r="3"/>
+          <circle cx="20" cy="73.3" r="3"/><circle cx="46.7" cy="73.3" r="3"/><circle cx="73.3" cy="73.3" r="3"/><circle cx="100" cy="73.3" r="3"/>
+          <circle cx="20" cy="100" r="3"/><circle cx="46.7" cy="100" r="3"/><circle cx="73.3" cy="100" r="3"/><circle cx="100" cy="100" r="3"/>
+        </g>
+      `),
+    },
+    {
+      id: 'bridges',
+      view: 'puzzleView',
+      category: 'loops',
+      bundle: 'bridges',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/bridges.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '数桥', 'zh-TW': '數橋', en: 'Bridges', ja: 'ブリッジ' },
+      resumable: puzzleResumable('puzzle.bridges.v1', 'bridges'),
+      preview: () => catalogSvgPreview(`
+        <line x1="28" y1="28" x2="92" y2="28" stroke="var(--accent)" stroke-width="2.8"/>
+        <line x1="28" y1="35" x2="92" y2="35" stroke="var(--accent)" stroke-width="2.8"/>
+        <line x1="28" y1="31.5" x2="28" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+        <line x1="92" y1="31.5" x2="92" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+        <line x1="28" y1="88.5" x2="92" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+        <circle cx="28" cy="31.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+        <circle cx="92" cy="31.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+        <circle cx="28" cy="88.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+        <circle cx="92" cy="88.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+        <text x="28" y="37" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">3</text>
+        <text x="92" y="37" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">3</text>
+        <text x="28" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">2</text>
+        <text x="92" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">2</text>
+      `),
+    },
+  ];
+}

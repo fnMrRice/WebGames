@@ -1,4 +1,781 @@
 "use strict";
+function isObject(x) {
+    return typeof x === 'object' && x !== null;
+}
+const locales = ['zh-CN', 'zh-TW', 'en', 'ja'];
+const languages = {
+    'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English', ja: '日本語'
+};
+function detectLanguage(preferences) {
+    for (const value of preferences) {
+        const parts = value.toLowerCase().split('-');
+        if (parts[0] === 'zh') {
+            if (parts.includes('hans'))
+                return 'zh-CN';
+            return parts.some(p => ['hant', 'tw', 'hk', 'mo'].includes(p)) ? 'zh-TW' : 'zh-CN';
+        }
+        if (parts[0] === 'en' || parts[0] === 'ja')
+            return parts[0];
+    }
+    return 'en';
+}
+const english = {
+    brand: 'Logic Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
+    intro: 'Place the digits 1 to 9 so each appears just once in every row, column and box.', play: 'Play now', language: 'Language', auto: 'Browser default', theme: 'Theme',
+    appearance: 'Appearance', modeAuto: 'System', modeLight: 'Light', modeDark: 'Dark', modeCustom: 'Custom',
+    defaultColor: 'Default color', lightDefault: 'Light palette', darkDefault: 'Dark palette', customColor: 'Custom',
+    customBg: 'Background', customSurface: 'Surface', customInk: 'Text', customAccent: 'Accent',
+    customSelected: 'Highlight', customGrid: 'Grid lines', resetColors: 'Reset',
+    sage: 'Sage', teal: 'Teal', ocean: 'Ocean', indigo: 'Indigo', rose: 'Rose', amber: 'Amber', slate: 'Slate',
+    help: 'How to play', settings: 'Settings', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
+    vibration: 'Vibration', on: 'On', off: 'Off',
+    difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
+    records: 'Records', standings: 'Best times', clearWin: 'Clear', aidedWin: 'Assisted',
+    recordSettings: 'Record settings', autoAssist: 'Count Auto notes as assistance',
+    assistRule: 'Viewing a hint always counts as assistance. Manual notes are free. Changes apply to future uses in both Sudoku games. Undo preserves the assistance flag.',
+    keepBest: 'Fastest times per board', saveRecords: 'Save settings',
+    limitHelp: 'Choose 1–100. Lowering the limit permanently removes slower times from every board. Totals stay unchanged.',
+    completed: '{n} wins', noWins: 'No wins in this category yet.', finishedOn: 'Date', rank: 'Rank',
+    ratings: 'Puzzle ratings', time: 'Time',
+    jigsaw: 'Jigsaw Sudoku', jigsawIntro: 'Follow the bold borders. Each irregular region needs all nine digits, just like each row and column.',
+    jigsawRules: 'Fill each row, column and outlined region with 1–9 exactly once. Each region consists of nine edge-connected cells. Colors may repeat. Regions are numbered by their first cell in reading order.',
+    jigsawScoring: 'Ratings use a fixed solver. Easy uses naked singles, Medium also uses hidden singles, and Hard adds trial steps. These counts stay fixed even if interactive hints find other methods.',
+    singlesCount: 'Single', hiddenCount: 'Hidden', trialsCount: 'Trial', region: 'Region {g}',
+    seed: 'Seed', currentSeed: 'Current seed', shuffle: 'Shuffle',
+    seedHelp: 'Enter a seed to match its puzzle and difficulty.',
+    autoNotes: 'Auto', autoHelp: 'Auto fills all empty cells with candidates allowed by the current grid. Undo restores your previous notes in one step.',
+    reset: 'Reset', restart: 'Reset puzzle', resetHelp: 'Keep this puzzle and its seed. Clear all entries, notes, time and undo history?',
+    undo: 'Undo', erase: 'Erase', notes: 'Notes', hint: 'Hint', newGame: 'New game',
+    cellColor: 'Cell color', clearCellColor: 'Clear cell color', clearAllColors: 'Clear all',
+    colorAmber: 'Yellow', colorBlue: 'Blue', colorPink: 'Pink', colorGreen: 'Green', colorPurple: 'Purple', colorOrange: 'Orange',
+    pause: 'Pause', paused: 'Game paused', resume: 'Resume', close: 'Close', cancel: 'Cancel',
+    start: 'Start game', confirm: 'Starting a new puzzle will replace your current progress.',
+    rules: 'Fill every row, column and 3×3 box with the numbers 1–9 exactly once. Small numbers on the keypad show how many of each digit are left.',
+    pencil: 'Use Notes to toggle candidates in an empty cell. Correct entries clear matching notes in the same row, column and box. Undo restores the previous step.',
+    scoring: 'SE rates the hardest technique. HoDoKu sums the cost of the steps. ratepuzzle averages the guess depth over 16 runs. Zero means basic deductions suffice. Your moves never change these ratings.',
+    keys: 'Arrow keys move · 1–9 enter · N notes · H hint · Z undo · Delete erase · Space pause',
+    won: 'Puzzle complete!', board: 'Sudoku grid', blank: 'Empty', fixed: 'Given', left: 'left',
+    at: 'Row {r}, column {c}', fill: 'Fill in {n}', clear: 'Clear mistake',
+    single: 'Only candidate', hidden: 'Only position', trial: 'Elimination', error: 'Check this cell',
+    singleText: 'Only {n} remains among the candidates for this cell.',
+    rowText: 'In row {g}, only this cell still has {n} as a candidate.',
+    colText: 'In column {g}, only this cell still has {n} as a candidate.',
+    boxText: 'In region {g}, only this cell still has {n} as a candidate.',
+    trialText: 'Trying {x} here leaves no complete solution. The only remaining candidate is {n}.',
+    errorText: 'With {n} here the puzzle has no solution. Clear it before continuing.',
+    storage: 'Progress can only be kept in this tab.',
+    updateReady: 'A new version is available.',
+    updateNow: 'Refresh',
+    catAll: 'All', catNumbers: 'Numbers', catMines: 'Mines & Clues', catShading: 'Shading & Placement', catLoops: 'Loops & Paths',
+    prevPage: 'Previous', nextPage: 'Next', pageOf: 'Page {p} / {n}',
+    loadingGame: 'Loading game…', loadFailed: 'Failed to load game. Please refresh and try again.'
+};
+const messages = {
+    en: english,
+    'zh-CN': {
+        brand: '逻辑游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
+        intro: '在九宫格中填入 1 至 9，让每行、每列和每宫的数字都不重复。', play: '开始游戏', language: '语言', auto: '跟随浏览器', theme: '主题',
+        appearance: '外观模式', modeAuto: '跟随系统', modeLight: '浅色', modeDark: '深色', modeCustom: '自定义',
+        defaultColor: '默认颜色', lightDefault: '浅色默认色', darkDefault: '深色默认色', customColor: '自定义',
+        customBg: '页面背景', customSurface: '面板表面', customInk: '文字颜色', customAccent: '强调色',
+        customSelected: '选中高亮', customGrid: '棋盘线条', resetColors: '恢复默认',
+        sage: '松绿', teal: '青碧', ocean: '海蓝', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
+        help: '玩法说明', settings: '设置', soundOn: '开启音效', soundOff: '关闭音效',
+        vibration: '震动模式', on: '已开启', off: '已关闭',
+        difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
+        records: '记录', standings: '通关记录', clearWin: 'Clear 通关', aidedWin: '辅助通关',
+        recordSettings: '记录设置', autoAssist: '一键草稿计为辅助',
+        assistRule: '查看提示一定计为辅助，手写草稿不计。设置对两种数独之后的一键草稿操作生效。撤回不会清除辅助标记。',
+        keepBest: '每榜保留最快局数', saveRecords: '保存设置',
+        limitHelp: '可填 1–100。调小后，各榜超出名额的记录将永久移除，累计通关次数不变。',
+        completed: '累计通关 {n} 局', noWins: '这个分组还没有通关记录。', finishedOn: '完成日期', rank: '名次',
+        ratings: '题目难度评分', time: '用时',
+        jigsaw: '异形数独', jigsawIntro: '沿着粗线找出不规则的宫。每行、每列和每个宫都要填入 1 至 9。',
+        jigsawRules: '每行、每列和每个粗线围成的宫都要填入 1–9，数字不能重复。每宫有 9 个上下左右相连的格子。颜色可能重复，请以粗线为界。宫按首格从上到下、从左到右编号。',
+        jigsawScoring: '评分按固定顺序统计唯一候选数、唯一位置和反证的次数。评分时，简单只用唯一候选数，中等还用唯一位置，困难会用反证。游戏中的提示可用其他技巧，评分保持不变。',
+        singlesCount: '唯一候选', hiddenCount: '唯一位置', trialsCount: '反证', region: '第 {g} 宫',
+        seed: '种子 Seed', currentSeed: '当前种子', shuffle: '换一组',
+        seedHelp: '输入相同种子可复现同一题，难度会自动匹配。',
+        autoNotes: '一键草稿', autoHelp: '一键草稿会按当前棋盘重新标出所有空格的候选数。撤回一次即可恢复原来的草稿。',
+        reset: '重置', restart: '重置本题', resetHelp: '保留题目和种子，清空已填数字、草稿、计时和撤回记录。确定重置吗？',
+        undo: '撤回', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新游戏',
+        cellColor: '单元格填色', clearCellColor: '清除当前格颜色', clearAllColors: '清空颜色',
+        colorAmber: '黄色', colorBlue: '蓝色', colorPink: '粉色', colorGreen: '绿色', colorPurple: '紫色', colorOrange: '橙色',
+        pause: '暂停', paused: '游戏已暂停', resume: '继续游戏', close: '关闭', cancel: '取消',
+        start: '开始游戏', confirm: '开始新游戏将替换当前进度。',
+        rules: '在每一行、每一列和每个 3×3 宫内填入 1–9，数字不能重复。数字键右下角的小数字表示还需填入的个数。',
+        pencil: '开启草稿后，在空格里点选数字来标记或取消候选数。填对后，同一行、列、宫中的相应草稿会自动清除。撤回可恢复上一步。',
+        scoring: 'SE 看解题所需的最难技巧，HoDoKu 累计各步骤的分值。ratepuzzle 取 16 次求解的平均猜测深度，0 表示基础推理即可解出。评分只与初始题目有关。',
+        keys: '方向键移动 · 1–9 填数 · N 草稿 · H 提示 · Z 撤回 · Delete 擦除 · 空格暂停',
+        won: '恭喜完成！', board: '数独棋盘', blank: '空格', fixed: '已知数', left: '剩余',
+        at: '第 {r} 行，第 {c} 列', fill: '填入 {n}', clear: '擦除错误',
+        single: '唯一候选数', hidden: '唯一位置', trial: '反证法', error: '检查这一步',
+        singleText: '这一格只剩下候选数 {n}。',
+        rowText: '第 {g} 行只有这一格还保留候选数 {n}。',
+        colText: '第 {g} 列只有这一格还保留候选数 {n}。',
+        boxText: '第 {g} 宫只有这一格还保留候选数 {n}。',
+        trialText: '依次试填 {x}，继续推演都会导致棋盘无解。排除后只剩下 {n}。',
+        errorText: '这里填 {n} 会导致棋盘无解。先擦除这个数字，再继续推理。',
+        storage: '当前只能在本标签页保留进度。',
+        updateReady: '发现新版本，刷新即可更新。',
+        updateNow: '立即刷新',
+        catAll: '全部', catNumbers: '填数推理', catMines: '扫雷计数', catShading: '涂黑与放置', catLoops: '连线与回路',
+        prevPage: '上一页', nextPage: '下一页', pageOf: '第 {p} / {n} 页',
+        loadingGame: '正在加载游戏…', loadFailed: '游戏加载失败，请刷新重试。'
+    },
+    'zh-TW': {
+        brand: '邏輯遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
+        intro: '在九宮格中填入 1 至 9，讓每一橫列、直行和宮內的數字都不重複。', play: '開始遊戲', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
+        appearance: '外觀模式', modeAuto: '跟隨系統', modeLight: '淺色', modeDark: '深色', modeCustom: '自訂',
+        defaultColor: '預設顏色', lightDefault: '淺色預設色', darkDefault: '深色預設色', customColor: '自訂',
+        customBg: '頁面背景', customSurface: '面板表面', customInk: '文字顏色', customAccent: '強調色',
+        customSelected: '選取高亮', customGrid: '棋盤線條', resetColors: '重設預設',
+        sage: '松綠', teal: '青碧', ocean: '海藍', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
+        help: '玩法說明', settings: '設定', soundOn: '開啟音效', soundOff: '關閉音效',
+        vibration: '震動模式', on: '已開啟', off: '已關閉',
+        difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
+        records: '紀錄', standings: '通關紀錄', clearWin: 'Clear 通關', aidedWin: '輔助通關',
+        recordSettings: '紀錄設定', autoAssist: '一鍵草稿計為輔助',
+        assistRule: '查看提示一定計為輔助，手寫草稿不計。設定適用於兩種數獨之後的一鍵草稿操作。復原不會清除輔助標記。',
+        keepBest: '每榜保留最快局數', saveRecords: '儲存設定',
+        limitHelp: '可填 1–100。調小後，各榜超出名額的紀錄會永久移除，累計通關次數不變。',
+        completed: '累計通關 {n} 局', noWins: '這個分組還沒有通關紀錄。', finishedOn: '完成日期', rank: '名次',
+        ratings: '題目難度評分', time: '用時',
+        jigsaw: '異形數獨', jigsawIntro: '沿著粗線找出不規則的宮。每一橫列、直行和宮內都要填入 1 至 9。',
+        jigsawRules: '每一橫列、直行和粗線圍成的宮都要填入 1–9，數字不能重複。每宮有 9 個上下左右相連的格子。顏色可能重複，請以粗線為界。宮按首格從上到下、從左到右編號。',
+        jigsawScoring: '評分按固定順序統計唯一候選數、唯一位置和反證的次數。評分時，簡單只用唯一候選數，中等還用唯一位置，困難會用反證。遊戲中的提示可用其他技巧，評分保持不變。',
+        singlesCount: '唯一候選', hiddenCount: '唯一位置', trialsCount: '反證', region: '第 {g} 宮',
+        seed: '種子 Seed', currentSeed: '目前種子', shuffle: '換一組',
+        seedHelp: '輸入相同種子可重現同一題，難度會自動配對。',
+        autoNotes: '一鍵草稿', autoHelp: '一鍵草稿會依目前的盤面重新標出所有空格的候選數。按一次復原即可恢復原來的草稿。',
+        reset: '重設', restart: '重設本題', resetHelp: '保留題目和種子，清除已填數字、草稿、計時和復原記錄。確定重設嗎？',
+        undo: '復原', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新遊戲',
+        cellColor: '儲存格填色', clearCellColor: '清除目前格顏色', clearAllColors: '清空顏色',
+        colorAmber: '黃色', colorBlue: '藍色', colorPink: '粉色', colorGreen: '綠色', colorPurple: '紫色', colorOrange: '橙色',
+        pause: '暫停', paused: '遊戲已暫停', resume: '繼續遊戲', close: '關閉', cancel: '取消',
+        start: '開始遊戲', confirm: '開始新遊戲將取代目前的進度。',
+        rules: '在每一橫列、每一直行和每個 3×3 宮內填入 1–9，數字不能重複。數字鍵右下角的小數字表示尚需填入的個數。',
+        pencil: '開啟草稿後，在空格中點選數字來標記或取消候選數。填對後會自動清除相關的草稿。按復原可回到上一步。',
+        scoring: 'SE 看解題所需的最難技巧，HoDoKu 累計各步驟的分值。ratepuzzle 取 16 次求解的平均猜測深度，0 表示基礎推理即可解出。評分只與初始題目有關。',
+        keys: '方向鍵移動 · 1–9 填數 · N 草稿 · H 提示 · Z 復原 · Delete 擦除 · 空白鍵暫停',
+        won: '恭喜完成！', board: '數獨棋盤', blank: '空格', fixed: '已知數', left: '剩餘',
+        at: '第 {r} 橫列，第 {c} 直行', fill: '填入 {n}', clear: '擦除錯誤',
+        single: '唯一候選數', hidden: '唯一位置', trial: '反證法', error: '檢查這一步',
+        singleText: '這一格只剩下候選數 {n}。',
+        rowText: '第 {g} 橫列只有這一格還保留候選數 {n}。',
+        colText: '第 {g} 直行只有這一格還保留候選數 {n}。',
+        boxText: '第 {g} 宮只有這一格還保留候選數 {n}。',
+        trialText: '嘗試填入 {x}，繼續推演都會導致棋盤無解。排除後只剩下 {n}。',
+        errorText: '這裡填 {n} 會導致棋盤無解。先擦除這個數字，再繼續推理。',
+        storage: '目前只能在這個分頁保留進度。',
+        updateReady: '發現新版本，重新整理即可更新。',
+        updateNow: '立即重新整理',
+        catAll: '全部', catNumbers: '填數推理', catMines: '掃雷計數', catShading: '塗黑與放置', catLoops: '連線與迴路',
+        prevPage: '上一頁', nextPage: '下一頁', pageOf: '第 {p} / {n} 頁',
+        loadingGame: '正在載入遊戲…', loadFailed: '遊戲載入失敗，請重新整理重試。'
+    },
+    ja: {
+        brand: 'ロジックゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
+        intro: '各行、各列、各ブロックに 1 から 9 までの数字を一度ずつ入れましょう。', play: 'プレイする', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
+        appearance: '外観モード', modeAuto: 'システム', modeLight: 'ライト', modeDark: 'ダーク', modeCustom: 'カスタム',
+        defaultColor: 'デフォルト色', lightDefault: 'ライトの配色', darkDefault: 'ダークの配色', customColor: 'カスタム',
+        customBg: '背景', customSurface: 'パネル', customInk: '文字', customAccent: 'アクセント',
+        customSelected: '選択ハイライト', customGrid: 'グリッド線', resetColors: 'リセット',
+        sage: 'セージ', teal: 'ティール', ocean: 'オーシャン', indigo: 'インディゴ', rose: 'ローズ', amber: 'アンバー', slate: 'スレート',
+        help: '遊び方', settings: '設定', soundOn: '音をオン', soundOff: '音をオフ',
+        vibration: 'バイブレーション', on: 'オン', off: 'オフ',
+        difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
+        records: '記録', standings: 'クリア記録', clearWin: 'クリア', aidedWin: 'アシストあり',
+        recordSettings: '記録設定', autoAssist: '自動メモをアシストに含める',
+        assistRule: 'ヒントの表示はアシストに含み、手動メモは含みません。設定は両方の数独で次の自動メモから有効です。操作を戻してもアシストの判定は残ります。',
+        keepBest: '各部門の保存件数', saveRecords: '設定を保存',
+        limitHelp: '1～100 件。件数を減らすと各部門で上限を超えた遅い記録が削除されます。累計回数は変わりません。',
+        completed: '累計 {n} 回クリア', noWins: 'この部門の記録はまだありません。', finishedOn: '日付', rank: '順位',
+        ratings: '問題の難易度評価', time: '時間',
+        jigsaw: 'ジグソー数独', jigsawIntro: '太線で囲まれた不規則なブロックと各行、各列に 1 から 9 を一度ずつ入れましょう。',
+        jigsawRules: '各行、各列、太線で囲まれた各ブロックに 1–9 を一度ずつ入れます。各ブロックは上下左右につながる 9 マスです。同じ色でも太線で区別し、最初のマスが現れる順に上から左から数えます。',
+        jigsawScoring: '固定の手順で唯一の候補、唯一の位置、背理法の回数を数えます。初級は候補だけ、中級は位置も使い、上級では背理法も使います。ヒントで他の解き方を使っても評価は変わりません。',
+        singlesCount: '候補', hiddenCount: '位置', trialsCount: '背理法', region: '第 {g} ブロック',
+        seed: 'シード', currentSeed: '現在のシード', shuffle: '入れ替え',
+        seedHelp: '同じシードを入力すると同じ問題と難易度になります。',
+        autoNotes: '自動メモ', autoHelp: '自動メモは現在の盤面からすべての空きマスの候補を計算します。「戻す」を一度押せば以前のメモに戻ります。',
+        reset: 'リセット', restart: '問題をリセット', resetHelp: '問題とシードを残し、入力した数字、メモ、時間、操作履歴を消去しますか？',
+        undo: '戻す', erase: '消す', notes: 'メモ', hint: 'ヒント', newGame: '新しいゲーム',
+        cellColor: 'マスの色分け', clearCellColor: 'このマスの色を消す', clearAllColors: '全消去',
+        colorAmber: '黄', colorBlue: '青', colorPink: 'ピンク', colorGreen: '緑', colorPurple: '紫', colorOrange: 'オレンジ',
+        pause: '一時停止', paused: '一時停止中', resume: '再開', close: '閉じる', cancel: 'キャンセル',
+        start: '開始する', confirm: '新しいゲームを始めると、現在の進行状況は失われます。',
+        rules: '各行、各列、各 3×3 ブロックに 1–9 を一度ずつ入れます。キーの右下の数字は残りの個数です。',
+        pencil: 'メモをオンにして候補を追加・削除します。正解すると同じ行、列、ブロックの該当するメモが消えます。「戻す」で元に戻せます。',
+        scoring: 'SE は最も難しい手筋、HoDoKu は各手順の合計点、ratepuzzle は 16 回解いたときの仮定の平均深さを示します。0 は基本の推論で解けることを表します。評価はプレイ中に変化しません。',
+        keys: '矢印で移動 · 1–9 入力 · N メモ · H ヒント · Z 戻す · Delete 消す · スペース 一時停止',
+        won: 'クリア！', board: '数独の盤面', blank: '空きマス', fixed: '初期数字', left: '残り',
+        at: '{r} 行 {c} 列', fill: '{n} を入力', clear: 'ミスを消す',
+        single: '唯一の候補', hidden: '唯一の位置', trial: '背理法', error: 'このマスを確認',
+        singleText: 'このマスの候補は {n} だけです。',
+        rowText: '{g} 行目で候補に {n} が残るのはここだけです。',
+        colText: '{g} 列目で候補に {n} が残るのはここだけです。',
+        boxText: '第 {g} ブロックで候補に {n} が残るのはここだけです。',
+        trialText: '{x} を試すと、どの場合も解が存在しません。残る候補は {n} だけです。',
+        errorText: 'ここに {n} を入れると解がなくなります。まずこの数字を消しましょう。',
+        storage: 'このタブでのみ進行状況が保持されます。',
+        updateReady: '新しいバージョンがあります。',
+        updateNow: '更新する',
+        catAll: 'すべて', catNumbers: '数字推理', catMines: '地雷・数え', catShading: '塗り・配置', catLoops: '線・ループ',
+        prevPage: '前へ', nextPage: '次へ', pageOf: '{p} / {n} ページ',
+        loadingGame: 'ゲームを読み込み中…', loadFailed: 'ゲームの読み込みに失敗しました。再読み込みしてください。'
+    }
+};
+const themeModes = ['auto', 'light', 'dark', 'custom'];
+const paletteIds = ['sage', 'teal', 'ocean', 'indigo', 'rose', 'amber', 'slate'];
+const paletteHex = {
+    sage: '#18765f',
+    teal: '#0e7c86',
+    ocean: '#2563eb',
+    indigo: '#6d4aff',
+    rose: '#c94662',
+    amber: '#b86416',
+    slate: '#475569',
+};
+const customColorKeys = ['bg', 'surface', 'ink', 'accent', 'selected', 'grid'];
+const defaultCustomColors = {
+    bg: '#f4f6f8',
+    surface: '#ffffff',
+    ink: '#1e293b',
+    accent: '#2563eb',
+    selected: '#bfdbfe',
+    grid: '#334155',
+};
+const defaultTheme = {
+    mode: 'auto',
+    light: 'sage',
+    dark: 'ocean',
+    custom: { ...defaultCustomColors },
+};
+function isHexColor(value) {
+    return /^#[0-9a-f]{6}$/i.test(value);
+}
+function isPaletteId(value) {
+    return paletteIds.includes(value);
+}
+function normalizeThemeColor(value, fallback) {
+    if (typeof value !== 'string')
+        return fallback;
+    const trimmed = value.trim().toLowerCase();
+    if (isPaletteId(trimmed))
+        return trimmed;
+    if (isHexColor(trimmed))
+        return trimmed;
+    return fallback;
+}
+function resolveColorHex(color) {
+    return isPaletteId(color) ? paletteHex[color] : isHexColor(color) ? color.toLowerCase() : paletteHex.sage;
+}
+function parseCustomColors(raw) {
+    const result = { ...defaultCustomColors };
+    if (!isObject(raw))
+        return result;
+    for (const key of customColorKeys) {
+        const value = raw[key];
+        if (typeof value === 'string' && isHexColor(value.trim())) {
+            result[key] = value.trim().toLowerCase();
+        }
+    }
+    return result;
+}
+function parseThemePrefs(raw) {
+    if (!isObject(raw))
+        return { ...defaultTheme, custom: { ...defaultCustomColors } };
+    const hasNew = 'mode' in raw || 'light' in raw || 'dark' in raw || 'custom' in raw;
+    if (hasNew) {
+        const mode = themeModes.find(m => m === raw.mode) ?? defaultTheme.mode;
+        return {
+            mode,
+            light: normalizeThemeColor(raw.light, defaultTheme.light),
+            dark: normalizeThemeColor(raw.dark, defaultTheme.dark),
+            custom: parseCustomColors(raw.custom),
+        };
+    }
+    const custom = { ...defaultCustomColors };
+    switch (raw.theme) {
+        case 'coast': return { mode: 'auto', light: 'ocean', dark: 'ocean', custom };
+        case 'dusk': return { mode: 'auto', light: 'rose', dark: 'rose', custom };
+        case 'night': return { mode: 'dark', light: defaultTheme.light, dark: 'ocean', custom };
+        default: return { ...defaultTheme, custom };
+    }
+}
+function resolveThemeMode(mode, systemDark, custom) {
+    if (mode === 'custom')
+        return custom && luminance(custom.surface) < 0.28 ? 'dark' : 'light';
+    return mode === 'auto' ? (systemDark ? 'dark' : 'light') : mode;
+}
+function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToHex(r, g, b) {
+    const byte = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return '#' + byte(r) + byte(g) + byte(b);
+}
+function rgbToHsl(r, g, b) {
+    const rn = r / 255, gn = g / 255, bn = b / 255;
+    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+    const l = (max + min) / 2;
+    if (max === min)
+        return { h: 0, s: 0, l };
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h = 0;
+    if (max === rn)
+        h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn)
+        h = (bn - rn) / d + 2;
+    else
+        h = (rn - gn) / d + 4;
+    return { h: h * 60, s, l };
+}
+function hslToRgb(h, s, l) {
+    const hn = ((h % 360) + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (hn < 60)
+        [r, g, b] = [c, x, 0];
+    else if (hn < 120)
+        [r, g, b] = [x, c, 0];
+    else if (hn < 180)
+        [r, g, b] = [0, c, x];
+    else if (hn < 240)
+        [r, g, b] = [0, x, c];
+    else if (hn < 300)
+        [r, g, b] = [x, 0, c];
+    else
+        [r, g, b] = [c, 0, x];
+    return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+function hslHex(h, s, l) {
+    const [r, g, b] = hslToRgb(h, Math.max(0, Math.min(1, s)), Math.max(0, Math.min(1, l)));
+    return rgbToHex(r, g, b);
+}
+function luminance(hex) {
+    const [r, g, b] = hexToRgb(hex).map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrastRatio(a, b) {
+    const la = luminance(a), lb = luminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+function tuneLightness(h, s, startL, against, minRatio, step) {
+    let l = startL;
+    let hex = hslHex(h, s, l);
+    for (let i = 0; i < 40 && contrastRatio(hex, against) < minRatio; i++) {
+        l = Math.max(0.08, Math.min(0.94, l + step));
+        hex = hslHex(h, s, l);
+    }
+    return hex;
+}
+function paletteTokens(color, mode) {
+    const baseHex = resolveColorHex(color);
+    const { h, s } = rgbToHsl(...hexToRgb(baseHex));
+    const neutral = s < 0.08;
+    const tintS = neutral ? 0.04 : Math.min(s, 0.75);
+    if (mode === 'light') {
+        const bg = hslHex(h, neutral ? 0.03 : Math.min(s * 0.35, 0.20), 0.96);
+        const surface = '#ffffff';
+        const accentS = neutral ? 0.08 : Math.max(0.32, Math.min(s, 0.78));
+        const accent = tuneLightness(h, accentS, 0.38, surface, 4.8, -0.02);
+        const deep = tuneLightness(h, accentS, 0.34, '#ffffff', 5.0, -0.02);
+        const entry = tuneLightness(h, neutral ? 0.12 : Math.max(0.45, Math.min(s, 0.85)), 0.37, surface, 4.8, -0.02);
+        return {
+            '--bg': bg,
+            '--surface': surface,
+            '--border': hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.32, 0.18), 0.88),
+            '--ink': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.40, 0.26), 0.15),
+            '--muted': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.25, 0.17), 0.42),
+            '--accent': accent,
+            '--deep': deep,
+            '--entry': entry,
+            '--wash': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.58, 0.42), 0.935),
+            '--key': hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.42, 0.30), 0.955),
+            '--match': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.70, 0.52), 0.865),
+            '--selected': hslHex(h, neutral ? 0.08 : Math.min(tintS * 0.78, 0.62), 0.785),
+            '--grid': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.35, 0.24), 0.29),
+            '--line': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.26, 0.19), 0.78),
+            '--red': '#d14343',
+            '--pink': '#fde8e8',
+        };
+    }
+    const bg = hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.32, 0.20), 0.095);
+    const surface = hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.30, 0.19), 0.14);
+    const accentS = neutral ? 0.10 : Math.max(0.45, Math.min(s, 0.80));
+    const accent = tuneLightness(h, accentS, 0.72, surface, 5.2, 0.02);
+    const deep = tuneLightness(h, neutral ? 0.10 : Math.max(0.42, Math.min(s, 0.72)), 0.40, '#ffffff', 4.6, -0.02);
+    const entry = tuneLightness(h, neutral ? 0.12 : Math.max(0.55, Math.min(s, 0.88)), 0.75, surface, 5.5, 0.02);
+    return {
+        '--bg': bg,
+        '--surface': surface,
+        '--border': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.28, 0.18), 0.23),
+        '--ink': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.25, 0.16), 0.93),
+        '--muted': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.22, 0.16), 0.67),
+        '--accent': accent,
+        '--deep': deep,
+        '--entry': entry,
+        '--wash': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.36, 0.24), 0.20),
+        '--key': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.32, 0.22), 0.205),
+        '--match': hslHex(h, neutral ? 0.08 : Math.min(tintS * 0.48, 0.34), 0.285),
+        '--selected': hslHex(h, neutral ? 0.10 : Math.min(tintS * 0.58, 0.42), 0.355),
+        '--grid': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.32, 0.24), 0.62),
+        '--line': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.26, 0.19), 0.30),
+        '--red': '#ff8b8b',
+        '--pink': '#4a252c',
+    };
+}
+function mixHex(a, b, weightB) {
+    const [ar, ag, ab] = hexToRgb(a);
+    const [br, bg, bb] = hexToRgb(b);
+    const w = Math.max(0, Math.min(1, weightB));
+    return rgbToHex(ar + (br - ar) * w, ag + (bg - ag) * w, ab + (bb - ab) * w);
+}
+function customTokens(custom) {
+    const isDark = luminance(custom.surface) < 0.28;
+    const { h, s, l } = rgbToHsl(...hexToRgb(custom.accent));
+    const deep = contrastRatio(custom.accent, '#ffffff') >= 4.2
+        ? custom.accent
+        : tuneLightness(h, Math.max(s, 0.2), Math.min(l, 0.42), '#ffffff', 4.5, -0.02);
+    const bgSurfaceClose = contrastRatio(custom.bg, custom.surface) < 1.08;
+    const key = bgSurfaceClose
+        ? mixHex(custom.surface, custom.ink, isDark ? 0.08 : 0.05)
+        : mixHex(custom.bg, custom.surface, isDark ? 0.35 : 0.45);
+    return {
+        '--bg': custom.bg,
+        '--surface': custom.surface,
+        '--border': mixHex(custom.grid, custom.surface, isDark ? 0.72 : 0.80),
+        '--ink': custom.ink,
+        '--muted': mixHex(custom.ink, custom.surface, 0.38),
+        '--accent': custom.accent,
+        '--deep': deep,
+        '--entry': custom.accent,
+        '--wash': mixHex(custom.selected, custom.surface, 0.66),
+        '--key': key,
+        '--match': mixHex(custom.selected, custom.surface, 0.34),
+        '--selected': custom.selected,
+        '--grid': custom.grid,
+        '--line': mixHex(custom.grid, custom.surface, isDark ? 0.58 : 0.65),
+        '--red': isDark ? '#ff8b8b' : '#d14343',
+        '--pink': isDark ? '#4a252c' : '#fde8e8',
+    };
+}
+function applyTheme(prefs, systemDark) {
+    const mode = resolveThemeMode(prefs.mode, systemDark, prefs.custom);
+    const tokens = prefs.mode === 'custom'
+        ? customTokens(prefs.custom)
+        : paletteTokens(prefs[mode], mode);
+    document.body.dataset.mode = mode;
+    document.documentElement.style.colorScheme = mode;
+    for (const [key, value] of Object.entries(tokens)) {
+        document.body.style.setProperty(key, value);
+    }
+    return mode;
+}
+const GAME_CATEGORIES = ['all', 'numbers', 'mines', 'shading', 'loops'];
+const LOBBY_PAGE_SIZE = 6;
+function filterCatalog(entries, category) {
+    return category === 'all' ? entries : entries.filter(e => e.category === category);
+}
+function paginateCatalog(items, page, pageSize = LOBBY_PAGE_SIZE) {
+    const totalItems = items.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const safePage = Math.max(1, Math.min(totalPages, Math.floor(page)));
+    const start = (safePage - 1) * pageSize;
+    return {
+        items: items.slice(start, start + pageSize),
+        page: safePage,
+        totalPages,
+        totalItems,
+    };
+}
+function hasSavedProgress(key, check) {
+    try {
+        const text = localStorage.getItem('mountain.' + key);
+        if (!text)
+            return false;
+        const raw = JSON.parse(text);
+        return isObject(raw) && check(raw);
+    }
+    catch {
+        return false;
+    }
+}
+function catalogSvgPreview(inner) {
+    const wrap = document.createElement('div');
+    wrap.className = 'pz-preview-wrap';
+    wrap.innerHTML = `<svg viewBox="0 0 120 120" class="pz-preview" aria-hidden="true">${inner}</svg>`;
+    return wrap;
+}
+function createCatalog() {
+    const sudokuResumable = (key) => () => hasSavedProgress(key, raw => raw.started === true && raw.won !== true);
+    const puzzleResumable = (key, arrayKey) => () => hasSavedProgress(key, raw => {
+        const g = raw.game;
+        if (!isObject(g))
+            return false;
+        const arr = g[arrayKey];
+        return Array.isArray(arr) && arr.some(v => typeof v === 'number' && v !== 0);
+    });
+    return [
+        {
+            id: 'sudoku',
+            view: 'sudoku',
+            category: 'numbers',
+            bundle: 'sudoku',
+            scripts: ['dist/games/sudoku.js'],
+            styles: [],
+            titles: { 'zh-CN': '经典数独', 'zh-TW': '經典數獨', en: 'Classic Sudoku', ja: '数独' },
+            resumable: sudokuResumable('sudoku.v1'),
+            preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)" stroke="var(--grid)" stroke-width="2.4"/>
+        <path d="M42.7 8v104M77.3 8v104M8 42.7h104M8 77.3h104" stroke="var(--grid)" stroke-width="2"/>
+        <path d="M25.3 8v104M60 8v104M94.7 8v104M8 25.3h104M8 60h104M8 94.7h104" stroke="var(--line)" stroke-width="0.9"/>
+        <rect x="42.7" y="42.7" width="17.3" height="17.3" fill="var(--selected)"/>
+        <g font-family="system-ui,sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="var(--ink)">
+          <text x="16.7" y="20">5</text><text x="34" y="20">3</text><text x="68.7" y="20">7</text>
+          <text x="16.7" y="37">6</text><text x="51.3" y="37">1</text><text x="68.7" y="37">9</text>
+          <text x="34" y="55">9</text><text x="51.3" y="55" fill="var(--accent)">5</text><text x="103" y="55">6</text>
+          <text x="16.7" y="72">8</text><text x="68.7" y="72">6</text><text x="103" y="72">3</text>
+          <text x="51.3" y="90">8</text><text x="86" y="90">2</text><text x="103" y="106">9</text>
+        </g>
+      `),
+        },
+        {
+            id: 'jigsaw',
+            view: 'sudoku',
+            category: 'numbers',
+            bundle: 'sudoku',
+            scripts: ['dist/games/sudoku.js'],
+            styles: [],
+            titles: { 'zh-CN': '异形数独', 'zh-TW': '異形數獨', en: 'Jigsaw Sudoku', ja: 'ジグソー数独' },
+            resumable: sudokuResumable('jigsaw.v1'),
+            preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)" stroke="var(--grid)" stroke-width="2.4"/>
+        <path d="M8 8h52v26H34v26H8z" fill="var(--wash)"/>
+        <path d="M60 8h52v52H86V34H60z" fill="var(--match)" opacity="0.6"/>
+        <path d="M8 60h52v52H8z" fill="var(--match)" opacity="0.45"/>
+        <path d="M60 60h52v52H60z" fill="var(--wash)" opacity="0.8"/>
+        <path d="M60 8v26H34v26H8 M60 34h26v26h26 M60 60v52" fill="none" stroke="var(--grid)" stroke-width="2.4"/>
+        <g font-family="system-ui,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="var(--ink)">
+          <text x="21" y="26">4</text><text x="47" y="26">7</text><text x="98" y="26">2</text>
+          <text x="73" y="52" fill="var(--accent)">9</text><text x="21" y="78">1</text>
+          <text x="47" y="102">8</text><text x="98" y="102">5</text>
+        </g>
+      `),
+        },
+        {
+            id: 'mines',
+            view: 'mines',
+            category: 'mines',
+            bundle: 'mines',
+            scripts: ['dist/games/mines.js'],
+            styles: ['mines.css'],
+            titles: { 'zh-CN': '无猜扫雷', 'zh-TW': '無猜掃雷', en: 'Minesweeper', ja: 'マインスイーパー' },
+            resumable: () => hasSavedProgress('mines.v1', raw => raw.state === 'playing'),
+            preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="10" y="10" width="25" height="25" fill="var(--key)"/><rect x="35" y="10" width="25" height="25" fill="var(--key)"/>
+        <rect x="10" y="35" width="25" height="25" fill="var(--key)"/><rect x="85" y="85" width="25" height="25" fill="var(--key)"/>
+        <path d="M35 10v100M60 10v100M85 10v100M10 35h100M10 60h100M10 85h100" stroke="var(--line)" stroke-width="1.2"/>
+        <path d="M22 16v13M22 16l9 3.5-9 3.5z" fill="#f76145" stroke="#d84934" stroke-width="1.4"/>
+        <g font-family="system-ui,sans-serif" font-size="14" font-weight="800" text-anchor="middle">
+          <text x="72.5" y="27" fill="#2563eb">1</text>
+          <text x="47.5" y="52" fill="#16a34a">2</text>
+          <text x="72.5" y="52" fill="#2563eb">1</text>
+          <text x="47.5" y="77" fill="#dc2626">3</text>
+          <text x="72.5" y="77" fill="#16a34a">2</text>
+        </g>
+        <circle cx="97.5" cy="97.5" r="6" fill="var(--ink)"/>
+      `),
+        },
+        {
+            id: 'hexcells',
+            view: 'hexcells',
+            category: 'mines',
+            bundle: 'hexcells',
+            scripts: ['dist/games/hexcells.js'],
+            styles: ['hexcells.css'],
+            titles: { 'zh-CN': '蜂巢扫雷', 'zh-TW': '蜂巢掃雷', en: 'Hexcells', ja: 'ヘックスセルズ' },
+            resumable: () => hasSavedProgress('hexcells.v1', raw => {
+                const g = raw.game;
+                return isObject(g) && Array.isArray(g.revealed) && g.revealed.length > 0 && g.won !== true;
+            }),
+            preview: () => catalogSvgPreview(`
+        <g stroke-width="2" stroke-linejoin="round">
+          <polygon points="60,16 79,27 79,49 60,60 41,49 41,27" fill="#189ee6" stroke="#0d7bb8"/>
+          <polygon points="41,49 60,60 60,82 41,93 22,82 22,60" fill="#f0a524" stroke="#c78110"/>
+          <polygon points="79,49 98,60 98,82 79,93 60,82 60,60" fill="#34434b" stroke="#243036"/>
+          <polygon points="60,82 79,93 79,109 60,115 41,109 41,93" fill="#189ee6" stroke="#0d7bb8"/>
+        </g>
+        <text x="79" y="77" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">2</text>
+        <text x="60" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">{2}</text>
+      `),
+        },
+        {
+            id: 'nonogram',
+            view: 'nonogram',
+            category: 'shading',
+            bundle: 'nonogram',
+            scripts: ['dist/games/nonogram.js'],
+            styles: ['nonogram.css'],
+            titles: { 'zh-CN': '黑白数织', 'zh-TW': '黑白數織', en: 'Nonogram', ja: 'ノノグラム' },
+            resumable: () => hasSavedProgress('nonogram.mono.v1', raw => {
+                const g = raw.game;
+                return isObject(g) && Array.isArray(g.cells) && g.cells.some(c => c !== 0);
+            }),
+            preview: () => catalogSvgPreview(`
+        <rect x="26" y="26" width="84" height="84" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <g fill="var(--ink)">
+          <rect x="44" y="30" width="14" height="14" rx="2"/><rect x="76" y="30" width="14" height="14" rx="2"/>
+          <rect x="30" y="46" width="14" height="14" rx="2"/><rect x="44" y="46" width="14" height="14" rx="2"/><rect x="60" y="46" width="14" height="14" rx="2"/><rect x="76" y="46" width="14" height="14" rx="2"/><rect x="92" y="46" width="14" height="14" rx="2"/>
+          <rect x="30" y="62" width="14" height="14" rx="2"/><rect x="44" y="62" width="14" height="14" rx="2"/><rect x="60" y="62" width="14" height="14" rx="2"/><rect x="76" y="62" width="14" height="14" rx="2"/><rect x="92" y="62" width="14" height="14" rx="2"/>
+          <rect x="44" y="78" width="14" height="14" rx="2"/><rect x="60" y="78" width="14" height="14" rx="2"/><rect x="76" y="78" width="14" height="14" rx="2"/>
+          <rect x="60" y="94" width="14" height="14" rx="2"/>
+        </g>
+        <g font-size="10" font-weight="700" fill="var(--muted)" text-anchor="middle" font-family="system-ui,sans-serif">
+          <text x="51" y="20">3</text><text x="67" y="20">4</text><text x="83" y="20">3</text>
+          <text x="16" y="56">5</text><text x="16" y="72">5</text><text x="16" y="88">3</text>
+        </g>
+      `),
+        },
+        {
+            id: 'nonogram-color',
+            view: 'nonogram',
+            category: 'shading',
+            bundle: 'nonogram',
+            scripts: ['dist/games/nonogram.js'],
+            styles: ['nonogram.css'],
+            titles: { 'zh-CN': '彩色数织', 'zh-TW': '彩色數織', en: 'Color Nonogram', ja: 'カラーノノグラム' },
+            resumable: () => hasSavedProgress('nonogram.color.v1', raw => {
+                const g = raw.game;
+                return isObject(g) && Array.isArray(g.cells) && g.cells.some(c => c !== 0);
+            }),
+            preview: () => catalogSvgPreview(`
+        <rect x="26" y="26" width="84" height="84" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="44" y="30" width="14" height="14" rx="2" fill="#e5484d"/><rect x="76" y="30" width="14" height="14" rx="2" fill="#e5484d"/>
+        <rect x="30" y="46" width="76" height="14" rx="2" fill="#e5484d"/>
+        <rect x="30" y="62" width="76" height="14" rx="2" fill="#f5c418"/>
+        <rect x="44" y="78" width="46" height="14" rx="2" fill="#2b7de9"/>
+        <rect x="60" y="94" width="14" height="14" rx="2" fill="#8e4ec6"/>
+        <g font-size="10" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">
+          <text x="16" y="56" fill="#e5484d">5</text><text x="16" y="72" fill="#d99b00">5</text><text x="16" y="88" fill="#2b7de9">3</text>
+        </g>
+      `),
+        },
+        {
+            id: 'lightup',
+            view: 'puzzleView',
+            category: 'shading',
+            bundle: 'lightup',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/lightup.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '点灯', 'zh-TW': '點燈', en: 'Light Up', ja: 'ライトアップ' },
+            resumable: puzzleResumable('puzzle.lightup.v1', 'marks'),
+            preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="30" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="60" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="90" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="0" y="30" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="0" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="60" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="90" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+        <rect x="30" y="30" width="30" height="30" fill="#25323d"/>
+        <rect x="90" y="90" width="30" height="30" fill="#25323d"/>
+        <text x="45" y="51" text-anchor="middle" font-size="18" font-weight="700" fill="#f8fafc">2</text>
+        <text x="105" y="111" text-anchor="middle" font-size="18" font-weight="700" fill="#f8fafc">1</text>
+        <circle cx="15" cy="15" r="8.5" fill="#f5b82e" stroke="#b45309" stroke-width="1.6"/>
+        <circle cx="75" cy="75" r="8.5" fill="#f5b82e" stroke="#b45309" stroke-width="1.6"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1.4"/>
+      `),
+        },
+        {
+            id: 'tents',
+            view: 'puzzleView',
+            category: 'shading',
+            bundle: 'tents',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/tents.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '帐篷与树', 'zh-TW': '帳篷與樹', en: 'Tents', ja: 'テントと木' },
+            resumable: puzzleResumable('puzzle.tents.v1', 'marks'),
+            preview: () => catalogSvgPreview(`
+        <text x="43" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+        <text x="69" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">0</text>
+        <text x="95" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+        <text x="19" y="45" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+        <text x="19" y="71" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">0</text>
+        <text x="19" y="97" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+        <rect x="30" y="28" width="78" height="78" rx="6" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="30" y="54" width="26" height="26" fill="rgba(46,139,87,0.16)"/>
+        <rect x="56" y="28" width="26" height="26" fill="rgba(46,139,87,0.16)"/>
+        <path d="M56 28v78M82 28v78M30 54h78M30 80h78" stroke="var(--line)" stroke-width="1.2"/>
+        <polygon points="43,33 52,49 34,49" fill="#e06d3b"/>
+        <polygon points="69,59 78,74 60,74" fill="#2e8b57"/>
+        <polygon points="95,85 104,101 86,101" fill="#e06d3b"/>
+        <polygon points="69,85 78,100 60,100" fill="#2e8b57"/>
+      `),
+        },
+        {
+            id: 'loopy',
+            view: 'puzzleView',
+            category: 'loops',
+            bundle: 'loopy',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/loopy.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '数回', 'zh-TW': '數回', en: 'Loopy', ja: 'ルーピー' },
+            resumable: puzzleResumable('puzzle.loopy.v1', 'edges'),
+            preview: () => catalogSvgPreview(`
+        <path d="M20 20h80v80H20z M46.7 20v80 M73.3 20v80 M20 46.7h80 M20 73.3h80" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="2 3" fill="none"/>
+        <path d="M20 20 L73.3 20 L73.3 46.7 L100 46.7 L100 100 L46.7 100 L46.7 73.3 L20 73.3 Z" fill="none" stroke="var(--accent)" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+        <text x="33.3" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+        <text x="60" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+        <text x="86.7" y="66" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+        <text x="60" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+        <text x="86.7" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--muted)">1</text>
+        <g fill="var(--ink)">
+          <circle cx="20" cy="20" r="3"/><circle cx="46.7" cy="20" r="3"/><circle cx="73.3" cy="20" r="3"/><circle cx="100" cy="20" r="3"/>
+          <circle cx="20" cy="46.7" r="3"/><circle cx="46.7" cy="46.7" r="3"/><circle cx="73.3" cy="46.7" r="3"/><circle cx="100" cy="46.7" r="3"/>
+          <circle cx="20" cy="73.3" r="3"/><circle cx="46.7" cy="73.3" r="3"/><circle cx="73.3" cy="73.3" r="3"/><circle cx="100" cy="73.3" r="3"/>
+          <circle cx="20" cy="100" r="3"/><circle cx="46.7" cy="100" r="3"/><circle cx="73.3" cy="100" r="3"/><circle cx="100" cy="100" r="3"/>
+        </g>
+      `),
+        },
+        {
+            id: 'bridges',
+            view: 'puzzleView',
+            category: 'loops',
+            bundle: 'bridges',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/bridges.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '数桥', 'zh-TW': '數橋', en: 'Bridges', ja: 'ブリッジ' },
+            resumable: puzzleResumable('puzzle.bridges.v1', 'bridges'),
+            preview: () => catalogSvgPreview(`
+        <line x1="28" y1="28" x2="92" y2="28" stroke="var(--accent)" stroke-width="2.8"/>
+        <line x1="28" y1="35" x2="92" y2="35" stroke="var(--accent)" stroke-width="2.8"/>
+        <line x1="28" y1="31.5" x2="28" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+        <line x1="92" y1="31.5" x2="92" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+        <line x1="28" y1="88.5" x2="92" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+        <circle cx="28" cy="31.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+        <circle cx="92" cy="31.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+        <circle cx="28" cy="88.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+        <circle cx="92" cy="88.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+        <text x="28" y="37" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">3</text>
+        <text x="92" y="37" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">3</text>
+        <text x="28" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">2</text>
+        <text x="92" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">2</text>
+      `),
+        },
+    ];
+}
 function adjacentCells(i) {
     const neighbors = [];
     if (i >= 9)
@@ -1147,9 +1924,6 @@ function seededEntry(seed, variant) {
         hash = Math.imul(hash ^ byte, 16777619);
     }
     return entries[(hash >>> 0) % entries.length];
-}
-function isObject(x) {
-    return typeof x === 'object' && x !== null;
 }
 function validMasks(data) {
     return Array.isArray(data) && data.length === 81 && data.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);
@@ -3009,6 +3783,79 @@ var Hexcells;
             if (!line)
                 return false;
             return line.cells.every(id => this.revealed.has(id));
+        }
+        /**
+         * Cascade-reveal remaining unrevealed black cells belonging to any active clue
+         * (revealed neighbor clue, revealed flower clue, line clue, or remaining blue total)
+         * whose blue count has already been fully satisfied.
+         * Returns newly revealed cell IDs in wave order.
+         */
+        autoRevealSatisfied() {
+            const opened = [];
+            let changed = true;
+            while (changed && !this.won) {
+                changed = false;
+                const toOpen = new Set();
+                // Global remaining blue === 0 -> all hidden cells are black
+                if (this.remainingBlue === 0) {
+                    for (const c of this.puzzle.cells) {
+                        if (!this.revealed.has(c.id) && !c.isBlue)
+                            toOpen.add(c.id);
+                    }
+                }
+                // Active revealed black neighbor clues & blue flower clues
+                for (const id of this.revealed) {
+                    const cell = this.puzzle.cells[id];
+                    if (!cell.isBlue && cell.neighborClue) {
+                        const nbs = this.topo.neighbors[id];
+                        let found = 0;
+                        for (const nb of nbs) {
+                            if (this.revealed.has(nb.id) && this.puzzle.cells[nb.id].isBlue)
+                                found++;
+                        }
+                        if (found === cell.neighborClue.count) {
+                            for (const nb of nbs) {
+                                if (!this.revealed.has(nb.id) && !this.puzzle.cells[nb.id].isBlue)
+                                    toOpen.add(nb.id);
+                            }
+                        }
+                    }
+                    else if (cell.isBlue && cell.flowerClue !== null) {
+                        const fl = this.topo.flowers[id];
+                        let found = 0;
+                        for (const fid of fl) {
+                            if (this.revealed.has(fid) && this.puzzle.cells[fid].isBlue)
+                                found++;
+                        }
+                        if (found === cell.flowerClue) {
+                            for (const fid of fl) {
+                                if (!this.revealed.has(fid) && !this.puzzle.cells[fid].isBlue)
+                                    toOpen.add(fid);
+                            }
+                        }
+                    }
+                }
+                // Active line clues
+                for (const line of this.puzzle.lines) {
+                    let found = 0;
+                    for (const cid of line.cells) {
+                        if (this.revealed.has(cid) && this.puzzle.cells[cid].isBlue)
+                            found++;
+                    }
+                    if (found === line.count) {
+                        for (const cid of line.cells) {
+                            if (!this.revealed.has(cid) && !this.puzzle.cells[cid].isBlue)
+                                toOpen.add(cid);
+                        }
+                    }
+                }
+                for (const id of toOpen) {
+                    this.revealed.add(id);
+                    opened.push(id);
+                    changed = true;
+                }
+            }
+            return opened;
         }
         toggleDimLine(lineId) {
             if (this.dimmedLines.has(lineId))
@@ -4962,210 +5809,2697 @@ var Nonogram;
     }
     Nonogram.findPuzzle = findPuzzle;
 })(Nonogram || (Nonogram = {}));
-const locales = ['zh-CN', 'zh-TW', 'en', 'ja'];
-const languages = {
-    'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English', ja: '日本語'
-};
-function detectLanguage(preferences) {
-    for (const value of preferences) {
-        const parts = value.toLowerCase().split('-');
-        if (parts[0] === 'zh') {
-            if (parts.includes('hans'))
-                return 'zh-CN';
-            return parts.some(p => ['hant', 'tw', 'hk', 'mo'].includes(p)) ? 'zh-TW' : 'zh-CN';
+var PuzzleCore;
+(function (PuzzleCore) {
+    PuzzleCore.DIFFICULTIES = ['easy', 'medium', 'hard'];
+    function hashSeed(seed) {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < seed.length; i++) {
+            h ^= seed.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
         }
-        if (parts[0] === 'en' || parts[0] === 'ja')
-            return parts[0];
+        return h || 1;
     }
-    return 'en';
-}
-const english = {
-    brand: 'Logic Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
-    intro: 'Place the digits 1 to 9 so each appears just once in every row, column and box.', play: 'Play now', language: 'Language', auto: 'Browser default', theme: 'Theme',
-    appearance: 'Appearance', modeAuto: 'System', modeLight: 'Light', modeDark: 'Dark', modeCustom: 'Custom',
-    defaultColor: 'Default color', lightDefault: 'Light palette', darkDefault: 'Dark palette', customColor: 'Custom',
-    customBg: 'Background', customSurface: 'Surface', customInk: 'Text', customAccent: 'Accent',
-    customSelected: 'Highlight', customGrid: 'Grid lines', resetColors: 'Reset',
-    sage: 'Sage', teal: 'Teal', ocean: 'Ocean', indigo: 'Indigo', rose: 'Rose', amber: 'Amber', slate: 'Slate',
-    help: 'How to play', settings: 'Settings', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
-    vibration: 'Vibration', on: 'On', off: 'Off',
-    difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
-    records: 'Records', standings: 'Best times', clearWin: 'Clear', aidedWin: 'Assisted',
-    recordSettings: 'Record settings', autoAssist: 'Count Auto notes as assistance',
-    assistRule: 'Viewing a hint always counts as assistance. Manual notes are free. Changes apply to future uses in both Sudoku games. Undo preserves the assistance flag.',
-    keepBest: 'Fastest times per board', saveRecords: 'Save settings',
-    limitHelp: 'Choose 1–100. Lowering the limit permanently removes slower times from every board. Totals stay unchanged.',
-    completed: '{n} wins', noWins: 'No wins in this category yet.', finishedOn: 'Date', rank: 'Rank',
-    ratings: 'Puzzle ratings', time: 'Time',
-    jigsaw: 'Jigsaw Sudoku', jigsawIntro: 'Follow the bold borders. Each irregular region needs all nine digits, just like each row and column.',
-    jigsawRules: 'Fill each row, column and outlined region with 1–9 exactly once. Each region consists of nine edge-connected cells. Colors may repeat. Regions are numbered by their first cell in reading order.',
-    jigsawScoring: 'Ratings use a fixed solver. Easy uses naked singles, Medium also uses hidden singles, and Hard adds trial steps. These counts stay fixed even if interactive hints find other methods.',
-    singlesCount: 'Single', hiddenCount: 'Hidden', trialsCount: 'Trial', region: 'Region {g}',
-    seed: 'Seed', currentSeed: 'Current seed', shuffle: 'Shuffle',
-    seedHelp: 'Enter a seed to match its puzzle and difficulty.',
-    autoNotes: 'Auto', autoHelp: 'Auto fills all empty cells with candidates allowed by the current grid. Undo restores your previous notes in one step.',
-    reset: 'Reset', restart: 'Reset puzzle', resetHelp: 'Keep this puzzle and its seed. Clear all entries, notes, time and undo history?',
-    undo: 'Undo', erase: 'Erase', notes: 'Notes', hint: 'Hint', newGame: 'New game',
-    cellColor: 'Cell color', clearCellColor: 'Clear cell color', clearAllColors: 'Clear all',
-    colorAmber: 'Yellow', colorBlue: 'Blue', colorPink: 'Pink', colorGreen: 'Green', colorPurple: 'Purple', colorOrange: 'Orange',
-    pause: 'Pause', paused: 'Game paused', resume: 'Resume', close: 'Close', cancel: 'Cancel',
-    start: 'Start game', confirm: 'Starting a new puzzle will replace your current progress.',
-    rules: 'Fill every row, column and 3×3 box with the numbers 1–9 exactly once. Small numbers on the keypad show how many of each digit are left.',
-    pencil: 'Use Notes to toggle candidates in an empty cell. Correct entries clear matching notes in the same row, column and box. Undo restores the previous step.',
-    scoring: 'SE rates the hardest technique. HoDoKu sums the cost of the steps. ratepuzzle averages the guess depth over 16 runs. Zero means basic deductions suffice. Your moves never change these ratings.',
-    keys: 'Arrow keys move · 1–9 enter · N notes · H hint · Z undo · Delete erase · Space pause',
-    won: 'Puzzle complete!', board: 'Sudoku grid', blank: 'Empty', fixed: 'Given', left: 'left',
-    at: 'Row {r}, column {c}', fill: 'Fill in {n}', clear: 'Clear mistake',
-    single: 'Only candidate', hidden: 'Only position', trial: 'Elimination', error: 'Check this cell',
-    singleText: 'Only {n} remains among the candidates for this cell.',
-    rowText: 'In row {g}, only this cell still has {n} as a candidate.',
-    colText: 'In column {g}, only this cell still has {n} as a candidate.',
-    boxText: 'In region {g}, only this cell still has {n} as a candidate.',
-    trialText: 'Trying {x} here leaves no complete solution. The only remaining candidate is {n}.',
-    errorText: 'With {n} here the puzzle has no solution. Clear it before continuing.',
-    storage: 'Progress can only be kept in this tab.'
-};
-const messages = {
-    en: english,
-    'zh-CN': {
-        brand: '逻辑游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
-        intro: '在九宫格中填入 1 至 9，让每行、每列和每宫的数字都不重复。', play: '开始游戏', language: '语言', auto: '跟随浏览器', theme: '主题',
-        appearance: '外观模式', modeAuto: '跟随系统', modeLight: '浅色', modeDark: '深色', modeCustom: '自定义',
-        defaultColor: '默认颜色', lightDefault: '浅色默认色', darkDefault: '深色默认色', customColor: '自定义',
-        customBg: '页面背景', customSurface: '面板表面', customInk: '文字颜色', customAccent: '强调色',
-        customSelected: '选中高亮', customGrid: '棋盘线条', resetColors: '恢复默认',
-        sage: '松绿', teal: '青碧', ocean: '海蓝', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
-        help: '玩法说明', settings: '设置', soundOn: '开启音效', soundOff: '关闭音效',
-        vibration: '震动模式', on: '已开启', off: '已关闭',
-        difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
-        records: '记录', standings: '通关记录', clearWin: 'Clear 通关', aidedWin: '辅助通关',
-        recordSettings: '记录设置', autoAssist: '一键草稿计为辅助',
-        assistRule: '查看提示一定计为辅助，手写草稿不计。设置对两种数独之后的一键草稿操作生效。撤回不会清除辅助标记。',
-        keepBest: '每榜保留最快局数', saveRecords: '保存设置',
-        limitHelp: '可填 1–100。调小后，各榜超出名额的记录将永久移除，累计通关次数不变。',
-        completed: '累计通关 {n} 局', noWins: '这个分组还没有通关记录。', finishedOn: '完成日期', rank: '名次',
-        ratings: '题目难度评分', time: '用时',
-        jigsaw: '异形数独', jigsawIntro: '沿着粗线找出不规则的宫。每行、每列和每个宫都要填入 1 至 9。',
-        jigsawRules: '每行、每列和每个粗线围成的宫都要填入 1–9，数字不能重复。每宫有 9 个上下左右相连的格子。颜色可能重复，请以粗线为界。宫按首格从上到下、从左到右编号。',
-        jigsawScoring: '评分按固定顺序统计唯一候选数、唯一位置和反证的次数。评分时，简单只用唯一候选数，中等还用唯一位置，困难会用反证。游戏中的提示可用其他技巧，评分保持不变。',
-        singlesCount: '唯一候选', hiddenCount: '唯一位置', trialsCount: '反证', region: '第 {g} 宫',
-        seed: '种子 Seed', currentSeed: '当前种子', shuffle: '换一组',
-        seedHelp: '输入相同种子可复现同一题，难度会自动匹配。',
-        autoNotes: '一键草稿', autoHelp: '一键草稿会按当前棋盘重新标出所有空格的候选数。撤回一次即可恢复原来的草稿。',
-        reset: '重置', restart: '重置本题', resetHelp: '保留题目和种子，清空已填数字、草稿、计时和撤回记录。确定重置吗？',
-        undo: '撤回', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新游戏',
-        cellColor: '单元格填色', clearCellColor: '清除当前格颜色', clearAllColors: '清空颜色',
-        colorAmber: '黄色', colorBlue: '蓝色', colorPink: '粉色', colorGreen: '绿色', colorPurple: '紫色', colorOrange: '橙色',
-        pause: '暂停', paused: '游戏已暂停', resume: '继续游戏', close: '关闭', cancel: '取消',
-        start: '开始游戏', confirm: '开始新游戏将替换当前进度。',
-        rules: '在每一行、每一列和每个 3×3 宫内填入 1–9，数字不能重复。数字键右下角的小数字表示还需填入的个数。',
-        pencil: '开启草稿后，在空格里点选数字来标记或取消候选数。填对后，同一行、列、宫中的相应草稿会自动清除。撤回可恢复上一步。',
-        scoring: 'SE 看解题所需的最难技巧，HoDoKu 累计各步骤的分值。ratepuzzle 取 16 次求解的平均猜测深度，0 表示基础推理即可解出。评分只与初始题目有关。',
-        keys: '方向键移动 · 1–9 填数 · N 草稿 · H 提示 · Z 撤回 · Delete 擦除 · 空格暂停',
-        won: '恭喜完成！', board: '数独棋盘', blank: '空格', fixed: '已知数', left: '剩余',
-        at: '第 {r} 行，第 {c} 列', fill: '填入 {n}', clear: '擦除错误',
-        single: '唯一候选数', hidden: '唯一位置', trial: '反证法', error: '检查这一步',
-        singleText: '这一格只剩下候选数 {n}。',
-        rowText: '第 {g} 行只有这一格还保留候选数 {n}。',
-        colText: '第 {g} 列只有这一格还保留候选数 {n}。',
-        boxText: '第 {g} 宫只有这一格还保留候选数 {n}。',
-        trialText: '依次试填 {x}，继续推演都会导致棋盘无解。排除后只剩下 {n}。',
-        errorText: '这里填 {n} 会导致棋盘无解。先擦除这个数字，再继续推理。',
-        storage: '当前只能在本标签页保留进度。'
-    },
-    'zh-TW': {
-        brand: '邏輯遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
-        intro: '在九宮格中填入 1 至 9，讓每一橫列、直行和宮內的數字都不重複。', play: '開始遊戲', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
-        appearance: '外觀模式', modeAuto: '跟隨系統', modeLight: '淺色', modeDark: '深色', modeCustom: '自訂',
-        defaultColor: '預設顏色', lightDefault: '淺色預設色', darkDefault: '深色預設色', customColor: '自訂',
-        customBg: '頁面背景', customSurface: '面板表面', customInk: '文字顏色', customAccent: '強調色',
-        customSelected: '選取高亮', customGrid: '棋盤線條', resetColors: '重設預設',
-        sage: '松綠', teal: '青碧', ocean: '海藍', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
-        help: '玩法說明', settings: '設定', soundOn: '開啟音效', soundOff: '關閉音效',
-        vibration: '震動模式', on: '已開啟', off: '已關閉',
-        difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
-        records: '紀錄', standings: '通關紀錄', clearWin: 'Clear 通關', aidedWin: '輔助通關',
-        recordSettings: '紀錄設定', autoAssist: '一鍵草稿計為輔助',
-        assistRule: '查看提示一定計為輔助，手寫草稿不計。設定適用於兩種數獨之後的一鍵草稿操作。復原不會清除輔助標記。',
-        keepBest: '每榜保留最快局數', saveRecords: '儲存設定',
-        limitHelp: '可填 1–100。調小後，各榜超出名額的紀錄會永久移除，累計通關次數不變。',
-        completed: '累計通關 {n} 局', noWins: '這個分組還沒有通關紀錄。', finishedOn: '完成日期', rank: '名次',
-        ratings: '題目難度評分', time: '用時',
-        jigsaw: '異形數獨', jigsawIntro: '沿著粗線找出不規則的宮。每一橫列、直行和宮內都要填入 1 至 9。',
-        jigsawRules: '每一橫列、直行和粗線圍成的宮都要填入 1–9，數字不能重複。每宮有 9 個上下左右相連的格子。顏色可能重複，請以粗線為界。宮按首格從上到下、從左到右編號。',
-        jigsawScoring: '評分按固定順序統計唯一候選數、唯一位置和反證的次數。評分時，簡單只用唯一候選數，中等還用唯一位置，困難會用反證。遊戲中的提示可用其他技巧，評分保持不變。',
-        singlesCount: '唯一候選', hiddenCount: '唯一位置', trialsCount: '反證', region: '第 {g} 宮',
-        seed: '種子 Seed', currentSeed: '目前種子', shuffle: '換一組',
-        seedHelp: '輸入相同種子可重現同一題，難度會自動配對。',
-        autoNotes: '一鍵草稿', autoHelp: '一鍵草稿會依目前的盤面重新標出所有空格的候選數。按一次復原即可恢復原來的草稿。',
-        reset: '重設', restart: '重設本題', resetHelp: '保留題目和種子，清除已填數字、草稿、計時和復原記錄。確定重設嗎？',
-        undo: '復原', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新遊戲',
-        cellColor: '儲存格填色', clearCellColor: '清除目前格顏色', clearAllColors: '清空顏色',
-        colorAmber: '黃色', colorBlue: '藍色', colorPink: '粉色', colorGreen: '綠色', colorPurple: '紫色', colorOrange: '橙色',
-        pause: '暫停', paused: '遊戲已暫停', resume: '繼續遊戲', close: '關閉', cancel: '取消',
-        start: '開始遊戲', confirm: '開始新遊戲將取代目前的進度。',
-        rules: '在每一橫列、每一直行和每個 3×3 宮內填入 1–9，數字不能重複。數字鍵右下角的小數字表示尚需填入的個數。',
-        pencil: '開啟草稿後，在空格中點選數字來標記或取消候選數。填對後會自動清除相關的草稿。按復原可回到上一步。',
-        scoring: 'SE 看解題所需的最難技巧，HoDoKu 累計各步驟的分值。ratepuzzle 取 16 次求解的平均猜測深度，0 表示基礎推理即可解出。評分只與初始題目有關。',
-        keys: '方向鍵移動 · 1–9 填數 · N 草稿 · H 提示 · Z 復原 · Delete 擦除 · 空白鍵暫停',
-        won: '恭喜完成！', board: '數獨棋盤', blank: '空格', fixed: '已知數', left: '剩餘',
-        at: '第 {r} 橫列，第 {c} 直行', fill: '填入 {n}', clear: '擦除錯誤',
-        single: '唯一候選數', hidden: '唯一位置', trial: '反證法', error: '檢查這一步',
-        singleText: '這一格只剩下候選數 {n}。',
-        rowText: '第 {g} 橫列只有這一格還保留候選數 {n}。',
-        colText: '第 {g} 直行只有這一格還保留候選數 {n}。',
-        boxText: '第 {g} 宮只有這一格還保留候選數 {n}。',
-        trialText: '嘗試填入 {x}，繼續推演都會導致棋盤無解。排除後只剩下 {n}。',
-        errorText: '這裡填 {n} 會導致棋盤無解。先擦除這個數字，再繼續推理。',
-        storage: '目前只能在這個分頁保留進度。'
-    },
-    ja: {
-        brand: 'ロジックゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
-        intro: '各行、各列、各ブロックに 1 から 9 までの数字を一度ずつ入れましょう。', play: 'プレイする', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
-        appearance: '外観モード', modeAuto: 'システム', modeLight: 'ライト', modeDark: 'ダーク', modeCustom: 'カスタム',
-        defaultColor: 'デフォルト色', lightDefault: 'ライトの配色', darkDefault: 'ダークの配色', customColor: 'カスタム',
-        customBg: '背景', customSurface: 'パネル', customInk: '文字', customAccent: 'アクセント',
-        customSelected: '選択ハイライト', customGrid: 'グリッド線', resetColors: 'リセット',
-        sage: 'セージ', teal: 'ティール', ocean: 'オーシャン', indigo: 'インディゴ', rose: 'ローズ', amber: 'アンバー', slate: 'スレート',
-        help: '遊び方', settings: '設定', soundOn: '音をオン', soundOff: '音をオフ',
-        vibration: 'バイブレーション', on: 'オン', off: 'オフ',
-        difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
-        records: '記録', standings: 'クリア記録', clearWin: 'クリア', aidedWin: 'アシストあり',
-        recordSettings: '記録設定', autoAssist: '自動メモをアシストに含める',
-        assistRule: 'ヒントの表示はアシストに含み、手動メモは含みません。設定は両方の数独で次の自動メモから有効です。操作を戻してもアシストの判定は残ります。',
-        keepBest: '各部門の保存件数', saveRecords: '設定を保存',
-        limitHelp: '1～100 件。件数を減らすと各部門で上限を超えた遅い記録が削除されます。累計回数は変わりません。',
-        completed: '累計 {n} 回クリア', noWins: 'この部門の記録はまだありません。', finishedOn: '日付', rank: '順位',
-        ratings: '問題の難易度評価', time: '時間',
-        jigsaw: 'ジグソー数独', jigsawIntro: '太線で囲まれた不規則なブロックと各行、各列に 1 から 9 を一度ずつ入れましょう。',
-        jigsawRules: '各行、各列、太線で囲まれた各ブロックに 1–9 を一度ずつ入れます。各ブロックは上下左右につながる 9 マスです。同じ色でも太線で区別し、最初のマスが現れる順に上から左から数えます。',
-        jigsawScoring: '固定の手順で唯一の候補、唯一の位置、背理法の回数を数えます。初級は候補だけ、中級は位置も使い、上級では背理法も使います。ヒントで他の解き方を使っても評価は変わりません。',
-        singlesCount: '候補', hiddenCount: '位置', trialsCount: '背理法', region: '第 {g} ブロック',
-        seed: 'シード', currentSeed: '現在のシード', shuffle: '入れ替え',
-        seedHelp: '同じシードを入力すると同じ問題と難易度になります。',
-        autoNotes: '自動メモ', autoHelp: '自動メモは現在の盤面からすべての空きマスの候補を計算します。「戻す」を一度押せば以前のメモに戻ります。',
-        reset: 'リセット', restart: '問題をリセット', resetHelp: '問題とシードを残し、入力した数字、メモ、時間、操作履歴を消去しますか？',
-        undo: '戻す', erase: '消す', notes: 'メモ', hint: 'ヒント', newGame: '新しいゲーム',
-        cellColor: 'マスの色分け', clearCellColor: 'このマスの色を消す', clearAllColors: '全消去',
-        colorAmber: '黄', colorBlue: '青', colorPink: 'ピンク', colorGreen: '緑', colorPurple: '紫', colorOrange: 'オレンジ',
-        pause: '一時停止', paused: '一時停止中', resume: '再開', close: '閉じる', cancel: 'キャンセル',
-        start: '開始する', confirm: '新しいゲームを始めると、現在の進行状況は失われます。',
-        rules: '各行、各列、各 3×3 ブロックに 1–9 を一度ずつ入れます。キーの右下の数字は残りの個数です。',
-        pencil: 'メモをオンにして候補を追加・削除します。正解すると同じ行、列、ブロックの該当するメモが消えます。「戻す」で元に戻せます。',
-        scoring: 'SE は最も難しい手筋、HoDoKu は各手順の合計点、ratepuzzle は 16 回解いたときの仮定の平均深さを示します。0 は基本の推論で解けることを表します。評価はプレイ中に変化しません。',
-        keys: '矢印で移動 · 1–9 入力 · N メモ · H ヒント · Z 戻す · Delete 消す · スペース 一時停止',
-        won: 'クリア！', board: '数独の盤面', blank: '空きマス', fixed: '初期数字', left: '残り',
-        at: '{r} 行 {c} 列', fill: '{n} を入力', clear: 'ミスを消す',
-        single: '唯一の候補', hidden: '唯一の位置', trial: '背理法', error: 'このマスを確認',
-        singleText: 'このマスの候補は {n} だけです。',
-        rowText: '{g} 行目で候補に {n} が残るのはここだけです。',
-        colText: '{g} 列目で候補に {n} が残るのはここだけです。',
-        boxText: '第 {g} ブロックで候補に {n} が残るのはここだけです。',
-        trialText: '{x} を試すと、どの場合も解が存在しません。残る候補は {n} だけです。',
-        errorText: 'ここに {n} を入れると解がなくなります。まずこの数字を消しましょう。',
-        storage: 'このタブでのみ進行状況が保持されます。'
+    PuzzleCore.hashSeed = hashSeed;
+    function createRng(seed) {
+        let s = hashSeed(seed);
+        return () => {
+            s = (s + 0x6d2b79f5) >>> 0;
+            let t = Math.imul(s ^ (s >>> 15), 1 | s);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
     }
-};
+    PuzzleCore.createRng = createRng;
+    const SEED_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    function randomSeed(length = 6) {
+        let out = '';
+        for (let i = 0; i < length; i++) {
+            out += SEED_CHARS[Math.floor(Math.random() * SEED_CHARS.length)];
+        }
+        return out;
+    }
+    PuzzleCore.randomSeed = randomSeed;
+    function normalizeSeed(raw) {
+        if (!raw)
+            return randomSeed();
+        const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
+        return cleaned || randomSeed();
+    }
+    PuzzleCore.normalizeSeed = normalizeSeed;
+    function shuffle(items, rng) {
+        for (let i = items.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1));
+            const tmp = items[i];
+            items[i] = items[j];
+            items[j] = tmp;
+        }
+        return items;
+    }
+    PuzzleCore.shuffle = shuffle;
+    function randInt(rng, min, max) {
+        return min + Math.floor(rng() * (max - min + 1));
+    }
+    PuzzleCore.randInt = randInt;
+    PuzzleCore.DIRS4 = [
+        [-1, 0], [1, 0], [0, -1], [0, 1],
+    ];
+    PuzzleCore.DIRS8 = [
+        [-1, -1], [-1, 0], [-1, 1],
+        [0, -1], [0, 1],
+        [1, -1], [1, 0], [1, 1],
+    ];
+    class UnionFind {
+        parent;
+        rank;
+        components;
+        constructor(size) {
+            this.parent = new Int32Array(size);
+            this.rank = new Uint8Array(size);
+            this.components = size;
+            for (let i = 0; i < size; i++)
+                this.parent[i] = i;
+        }
+        find(x) {
+            let r = x;
+            while (this.parent[r] !== r)
+                r = this.parent[r];
+            let cur = x;
+            while (cur !== r) {
+                const next = this.parent[cur];
+                this.parent[cur] = r;
+                cur = next;
+            }
+            return r;
+        }
+        union(a, b) {
+            const ra = this.find(a);
+            const rb = this.find(b);
+            if (ra === rb)
+                return false;
+            const rka = this.rank[ra];
+            const rkb = this.rank[rb];
+            if (rka < rkb)
+                this.parent[ra] = rb;
+            else if (rka > rkb)
+                this.parent[rb] = ra;
+            else {
+                this.parent[rb] = ra;
+                this.rank[ra] = rka + 1;
+            }
+            this.components--;
+            return true;
+        }
+    }
+    PuzzleCore.UnionFind = UnionFind;
+})(PuzzleCore || (PuzzleCore = {}));
+var LightUp;
+(function (LightUp) {
+    LightUp.DIFFICULTIES = PuzzleCore.DIFFICULTIES;
+    const SIZES = {
+        easy: { w: 7, h: 7, wallRatio: 0.24, clueKeep: 0.80 },
+        medium: { w: 10, h: 10, wallRatio: 0.25, clueKeep: 0.68 },
+        hard: { w: 12, h: 12, wallRatio: 0.26, clueKeep: 0.58 },
+    };
+    function buildLightMap(w, h, cells) {
+        const n = w * h;
+        const vis = Array.from({ length: n }, () => []);
+        const whiteIds = [];
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                const idx = r * w + c;
+                if (cells[idx] !== -2)
+                    continue;
+                whiteIds.push(idx);
+                const list = vis[idx];
+                list.push(idx);
+                for (const [dr, dc] of PuzzleCore.DIRS4) {
+                    let nr = r + dr;
+                    let nc = c + dc;
+                    while (nr >= 0 && nr < h && nc >= 0 && nc < w) {
+                        const nidx = nr * w + nc;
+                        if (cells[nidx] !== -2)
+                            break;
+                        list.push(nidx);
+                        nr += dr;
+                        nc += dc;
+                    }
+                }
+            }
+        }
+        return { vis, whiteIds };
+    }
+    function countSolutions(w, h, cells, limit = 2, nodeLimit = 25000) {
+        const n = w * h;
+        const { vis, whiteIds } = buildLightMap(w, h, cells);
+        // state: 0 = unknown, 1 = bulb, -1 = forbidden
+        const state = new Int8Array(n);
+        const litBy = new Int16Array(n);
+        // Precompute numbered walls and their orthogonal white neighbors
+        const walls = [];
+        const cellWalls = Array.from({ length: n }, () => []);
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                const idx = r * w + c;
+                const def = cells[idx];
+                if (def >= 0) {
+                    const nbs = [];
+                    for (const [dr, dc] of PuzzleCore.DIRS4) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < h && nc >= 0 && nc < w && cells[nr * w + nc] === -2) {
+                            const nidx = nr * w + nc;
+                            nbs.push(nidx);
+                            cellWalls[nidx].push(walls.length);
+                        }
+                    }
+                    walls.push({ idx, req: def, nbs });
+                }
+            }
+        }
+        let solutions = 0;
+        let firstSol = null;
+        let nodes = 0;
+        // Trail for fast backtracking
+        const trailCell = [];
+        const trailPrev = [];
+        function assign(idx, val) {
+            const cur = state[idx];
+            if (cur === val)
+                return true;
+            if (cur !== 0)
+                return false;
+            trailCell.push(idx);
+            trailPrev.push(cur);
+            state[idx] = val;
+            if (val === 1) {
+                const seen = vis[idx];
+                for (let i = 0; i < seen.length; i++) {
+                    const t = seen[i];
+                    litBy[t] = litBy[t] + 1;
+                    if (t !== idx) {
+                        if (state[t] === 1)
+                            return false;
+                        if (state[t] === 0) {
+                            trailCell.push(t);
+                            trailPrev.push(0);
+                            state[t] = -1;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+        function undo(mark) {
+            while (trailCell.length > mark) {
+                const idx = trailCell.pop();
+                const prev = trailPrev.pop();
+                const was = state[idx];
+                state[idx] = prev;
+                if (was === 1) {
+                    const seen = vis[idx];
+                    for (let i = 0; i < seen.length; i++) {
+                        const t = seen[i];
+                        litBy[t] = litBy[t] - 1;
+                    }
+                }
+            }
+        }
+        function propagate() {
+            let changed = true;
+            while (changed) {
+                changed = false;
+                // 1. Check numbered walls
+                for (let i = 0; i < walls.length; i++) {
+                    const wall = walls[i];
+                    let bulbs = 0;
+                    let unk = 0;
+                    for (let j = 0; j < wall.nbs.length; j++) {
+                        const st = state[wall.nbs[j]];
+                        if (st === 1)
+                            bulbs++;
+                        else if (st === 0)
+                            unk++;
+                    }
+                    if (bulbs > wall.req || bulbs + unk < wall.req)
+                        return false;
+                    if (unk > 0 && bulbs === wall.req) {
+                        for (let j = 0; j < wall.nbs.length; j++) {
+                            const nb = wall.nbs[j];
+                            if (state[nb] === 0) {
+                                if (!assign(nb, -1))
+                                    return false;
+                                changed = true;
+                            }
+                        }
+                    }
+                    else if (unk > 0 && bulbs + unk === wall.req) {
+                        for (let j = 0; j < wall.nbs.length; j++) {
+                            const nb = wall.nbs[j];
+                            if (state[nb] === 0) {
+                                if (!assign(nb, 1))
+                                    return false;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                // 2. Check unlit white cells
+                for (let i = 0; i < whiteIds.length; i++) {
+                    const idx = whiteIds[i];
+                    if (litBy[idx] > 0)
+                        continue;
+                    const seen = vis[idx];
+                    let cand = -1;
+                    let count = 0;
+                    for (let j = 0; j < seen.length; j++) {
+                        const t = seen[j];
+                        if (state[t] === 0) {
+                            cand = t;
+                            count++;
+                            if (count > 1)
+                                break;
+                        }
+                    }
+                    if (count === 0)
+                        return false;
+                    if (count === 1) {
+                        if (!assign(cand, 1))
+                            return false;
+                        changed = true;
+                    }
+                }
+            }
+            return true;
+        }
+        function search() {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            const mark = trailCell.length;
+            if (!propagate()) {
+                undo(mark);
+                return;
+            }
+            // Pick best branching variable: prioritize tightest wall or unlit cell with fewest options
+            let bestCell = -1;
+            let bestScore = 1e9;
+            for (let i = 0; i < walls.length; i++) {
+                const wall = walls[i];
+                let bulbs = 0;
+                let firstUnk = -1;
+                let unk = 0;
+                for (let j = 0; j < wall.nbs.length; j++) {
+                    const nb = wall.nbs[j];
+                    if (state[nb] === 1)
+                        bulbs++;
+                    else if (state[nb] === 0) {
+                        if (firstUnk < 0)
+                            firstUnk = nb;
+                        unk++;
+                    }
+                }
+                if (unk > 0 && unk < bestScore) {
+                    bestScore = unk;
+                    bestCell = firstUnk;
+                }
+            }
+            if (bestCell < 0) {
+                let minCands = 1e9;
+                for (let i = 0; i < whiteIds.length; i++) {
+                    const idx = whiteIds[i];
+                    if (litBy[idx] > 0)
+                        continue;
+                    const seen = vis[idx];
+                    let count = 0;
+                    let firstCand = -1;
+                    for (let j = 0; j < seen.length; j++) {
+                        const t = seen[j];
+                        if (state[t] === 0) {
+                            if (firstCand < 0)
+                                firstCand = t;
+                            count++;
+                            if (count >= minCands)
+                                break;
+                        }
+                    }
+                    if (count < minCands && firstCand >= 0) {
+                        minCands = count;
+                        bestCell = firstCand;
+                    }
+                }
+            }
+            if (bestCell < 0) {
+                // Verify all white cells are lit
+                for (let i = 0; i < whiteIds.length; i++) {
+                    if (litBy[whiteIds[i]] === 0) {
+                        undo(mark);
+                        return;
+                    }
+                }
+                solutions++;
+                if (!firstSol) {
+                    firstSol = new Array(n).fill(false);
+                    for (let i = 0; i < n; i++)
+                        if (state[i] === 1)
+                            firstSol[i] = true;
+                }
+                undo(mark);
+                return;
+            }
+            // Try placing bulb first
+            const m1 = trailCell.length;
+            if (assign(bestCell, 1))
+                search();
+            undo(m1);
+            if (solutions < limit && nodes < nodeLimit) {
+                const m2 = trailCell.length;
+                if (assign(bestCell, -1))
+                    search();
+                undo(m2);
+            }
+            undo(mark);
+        }
+        search();
+        return { count: solutions, solution: firstSol };
+    }
+    LightUp.countSolutions = countSolutions;
+    function tryBuildCandidate(w, h, wallRatio, clueKeep, rng) {
+        const n = w * h;
+        const cells = new Array(n).fill(-2);
+        // Place black walls with subtle rotational symmetry
+        const targetWalls = Math.round(n * wallRatio);
+        const halfOrder = [];
+        for (let i = 0; i < Math.ceil(n / 2); i++)
+            halfOrder.push(i);
+        PuzzleCore.shuffle(halfOrder, rng);
+        let wallCount = 0;
+        for (const idx of halfOrder) {
+            if (wallCount >= targetWalls)
+                break;
+            const mirror = n - 1 - idx;
+            cells[idx] = -1;
+            wallCount++;
+            if (mirror !== idx && wallCount < targetWalls) {
+                cells[mirror] = -1;
+                wallCount++;
+            }
+        }
+        // Build a valid full lighting solution
+        const { vis, whiteIds } = buildLightMap(w, h, cells);
+        if (whiteIds.length < Math.floor(n * 0.55))
+            return null;
+        const lit = new Uint8Array(n);
+        const solution = new Array(n).fill(false);
+        const order = PuzzleCore.shuffle(whiteIds.slice(), rng);
+        for (const idx of order) {
+            if (lit[idx])
+                continue;
+            solution[idx] = true;
+            for (const t of vis[idx])
+                lit[t] = 1;
+        }
+        // Assign all wall clues first
+        const wallIndices = [];
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                const idx = r * w + c;
+                if (cells[idx] === -2)
+                    continue;
+                let adjBulbs = 0;
+                let adjWhite = 0;
+                for (const [dr, dc] of PuzzleCore.DIRS4) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr >= 0 && nr < h && nc >= 0 && nc < w && cells[nr * w + nc] === -2) {
+                        adjWhite++;
+                        if (solution[nr * w + nc])
+                            adjBulbs++;
+                    }
+                }
+                if (adjWhite > 0) {
+                    cells[idx] = adjBulbs;
+                    wallIndices.push(idx);
+                }
+                else {
+                    cells[idx] = -1;
+                }
+            }
+        }
+        // Check uniqueness with all clues present
+        const fullCheck = countSolutions(w, h, cells, 2, 12000);
+        if (fullCheck.count !== 1)
+            return null;
+        // Prune redundant wall numbers while preserving unique solution
+        PuzzleCore.shuffle(wallIndices, rng);
+        const minKeep = Math.max(2, Math.floor(wallIndices.length * clueKeep));
+        let kept = wallIndices.length;
+        for (const idx of wallIndices) {
+            if (kept <= minKeep)
+                break;
+            const saved = cells[idx];
+            cells[idx] = -1;
+            const check = countSolutions(w, h, cells, 2, 8000);
+            if (check.count === 1) {
+                kept--;
+            }
+            else {
+                cells[idx] = saved;
+            }
+        }
+        return { cells, solution };
+    }
+    function generate(difficulty, rawSeed) {
+        const seed = PuzzleCore.normalizeSeed(rawSeed);
+        const cfg = SIZES[difficulty];
+        const rng = PuzzleCore.createRng(`lightup:${difficulty}:${seed}`);
+        for (let attempt = 0; attempt < 90; attempt++) {
+            const built = tryBuildCandidate(cfg.w, cfg.h, cfg.wallRatio, cfg.clueKeep, rng);
+            if (built) {
+                return {
+                    width: cfg.w,
+                    height: cfg.h,
+                    difficulty,
+                    seed,
+                    cells: built.cells,
+                    solution: built.solution,
+                };
+            }
+        }
+        // Deterministic fallback with slightly higher wall density (guaranteed fast convergence)
+        for (let attempt = 0; attempt < 120; attempt++) {
+            const built = tryBuildCandidate(cfg.w, cfg.h, cfg.wallRatio + 0.06, 0.9, rng);
+            if (built) {
+                return {
+                    width: cfg.w,
+                    height: cfg.h,
+                    difficulty,
+                    seed,
+                    cells: built.cells,
+                    solution: built.solution,
+                };
+            }
+        }
+        // Ultimate fallback: minimal valid grid
+        const cells = new Array(cfg.w * cfg.h).fill(-2);
+        const solution = new Array(cfg.w * cfg.h).fill(false);
+        for (let r = 0; r < cfg.h; r++) {
+            for (let c = 0; c < cfg.w; c++) {
+                const idx = r * cfg.w + c;
+                if ((r + c) % 2 === 1)
+                    cells[idx] = -1;
+                else
+                    solution[idx] = true;
+            }
+        }
+        return { width: cfg.w, height: cfg.h, difficulty, seed, cells, solution };
+    }
+    LightUp.generate = generate;
+    function evaluate(puzzle, marks) {
+        const { width: w, height: h, cells } = puzzle;
+        const n = w * h;
+        const lit = new Array(n).fill(false);
+        const bulbConflict = new Array(n).fill(false);
+        const wallState = new Array(n).fill(-1);
+        let whiteCount = 0;
+        let bulbCount = 0;
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                const idx = r * w + c;
+                if (cells[idx] === -2) {
+                    whiteCount++;
+                    if (marks[idx] === 1) {
+                        bulbCount++;
+                        lit[idx] = true;
+                        for (const [dr, dc] of PuzzleCore.DIRS4) {
+                            let nr = r + dr;
+                            let nc = c + dc;
+                            while (nr >= 0 && nr < h && nc >= 0 && nc < w) {
+                                const nidx = nr * w + nc;
+                                if (cells[nidx] !== -2)
+                                    break;
+                                lit[nidx] = true;
+                                if (marks[nidx] === 1) {
+                                    bulbConflict[idx] = true;
+                                    bulbConflict[nidx] = true;
+                                }
+                                nr += dr;
+                                nc += dc;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let litCount = 0;
+        let errorCount = 0;
+        for (let i = 0; i < n; i++) {
+            if (cells[i] === -2 && lit[i])
+                litCount++;
+            if (bulbConflict[i])
+                errorCount++;
+        }
+        let wallsSatisfied = true;
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                const idx = r * w + c;
+                const req = cells[idx];
+                if (req >= 0) {
+                    let adjBulbs = 0;
+                    let adjPossible = 0;
+                    for (const [dr, dc] of PuzzleCore.DIRS4) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < h && nc >= 0 && nc < w && cells[nr * w + nc] === -2) {
+                            const nidx = nr * w + nc;
+                            if (marks[nidx] === 1)
+                                adjBulbs++;
+                            else if (marks[nidx] === 0 && !lit[nidx])
+                                adjPossible++;
+                        }
+                    }
+                    if (adjBulbs > req) {
+                        wallState[idx] = 2;
+                        wallsSatisfied = false;
+                        errorCount++;
+                    }
+                    else if (adjBulbs === req) {
+                        wallState[idx] = 1;
+                    }
+                    else {
+                        wallState[idx] = adjBulbs + adjPossible < req ? 2 : 0;
+                        if (wallState[idx] === 2)
+                            errorCount++;
+                        wallsSatisfied = false;
+                    }
+                }
+            }
+        }
+        const solved = litCount === whiteCount && errorCount === 0 && wallsSatisfied;
+        return { lit, bulbConflict, wallState, litCount, whiteCount, bulbCount, errorCount, solved };
+    }
+    LightUp.evaluate = evaluate;
+    class Game {
+        puzzle;
+        marks;
+        history = [];
+        started = false;
+        won = false;
+        constructor(difficulty = 'easy', seed, existing) {
+            this.puzzle = existing ?? generate(difficulty, seed);
+            this.marks = new Array(this.puzzle.width * this.puzzle.height).fill(0);
+        }
+        get status() {
+            return evaluate(this.puzzle, this.marks);
+        }
+        get canUndo() {
+            return this.history.length > 0;
+        }
+        setMark(index, next) {
+            if (index < 0 || index >= this.marks.length)
+                return false;
+            if (this.puzzle.cells[index] !== -2)
+                return false;
+            const prev = this.marks[index];
+            if (prev === next)
+                return false;
+            this.marks[index] = next;
+            this.history.push({ index, prev, next });
+            this.started = true;
+            this.won = this.status.solved;
+            return true;
+        }
+        toggleBulb(index) {
+            if (index < 0 || index >= this.marks.length || this.puzzle.cells[index] !== -2)
+                return false;
+            const cur = this.marks[index];
+            return this.setMark(index, cur === 1 ? 0 : 1);
+        }
+        toggleCross(index) {
+            if (index < 0 || index >= this.marks.length || this.puzzle.cells[index] !== -2)
+                return false;
+            const cur = this.marks[index];
+            return this.setMark(index, cur === 2 ? 0 : 2);
+        }
+        undo() {
+            const step = this.history.pop();
+            if (!step)
+                return false;
+            this.marks[step.index] = step.prev;
+            this.won = this.status.solved;
+            return true;
+        }
+        reset() {
+            this.marks.fill(0);
+            this.history.length = 0;
+            this.started = false;
+            this.won = false;
+        }
+        hint() {
+            if (this.won)
+                return null;
+            const sol = this.puzzle.solution;
+            // 1. Remove any misplaced bulb first
+            for (let i = 0; i < this.marks.length; i++) {
+                if (this.puzzle.cells[i] === -2 && this.marks[i] === 1 && !sol[i]) {
+                    return { index: i, action: 'remove' };
+                }
+            }
+            // 2. Place a missing bulb (preferring one adjacent to an unsatisfied numbered wall)
+            const st = this.status;
+            for (let i = 0; i < this.marks.length; i++) {
+                if (this.puzzle.cells[i] === -2 && sol[i] && this.marks[i] !== 1) {
+                    const r = Math.floor(i / this.puzzle.width);
+                    const c = i % this.puzzle.width;
+                    for (const [dr, dc] of PuzzleCore.DIRS4) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < this.puzzle.height && nc >= 0 && nc < this.puzzle.width) {
+                            const widx = nr * this.puzzle.width + nc;
+                            if (this.puzzle.cells[widx] >= 0 && st.wallState[widx] !== 1) {
+                                return { index: i, action: 'place' };
+                            }
+                        }
+                    }
+                }
+            }
+            for (let i = 0; i < this.marks.length; i++) {
+                if (this.puzzle.cells[i] === -2 && sol[i] && this.marks[i] !== 1) {
+                    return { index: i, action: 'place' };
+                }
+            }
+            return null;
+        }
+        toJSON() {
+            return {
+                v: 1,
+                difficulty: this.puzzle.difficulty,
+                seed: this.puzzle.seed,
+                marks: this.marks.slice(),
+                history: this.history.slice(-200),
+            };
+        }
+        static restore(raw) {
+            if (!raw || typeof raw !== 'object')
+                return null;
+            const obj = raw;
+            if (obj.v !== 1)
+                return null;
+            const diff = obj.difficulty;
+            if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard')
+                return null;
+            if (typeof obj.seed !== 'string' || !obj.seed.trim())
+                return null;
+            if (!Array.isArray(obj.marks))
+                return null;
+            const game = new Game(diff, obj.seed);
+            if (obj.marks.length !== game.marks.length)
+                return null;
+            for (let i = 0; i < obj.marks.length; i++) {
+                const m = obj.marks[i];
+                if (m !== 0 && m !== 1 && m !== 2)
+                    return null;
+                if (game.puzzle.cells[i] !== -2 && m !== 0)
+                    return null;
+                game.marks[i] = m;
+            }
+            if (Array.isArray(obj.history)) {
+                for (const item of obj.history) {
+                    if (!item || typeof item !== 'object')
+                        continue;
+                    const h = item;
+                    if (typeof h.index === 'number' && h.index >= 0 && h.index < game.marks.length &&
+                        (h.prev === 0 || h.prev === 1 || h.prev === 2) &&
+                        (h.next === 0 || h.next === 1 || h.next === 2)) {
+                        game.history.push({ index: h.index, prev: h.prev, next: h.next });
+                    }
+                }
+            }
+            game.started = game.marks.some(m => m !== 0) || game.history.length > 0;
+            game.won = game.status.solved;
+            return game;
+        }
+    }
+    LightUp.Game = Game;
+})(LightUp || (LightUp = {}));
+var Tents;
+(function (Tents) {
+    Tents.DIFFICULTIES = PuzzleCore.DIFFICULTIES;
+    const SIZES = {
+        easy: { w: 6, h: 6, targetRatio: 0.22 },
+        medium: { w: 8, h: 8, targetRatio: 0.21 },
+        hard: { w: 10, h: 10, targetRatio: 0.20 },
+    };
+    function hasPerfectMatching(w, h, treeIds, tentIds) {
+        if (treeIds.length !== tentIds.length)
+            return false;
+        const tentIndex = new Map();
+        for (let i = 0; i < tentIds.length; i++)
+            tentIndex.set(tentIds[i], i);
+        const adj = treeIds.map(tid => {
+            const r = Math.floor(tid / w);
+            const c = tid % w;
+            const list = [];
+            for (const [dr, dc] of PuzzleCore.DIRS4) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < h && nc >= 0 && nc < w) {
+                    const ti = tentIndex.get(nr * w + nc);
+                    if (ti !== undefined)
+                        list.push(ti);
+                }
+            }
+            return list;
+        });
+        const matchTent = new Int32Array(tentIds.length).fill(-1);
+        const seen = new Uint8Array(tentIds.length);
+        function dfs(u) {
+            const nbs = adj[u];
+            for (let i = 0; i < nbs.length; i++) {
+                const v = nbs[i];
+                if (seen[v])
+                    continue;
+                seen[v] = 1;
+                if (matchTent[v] === -1 || dfs(matchTent[v])) {
+                    matchTent[v] = u;
+                    return true;
+                }
+            }
+            return false;
+        }
+        for (let u = 0; u < treeIds.length; u++) {
+            seen.fill(0);
+            if (!dfs(u))
+                return false;
+        }
+        return true;
+    }
+    function countSolutions(w, h, trees, rowClues, colClues, limit = 2, nodeLimit = 30000) {
+        const n = w * h;
+        // state: 0 = unknown, 1 = tent, -1 = grass/tree
+        const state = new Int8Array(n);
+        const treeIds = [];
+        const treeAdj = [];
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                const idx = r * w + c;
+                if (trees[idx]) {
+                    state[idx] = -1;
+                    treeIds.push(idx);
+                    const nbs = [];
+                    for (const [dr, dc] of PuzzleCore.DIRS4) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < h && nc >= 0 && nc < w && !trees[nr * w + nc]) {
+                            nbs.push(nr * w + nc);
+                        }
+                    }
+                    treeAdj.push(nbs);
+                }
+                else {
+                    // A cell with no orthogonal tree can never hold a tent
+                    let hasTree = false;
+                    for (const [dr, dc] of PuzzleCore.DIRS4) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < h && nc >= 0 && nc < w && trees[nr * w + nc]) {
+                            hasTree = true;
+                            break;
+                        }
+                    }
+                    if (!hasTree)
+                        state[idx] = -1;
+                }
+            }
+        }
+        const trailCell = [];
+        let solutions = 0;
+        let firstSol = null;
+        let nodes = 0;
+        function assign(idx, val) {
+            const cur = state[idx];
+            if (cur === val)
+                return true;
+            if (cur !== 0)
+                return false;
+            trailCell.push(idx);
+            state[idx] = val;
+            if (val === 1) {
+                const r = Math.floor(idx / w);
+                const c = idx % w;
+                for (const [dr, dc] of PuzzleCore.DIRS8) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr >= 0 && nr < h && nc >= 0 && nc < w) {
+                        const nidx = nr * w + nc;
+                        if (state[nidx] === 1)
+                            return false;
+                        if (state[nidx] === 0) {
+                            trailCell.push(nidx);
+                            state[nidx] = -1;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+        function undo(mark) {
+            while (trailCell.length > mark) {
+                state[trailCell.pop()] = 0;
+            }
+        }
+        function propagate() {
+            let changed = true;
+            while (changed) {
+                changed = false;
+                // Row constraints
+                for (let r = 0; r < h; r++) {
+                    let tents = 0;
+                    let unk = 0;
+                    for (let c = 0; c < w; c++) {
+                        const st = state[r * w + c];
+                        if (st === 1)
+                            tents++;
+                        else if (st === 0)
+                            unk++;
+                    }
+                    const req = rowClues[r];
+                    if (tents > req || tents + unk < req)
+                        return false;
+                    if (unk > 0 && tents === req) {
+                        for (let c = 0; c < w; c++) {
+                            const idx = r * w + c;
+                            if (state[idx] === 0) {
+                                if (!assign(idx, -1))
+                                    return false;
+                                changed = true;
+                            }
+                        }
+                    }
+                    else if (unk > 0 && tents + unk === req) {
+                        for (let c = 0; c < w; c++) {
+                            const idx = r * w + c;
+                            if (state[idx] === 0) {
+                                if (!assign(idx, 1))
+                                    return false;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                // Column constraints
+                for (let c = 0; c < w; c++) {
+                    let tents = 0;
+                    let unk = 0;
+                    for (let r = 0; r < h; r++) {
+                        const st = state[r * w + c];
+                        if (st === 1)
+                            tents++;
+                        else if (st === 0)
+                            unk++;
+                    }
+                    const req = colClues[c];
+                    if (tents > req || tents + unk < req)
+                        return false;
+                    if (unk > 0 && tents === req) {
+                        for (let r = 0; r < h; r++) {
+                            const idx = r * w + c;
+                            if (state[idx] === 0) {
+                                if (!assign(idx, -1))
+                                    return false;
+                                changed = true;
+                            }
+                        }
+                    }
+                    else if (unk > 0 && tents + unk === req) {
+                        for (let r = 0; r < h; r++) {
+                            const idx = r * w + c;
+                            if (state[idx] === 0) {
+                                if (!assign(idx, 1))
+                                    return false;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                // Tree adjacency constraints (every tree needs at least 1 available/placed tent neighbor)
+                for (let i = 0; i < treeAdj.length; i++) {
+                    const nbs = treeAdj[i];
+                    let hasTent = false;
+                    let unkCount = 0;
+                    let lastUnk = -1;
+                    for (let j = 0; j < nbs.length; j++) {
+                        const nb = nbs[j];
+                        const st = state[nb];
+                        if (st === 1)
+                            hasTent = true;
+                        else if (st === 0) {
+                            unkCount++;
+                            lastUnk = nb;
+                        }
+                    }
+                    if (!hasTent && unkCount === 0)
+                        return false;
+                    if (!hasTent && unkCount === 1) {
+                        if (!assign(lastUnk, 1))
+                            return false;
+                        changed = true;
+                    }
+                }
+            }
+            return true;
+        }
+        function search() {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            const mark = trailCell.length;
+            if (!propagate()) {
+                undo(mark);
+                return;
+            }
+            // Pick unknown cell in tightest row/col
+            let bestCell = -1;
+            let bestScore = 1e9;
+            for (let r = 0; r < h; r++) {
+                let unk = 0;
+                let firstUnk = -1;
+                for (let c = 0; c < w; c++) {
+                    const idx = r * w + c;
+                    if (state[idx] === 0) {
+                        if (firstUnk < 0)
+                            firstUnk = idx;
+                        unk++;
+                    }
+                }
+                if (unk > 0 && unk < bestScore) {
+                    bestScore = unk;
+                    bestCell = firstUnk;
+                }
+            }
+            if (bestCell < 0) {
+                const tentIds = [];
+                for (let i = 0; i < n; i++)
+                    if (state[i] === 1)
+                        tentIds.push(i);
+                if (hasPerfectMatching(w, h, treeIds, tentIds)) {
+                    solutions++;
+                    if (!firstSol) {
+                        firstSol = new Array(n).fill(false);
+                        for (const tid of tentIds)
+                            firstSol[tid] = true;
+                    }
+                }
+                undo(mark);
+                return;
+            }
+            const m1 = trailCell.length;
+            if (assign(bestCell, 1))
+                search();
+            undo(m1);
+            if (solutions < limit && nodes < nodeLimit) {
+                const m2 = trailCell.length;
+                if (assign(bestCell, -1))
+                    search();
+                undo(m2);
+            }
+            undo(mark);
+        }
+        search();
+        return { count: solutions, solution: firstSol };
+    }
+    Tents.countSolutions = countSolutions;
+    function tryBuildCandidate(w, h, targetTents, rng) {
+        const n = w * h;
+        const solution = new Array(n).fill(false);
+        const trees = new Array(n).fill(false);
+        const order = [];
+        for (let i = 0; i < n; i++)
+            order.push(i);
+        PuzzleCore.shuffle(order, rng);
+        let placed = 0;
+        for (const idx of order) {
+            if (placed >= targetTents)
+                break;
+            if (trees[idx] || solution[idx])
+                continue;
+            const r = Math.floor(idx / w);
+            const c = idx % w;
+            // Check no 8-neighbor tent
+            let conflict = false;
+            for (const [dr, dc] of PuzzleCore.DIRS8) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < h && nc >= 0 && nc < w && solution[nr * w + nc]) {
+                    conflict = true;
+                    break;
+                }
+            }
+            if (conflict)
+                continue;
+            // Find an empty orthogonal neighbor for its paired tree
+            const treeCands = [];
+            for (const [dr, dc] of PuzzleCore.DIRS4) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < h && nc >= 0 && nc < w) {
+                    const nidx = nr * w + nc;
+                    if (!trees[nidx] && !solution[nidx])
+                        treeCands.push(nidx);
+                }
+            }
+            if (treeCands.length === 0)
+                continue;
+            const treeIdx = treeCands[Math.floor(rng() * treeCands.length)];
+            solution[idx] = true;
+            trees[treeIdx] = true;
+            placed++;
+        }
+        if (placed < Math.max(4, Math.floor(targetTents * 0.72)))
+            return null;
+        const rowClues = new Array(h).fill(0);
+        const colClues = new Array(w).fill(0);
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                if (solution[r * w + c]) {
+                    rowClues[r] = rowClues[r] + 1;
+                    colClues[c] = colClues[c] + 1;
+                }
+            }
+        }
+        const check = countSolutions(w, h, trees, rowClues, colClues, 2, 18000);
+        if (check.count !== 1)
+            return null;
+        return { trees, rowClues, colClues, solution };
+    }
+    function generate(difficulty, rawSeed) {
+        const seed = PuzzleCore.normalizeSeed(rawSeed);
+        const cfg = SIZES[difficulty];
+        const target = Math.round(cfg.w * cfg.h * cfg.targetRatio);
+        const rng = PuzzleCore.createRng(`tents:${difficulty}:${seed}`);
+        for (let attempt = 0; attempt < 220; attempt++) {
+            const built = tryBuildCandidate(cfg.w, cfg.h, target, rng);
+            if (built) {
+                return {
+                    width: cfg.w,
+                    height: cfg.h,
+                    difficulty,
+                    seed,
+                    trees: built.trees,
+                    rowClues: built.rowClues,
+                    colClues: built.colClues,
+                    solution: built.solution,
+                };
+            }
+        }
+        // Fallback: simple guaranteed unique pattern
+        const w = cfg.w;
+        const h = cfg.h;
+        const trees = new Array(w * h).fill(false);
+        const solution = new Array(w * h).fill(false);
+        const rowClues = new Array(h).fill(0);
+        const colClues = new Array(w).fill(0);
+        for (let r = 0; r < h; r += 2) {
+            for (let c = 0; c + 1 < w; c += 2) {
+                solution[r * w + c] = true;
+                trees[r * w + c + 1] = true;
+                rowClues[r] = rowClues[r] + 1;
+                colClues[c] = colClues[c] + 1;
+            }
+        }
+        return { width: w, height: h, difficulty, seed, trees, rowClues, colClues, solution };
+    }
+    Tents.generate = generate;
+    function evaluate(puzzle, marks) {
+        const { width: w, height: h, trees, rowClues, colClues } = puzzle;
+        const n = w * h;
+        const rowState = new Array(h).fill(0);
+        const colState = new Array(w).fill(0);
+        const tentConflict = new Array(n).fill(false);
+        const treeIds = [];
+        const tentIds = [];
+        for (let i = 0; i < n; i++) {
+            if (trees[i])
+                treeIds.push(i);
+            else if (marks[i] === 1)
+                tentIds.push(i);
+        }
+        let errorCount = 0;
+        for (const idx of tentIds) {
+            const r = Math.floor(idx / w);
+            const c = idx % w;
+            let hasTree = false;
+            for (const [dr, dc] of PuzzleCore.DIRS4) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < h && nc >= 0 && nc < w && trees[nr * w + nc]) {
+                    hasTree = true;
+                    break;
+                }
+            }
+            if (!hasTree)
+                tentConflict[idx] = true;
+            for (const [dr, dc] of PuzzleCore.DIRS8) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < h && nc >= 0 && nc < w && marks[nr * w + nc] === 1) {
+                    tentConflict[idx] = true;
+                    tentConflict[nr * w + nc] = true;
+                }
+            }
+        }
+        for (let i = 0; i < n; i++)
+            if (tentConflict[i])
+                errorCount++;
+        let rowsOk = true;
+        for (let r = 0; r < h; r++) {
+            let tents = 0;
+            let open = 0;
+            for (let c = 0; c < w; c++) {
+                const idx = r * w + c;
+                if (trees[idx])
+                    continue;
+                if (marks[idx] === 1)
+                    tents++;
+                else if (marks[idx] === 0)
+                    open++;
+            }
+            const req = rowClues[r];
+            if (tents > req || tents + open < req) {
+                rowState[r] = 2;
+                rowsOk = false;
+                errorCount++;
+            }
+            else if (tents === req) {
+                rowState[r] = 1;
+            }
+            else {
+                rowState[r] = 0;
+                rowsOk = false;
+            }
+        }
+        let colsOk = true;
+        for (let c = 0; c < w; c++) {
+            let tents = 0;
+            let open = 0;
+            for (let r = 0; r < h; r++) {
+                const idx = r * w + c;
+                if (trees[idx])
+                    continue;
+                if (marks[idx] === 1)
+                    tents++;
+                else if (marks[idx] === 0)
+                    open++;
+            }
+            const req = colClues[c];
+            if (tents > req || tents + open < req) {
+                colState[c] = 2;
+                colsOk = false;
+                errorCount++;
+            }
+            else if (tents === req) {
+                colState[c] = 1;
+            }
+            else {
+                colState[c] = 0;
+                colsOk = false;
+            }
+        }
+        const solved = errorCount === 0 &&
+            rowsOk &&
+            colsOk &&
+            tentIds.length === treeIds.length &&
+            hasPerfectMatching(w, h, treeIds, tentIds);
+        return {
+            rowState,
+            colState,
+            tentConflict,
+            tentCount: tentIds.length,
+            treeCount: treeIds.length,
+            errorCount,
+            solved,
+        };
+    }
+    Tents.evaluate = evaluate;
+    class Game {
+        puzzle;
+        marks;
+        history = [];
+        started = false;
+        won = false;
+        constructor(difficulty = 'easy', seed, existing) {
+            this.puzzle = existing ?? generate(difficulty, seed);
+            this.marks = new Array(this.puzzle.width * this.puzzle.height).fill(0);
+        }
+        get status() {
+            return evaluate(this.puzzle, this.marks);
+        }
+        get canUndo() {
+            return this.history.length > 0;
+        }
+        setMark(index, next) {
+            if (index < 0 || index >= this.marks.length)
+                return false;
+            if (this.puzzle.trees[index])
+                return false;
+            const prev = this.marks[index];
+            if (prev === next)
+                return false;
+            this.marks[index] = next;
+            this.history.push({ index, prev, next });
+            this.started = true;
+            this.won = this.status.solved;
+            return true;
+        }
+        toggleTent(index) {
+            if (index < 0 || index >= this.marks.length || this.puzzle.trees[index])
+                return false;
+            return this.setMark(index, this.marks[index] === 1 ? 0 : 1);
+        }
+        toggleGrass(index) {
+            if (index < 0 || index >= this.marks.length || this.puzzle.trees[index])
+                return false;
+            return this.setMark(index, this.marks[index] === 2 ? 0 : 2);
+        }
+        undo() {
+            const step = this.history.pop();
+            if (!step)
+                return false;
+            this.marks[step.index] = step.prev;
+            this.won = this.status.solved;
+            return true;
+        }
+        reset() {
+            this.marks.fill(0);
+            this.history.length = 0;
+            this.started = false;
+            this.won = false;
+        }
+        hint() {
+            if (this.won)
+                return null;
+            const sol = this.puzzle.solution;
+            for (let i = 0; i < this.marks.length; i++) {
+                if (!this.puzzle.trees[i] && this.marks[i] === 1 && !sol[i]) {
+                    return { index: i, action: 'remove' };
+                }
+            }
+            for (let i = 0; i < this.marks.length; i++) {
+                if (!this.puzzle.trees[i] && sol[i] && this.marks[i] !== 1) {
+                    return { index: i, action: 'tent' };
+                }
+            }
+            return null;
+        }
+        toJSON() {
+            return {
+                v: 1,
+                difficulty: this.puzzle.difficulty,
+                seed: this.puzzle.seed,
+                marks: this.marks.slice(),
+                history: this.history.slice(-200),
+            };
+        }
+        static restore(raw) {
+            if (!raw || typeof raw !== 'object')
+                return null;
+            const obj = raw;
+            if (obj.v !== 1)
+                return null;
+            const diff = obj.difficulty;
+            if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard')
+                return null;
+            if (typeof obj.seed !== 'string' || !obj.seed.trim())
+                return null;
+            if (!Array.isArray(obj.marks))
+                return null;
+            const game = new Game(diff, obj.seed);
+            if (obj.marks.length !== game.marks.length)
+                return null;
+            for (let i = 0; i < obj.marks.length; i++) {
+                const m = obj.marks[i];
+                if (m !== 0 && m !== 1 && m !== 2)
+                    return null;
+                if (game.puzzle.trees[i] && m !== 0)
+                    return null;
+                game.marks[i] = m;
+            }
+            if (Array.isArray(obj.history)) {
+                for (const item of obj.history) {
+                    if (!item || typeof item !== 'object')
+                        continue;
+                    const h = item;
+                    if (typeof h.index === 'number' && h.index >= 0 && h.index < game.marks.length &&
+                        (h.prev === 0 || h.prev === 1 || h.prev === 2) &&
+                        (h.next === 0 || h.next === 1 || h.next === 2)) {
+                        game.history.push({ index: h.index, prev: h.prev, next: h.next });
+                    }
+                }
+            }
+            game.started = game.marks.some(m => m !== 0) || game.history.length > 0;
+            game.won = game.status.solved;
+            return game;
+        }
+    }
+    Tents.Game = Game;
+})(Tents || (Tents = {}));
+var Loopy;
+(function (Loopy) {
+    Loopy.DIFFICULTIES = PuzzleCore.DIFFICULTIES;
+    const SIZES = {
+        easy: { w: 5, h: 5, keepRatio: 0.56 },
+        medium: { w: 7, h: 7, keepRatio: 0.48 },
+        hard: { w: 9, h: 9, keepRatio: 0.44 },
+    };
+    function hEdgeCount(w, h) {
+        return w * (h + 1);
+    }
+    Loopy.hEdgeCount = hEdgeCount;
+    function vEdgeCount(w, h) {
+        return (w + 1) * h;
+    }
+    Loopy.vEdgeCount = vEdgeCount;
+    function totalEdgeCount(w, h) {
+        return hEdgeCount(w, h) + vEdgeCount(w, h);
+    }
+    Loopy.totalEdgeCount = totalEdgeCount;
+    function hEdgeId(w, r, c) {
+        return r * w + c;
+    }
+    Loopy.hEdgeId = hEdgeId;
+    function vEdgeId(w, h, r, c) {
+        return w * (h + 1) + r * (w + 1) + c;
+    }
+    Loopy.vEdgeId = vEdgeId;
+    function cellEdges(w, h, r, c) {
+        return [
+            hEdgeId(w, r, c), // top
+            hEdgeId(w, r + 1, c), // bottom
+            vEdgeId(w, h, r, c), // left
+            vEdgeId(w, h, r, c + 1), // right
+        ];
+    }
+    Loopy.cellEdges = cellEdges;
+    function edgeEndpoints(w, h, edge) {
+        const hc = hEdgeCount(w, h);
+        const vw = w + 1;
+        if (edge < hc) {
+            const r = Math.floor(edge / w);
+            const c = edge % w;
+            return [r * vw + c, r * vw + c + 1];
+        }
+        const idx = edge - hc;
+        const r = Math.floor(idx / vw);
+        const c = idx % vw;
+        return [r * vw + c, (r + 1) * vw + c];
+    }
+    Loopy.edgeEndpoints = edgeEndpoints;
+    function buildTopology(w, h) {
+        const edgeCount = totalEdgeCount(w, h);
+        const vw = w + 1;
+        const vh = h + 1;
+        const vertexCount = vw * vh;
+        const vertexEdges = Array.from({ length: vertexCount }, () => []);
+        const endpoints = new Array(edgeCount);
+        for (let e = 0; e < edgeCount; e++) {
+            const [u, v] = edgeEndpoints(w, h, e);
+            endpoints[e] = [u, v];
+            vertexEdges[u].push(e);
+            vertexEdges[v].push(e);
+        }
+        const cellEdgeList = [];
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                cellEdgeList.push(cellEdges(w, h, r, c));
+            }
+        }
+        return { edgeCount, vertexCount, vertexEdges, cellEdgeList, endpoints };
+    }
+    function isSingleClosedLoop(w, h, onEdges) {
+        const topo = buildTopology(w, h);
+        const deg = new Int8Array(topo.vertexCount);
+        let edgeTotal = 0;
+        let startV = -1;
+        for (let e = 0; e < topo.edgeCount; e++) {
+            if (!onEdges[e])
+                continue;
+            edgeTotal++;
+            const [u, v] = topo.endpoints[e];
+            deg[u] = deg[u] + 1;
+            deg[v] = deg[v] + 1;
+            if (startV < 0)
+                startV = u;
+        }
+        if (edgeTotal < 4)
+            return false;
+        let activeVertices = 0;
+        for (let v = 0; v < topo.vertexCount; v++) {
+            if (deg[v] !== 0 && deg[v] !== 2)
+                return false;
+            if (deg[v] === 2)
+                activeVertices++;
+        }
+        // Traverse from startV and confirm all active vertices are visited
+        const visited = new Uint8Array(topo.vertexCount);
+        const stack = [startV];
+        visited[startV] = 1;
+        let count = 0;
+        while (stack.length > 0) {
+            const cur = stack.pop();
+            count++;
+            for (const e of topo.vertexEdges[cur]) {
+                if (!onEdges[e])
+                    continue;
+                const [u, v] = topo.endpoints[e];
+                const next = u === cur ? v : u;
+                if (!visited[next]) {
+                    visited[next] = 1;
+                    stack.push(next);
+                }
+            }
+        }
+        return count === activeVertices;
+    }
+    Loopy.isSingleClosedLoop = isSingleClosedLoop;
+    function countSolutions(w, h, clues, limit = 2, nodeLimit = 22000) {
+        const topo = buildTopology(w, h);
+        const state = new Int8Array(topo.edgeCount); // 0 unknown, 1 on, -1 off
+        const trail = [];
+        const clueCells = [];
+        for (let i = 0; i < clues.length; i++)
+            if (clues[i] !== -1)
+                clueCells.push(i);
+        let solutions = 0;
+        let firstSol = null;
+        let nodes = 0;
+        function assign(e, val) {
+            const cur = state[e];
+            if (cur === val)
+                return true;
+            if (cur !== 0)
+                return false;
+            trail.push(e);
+            state[e] = val;
+            return true;
+        }
+        function undo(mark) {
+            while (trail.length > mark)
+                state[trail.pop()] = 0;
+        }
+        function checkSubLoops() {
+            const visited = new Uint8Array(topo.vertexCount);
+            let loopCount = 0;
+            let totalOn = 0;
+            let loopOn = 0;
+            for (let e = 0; e < topo.edgeCount; e++)
+                if (state[e] === 1)
+                    totalOn++;
+            if (totalOn === 0)
+                return 'ok';
+            for (let v = 0; v < topo.vertexCount; v++) {
+                if (visited[v])
+                    continue;
+                let deg = 0;
+                for (const e of topo.vertexEdges[v])
+                    if (state[e] === 1)
+                        deg++;
+                if (deg === 0)
+                    continue;
+                // BFS component of ON edges
+                const queue = [v];
+                visited[v] = 1;
+                let allDeg2 = true;
+                let compEdges2 = 0;
+                for (let qi = 0; qi < queue.length; qi++) {
+                    const cur = queue[qi];
+                    let d = 0;
+                    for (const e of topo.vertexEdges[cur]) {
+                        if (state[e] !== 1)
+                            continue;
+                        d++;
+                        const [a, b] = topo.endpoints[e];
+                        const next = a === cur ? b : a;
+                        if (!visited[next]) {
+                            visited[next] = 1;
+                            queue.push(next);
+                        }
+                    }
+                    compEdges2 += d;
+                    if (d !== 2)
+                        allDeg2 = false;
+                }
+                if (allDeg2) {
+                    loopCount++;
+                    loopOn += compEdges2 / 2;
+                }
+            }
+            if (loopCount === 0)
+                return 'ok';
+            if (loopCount > 1)
+                return 'bad';
+            if (loopOn < totalOn)
+                return 'bad';
+            // Single closed loop covers all currently ON edges. Check if every clue is already satisfied!
+            for (let i = 0; i < clueCells.length; i++) {
+                const ci = clueCells[i];
+                let on = 0;
+                for (const e of topo.cellEdgeList[ci])
+                    if (state[e] === 1)
+                        on++;
+                if (on !== clues[ci])
+                    return 'bad';
+            }
+            return 'complete';
+        }
+        function propagate() {
+            let changed = true;
+            while (changed) {
+                changed = false;
+                // Cell clues
+                for (let i = 0; i < clueCells.length; i++) {
+                    const ci = clueCells[i];
+                    const req = clues[ci];
+                    const edges = topo.cellEdgeList[ci];
+                    let on = 0;
+                    let unk = 0;
+                    for (let j = 0; j < 4; j++) {
+                        const st = state[edges[j]];
+                        if (st === 1)
+                            on++;
+                        else if (st === 0)
+                            unk++;
+                    }
+                    if (on > req || on + unk < req)
+                        return 'bad';
+                    if (unk > 0 && on === req) {
+                        for (let j = 0; j < 4; j++) {
+                            if (state[edges[j]] === 0) {
+                                if (!assign(edges[j], -1))
+                                    return 'bad';
+                                changed = true;
+                            }
+                        }
+                    }
+                    else if (unk > 0 && on + unk === req) {
+                        for (let j = 0; j < 4; j++) {
+                            if (state[edges[j]] === 0) {
+                                if (!assign(edges[j], 1))
+                                    return 'bad';
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                // Vertex degree constraints
+                for (let v = 0; v < topo.vertexCount; v++) {
+                    const edges = topo.vertexEdges[v];
+                    let on = 0;
+                    let unk = 0;
+                    let lastUnk = -1;
+                    for (let j = 0; j < edges.length; j++) {
+                        const e = edges[j];
+                        const st = state[e];
+                        if (st === 1)
+                            on++;
+                        else if (st === 0) {
+                            unk++;
+                            lastUnk = e;
+                        }
+                    }
+                    if (on > 2)
+                        return 'bad';
+                    if (on === 1 && unk === 0)
+                        return 'bad';
+                    if (on === 2 && unk > 0) {
+                        for (let j = 0; j < edges.length; j++) {
+                            const e = edges[j];
+                            if (state[e] === 0) {
+                                if (!assign(e, -1))
+                                    return 'bad';
+                                changed = true;
+                            }
+                        }
+                    }
+                    else if (on === 1 && unk === 1) {
+                        if (!assign(lastUnk, 1))
+                            return 'bad';
+                        changed = true;
+                    }
+                    else if (on === 0 && unk === 1) {
+                        if (!assign(lastUnk, -1))
+                            return 'bad';
+                        changed = true;
+                    }
+                }
+            }
+            return checkSubLoops();
+        }
+        function search() {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            const mark = trail.length;
+            const status = propagate();
+            if (status === 'bad') {
+                undo(mark);
+                return;
+            }
+            if (status === 'complete') {
+                solutions++;
+                if (!firstSol) {
+                    firstSol = new Array(topo.edgeCount).fill(false);
+                    for (let e = 0; e < topo.edgeCount; e++)
+                        if (state[e] === 1)
+                            firstSol[e] = true;
+                }
+                undo(mark);
+                return;
+            }
+            // Choose an unknown edge touching an active vertex or tight clue cell
+            let pick = -1;
+            for (let v = 0; v < topo.vertexCount; v++) {
+                const edges = topo.vertexEdges[v];
+                let on = 0;
+                let firstUnk = -1;
+                for (let j = 0; j < edges.length; j++) {
+                    const e = edges[j];
+                    if (state[e] === 1)
+                        on++;
+                    else if (state[e] === 0 && firstUnk < 0)
+                        firstUnk = e;
+                }
+                if (on === 1 && firstUnk >= 0) {
+                    pick = firstUnk;
+                    break;
+                }
+            }
+            if (pick < 0) {
+                let bestUnk = 5;
+                for (let i = 0; i < clueCells.length; i++) {
+                    const ci = clueCells[i];
+                    const edges = topo.cellEdgeList[ci];
+                    let unk = 0;
+                    let firstUnk = -1;
+                    for (let j = 0; j < 4; j++) {
+                        if (state[edges[j]] === 0) {
+                            if (firstUnk < 0)
+                                firstUnk = edges[j];
+                            unk++;
+                        }
+                    }
+                    if (unk > 0 && unk < bestUnk) {
+                        bestUnk = unk;
+                        pick = firstUnk;
+                    }
+                }
+            }
+            if (pick < 0) {
+                for (let e = 0; e < topo.edgeCount; e++) {
+                    if (state[e] === 0) {
+                        pick = e;
+                        break;
+                    }
+                }
+            }
+            if (pick < 0) {
+                undo(mark);
+                return;
+            }
+            const m1 = trail.length;
+            if (assign(pick, 1))
+                search();
+            undo(m1);
+            if (solutions < limit && nodes < nodeLimit) {
+                const m2 = trail.length;
+                if (assign(pick, -1))
+                    search();
+                undo(m2);
+            }
+            undo(mark);
+        }
+        search();
+        return { count: solutions, solution: firstSol };
+    }
+    Loopy.countSolutions = countSolutions;
+    function isSimplyConnected(w, h, inside) {
+        const n = w * h;
+        let inCount = 0;
+        let startIn = -1;
+        for (let i = 0; i < n; i++) {
+            if (inside[i]) {
+                inCount++;
+                if (startIn < 0)
+                    startIn = i;
+            }
+        }
+        if (inCount < 2)
+            return false;
+        // 1. Inside 4-connected
+        const visIn = new Uint8Array(n);
+        const qIn = [startIn];
+        visIn[startIn] = 1;
+        for (let qi = 0; qi < qIn.length; qi++) {
+            const cur = qIn[qi];
+            const r = Math.floor(cur / w);
+            const c = cur % w;
+            for (const [dr, dc] of PuzzleCore.DIRS4) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < h && nc >= 0 && nc < w) {
+                    const ni = nr * w + nc;
+                    if (inside[ni] && !visIn[ni]) {
+                        visIn[ni] = 1;
+                        qIn.push(ni);
+                    }
+                }
+            }
+        }
+        if (qIn.length !== inCount)
+            return false;
+        // 2. Outside (with 1-cell border padding) 4-connected
+        const pw = w + 2;
+        const ph = h + 2;
+        const visOut = new Uint8Array(pw * ph);
+        const qOut = [0];
+        visOut[0] = 1;
+        for (let qi = 0; qi < qOut.length; qi++) {
+            const cur = qOut[qi];
+            const r = Math.floor(cur / pw);
+            const c = cur % pw;
+            for (const [dr, dc] of PuzzleCore.DIRS4) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < ph && nc >= 0 && nc < pw) {
+                    const pi = nr * pw + nc;
+                    if (visOut[pi])
+                        continue;
+                    const isIn = nr >= 1 && nr <= h && nc >= 1 && nc <= w && inside[(nr - 1) * w + (nc - 1)];
+                    if (!isIn) {
+                        visOut[pi] = 1;
+                        qOut.push(pi);
+                    }
+                }
+            }
+        }
+        if (qOut.length !== pw * ph - inCount)
+            return false;
+        // 3. No checkerboard pinch (2x2 diagonal touch)
+        for (let r = 0; r < h - 1; r++) {
+            for (let c = 0; c < w - 1; c++) {
+                const a = inside[r * w + c];
+                const b = inside[r * w + c + 1];
+                const d = inside[(r + 1) * w + c];
+                const e = inside[(r + 1) * w + c + 1];
+                if ((a && e && !b && !d) || (!a && !e && b && d))
+                    return false;
+            }
+        }
+        return true;
+    }
+    function boundaryFromInside(w, h, inside) {
+        const edges = new Array(totalEdgeCount(w, h)).fill(false);
+        // Horizontal edges
+        for (let r = 0; r <= h; r++) {
+            for (let c = 0; c < w; c++) {
+                const above = r > 0 ? inside[(r - 1) * w + c] : false;
+                const below = r < h ? inside[r * w + c] : false;
+                if (above !== below)
+                    edges[hEdgeId(w, r, c)] = true;
+            }
+        }
+        // Vertical edges
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c <= w; c++) {
+                const left = c > 0 ? inside[r * w + (c - 1)] : false;
+                const right = c < w ? inside[r * w + c] : false;
+                if (left !== right)
+                    edges[vEdgeId(w, h, r, c)] = true;
+            }
+        }
+        return edges;
+    }
+    function buildLoopCandidate(w, h, keepRatio, rng) {
+        const n = w * h;
+        const inside = new Array(n).fill(false);
+        const startR = PuzzleCore.randInt(rng, 1, Math.max(1, h - 2));
+        const startC = PuzzleCore.randInt(rng, 1, Math.max(1, w - 2));
+        inside[startR * w + startC] = true;
+        const targetCells = Math.floor(n * (0.42 + rng() * 0.22));
+        const steps = n * 4;
+        let count = 1;
+        for (let s = 0; s < steps && count < targetCells; s++) {
+            // Gather candidate frontier cells
+            const cands = [];
+            for (let r = 0; r < h; r++) {
+                for (let c = 0; c < w; c++) {
+                    const idx = r * w + c;
+                    if (inside[idx])
+                        continue;
+                    let adj = false;
+                    for (const [dr, dc] of PuzzleCore.DIRS4) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < h && nc >= 0 && nc < w && inside[nr * w + nc]) {
+                            adj = true;
+                            break;
+                        }
+                    }
+                    if (adj)
+                        cands.push(idx);
+                }
+            }
+            if (cands.length === 0)
+                break;
+            PuzzleCore.shuffle(cands, rng);
+            let added = false;
+            for (const idx of cands) {
+                inside[idx] = true;
+                if (isSimplyConnected(w, h, inside)) {
+                    count++;
+                    added = true;
+                    break;
+                }
+                inside[idx] = false;
+            }
+            if (!added)
+                break;
+        }
+        const solution = boundaryFromInside(w, h, inside);
+        if (!isSingleClosedLoop(w, h, solution))
+            return null;
+        const clues = new Array(n).fill(-1);
+        const order = [];
+        for (let r = 0; r < h; r++) {
+            for (let c = 0; c < w; c++) {
+                const idx = r * w + c;
+                const es = cellEdges(w, h, r, c);
+                let cnt = 0;
+                for (const e of es)
+                    if (solution[e])
+                        cnt++;
+                clues[idx] = cnt;
+                order.push(idx);
+            }
+        }
+        // Verify full clue board is unique
+        if (countSolutions(w, h, clues, 2, 12000).count !== 1)
+            return null;
+        // Prune clues while maintaining uniqueness
+        PuzzleCore.shuffle(order, rng);
+        const minKeep = Math.max(4, Math.floor(n * keepRatio));
+        let kept = n;
+        for (const idx of order) {
+            if (kept <= minKeep)
+                break;
+            const saved = clues[idx];
+            clues[idx] = -1;
+            const res = countSolutions(w, h, clues, 2, 7000);
+            if (res.count === 1) {
+                kept--;
+            }
+            else {
+                clues[idx] = saved;
+            }
+        }
+        return { clues, solution };
+    }
+    function generate(difficulty, rawSeed) {
+        const seed = PuzzleCore.normalizeSeed(rawSeed);
+        const cfg = SIZES[difficulty];
+        const rng = PuzzleCore.createRng(`loopy:${difficulty}:${seed}`);
+        for (let attempt = 0; attempt < 40; attempt++) {
+            const built = buildLoopCandidate(cfg.w, cfg.h, cfg.keepRatio, rng);
+            if (built) {
+                return {
+                    width: cfg.w,
+                    height: cfg.h,
+                    difficulty,
+                    seed,
+                    clues: built.clues,
+                    solution: built.solution,
+                };
+            }
+        }
+        // Fallback: deterministic simple rectangle loop
+        const inside = new Array(cfg.w * cfg.h).fill(false);
+        for (let r = 1; r < cfg.h - 1; r++) {
+            for (let c = 1; c < cfg.w - 1; c++)
+                inside[r * cfg.w + c] = true;
+        }
+        const solution = boundaryFromInside(cfg.w, cfg.h, inside);
+        const clues = new Array(cfg.w * cfg.h).fill(-1);
+        for (let r = 0; r < cfg.h; r++) {
+            for (let c = 0; c < cfg.w; c++) {
+                let cnt = 0;
+                for (const e of cellEdges(cfg.w, cfg.h, r, c))
+                    if (solution[e])
+                        cnt++;
+                clues[r * cfg.w + c] = cnt;
+            }
+        }
+        return { width: cfg.w, height: cfg.h, difficulty, seed, clues, solution };
+    }
+    Loopy.generate = generate;
+    function evaluate(puzzle, edges) {
+        const { width: w, height: h, clues, solution } = puzzle;
+        const topo = buildTopology(w, h);
+        const clueState = new Array(w * h).fill(-1);
+        const vertexError = new Array(topo.vertexCount).fill(false);
+        let lineCount = 0;
+        let targetLines = 0;
+        const onMask = new Array(topo.edgeCount).fill(false);
+        for (let e = 0; e < topo.edgeCount; e++) {
+            if (edges[e] === 1) {
+                lineCount++;
+                onMask[e] = true;
+            }
+            if (solution[e])
+                targetLines++;
+        }
+        let errorCount = 0;
+        for (let v = 0; v < topo.vertexCount; v++) {
+            let deg = 0;
+            let unk = 0;
+            for (const e of topo.vertexEdges[v]) {
+                if (edges[e] === 1)
+                    deg++;
+                else if (edges[e] === 0)
+                    unk++;
+            }
+            if (deg > 2 || (deg === 1 && unk === 0)) {
+                vertexError[v] = true;
+                errorCount++;
+            }
+        }
+        let cluesOk = true;
+        for (let i = 0; i < clues.length; i++) {
+            const req = clues[i];
+            if (req === -1)
+                continue;
+            let on = 0;
+            let unk = 0;
+            for (const e of topo.cellEdgeList[i]) {
+                if (edges[e] === 1)
+                    on++;
+                else if (edges[e] === 0)
+                    unk++;
+            }
+            if (on > req || on + unk < req) {
+                clueState[i] = 2;
+                cluesOk = false;
+                errorCount++;
+            }
+            else if (on === req) {
+                clueState[i] = 1;
+            }
+            else {
+                clueState[i] = 0;
+                cluesOk = false;
+            }
+        }
+        const singleLoop = errorCount === 0 && isSingleClosedLoop(w, h, onMask);
+        const solved = singleLoop && cluesOk;
+        return { clueState, vertexError, lineCount, targetLines, errorCount, singleLoop, solved };
+    }
+    Loopy.evaluate = evaluate;
+    class Game {
+        puzzle;
+        edges;
+        history = [];
+        started = false;
+        won = false;
+        constructor(difficulty = 'easy', seed, existing) {
+            this.puzzle = existing ?? generate(difficulty, seed);
+            this.edges = new Array(totalEdgeCount(this.puzzle.width, this.puzzle.height)).fill(0);
+        }
+        get status() {
+            return evaluate(this.puzzle, this.edges);
+        }
+        get canUndo() {
+            return this.history.length > 0;
+        }
+        setEdge(edge, next) {
+            if (edge < 0 || edge >= this.edges.length)
+                return false;
+            const prev = this.edges[edge];
+            if (prev === next)
+                return false;
+            this.edges[edge] = next;
+            this.history.push({ edge, prev, next });
+            this.started = true;
+            this.won = this.status.solved;
+            return true;
+        }
+        toggleLine(edge) {
+            if (edge < 0 || edge >= this.edges.length)
+                return false;
+            return this.setEdge(edge, this.edges[edge] === 1 ? 0 : 1);
+        }
+        toggleCross(edge) {
+            if (edge < 0 || edge >= this.edges.length)
+                return false;
+            return this.setEdge(edge, this.edges[edge] === 2 ? 0 : 2);
+        }
+        undo() {
+            const step = this.history.pop();
+            if (!step)
+                return false;
+            this.edges[step.edge] = step.prev;
+            this.won = this.status.solved;
+            return true;
+        }
+        reset() {
+            this.edges.fill(0);
+            this.history.length = 0;
+            this.started = false;
+            this.won = false;
+        }
+        hint() {
+            if (this.won)
+                return null;
+            const sol = this.puzzle.solution;
+            // 1. Remove wrong line
+            for (let e = 0; e < this.edges.length; e++) {
+                if (this.edges[e] === 1 && !sol[e])
+                    return { edge: e, action: 'remove' };
+            }
+            // 2. Add missing line (prefer near unsatisfied clue)
+            const st = this.status;
+            for (let r = 0; r < this.puzzle.height; r++) {
+                for (let c = 0; c < this.puzzle.width; c++) {
+                    const ci = r * this.puzzle.width + c;
+                    if (this.puzzle.clues[ci] >= 0 && st.clueState[ci] !== 1) {
+                        for (const e of cellEdges(this.puzzle.width, this.puzzle.height, r, c)) {
+                            if (sol[e] && this.edges[e] !== 1)
+                                return { edge: e, action: 'line' };
+                        }
+                    }
+                }
+            }
+            for (let e = 0; e < this.edges.length; e++) {
+                if (sol[e] && this.edges[e] !== 1)
+                    return { edge: e, action: 'line' };
+            }
+            return null;
+        }
+        toJSON() {
+            return {
+                v: 1,
+                difficulty: this.puzzle.difficulty,
+                seed: this.puzzle.seed,
+                edges: this.edges.slice(),
+                history: this.history.slice(-250),
+            };
+        }
+        static restore(raw) {
+            if (!raw || typeof raw !== 'object')
+                return null;
+            const obj = raw;
+            if (obj.v !== 1)
+                return null;
+            const diff = obj.difficulty;
+            if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard')
+                return null;
+            if (typeof obj.seed !== 'string' || !obj.seed.trim())
+                return null;
+            if (!Array.isArray(obj.edges))
+                return null;
+            const game = new Game(diff, obj.seed);
+            if (obj.edges.length !== game.edges.length)
+                return null;
+            for (let i = 0; i < obj.edges.length; i++) {
+                const m = obj.edges[i];
+                if (m !== 0 && m !== 1 && m !== 2)
+                    return null;
+                game.edges[i] = m;
+            }
+            if (Array.isArray(obj.history)) {
+                for (const item of obj.history) {
+                    if (!item || typeof item !== 'object')
+                        continue;
+                    const h = item;
+                    if (typeof h.edge === 'number' && h.edge >= 0 && h.edge < game.edges.length &&
+                        (h.prev === 0 || h.prev === 1 || h.prev === 2) &&
+                        (h.next === 0 || h.next === 1 || h.next === 2)) {
+                        game.history.push({ edge: h.edge, prev: h.prev, next: h.next });
+                    }
+                }
+            }
+            game.started = game.edges.some(m => m !== 0) || game.history.length > 0;
+            game.won = game.status.solved;
+            return game;
+        }
+    }
+    Loopy.Game = Game;
+})(Loopy || (Loopy = {}));
+var Bridges;
+(function (Bridges) {
+    Bridges.DIFFICULTIES = PuzzleCore.DIFFICULTIES;
+    const SIZES = {
+        easy: { w: 7, h: 7, islands: 10, extraProb: 0.25 },
+        medium: { w: 9, h: 9, islands: 16, extraProb: 0.30 },
+        hard: { w: 11, h: 11, islands: 24, extraProb: 0.32 },
+    };
+    function buildGraph(w, h, islands) {
+        const grid = new Int32Array(w * h).fill(-1);
+        for (const isl of islands)
+            grid[isl.r * w + isl.c] = isl.id;
+        const edges = [];
+        for (const isl of islands) {
+            // Look right
+            for (let c = isl.c + 1; c < w; c++) {
+                const other = grid[isl.r * w + c];
+                if (other !== -1) {
+                    edges.push({ id: edges.length, a: isl.id, b: other, dir: 'h' });
+                    break;
+                }
+            }
+            // Look down
+            for (let r = isl.r + 1; r < h; r++) {
+                const other = grid[r * w + isl.c];
+                if (other !== -1) {
+                    edges.push({ id: edges.length, a: isl.id, b: other, dir: 'v' });
+                    break;
+                }
+            }
+        }
+        const crosses = Array.from({ length: edges.length }, () => []);
+        for (let i = 0; i < edges.length; i++) {
+            const e1 = edges[i];
+            if (e1.dir !== 'h')
+                continue;
+            const r = islands[e1.a].r;
+            const c1 = Math.min(islands[e1.a].c, islands[e1.b].c);
+            const c2 = Math.max(islands[e1.a].c, islands[e1.b].c);
+            for (let j = 0; j < edges.length; j++) {
+                const e2 = edges[j];
+                if (e2.dir !== 'v')
+                    continue;
+                const c = islands[e2.a].c;
+                const r1 = Math.min(islands[e2.a].r, islands[e2.b].r);
+                const r2 = Math.max(islands[e2.a].r, islands[e2.b].r);
+                if (r > r1 && r < r2 && c > c1 && c < c2) {
+                    crosses[i].push(j);
+                    crosses[j].push(i);
+                }
+            }
+        }
+        return { edges, crosses };
+    }
+    Bridges.buildGraph = buildGraph;
+    function isConnected(islandCount, edges, bridges) {
+        if (islandCount <= 1)
+            return true;
+        const uf = new PuzzleCore.UnionFind(islandCount);
+        for (let i = 0; i < edges.length; i++) {
+            if (bridges[i] > 0)
+                uf.union(edges[i].a, edges[i].b);
+        }
+        return uf.components === 1;
+    }
+    Bridges.isConnected = isConnected;
+    function countSolutions(islands, edges, crosses, limit = 2, nodeLimit = 24000) {
+        const nIsl = islands.length;
+        const nEdge = edges.length;
+        const islEdges = Array.from({ length: nIsl }, () => []);
+        for (const e of edges) {
+            islEdges[e.a].push(e.id);
+            islEdges[e.b].push(e.id);
+        }
+        // Domain bounds for each edge: lo[e]..hi[e] in [0..2]
+        const lo = new Int8Array(nEdge);
+        const hi = new Int8Array(nEdge).fill(2);
+        const trail = [];
+        let solutions = 0;
+        let firstSol = null;
+        let nodes = 0;
+        function tighten(e, newLo, newHi) {
+            const cl = lo[e];
+            const ch = hi[e];
+            const nl = Math.max(cl, newLo);
+            const nh = Math.min(ch, newHi);
+            if (nl > nh)
+                return false;
+            if (nl === cl && nh === ch)
+                return true;
+            trail.push({ e, prevLo: cl, prevHi: ch });
+            lo[e] = nl;
+            hi[e] = nh;
+            if (nl > 0) {
+                for (const cr of crosses[e]) {
+                    if (!tighten(cr, 0, 0))
+                        return false;
+                }
+            }
+            return true;
+        }
+        function undo(mark) {
+            while (trail.length > mark) {
+                const t = trail.pop();
+                lo[t.e] = t.prevLo;
+                hi[t.e] = t.prevHi;
+            }
+        }
+        function propagate() {
+            let changed = true;
+            while (changed) {
+                changed = false;
+                for (let i = 0; i < nIsl; i++) {
+                    const req = islands[i].req;
+                    const es = islEdges[i];
+                    let minSum = 0;
+                    let maxSum = 0;
+                    for (let j = 0; j < es.length; j++) {
+                        const e = es[j];
+                        minSum += lo[e];
+                        maxSum += hi[e];
+                    }
+                    if (minSum > req || maxSum < req)
+                        return false;
+                    for (let j = 0; j < es.length; j++) {
+                        const e = es[j];
+                        const otherMin = minSum - lo[e];
+                        const otherMax = maxSum - hi[e];
+                        const reqLo = req - otherMax;
+                        const reqHi = req - otherMin;
+                        if (reqLo > lo[e] || reqHi < hi[e]) {
+                            if (!tighten(e, reqLo, reqHi))
+                                return false;
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            // Connectivity upper-bound check: using all edges with hi > 0, graph must be connected
+            const ufMax = new PuzzleCore.UnionFind(nIsl);
+            for (let e = 0; e < nEdge; e++) {
+                if (hi[e] > 0)
+                    ufMax.union(edges[e].a, edges[e].b);
+            }
+            if (ufMax.components > 1)
+                return false;
+            // Isolated closed component check: if a component of fixed bridges is completely saturated
+            // (all its islands have minSum === req === maxSum) yet doesn't contain all islands, prune!
+            const ufMin = new PuzzleCore.UnionFind(nIsl);
+            for (let e = 0; e < nEdge; e++) {
+                if (lo[e] > 0)
+                    ufMin.union(edges[e].a, edges[e].b);
+            }
+            if (ufMin.components > 1) {
+                const compSize = new Int32Array(nIsl);
+                const compOpen = new Uint8Array(nIsl);
+                for (let i = 0; i < nIsl; i++) {
+                    const r = ufMin.find(i);
+                    compSize[r] = compSize[r] + 1;
+                    for (const e of islEdges[i]) {
+                        if (hi[e] > lo[e]) {
+                            compOpen[r] = 1;
+                            break;
+                        }
+                    }
+                }
+                for (let i = 0; i < nIsl; i++) {
+                    if (compSize[i] > 0 && compSize[i] < nIsl && compOpen[i] === 0)
+                        return false;
+                }
+            }
+            return true;
+        }
+        function search() {
+            if (solutions >= limit || nodes >= nodeLimit)
+                return;
+            nodes++;
+            const mark = trail.length;
+            if (!propagate()) {
+                undo(mark);
+                return;
+            }
+            // Pick first undecided edge (prefer smallest domain)
+            let pick = -1;
+            let bestSpan = 4;
+            for (let e = 0; e < nEdge; e++) {
+                const span = hi[e] - lo[e];
+                if (span > 0 && span < bestSpan) {
+                    bestSpan = span;
+                    pick = e;
+                    if (span === 1)
+                        break;
+                }
+            }
+            if (pick < 0) {
+                const sol = new Array(nEdge);
+                for (let e = 0; e < nEdge; e++)
+                    sol[e] = lo[e];
+                if (isConnected(nIsl, edges, sol)) {
+                    solutions++;
+                    if (!firstSol)
+                        firstSol = sol;
+                }
+                undo(mark);
+                return;
+            }
+            const start = hi[pick];
+            const end = lo[pick];
+            for (let v = start; v >= end; v--) {
+                if (solutions >= limit || nodes >= nodeLimit)
+                    break;
+                const m = trail.length;
+                if (tighten(pick, v, v))
+                    search();
+                undo(m);
+            }
+            undo(mark);
+        }
+        search();
+        return { count: solutions, solution: firstSol };
+    }
+    Bridges.countSolutions = countSolutions;
+    function tryBuildCandidate(w, h, targetIslands, extraProb, rng) {
+        // occ: 0 empty, 1 island, 2 bridge
+        const occ = new Int8Array(w * h);
+        const coords = [];
+        const rawBridges = [];
+        const sr = PuzzleCore.randInt(rng, 1, h - 2);
+        const sc = PuzzleCore.randInt(rng, 1, w - 2);
+        occ[sr * w + sc] = 1;
+        coords.push({ r: sr, c: sc });
+        function hasAdjIsland(r, c) {
+            for (const [dr, dc] of PuzzleCore.DIRS4) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < h && nc >= 0 && nc < w && occ[nr * w + nc] === 1)
+                    return true;
+            }
+            return false;
+        }
+        let failures = 0;
+        while (coords.length < targetIslands && failures < 160) {
+            const baseId = Math.floor(rng() * coords.length);
+            const base = coords[baseId];
+            const dirs = PuzzleCore.shuffle(PuzzleCore.DIRS4.slice(), rng);
+            let placed = false;
+            for (const [dr, dc] of dirs) {
+                const cands = [];
+                for (let step = 2; step < Math.max(w, h); step++) {
+                    const nr = base.r + dr * step;
+                    const nc = base.c + dc * step;
+                    if (nr < 0 || nr >= h || nc < 0 || nc >= w)
+                        break;
+                    // Check intermediate cell immediately before (nr, nc)
+                    const prevR = base.r + dr * (step - 1);
+                    const prevC = base.c + dc * (step - 1);
+                    if (occ[prevR * w + prevC] !== 0)
+                        break;
+                    if (occ[nr * w + nc] !== 0)
+                        break;
+                    if (!hasAdjIsland(nr, nc))
+                        cands.push(step);
+                }
+                if (cands.length === 0)
+                    continue;
+                // Prefer shorter/medium jumps for denser, richer graphs
+                const pickIdx = Math.min(cands.length - 1, Math.floor(rng() * rng() * cands.length));
+                const dist = cands[pickIdx];
+                const nr = base.r + dr * dist;
+                const nc = base.c + dc * dist;
+                for (let s = 1; s < dist; s++) {
+                    occ[(base.r + dr * s) * w + (base.c + dc * s)] = 2;
+                }
+                occ[nr * w + nc] = 1;
+                const newId = coords.length;
+                coords.push({ r: nr, c: nc });
+                rawBridges.push({ a: baseId, b: newId, count: rng() < 0.48 ? 2 : 1 });
+                placed = true;
+                break;
+            }
+            if (!placed)
+                failures++;
+        }
+        if (coords.length < Math.max(6, Math.floor(targetIslands * 0.78)))
+            return null;
+        // Build full visibility graph
+        const tempIslands = coords.map((pt, id) => ({ id, r: pt.r, c: pt.c, req: 0 }));
+        const { edges, crosses } = buildGraph(w, h, tempIslands);
+        const sol = new Array(edges.length).fill(0);
+        // Map tree bridges into sol
+        for (const rb of rawBridges) {
+            const eid = edges.findIndex(e => (e.a === rb.a && e.b === rb.b) || (e.a === rb.b && e.b === rb.a));
+            if (eid < 0)
+                return null;
+            sol[eid] = rb.count;
+        }
+        // Add extra non-crossing bridges for cycles
+        const edgeOrder = edges.map(e => e.id);
+        PuzzleCore.shuffle(edgeOrder, rng);
+        for (const eid of edgeOrder) {
+            if (sol[eid] !== 0)
+                continue;
+            if (rng() > extraProb)
+                continue;
+            let blocked = false;
+            for (const cr of crosses[eid]) {
+                if (sol[cr] > 0) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (!blocked)
+                sol[eid] = rng() < 0.45 ? 2 : 1;
+        }
+        // Compute island degrees
+        const deg = new Int32Array(coords.length);
+        for (let i = 0; i < edges.length; i++) {
+            const c = sol[i];
+            if (c > 0) {
+                deg[edges[i].a] = deg[edges[i].a] + c;
+                deg[edges[i].b] = deg[edges[i].b] + c;
+            }
+        }
+        const islands = coords.map((pt, id) => ({ id, r: pt.r, c: pt.c, req: deg[id] }));
+        const check = countSolutions(islands, edges, crosses, 2, 16000);
+        if (check.count !== 1)
+            return null;
+        return {
+            width: w,
+            height: h,
+            difficulty: 'easy',
+            seed: '',
+            islands,
+            edges,
+            crosses,
+            solution: sol,
+        };
+    }
+    function generate(difficulty, rawSeed) {
+        const seed = PuzzleCore.normalizeSeed(rawSeed);
+        const cfg = SIZES[difficulty];
+        const rng = PuzzleCore.createRng(`bridges:${difficulty}:${seed}`);
+        for (let attempt = 0; attempt < 90; attempt++) {
+            const built = tryBuildCandidate(cfg.w, cfg.h, cfg.islands, cfg.extraProb, rng);
+            if (built) {
+                return { ...built, difficulty, seed };
+            }
+        }
+        // Guaranteed unique fallback
+        const islands = [
+            { id: 0, r: 1, c: 1, req: 3 },
+            { id: 1, r: 1, c: 5, req: 2 },
+            { id: 2, r: 5, c: 1, req: 2 },
+            { id: 3, r: 5, c: 5, req: 1 },
+        ];
+        const { edges, crosses } = buildGraph(cfg.w, cfg.h, islands);
+        const res = countSolutions(islands, edges, crosses, 2);
+        return {
+            width: cfg.w,
+            height: cfg.h,
+            difficulty,
+            seed,
+            islands,
+            edges,
+            crosses,
+            solution: res.solution ?? new Array(edges.length).fill(0),
+        };
+    }
+    Bridges.generate = generate;
+    function evaluate(puzzle, bridges) {
+        const nIsl = puzzle.islands.length;
+        const islandDeg = new Array(nIsl).fill(0);
+        const islandState = new Array(nIsl).fill(0);
+        let totalBridges = 0;
+        let targetBridges = 0;
+        for (let i = 0; i < puzzle.edges.length; i++) {
+            const c = bridges[i];
+            totalBridges += c;
+            targetBridges += puzzle.solution[i];
+            if (c > 0) {
+                const e = puzzle.edges[i];
+                islandDeg[e.a] = islandDeg[e.a] + c;
+                islandDeg[e.b] = islandDeg[e.b] + c;
+            }
+        }
+        let errorCount = 0;
+        let allSatisfied = true;
+        for (let i = 0; i < nIsl; i++) {
+            const deg = islandDeg[i];
+            const req = puzzle.islands[i].req;
+            if (deg > req) {
+                islandState[i] = 2;
+                errorCount++;
+                allSatisfied = false;
+            }
+            else if (deg === req) {
+                islandState[i] = 1;
+            }
+            else {
+                islandState[i] = 0;
+                allSatisfied = false;
+            }
+        }
+        // Check any crossing bridges
+        for (let i = 0; i < puzzle.edges.length; i++) {
+            if (bridges[i] > 0) {
+                for (const cr of puzzle.crosses[i]) {
+                    if (cr > i && bridges[cr] > 0)
+                        errorCount++;
+                }
+            }
+        }
+        const connected = isConnected(nIsl, puzzle.edges, bridges);
+        const solved = errorCount === 0 && allSatisfied && connected;
+        return { islandDeg, islandState, totalBridges, targetBridges, connected, errorCount, solved };
+    }
+    Bridges.evaluate = evaluate;
+    class Game {
+        puzzle;
+        bridges;
+        history = [];
+        started = false;
+        won = false;
+        constructor(difficulty = 'easy', seed, existing) {
+            this.puzzle = existing ?? generate(difficulty, seed);
+            this.bridges = new Array(this.puzzle.edges.length).fill(0);
+        }
+        get status() {
+            return evaluate(this.puzzle, this.bridges);
+        }
+        get canUndo() {
+            return this.history.length > 0;
+        }
+        isBlocked(edgeId) {
+            if (edgeId < 0 || edgeId >= this.bridges.length)
+                return true;
+            for (const cr of this.puzzle.crosses[edgeId]) {
+                if (this.bridges[cr] > 0)
+                    return true;
+            }
+            return false;
+        }
+        findEdge(a, b) {
+            return this.puzzle.edges.findIndex(e => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+        }
+        setBridge(edgeId, next) {
+            if (edgeId < 0 || edgeId >= this.bridges.length)
+                return 'noop';
+            const prev = this.bridges[edgeId];
+            if (prev === next)
+                return 'noop';
+            if (next > 0 && this.isBlocked(edgeId))
+                return 'blocked';
+            this.bridges[edgeId] = next;
+            this.history.push({ edgeId, prev, next });
+            this.started = true;
+            this.won = this.status.solved;
+            return 'ok';
+        }
+        cycleEdge(edgeId, dir = 1) {
+            if (edgeId < 0 || edgeId >= this.bridges.length)
+                return 'noop';
+            const cur = this.bridges[edgeId];
+            const next = ((cur + dir + 3) % 3);
+            return this.setBridge(edgeId, next);
+        }
+        undo() {
+            const step = this.history.pop();
+            if (!step)
+                return false;
+            this.bridges[step.edgeId] = step.prev;
+            this.won = this.status.solved;
+            return true;
+        }
+        reset() {
+            this.bridges.fill(0);
+            this.history.length = 0;
+            this.started = false;
+            this.won = false;
+        }
+        hint() {
+            if (this.won)
+                return null;
+            const sol = this.puzzle.solution;
+            // 1. Reduce over-built or wrong bridges first
+            for (let i = 0; i < this.bridges.length; i++) {
+                if (this.bridges[i] > sol[i])
+                    return { edgeId: i, target: sol[i] };
+            }
+            // 2. Add missing bridge (prefer unblocked ones)
+            for (let i = 0; i < this.bridges.length; i++) {
+                if (this.bridges[i] < sol[i] && !this.isBlocked(i)) {
+                    return { edgeId: i, target: sol[i] };
+                }
+            }
+            return null;
+        }
+        toJSON() {
+            return {
+                v: 1,
+                difficulty: this.puzzle.difficulty,
+                seed: this.puzzle.seed,
+                bridges: this.bridges.slice(),
+                history: this.history.slice(-200),
+            };
+        }
+        static restore(raw) {
+            if (!raw || typeof raw !== 'object')
+                return null;
+            const obj = raw;
+            if (obj.v !== 1)
+                return null;
+            const diff = obj.difficulty;
+            if (diff !== 'easy' && diff !== 'medium' && diff !== 'hard')
+                return null;
+            if (typeof obj.seed !== 'string' || !obj.seed.trim())
+                return null;
+            if (!Array.isArray(obj.bridges))
+                return null;
+            const game = new Game(diff, obj.seed);
+            if (obj.bridges.length !== game.bridges.length)
+                return null;
+            for (let i = 0; i < obj.bridges.length; i++) {
+                const b = obj.bridges[i];
+                if (b !== 0 && b !== 1 && b !== 2)
+                    return null;
+                game.bridges[i] = b;
+            }
+            if (Array.isArray(obj.history)) {
+                for (const item of obj.history) {
+                    if (!item || typeof item !== 'object')
+                        continue;
+                    const h = item;
+                    if (typeof h.edgeId === 'number' && h.edgeId >= 0 && h.edgeId < game.bridges.length &&
+                        (h.prev === 0 || h.prev === 1 || h.prev === 2) &&
+                        (h.next === 0 || h.next === 1 || h.next === 2)) {
+                        game.history.push({ edgeId: h.edgeId, prev: h.prev, next: h.next });
+                    }
+                }
+            }
+            game.started = game.bridges.some(b => b !== 0) || game.history.length > 0;
+            game.won = game.status.solved;
+            return game;
+        }
+    }
+    Bridges.Game = Game;
+})(Bridges || (Bridges = {}));
 const hintNames = {
     single: ['唯一候选数', '唯一候選數', 'Naked single', '唯一の候補'],
     row: ['行唯一位置', '橫列唯一位置', 'Hidden single in a row', '行の隠れシングル'],
@@ -5447,9 +8781,9 @@ const hexcellsText = {
         fit: '显示全盘',
         settings: '六角扫雷设置',
         tapAction: '点击行为',
-        tapHelp: '设置点击未翻开格时的默认操作，可选择标蓝或清除。',
-        swapButtons: '交换左右键',
-        swapHelp: '默认左键标蓝、右键清除；开启后改为左键清除、右键标蓝（接近经典扫雷手感）。',
+        tapHelp: '当前模式：左键{l}，右键{r}',
+        autoReveal: '自动翻开已完成线索的剩余格',
+        autoRevealHelp: '当某条线索范围内的蓝格全部找齐时，自动将其余未翻开的安全格翻开为黑色。',
         autoDim: '自动淡化已完成线索',
         autoDimHelp: '当某数字或整列线索范围内的所有格子都已揭晓时，自动淡化该线索。',
         animations: '动画效果',
@@ -5466,8 +8800,8 @@ const hexcellsText = {
         gameplayTitle: '规则与线索',
         controlsTitle: '操作方式',
         rules: '每个未翻开的橙色六边形要么是蓝色，要么是黑色。每局均可纯逻辑推理通关，无需猜测。',
-        clueTypes: '普通数字 n 表示蓝色数量；{n} 表示这 n 个蓝格彼此连续相邻（中间无黑格或空洞）；-n- 表示它们不连续。蓝色格上的数字表示周围 2 格“花朵”范围内的蓝格数；边缘箭头数字表示整条直线（跨越空洞）上的蓝格数。',
-        controls: '左键标蓝、右键清除（可在设置中修改点击行为或交换左右键）；按下后移出格子松开可取消。点击花朵数字或整列线索可高亮范围，右键线索可手动淡化标记。滚轮缩放，同时按住左右键拖动棋盘；移动端支持双指捏合缩放。',
+        clueTypes: '普通数字 n 表示蓝色数量；{n} 表示这 n 个蓝格彼此连续相邻（中间无黑格或空洞）；-n- 表示它们不连续。蓝色格上的数字表示周围 2 格“花朵”范围内（不含自身）的蓝格数；边缘箭头数字表示整条直线（跨越空洞）上的蓝格数。',
+        controls: '左键标蓝、右键清除（可在设置中切换点击行为）；按下后移出格子松开可取消。点击数字或整列线索可高亮范围，右键线索可手动淡化标记。滚轮缩放，同时按住左右键拖动棋盘；移动端支持双指捏合缩放。',
         keyControls: 'WASD 或方向键平移棋盘/切换焦点，E 放大、Q 缩小，H 提示，Enter 执行主操作，F 执行副操作，M 静音。',
         summary: '{cells} 格 · {blue} 个蓝格 · {lines} 条直线线索',
         board: '六角扫雷棋盘',
@@ -5476,6 +8810,14 @@ const hexcellsText = {
         blackCell: '黑色格',
         lineClue: '直线线索 {clue}',
         flowerClue: '花朵线索 {n}',
+        tipNeighborPlain: '周围 6 格共有 {n} 个蓝格（已找到 {found}/{n}）· 点击高亮',
+        tipNeighborContig: '周围 6 格共有 {n} 个蓝格，且彼此连续相邻（已找到 {found}/{n}）· 点击高亮',
+        tipNeighborSep: '周围 6 格共有 {n} 个蓝格，且不连续（被黑格或空洞隔开，已找到 {found}/{n}）· 点击高亮',
+        tipNeighborBlank: '无邻格数量线索（仅确认此格为黑色）',
+        tipFlower: '2 格“花朵”范围内（不含自身）共有 {n} 个蓝格（已找到 {found}/{n}）· 点击高亮范围',
+        tipLinePlain: '整条直线（含空洞）共有 {n} 个蓝格（已找到 {found}/{n}）· 点击高亮整列',
+        tipLineContig: '整条直线共有 {n} 个蓝格，且彼此连续相邻、中间无空洞（已找到 {found}/{n}）· 点击高亮',
+        tipLineSep: '整条直线共有 {n} 个蓝格，且不连续、至少被黑格或空洞隔开（已找到 {found}/{n}）· 点击高亮',
     },
     'zh-TW': {
         title: '六角踩地雷',
@@ -5497,9 +8839,9 @@ const hexcellsText = {
         fit: '顯示全盤',
         settings: '六角踩地雷設定',
         tapAction: '點擊行為',
-        tapHelp: '設定點擊未翻開格時的預設操作，可選擇標藍或清除。',
-        swapButtons: '交換左右鍵',
-        swapHelp: '預設左鍵標藍、右鍵清除；開啟後改為左鍵清除、右鍵標藍（接近經典踩地雷手感）。',
+        tapHelp: '目前模式：左鍵{l}，右鍵{r}',
+        autoReveal: '自動翻開已完成線索的剩餘格',
+        autoRevealHelp: '當某條線索範圍內的藍格全部找齊時，自動將其餘未翻開的安全格翻開為黑色。',
         autoDim: '自動淡化已完成線索',
         autoDimHelp: '當某數字或整列線索範圍內的所有格子都已揭曉時，自動淡化該線索。',
         animations: '動畫效果',
@@ -5516,8 +8858,8 @@ const hexcellsText = {
         gameplayTitle: '規則與線索',
         controlsTitle: '操作方式',
         rules: '每個未翻開的橙色六邊形要麼是藍色，要麼是黑色。每局均可純邏輯推理通關，無需猜測。',
-        clueTypes: '普通數字 n 代表藍色數量；{n} 代表這 n 個藍格彼此連續相鄰（中間無黑格或空洞）；-n- 代表它們不連續。藍色格上的數字代表周圍 2 格「花朵」範圍內的藍格數；邊緣箭頭數字代表整條直線（跨越空洞）上的藍格數。',
-        controls: '左鍵標藍、右鍵清除（可在設定中修改點擊行為或交換左右鍵）；按下後移出格子放開可取消。點擊花朵數字或整列線索可高亮範圍，右鍵線索可手動淡化標記。滾輪縮放，同時按住左右鍵拖動棋盤；行動裝置支援雙指捏合縮放。',
+        clueTypes: '普通數字 n 代表藍色數量；{n} 代表這 n 個藍格彼此連續相鄰（中間無黑格或空洞）；-n- 代表它們不連續。藍色格上的數字代表周圍 2 格「花朵」範圍內（不含自身）的藍格數；邊緣箭頭數字代表整條直線（跨越空洞）上的藍格數。',
+        controls: '左鍵標藍、右鍵清除（可在設定中切換點擊行為）；按下後移出格子放開可取消。點擊數字或整列線索可高亮範圍，右鍵線索可手動淡化標記。滾輪縮放，同時按住左右鍵拖動棋盤；行動裝置支援雙指捏合縮放。',
         keyControls: 'WASD 或方向鍵平移棋盤／切換焦點，E 放大、Q 縮小，H 提示，Enter 執行主操作，F 執行副操作，M 靜音。',
         summary: '{cells} 格 · {blue} 個藍格 · {lines} 條直線線索',
         board: '六角踩地雷棋盤',
@@ -5526,6 +8868,14 @@ const hexcellsText = {
         blackCell: '黑色格',
         lineClue: '直線線索 {clue}',
         flowerClue: '花朵線索 {n}',
+        tipNeighborPlain: '周圍 6 格共有 {n} 個藍格（已找到 {found}/{n}）· 點擊高亮',
+        tipNeighborContig: '周圍 6 格共有 {n} 個藍格，且彼此連續相鄰（已找到 {found}/{n}）· 點擊高亮',
+        tipNeighborSep: '周圍 6 格共有 {n} 個藍格，且不連續（被黑格或空洞隔開，已找到 {found}/{n}）· 點擊高亮',
+        tipNeighborBlank: '無鄰格數量線索（僅確認此格為黑色）',
+        tipFlower: '2 格「花朵」範圍內（不含自身）共有 {n} 個藍格（已找到 {found}/{n}）· 點擊高亮範圍',
+        tipLinePlain: '整條直線（含空洞）共有 {n} 個藍格（已找到 {found}/{n}）· 點擊高亮整列',
+        tipLineContig: '整條直線共有 {n} 個藍格，且彼此連續相鄰、中間無空洞（已找到 {found}/{n}）· 點擊高亮',
+        tipLineSep: '整條直線共有 {n} 個藍格，且不連續、至少被黑格或空洞隔開（已找到 {found}/{n}）· 點擊高亮',
     },
     en: {
         title: 'Hexcells',
@@ -5547,9 +8897,9 @@ const hexcellsText = {
         fit: 'Fit board',
         settings: 'Hexcells settings',
         tapAction: 'Click / tap action',
-        tapHelp: 'Choose what clicking or tapping an orange hex does by default: mark Blue or Clear.',
-        swapButtons: 'Swap mouse buttons',
-        swapHelp: 'Default: left-click marks Blue, right-click Clears. Enable to match classic Minesweeper (left Clears, right marks Blue).',
+        tapHelp: 'Current mode: left-click {l}, right-click {r}',
+        autoReveal: 'Auto-clear satisfied clues',
+        autoRevealHelp: 'Automatically clear remaining covered hexes once all blue hexes in a clue have been found.',
         autoDim: 'Auto-dim completed clues',
         autoDimHelp: 'Automatically fade a clue once every hex in its region or line has been revealed.',
         animations: 'Animations',
@@ -5566,8 +8916,8 @@ const hexcellsText = {
         gameplayTitle: 'Rules & Clues',
         controlsTitle: 'Controls',
         rules: 'Each orange hexagon is either Blue or Black. Every puzzle is 100% solvable by pure deduction without guessing.',
-        clueTypes: 'A number n counts blue hexes; {n} means those n blue hexes are contiguous (no black hexes or gaps between them); -n- means they are not contiguous. Numbers on blue hexes count blue hexes within 2 steps ("flower"). Edge clues count blue hexes along the entire line across gaps.',
-        controls: 'Left-click marks Blue, right-click Clears (customizable in Settings). Moving off a hex before releasing cancels the click. Click a flower or line clue to highlight its region; right-click clues to dim them. Scroll wheel zooms, hold left + right buttons to drag; pinch to zoom on touch screens.',
+        clueTypes: 'A number n counts blue hexes; {n} means those n blue hexes are contiguous (no black hexes or gaps between them); -n- means they are not contiguous. Numbers on blue hexes count blue hexes within 2 steps ("flower", excluding itself). Edge clues count blue hexes along the entire line across gaps.',
+        controls: 'Left-click marks Blue, right-click Clears (customizable in Settings). Moving off a hex before releasing cancels the click. Click any clue to highlight its region; right-click clues to dim them. Scroll wheel zooms, hold left + right buttons to drag; pinch to zoom on touch screens.',
         keyControls: 'WASD or arrows pan / move focus, E zooms in, Q zooms out, H hint, Enter primary action, F alternate action, M mute.',
         summary: '{cells} hexes · {blue} blue · {lines} line clues',
         board: 'Hexcells board',
@@ -5576,6 +8926,14 @@ const hexcellsText = {
         blackCell: 'Black hex',
         lineClue: 'Line clue {clue}',
         flowerClue: 'Flower clue {n}',
+        tipNeighborPlain: '{n} blue hexes among adjacent neighbors ({found}/{n} found) · Click to highlight',
+        tipNeighborContig: '{n} contiguous blue neighbors with no gaps between them ({found}/{n} found) · Click to highlight',
+        tipNeighborSep: '{n} non-contiguous blue neighbors separated by black/empty space ({found}/{n} found) · Click to highlight',
+        tipNeighborBlank: 'No neighbor count clue (confirmed black hex)',
+        tipFlower: '{n} blue hexes within 2-step flower radius (excluding itself; {found}/{n} found) · Click to highlight',
+        tipLinePlain: '{n} blue hexes along this line across gaps ({found}/{n} found) · Click to highlight',
+        tipLineContig: '{n} contiguous blue hexes along this line with no gaps ({found}/{n} found) · Click to highlight',
+        tipLineSep: '{n} non-contiguous blue hexes along this line ({found}/{n} found) · Click to highlight',
     },
     ja: {
         title: 'ヘックスセルズ',
@@ -5597,9 +8955,9 @@ const hexcellsText = {
         fit: '全体を表示',
         settings: 'ヘックスセルズ設定',
         tapAction: 'クリック・タップ操作',
-        tapHelp: '未開放マスをクリック・タップしたときの初期動作を「青にする」または「消す」から選びます。',
-        swapButtons: '左右ボタンを入れ替える',
-        swapHelp: '初期設定は左クリックで青、右クリックで消します。オンにするとマインスイーパー風の操作になります。',
+        tapHelp: '現在のモード：左クリックで{l}、右クリックで{r}',
+        autoReveal: '完了したヒントの残りマスを自動で開く',
+        autoRevealHelp: 'ヒント内の青マスがすべて見つかったとき、残りの未開放マスを自動で黒（安全）として開きます。',
         autoDim: '完了したヒントを自動で薄くする',
         autoDimHelp: '範囲内や列上のマスがすべて開いたヒントを自動的に薄く表示します。',
         animations: 'アニメーション',
@@ -5616,8 +8974,8 @@ const hexcellsText = {
         gameplayTitle: 'ルールとヒント',
         controlsTitle: '操作方法',
         rules: 'オレンジの六角形は青または黒です。どの盤面も運に頼らず純粋な論理だけでクリアできます。',
-        clueTypes: '通常の数字 n は青の数、{n} はその青マスが隙間なく連続していること、-n- は連続していないことを示します。青マスの数字は周囲 2 マス（花範囲）内の青の数、外側の数字は空白を挟んだ列全体の青の数です。',
-        controls: '左クリックで青、右クリックで消します（設定で変更可能）。押したまま別のマスへ動かして離すとキャンセルされます。花ヒントや列ヒントをクリックすると範囲を強調表示、右クリックで薄くマークできます。ホイールで拡大縮小、左右同時ドラッグで移動、モバイルはピンチ対応です。',
+        clueTypes: '通常の数字 n は青の数、{n} はその青マスが隙間なく連続していること、-n- は連続していないことを示します。青マスの数字は周囲 2 マス（花範囲・自身を除く）内の青の数、外側の数字は空白を挟んだ列全体の青の数です。',
+        controls: '左クリックで青、右クリックで消します（設定で変更可能）。押したまま別のマスへ動かして離すとキャンセルされます。ヒントをクリックすると範囲を強調表示、右クリックで薄くマークできます。ホイールで拡大縮小、左右同時ドラッグで移動、モバイルはピンチ対応です。',
         keyControls: 'WASD または矢印キーで移動、E で拡大、Q で縮小、H でヒント、Enter で主操作、F で副操作、M で消音します。',
         summary: '{cells} マス · 青 {blue} 個 · 列ヒント {lines} 本',
         board: 'ヘックスセルズ盤面',
@@ -5626,6 +8984,14 @@ const hexcellsText = {
         blackCell: '黒マス',
         lineClue: '列ヒント {clue}',
         flowerClue: '花ヒント {n}',
+        tipNeighborPlain: '周囲 6 マスに青が {n} 個（発見済み {found}/{n}）· クリックで強調',
+        tipNeighborContig: '周囲 6 マスに連続する青が {n} 個（発見済み {found}/{n}）· クリックで強調',
+        tipNeighborSep: '周囲 6 マスに不連続な青が {n} 個（隙間あり・発見済み {found}/{n}）· クリックで強調',
+        tipNeighborBlank: '隣接数のヒントなし（黒マス確定）',
+        tipFlower: '周囲 2 マス（花範囲・自身を除く）に青が {n} 個（発見済み {found}/{n}）· クリックで強調',
+        tipLinePlain: 'この列全体（空白を含む）に青が {n} 個（発見済み {found}/{n}）· クリックで強調',
+        tipLineContig: 'この列に隙間なく連続する青が {n} 個（発見済み {found}/{n}）· クリックで強調',
+        tipLineSep: 'この列に不連続な青が {n} 個（黒または空白で分断・発見済み {found}/{n}）· クリックで強調',
     },
 };
 const nonogramText = {
@@ -5822,261 +9188,322 @@ const nonogramText = {
         confirmReset: '盤面をクリアして最初からやり直しますか？',
     },
 };
-const themeModes = ['auto', 'light', 'dark', 'custom'];
-const paletteIds = ['sage', 'teal', 'ocean', 'indigo', 'rose', 'amber', 'slate'];
-const paletteHex = {
-    sage: '#18765f',
-    teal: '#0e7c86',
-    ocean: '#2563eb',
-    indigo: '#6d4aff',
-    rose: '#c94662',
-    amber: '#b86416',
-    slate: '#475569',
+const puzzlesEnglish = {
+    // Shared labels
+    category: 'Logic puzzle',
+    easy: 'Easy',
+    medium: 'Medium',
+    hard: 'Hard',
+    seed: 'Seed',
+    seedPlaceholder: 'e.g. NEON42',
+    shuffle: 'Random',
+    start: 'Start puzzle',
+    setupTitle: 'Difficulty & Seed',
+    undo: 'Undo',
+    hint: 'Hint',
+    reset: 'Reset',
+    newGame: 'New puzzle',
+    pause: 'Pause',
+    paused: 'Game paused',
+    resume: 'Tap board to resume',
+    progress: 'Progress',
+    won: 'Puzzle solved!',
+    wonSub: 'Every constraint satisfied in {time}.',
+    errors: '{n} conflict',
+    errorsPlural: '{n} conflicts',
+    keys: 'Z undo · H hint · R reset · Space pause',
+    // Light Up
+    lightupTitle: 'Light Up',
+    lightupIntro: 'Place bulbs to illuminate every white square without bulbs shining on each other.',
+    lightupRules1: 'Click a white cell to place or remove a light bulb. Right-click (or use Mark mode) to place a dot showing a cell cannot hold a bulb.',
+    lightupRules2: 'Every bulb illuminates its row and column until blocked by a black wall. Every white square must be lit, and no two bulbs may see each other.',
+    lightupRules3: 'A numbered black wall (0–4) indicates the exact number of bulbs orthogonally adjacent to it.',
+    lightupModeA: 'Bulb',
+    lightupModeB: 'Mark',
+    lightupStat: 'Lit',
+    lightupReady: 'Illuminate the whole board',
+    lightupSub: 'Left-click places a bulb; right-click marks an empty cell.',
+    lightupHintPlace: 'Place a bulb on the highlighted square.',
+    lightupHintRemove: 'Remove the conflicting bulb on the highlighted square.',
+    lightupHintMark: 'Mark the highlighted square as empty.',
+    // Tents
+    tentsTitle: 'Tents',
+    tentsIntro: 'Pitch one tent next to each tree so no two tents touch, matching every row and column count.',
+    tentsRules1: 'Click an empty cell to pitch or remove a tent. Right-click (or use Grass mode) to mark safe grass cells.',
+    tentsRules2: 'Each tree must be orthogonally paired one-to-one with a tent. Tents may never touch each other, not even diagonally.',
+    tentsRules3: 'Numbers along the top and left show how many tents belong in each column and row.',
+    tentsModeA: 'Tent',
+    tentsModeB: 'Grass',
+    tentsStat: 'Tents',
+    tentsReady: 'Pair every tree with a tent',
+    tentsSub: 'Left-click pitches a tent; right-click marks grass.',
+    tentsHintTent: 'Pitch a tent on the highlighted square.',
+    tentsHintRemove: 'Remove the misplaced tent on the highlighted square.',
+    tentsHintGrass: 'Mark the highlighted square as grass.',
+    // Loopy
+    loopyTitle: 'Loopy',
+    loopyIntro: 'Draw one single closed loop along grid edges matching every numbered cell.',
+    loopyRules1: 'Click an edge between dots to draw or erase a loop segment. Right-click (or use Cross mode) to mark edges that cannot be part of the loop.',
+    loopyRules2: 'The drawn segments must form a single continuous closed loop with no branches or crossings.',
+    loopyRules3: 'Each number (0–3) indicates how many of its four surrounding edges belong to the loop.',
+    loopyModeA: 'Line',
+    loopyModeB: 'Cross',
+    loopyStat: 'Edges',
+    loopyReady: 'Connect one closed loop',
+    loopySub: 'Left-click draws an edge; right-click crosses an edge out.',
+    loopyHintLine: 'Draw the highlighted loop edge.',
+    loopyHintRemove: 'Erase the incorrect highlighted edge.',
+    loopyHintCross: 'Cross out the highlighted edge.',
+    // Bridges
+    bridgesTitle: 'Bridges',
+    bridgesIntro: 'Connect all islands with horizontal and vertical bridges matching each island number.',
+    bridgesRules1: 'Click between two aligned islands—or drag from one island to another—to cycle 0, 1, or 2 bridges. Right-click reduces bridges.',
+    bridgesRules2: 'Bridges run strictly horizontally or vertically, cannot cross other bridges or islands, and allow at most two bridges between any pair.',
+    bridgesRules3: 'Every island must have its exact required bridge count, and all islands must form a single connected network.',
+    bridgesModeA: 'Add +1',
+    bridgesModeB: 'Remove -1',
+    bridgesStat: 'Bridges',
+    bridgesReady: 'Connect all islands into one network',
+    bridgesSub: 'Click a channel or drag between islands to build bridges.',
+    bridgesBlocked: 'Bridges cannot cross each other.',
+    bridgesDisconnected: 'All counts match, but the islands must be connected into one single network.',
+    bridgesHintAdd: 'Adjust the highlighted channel to {n} bridge(s).',
+    bridgesHintRemove: 'Remove extra bridge(s) on the highlighted channel.',
 };
-const customColorKeys = ['bg', 'surface', 'ink', 'accent', 'selected', 'grid'];
-const defaultCustomColors = {
-    bg: '#f4f6f8',
-    surface: '#ffffff',
-    ink: '#1e293b',
-    accent: '#2563eb',
-    selected: '#bfdbfe',
-    grid: '#334155',
+const puzzlesText = {
+    en: puzzlesEnglish,
+    'zh-CN': {
+        category: '逻辑推理',
+        easy: '简单',
+        medium: '中等',
+        hard: '困难',
+        seed: '种子',
+        seedPlaceholder: '例如 NEON42',
+        shuffle: '随机',
+        start: '开始挑战',
+        setupTitle: '难度与种子',
+        undo: '撤回',
+        hint: '提示',
+        reset: '重置',
+        newGame: '新一局',
+        pause: '暂停',
+        paused: '游戏已暂停',
+        resume: '点击棋盘继续',
+        progress: '进度',
+        won: '通关成功！',
+        wonSub: '所有逻辑约束已满足，用时 {time}。',
+        errors: '{n} 处冲突',
+        errorsPlural: '{n} 处冲突',
+        keys: 'Z 撤回 · H 提示 · R 重置 · 空格暂停',
+        lightupTitle: '点灯',
+        lightupIntro: '在白格放置灯泡照亮整个棋盘，灯泡不能互相照到，并满足黑墙上的数字。',
+        lightupRules1: '左键点击白格放置或移除灯泡；右键（或切换到标叉模式）标记确定不放灯泡的格子。',
+        lightupRules2: '每个灯泡会沿十字方向一直照亮直到撞墙。所有白格必须被照亮，且任意两个灯泡不能互相照亮。',
+        lightupRules3: '带数字（0–4）的黑墙表示其上下左右相邻四格中恰好应有对应数量的灯泡。',
+        lightupModeA: '灯泡',
+        lightupModeB: '标叉',
+        lightupStat: '已照亮',
+        lightupReady: '照亮全部白格',
+        lightupSub: '左键放灯泡，右键做排除标记。',
+        lightupHintPlace: '在高亮的白格中放置一个灯泡。',
+        lightupHintRemove: '先移除高亮格子里放错的灯泡。',
+        lightupHintMark: '将高亮格子标记为空白。',
+        tentsTitle: '帐篷与树',
+        tentsIntro: '在每棵树旁搭建一顶帐篷，帐篷互不相邻（含对角），并满足行列总数。',
+        tentsRules1: '左键点击空地搭建或移除帐篷；右键（或切换到草地模式）标记确定无帐篷的草地。',
+        tentsRules2: '每棵树必须与一顶上下左右相邻的帐篷一一配对；任意两顶帐篷不能八方向相邻（含斜角）。',
+        tentsRules3: '左侧与顶部的数字分别表示该行和该列应有的帐篷总数。',
+        tentsModeA: '帐篷',
+        tentsModeB: '草地',
+        tentsStat: '帐篷',
+        tentsReady: '为每棵树搭配一顶帐篷',
+        tentsSub: '左键放帐篷，右键标草地。',
+        tentsHintTent: '在高亮格子搭建一顶帐篷。',
+        tentsHintRemove: '先移除高亮格子上放错的帐篷。',
+        tentsHintGrass: '将高亮格子标记为草地。',
+        loopyTitle: '数回',
+        loopyIntro: '沿格点连线围成唯一一个闭合回路，使每个数字格周围的边数恰好等于该数字。',
+        loopyRules1: '左键点击格点之间的边绘制或擦除回路；右键（或切换到标叉模式）排除不可能连线的边。',
+        loopyRules2: '所有线段必须连成唯一一个不交叉、不分叉的完整闭合回路。',
+        loopyRules3: '格子里的数字（0–3）表示它周围 4 条边中有几条属于回路。',
+        loopyModeA: '连线',
+        loopyModeB: '排除',
+        loopyStat: '已连边',
+        loopyReady: '围成唯一闭合回路',
+        loopySub: '左键连边，右键打叉排除。',
+        loopyHintLine: '画出高亮显示的这条边。',
+        loopyHintRemove: '擦除高亮显示的错误连边。',
+        loopyHintCross: '将高亮显示的边打叉排除。',
+        bridgesTitle: '数桥',
+        bridgesIntro: '在岛屿之间架设水平或垂直的桥梁，满足每座岛的数字且全图连为一体。',
+        bridgesRules1: '点击两座同轴岛屿之间的通道（或从一岛拖向另一岛）循环架设 0 / 1 / 2 座桥；右键减少桥梁。',
+        bridgesRules2: '桥梁只能水平或垂直架设，不能交叉或穿越其他岛屿，每对岛之间最多架设 2 座桥。',
+        bridgesRules3: '每座岛连接的桥总数必须等于岛上数字，且所有岛屿必须通过桥梁连通为一个整体。',
+        bridgesModeA: '架桥 +1',
+        bridgesModeB: '拆桥 -1',
+        bridgesStat: '桥梁',
+        bridgesReady: '连通全部岛屿',
+        bridgesSub: '点击岛间通道或在岛屿间拖拽架桥。',
+        bridgesBlocked: '桥梁不能互相交叉。',
+        bridgesDisconnected: '各岛数字已满足，但所有岛屿还必须连通为一个整体。',
+        bridgesHintAdd: '将高亮通道调整为 {n} 座桥。',
+        bridgesHintRemove: '减少高亮通道上多余的桥梁。',
+    },
+    'zh-TW': {
+        category: '邏輯推理',
+        easy: '簡單',
+        medium: '中等',
+        hard: '困難',
+        seed: '種子',
+        seedPlaceholder: '例如 NEON42',
+        shuffle: '隨機',
+        start: '開始挑戰',
+        setupTitle: '難度與種子',
+        undo: '復原',
+        hint: '提示',
+        reset: '重置',
+        newGame: '新一局',
+        pause: '暫停',
+        paused: '遊戲已暫停',
+        resume: '點擊棋盤繼續',
+        progress: '進度',
+        won: '通關成功！',
+        wonSub: '所有邏輯條件已滿足，用時 {time}。',
+        errors: '{n} 處衝突',
+        errorsPlural: '{n} 處衝突',
+        keys: 'Z 復原 · H 提示 · R 重置 · 空白鍵暫停',
+        lightupTitle: '點燈',
+        lightupIntro: '在白格放置燈泡照亮整個棋盤，燈泡不能互相照到，並滿足黑牆數字。',
+        lightupRules1: '左鍵點擊白格放置或移除燈泡；右鍵（或切換至標記模式）標記確定不放燈泡的格子。',
+        lightupRules2: '每個燈泡會沿十字方向照亮直到撞牆。所有白格必須被照亮，且任意兩個燈泡不可互照。',
+        lightupRules3: '帶數字（0–4）的黑牆代表其上下左右相鄰四格中應有的燈泡數量。',
+        lightupModeA: '燈泡',
+        lightupModeB: '標記',
+        lightupStat: '已照亮',
+        lightupReady: '照亮全部白格',
+        lightupSub: '左鍵放燈泡，右鍵做排除標記。',
+        lightupHintPlace: '在高亮的白格放置一個燈泡。',
+        lightupHintRemove: '先移除高亮格子中放錯的燈泡。',
+        lightupHintMark: '將高亮格子標記為空白。',
+        tentsTitle: '帳篷與樹',
+        tentsIntro: '在每棵樹旁搭起一頂帳篷，帳篷互不相鄰（含對角），並符合行列總數。',
+        tentsRules1: '左鍵點擊空地搭建或移除帳篷；右鍵（或切換至草地模式）標記確定無帳篷的草地。',
+        tentsRules2: '每棵樹必須與一頂上下左右相鄰的帳篷一對一配對；帳篷之間不可八方向相鄰。',
+        tentsRules3: '左側與頂部的數字代表該橫列與直行應有的帳篷數量。',
+        tentsModeA: '帳篷',
+        tentsModeB: '草地',
+        tentsStat: '帳篷',
+        tentsReady: '為每棵樹搭配一頂帳篷',
+        tentsSub: '左鍵放帳篷，右鍵標草地。',
+        tentsHintTent: '在高亮格子搭起一頂帳篷。',
+        tentsHintRemove: '先移除高亮格子上放錯的帳篷。',
+        tentsHintGrass: '將高亮格子標記為草地。',
+        loopyTitle: '數回',
+        loopyIntro: '沿格點連線圍成唯一一個閉合迴路，使每個數字格周圍的邊數恰好等於該數字。',
+        loopyRules1: '左鍵點擊格點間的邊繪製或擦除迴路；右鍵（或切換至排除模式）標記不可能連線的邊。',
+        loopyRules2: '所有線段必須連成唯一一個不交叉、不分岔的完整閉合迴路。',
+        loopyRules3: '格子裡的數字（0–3）表示周圍 4 條邊中有幾條屬於迴路。',
+        loopyModeA: '連線',
+        loopyModeB: '排除',
+        loopyStat: '已連邊',
+        loopyReady: '圍成唯一閉合迴路',
+        loopySub: '左鍵連邊，右鍵打叉排除。',
+        loopyHintLine: '畫出高亮顯示的這條邊。',
+        loopyHintRemove: '擦除高亮顯示的錯誤連邊。',
+        loopyHintCross: '將高亮顯示的邊打叉排除。',
+        bridgesTitle: '數橋',
+        bridgesIntro: '在島嶼之間架設水平或垂直橋樑，符合每座島的數字並將全圖連成一體。',
+        bridgesRules1: '點擊兩座同軸島嶼間的通道（或從一島拖向另一島）循環架設 0 / 1 / 2 座橋；右鍵減少橋樑。',
+        bridgesRules2: '橋樑僅可水平或垂直架設，不可交叉或穿越其他島嶼，每對島間最多 2 座橋。',
+        bridgesRules3: '每座島連接的橋總數需等於島上數字，且所有島嶼必須連通為單一網路。',
+        bridgesModeA: '架橋 +1',
+        bridgesModeB: '拆橋 -1',
+        bridgesStat: '橋樑',
+        bridgesReady: '連通全部島嶼',
+        bridgesSub: '點擊島間通道或在島嶼間拖曳架橋。',
+        bridgesBlocked: '橋樑不可互相交叉。',
+        bridgesDisconnected: '各島數字已滿足，但所有島嶼仍須連通為一體。',
+        bridgesHintAdd: '將高亮通道調整為 {n} 座橋。',
+        bridgesHintRemove: '減少高亮通道上多餘的橋樑。',
+    },
+    ja: {
+        category: 'ロジックパズル',
+        easy: '初級',
+        medium: '中級',
+        hard: '上級',
+        seed: 'シード',
+        seedPlaceholder: '例: NEON42',
+        shuffle: 'ランダム',
+        start: '開始する',
+        setupTitle: '難易度とシード',
+        undo: '戻す',
+        hint: 'ヒント',
+        reset: 'リセット',
+        newGame: '新しい問題',
+        pause: '一時停止',
+        paused: '一時停止中',
+        resume: '盤面をタップして再開',
+        progress: '進捗',
+        won: 'クリア！',
+        wonSub: 'すべての条件を満たしました（{time}）。',
+        errors: '矛盾 {n} 件',
+        errorsPlural: '矛盾 {n} 件',
+        keys: 'Z 戻す · H ヒント · R リセット · Space 一時停止',
+        lightupTitle: 'ライトアップ',
+        lightupIntro: '白マスに電球を置いて盤面全体を照らし、黒マスの数字を満たしましょう。',
+        lightupRules1: '左クリックで電球を設置・撤去。右クリック（またはマークモード）で電球を置かない目印を付けます。',
+        lightupRules2: '電球は上下左右の壁まで照らします。すべての白マスを照らし、電球同士が照らし合わないようにしてください。',
+        lightupRules3: '数字（0–4）付きの黒マスは、上下左右に隣接する電球の個数を示します。',
+        lightupModeA: '電球',
+        lightupModeB: 'マーク',
+        lightupStat: '照明',
+        lightupReady: 'すべての白マスを照らそう',
+        lightupSub: '左クリックで電球、右クリックで目印。',
+        lightupHintPlace: 'ハイライトされたマスに電球を置きましょう。',
+        lightupHintRemove: 'ハイライトされた誤った電球を外しましょう。',
+        lightupHintMark: 'ハイライトされたマスに目印を付けましょう。',
+        tentsTitle: 'テントと木',
+        tentsIntro: '各木の隣にテントを1つずつ配置し、テント同士が接しないように行列の数を合わせましょう。',
+        tentsRules1: '左クリックでテントを設置・撤去。右クリック（または草モード）で空マスに目印を付けます。',
+        tentsRules2: 'すべての木は上下左右に隣接するテントと1対1で組になります。テント同士は斜めを含め接してはいけません。',
+        tentsRules3: '左と上の数字は、その行・列に入るテントの個数を示します。',
+        tentsModeA: 'テント',
+        tentsModeB: '草地',
+        tentsStat: 'テント',
+        tentsReady: 'すべての木にテントを配置しよう',
+        tentsSub: '左クリックでテント、右クリックで草地マーク。',
+        tentsHintTent: 'ハイライトされたマスにテントを置きましょう。',
+        tentsHintRemove: 'ハイライトされた誤ったテントを外しましょう。',
+        tentsHintGrass: 'ハイライトされたマスを草地にマークしましょう。',
+        loopyTitle: 'ルーピー',
+        loopyIntro: '点と点を線でつなぎ、数字マスの辺の数を満たす1つの閉じたループを作りましょう。',
+        loopyRules1: '左クリックで辺に線を引く・消す。右クリック（または×モード）で線を引かない辺をマークします。',
+        loopyRules2: '線は枝分かれや交差のない、ただ1つの大きな輪にする必要があります。',
+        loopyRules3: 'マスの数字（0–3）は、周囲4辺のうちループに含まれる辺の数を示します。',
+        loopyModeA: '線',
+        loopyModeB: '×マーク',
+        loopyStat: '線数',
+        loopyReady: '1つの閉じたループを作ろう',
+        loopySub: '左クリックで線、右クリックで×マーク。',
+        loopyHintLine: 'ハイライトされた辺に線を引きましょう。',
+        loopyHintRemove: 'ハイライトされた誤った線を消しましょう。',
+        loopyHintCross: 'ハイライトされた辺に×を付けましょう。',
+        bridgesTitle: 'ブリッジ',
+        bridgesIntro: '島同士を縦横の橋でつなぎ、すべての島の数字を満たして全体を1つにつなげましょう。',
+        bridgesRules1: '島の間をクリック（または島から島へドラッグ）して橋を 0 / 1 / 2 本に切り替え。右クリックで減らします。',
+        bridgesRules2: '橋は縦横のみで交差や島をまたぐことはできず、同じ島の組には最大2本まで架けられます。',
+        bridgesRules3: '各島の橋の合計を数字と一致させ、すべての島を1つのネットワークにつなげてください。',
+        bridgesModeA: '橋 +1',
+        bridgesModeB: '橋 -1',
+        bridgesStat: '橋数',
+        bridgesReady: 'すべての島を1つにつなごう',
+        bridgesSub: '島の間をクリックまたはドラッグして橋を架けます。',
+        bridgesBlocked: '橋同士は交差できません。',
+        bridgesDisconnected: '数字は合っていますが、すべての島が1つにつながっていません。',
+        bridgesHintAdd: 'ハイライトされた区間の橋を {n} 本に調整しましょう。',
+        bridgesHintRemove: 'ハイライトされた区間の余分な橋を外しましょう。',
+    },
 };
-const defaultTheme = {
-    mode: 'auto',
-    light: 'sage',
-    dark: 'ocean',
-    custom: { ...defaultCustomColors },
-};
-function isHexColor(value) {
-    return /^#[0-9a-f]{6}$/i.test(value);
-}
-function isPaletteId(value) {
-    return paletteIds.includes(value);
-}
-function normalizeThemeColor(value, fallback) {
-    if (typeof value !== 'string')
-        return fallback;
-    const trimmed = value.trim().toLowerCase();
-    if (isPaletteId(trimmed))
-        return trimmed;
-    if (isHexColor(trimmed))
-        return trimmed;
-    return fallback;
-}
-function resolveColorHex(color) {
-    return isPaletteId(color) ? paletteHex[color] : isHexColor(color) ? color.toLowerCase() : paletteHex.sage;
-}
-function parseCustomColors(raw) {
-    const result = { ...defaultCustomColors };
-    if (!isObject(raw))
-        return result;
-    for (const key of customColorKeys) {
-        const value = raw[key];
-        if (typeof value === 'string' && isHexColor(value.trim())) {
-            result[key] = value.trim().toLowerCase();
-        }
-    }
-    return result;
-}
-function parseThemePrefs(raw) {
-    if (!isObject(raw))
-        return { ...defaultTheme, custom: { ...defaultCustomColors } };
-    const hasNew = 'mode' in raw || 'light' in raw || 'dark' in raw || 'custom' in raw;
-    if (hasNew) {
-        const mode = themeModes.find(m => m === raw.mode) ?? defaultTheme.mode;
-        return {
-            mode,
-            light: normalizeThemeColor(raw.light, defaultTheme.light),
-            dark: normalizeThemeColor(raw.dark, defaultTheme.dark),
-            custom: parseCustomColors(raw.custom),
-        };
-    }
-    const custom = { ...defaultCustomColors };
-    switch (raw.theme) {
-        case 'coast': return { mode: 'auto', light: 'ocean', dark: 'ocean', custom };
-        case 'dusk': return { mode: 'auto', light: 'rose', dark: 'rose', custom };
-        case 'night': return { mode: 'dark', light: defaultTheme.light, dark: 'ocean', custom };
-        default: return { ...defaultTheme, custom };
-    }
-}
-function resolveThemeMode(mode, systemDark, custom) {
-    if (mode === 'custom')
-        return custom && luminance(custom.surface) < 0.28 ? 'dark' : 'light';
-    return mode === 'auto' ? (systemDark ? 'dark' : 'light') : mode;
-}
-function hexToRgb(hex) {
-    const n = parseInt(hex.slice(1), 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-function rgbToHex(r, g, b) {
-    const byte = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-    return '#' + byte(r) + byte(g) + byte(b);
-}
-function rgbToHsl(r, g, b) {
-    const rn = r / 255, gn = g / 255, bn = b / 255;
-    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
-    const l = (max + min) / 2;
-    if (max === min)
-        return { h: 0, s: 0, l };
-    const d = max - min;
-    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    let h = 0;
-    if (max === rn)
-        h = (gn - bn) / d + (gn < bn ? 6 : 0);
-    else if (max === gn)
-        h = (bn - rn) / d + 2;
-    else
-        h = (rn - gn) / d + 4;
-    return { h: h * 60, s, l };
-}
-function hslToRgb(h, s, l) {
-    const hn = ((h % 360) + 360) % 360;
-    const c = (1 - Math.abs(2 * l - 1)) * s;
-    const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
-    const m = l - c / 2;
-    let r = 0, g = 0, b = 0;
-    if (hn < 60)
-        [r, g, b] = [c, x, 0];
-    else if (hn < 120)
-        [r, g, b] = [x, c, 0];
-    else if (hn < 180)
-        [r, g, b] = [0, c, x];
-    else if (hn < 240)
-        [r, g, b] = [0, x, c];
-    else if (hn < 300)
-        [r, g, b] = [x, 0, c];
-    else
-        [r, g, b] = [c, 0, x];
-    return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
-}
-function hslHex(h, s, l) {
-    const [r, g, b] = hslToRgb(h, Math.max(0, Math.min(1, s)), Math.max(0, Math.min(1, l)));
-    return rgbToHex(r, g, b);
-}
-function luminance(hex) {
-    const [r, g, b] = hexToRgb(hex).map(v => {
-        const c = v / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-function contrastRatio(a, b) {
-    const la = luminance(a), lb = luminance(b);
-    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-function tuneLightness(h, s, startL, against, minRatio, step) {
-    let l = startL;
-    let hex = hslHex(h, s, l);
-    for (let i = 0; i < 40 && contrastRatio(hex, against) < minRatio; i++) {
-        l = Math.max(0.08, Math.min(0.94, l + step));
-        hex = hslHex(h, s, l);
-    }
-    return hex;
-}
-function paletteTokens(color, mode) {
-    const baseHex = resolveColorHex(color);
-    const { h, s } = rgbToHsl(...hexToRgb(baseHex));
-    const neutral = s < 0.08;
-    const tintS = neutral ? 0.04 : Math.min(s, 0.75);
-    if (mode === 'light') {
-        const bg = hslHex(h, neutral ? 0.03 : Math.min(s * 0.35, 0.20), 0.96);
-        const surface = '#ffffff';
-        const accentS = neutral ? 0.08 : Math.max(0.32, Math.min(s, 0.78));
-        const accent = tuneLightness(h, accentS, 0.38, surface, 4.8, -0.02);
-        const deep = tuneLightness(h, accentS, 0.34, '#ffffff', 5.0, -0.02);
-        const entry = tuneLightness(h, neutral ? 0.12 : Math.max(0.45, Math.min(s, 0.85)), 0.37, surface, 4.8, -0.02);
-        return {
-            '--bg': bg,
-            '--surface': surface,
-            '--border': hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.32, 0.18), 0.88),
-            '--ink': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.40, 0.26), 0.15),
-            '--muted': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.25, 0.17), 0.42),
-            '--accent': accent,
-            '--deep': deep,
-            '--entry': entry,
-            '--wash': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.58, 0.42), 0.935),
-            '--key': hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.42, 0.30), 0.955),
-            '--match': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.70, 0.52), 0.865),
-            '--selected': hslHex(h, neutral ? 0.08 : Math.min(tintS * 0.78, 0.62), 0.785),
-            '--grid': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.35, 0.24), 0.29),
-            '--line': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.26, 0.19), 0.78),
-            '--red': '#d14343',
-            '--pink': '#fde8e8',
-        };
-    }
-    const bg = hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.32, 0.20), 0.095);
-    const surface = hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.30, 0.19), 0.14);
-    const accentS = neutral ? 0.10 : Math.max(0.45, Math.min(s, 0.80));
-    const accent = tuneLightness(h, accentS, 0.72, surface, 5.2, 0.02);
-    const deep = tuneLightness(h, neutral ? 0.10 : Math.max(0.42, Math.min(s, 0.72)), 0.40, '#ffffff', 4.6, -0.02);
-    const entry = tuneLightness(h, neutral ? 0.12 : Math.max(0.55, Math.min(s, 0.88)), 0.75, surface, 5.5, 0.02);
-    return {
-        '--bg': bg,
-        '--surface': surface,
-        '--border': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.28, 0.18), 0.23),
-        '--ink': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.25, 0.16), 0.93),
-        '--muted': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.22, 0.16), 0.67),
-        '--accent': accent,
-        '--deep': deep,
-        '--entry': entry,
-        '--wash': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.36, 0.24), 0.20),
-        '--key': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.32, 0.22), 0.205),
-        '--match': hslHex(h, neutral ? 0.08 : Math.min(tintS * 0.48, 0.34), 0.285),
-        '--selected': hslHex(h, neutral ? 0.10 : Math.min(tintS * 0.58, 0.42), 0.355),
-        '--grid': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.32, 0.24), 0.62),
-        '--line': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.26, 0.19), 0.30),
-        '--red': '#ff8b8b',
-        '--pink': '#4a252c',
-    };
-}
-function mixHex(a, b, weightB) {
-    const [ar, ag, ab] = hexToRgb(a);
-    const [br, bg, bb] = hexToRgb(b);
-    const w = Math.max(0, Math.min(1, weightB));
-    return rgbToHex(ar + (br - ar) * w, ag + (bg - ag) * w, ab + (bb - ab) * w);
-}
-function customTokens(custom) {
-    const isDark = luminance(custom.surface) < 0.28;
-    const { h, s, l } = rgbToHsl(...hexToRgb(custom.accent));
-    const deep = contrastRatio(custom.accent, '#ffffff') >= 4.2
-        ? custom.accent
-        : tuneLightness(h, Math.max(s, 0.2), Math.min(l, 0.42), '#ffffff', 4.5, -0.02);
-    const bgSurfaceClose = contrastRatio(custom.bg, custom.surface) < 1.08;
-    const key = bgSurfaceClose
-        ? mixHex(custom.surface, custom.ink, isDark ? 0.08 : 0.05)
-        : mixHex(custom.bg, custom.surface, isDark ? 0.35 : 0.45);
-    return {
-        '--bg': custom.bg,
-        '--surface': custom.surface,
-        '--border': mixHex(custom.grid, custom.surface, isDark ? 0.72 : 0.80),
-        '--ink': custom.ink,
-        '--muted': mixHex(custom.ink, custom.surface, 0.38),
-        '--accent': custom.accent,
-        '--deep': deep,
-        '--entry': custom.accent,
-        '--wash': mixHex(custom.selected, custom.surface, 0.66),
-        '--key': key,
-        '--match': mixHex(custom.selected, custom.surface, 0.34),
-        '--selected': custom.selected,
-        '--grid': custom.grid,
-        '--line': mixHex(custom.grid, custom.surface, isDark ? 0.58 : 0.65),
-        '--red': isDark ? '#ff8b8b' : '#d14343',
-        '--pink': isDark ? '#4a252c' : '#fde8e8',
-    };
-}
-function applyTheme(prefs, systemDark) {
-    const mode = resolveThemeMode(prefs.mode, systemDark, prefs.custom);
-    const tokens = prefs.mode === 'custom'
-        ? customTokens(prefs.custom)
-        : paletteTokens(prefs[mode], mode);
-    document.body.dataset.mode = mode;
-    document.documentElement.style.colorScheme = mode;
-    for (const [key, value] of Object.entries(tokens)) {
-        document.body.style.setProperty(key, value);
-    }
-    return mode;
-}
 function get(selector) {
     const element = document.querySelector(selector);
     if (!element)
@@ -6231,32 +9658,210 @@ dialog.onclick = e => {
         e.clientY < box.top || e.clientY > box.bottom))
         closeModal();
 };
-function launch(games) {
+const bundleFactories = new Map();
+function registerBundle(name, factory) {
+    bundleFactories.set(name, factory);
+}
+const loadedStyles = new Map();
+function loadStyle(href) {
+    const existing = loadedStyles.get(href);
+    if (existing)
+        return existing;
+    if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
+        const done = Promise.resolve();
+        loadedStyles.set(href, done);
+        return done;
+    }
+    const promise = new Promise((resolve, reject) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = href;
+        link.onload = () => resolve();
+        link.onerror = () => {
+            loadedStyles.delete(href);
+            link.remove();
+            reject(new Error('Failed to load stylesheet ' + href));
+        };
+        document.head.append(link);
+    });
+    loadedStyles.set(href, promise);
+    return promise;
+}
+const loadedScripts = new Map();
+function loadScript(src) {
+    const existing = loadedScripts.get(src);
+    if (existing)
+        return existing;
+    const promise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.async = false;
+        script.onload = () => resolve();
+        script.onerror = () => {
+            loadedScripts.delete(src);
+            script.remove();
+            reject(new Error('Failed to load script ' + src));
+        };
+        document.head.append(script);
+    });
+    loadedScripts.set(src, promise);
+    return promise;
+}
+function launch(entries) {
     let current;
+    let currentEntry;
+    let routeToken = 0;
+    let activeCategory = 'all';
+    let currentPage = 1;
+    const loadedGames = new Map();
+    const bundlePromises = new Map();
     const lobby = get('#lobby');
+    const allViews = new Set(entries.map(e => e.view));
+    function categoryLabel(cat) {
+        switch (cat) {
+            case 'all': return t.catAll;
+            case 'numbers': return t.catNumbers;
+            case 'mines': return t.catMines;
+            case 'shading': return t.catShading;
+            case 'loops': return t.catLoops;
+        }
+    }
+    function activeLocale() {
+        return language === 'auto' ? detectLanguage(navigator.languages) : language;
+    }
+    async function ensureEntryLoaded(entry) {
+        const cached = loadedGames.get(entry.id);
+        if (cached)
+            return cached;
+        let pending = bundlePromises.get(entry.bundle);
+        if (!pending) {
+            pending = (async () => {
+                await Promise.all(entry.styles.map(loadStyle));
+                if (!bundleFactories.has(entry.bundle)) {
+                    for (const src of entry.scripts)
+                        await loadScript(src);
+                }
+                const factory = bundleFactories.get(entry.bundle);
+                if (!factory)
+                    throw new Error('Missing bundle factory ' + entry.bundle);
+                for (const game of factory()) {
+                    loadedGames.set(game.id, game);
+                }
+            })().catch(err => {
+                bundlePromises.delete(entry.bundle);
+                throw err;
+            });
+            bundlePromises.set(entry.bundle, pending);
+        }
+        await pending;
+        const game = loadedGames.get(entry.id);
+        if (!game)
+            throw new Error('Game not registered in bundle: ' + entry.id);
+        return game;
+    }
     function listGames() {
+        const locale = activeLocale();
         lobby.replaceChildren();
-        for (const game of games) {
+        const tabs = document.createElement('div');
+        tabs.className = 'lobby-tabs';
+        tabs.setAttribute('role', 'tablist');
+        for (const cat of GAME_CATEGORIES) {
+            const count = filterCatalog(entries, cat).length;
+            if (cat !== 'all' && count === 0)
+                continue;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lobby-tab';
+            btn.setAttribute('role', 'tab');
+            btn.setAttribute('aria-selected', String(activeCategory === cat));
+            const labelSpan = document.createElement('span');
+            labelSpan.textContent = categoryLabel(cat);
+            const badge = document.createElement('small');
+            badge.textContent = String(count);
+            btn.append(labelSpan, badge);
+            btn.onclick = () => {
+                if (activeCategory === cat)
+                    return;
+                activeCategory = cat;
+                currentPage = 1;
+                listGames();
+            };
+            tabs.append(btn);
+        }
+        lobby.append(tabs);
+        const filtered = filterCatalog(entries, activeCategory);
+        const paged = paginateCatalog(filtered, currentPage, LOBBY_PAGE_SIZE);
+        currentPage = paged.page;
+        const grid = document.createElement('div');
+        grid.className = 'lobby-grid';
+        for (const entry of paged.items) {
+            const loaded = loadedGames.get(entry.id);
+            const titleText = loaded ? loaded.title() : entry.titles[locale];
+            const isResumable = loaded ? loaded.resumable() : entry.resumable();
             const card = document.createElement('article');
             card.className = 'feature panel';
             const copy = document.createElement('div');
             copy.className = 'copy';
             const h2 = document.createElement('h2');
-            h2.textContent = game.title();
+            h2.textContent = titleText;
             const link = document.createElement('a');
             link.className = 'play';
-            link.href = '#' + game.id;
-            link.textContent = game.resumable() ? t.resume : t.play;
+            link.href = '#' + entry.id;
+            link.textContent = isResumable ? t.resume : t.play;
             link.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>');
             copy.append(h2, link);
             const art = document.createElement('a');
             art.className = 'art';
             art.href = link.href;
-            art.setAttribute('aria-label', game.title());
+            art.setAttribute('aria-label', titleText);
             art.tabIndex = -1;
-            art.append(game.preview());
+            art.append(loaded ? loaded.preview() : entry.preview());
             card.append(copy, art);
-            lobby.append(card);
+            grid.append(card);
+        }
+        lobby.append(grid);
+        if (paged.totalPages > 1) {
+            const pager = document.createElement('nav');
+            pager.className = 'lobby-pager';
+            const prevBtn = document.createElement('button');
+            prevBtn.type = 'button';
+            prevBtn.className = 'pager-btn';
+            prevBtn.textContent = t.prevPage;
+            prevBtn.disabled = paged.page <= 1;
+            prevBtn.onclick = () => {
+                currentPage = Math.max(1, paged.page - 1);
+                listGames();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+            const pagesWrap = document.createElement('div');
+            pagesWrap.className = 'pager-pages';
+            for (let p = 1; p <= paged.totalPages; p++) {
+                const pBtn = document.createElement('button');
+                pBtn.type = 'button';
+                pBtn.className = 'pager-num';
+                pBtn.textContent = String(p);
+                pBtn.setAttribute('aria-current', p === paged.page ? 'page' : 'false');
+                pBtn.onclick = () => {
+                    if (currentPage === p)
+                        return;
+                    currentPage = p;
+                    listGames();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                };
+                pagesWrap.append(pBtn);
+            }
+            const nextBtn = document.createElement('button');
+            nextBtn.type = 'button';
+            nextBtn.className = 'pager-btn';
+            nextBtn.textContent = t.nextPage;
+            nextBtn.disabled = paged.page >= paged.totalPages;
+            nextBtn.onclick = () => {
+                currentPage = Math.min(paged.totalPages, paged.page + 1);
+                listGames();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+            pager.append(prevBtn, pagesWrap, nextBtn);
+            lobby.append(pager);
         }
     }
     const colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -6273,12 +9878,13 @@ function launch(games) {
         return modeLabel + ' · ' + colorName(themePrefs[activeMode()]);
     }
     function render() {
-        const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
+        const locale = activeLocale();
         t = messages[locale];
         document.documentElement.lang = locale;
         syncTheme();
-        document.title = current ? current.title() : t.brand;
-        get('#brand').textContent = current?.title() ?? '';
+        const title = current ? current.title() : currentEntry ? currentEntry.titles[locale] : t.brand;
+        document.title = title;
+        get('#brand').textContent = current ? current.title() : currentEntry ? currentEntry.titles[locale] : '';
         get('#language span').textContent = languages[locale];
         renderSound();
         label('language', t.language);
@@ -6287,25 +9893,71 @@ function launch(games) {
         label('back', t.home);
         label('help', t.help);
         label('settings', t.settings);
-        button('help').hidden = get('#back').hidden = !current;
-        button('language').hidden = !!current;
-        lobby.hidden = !!current;
+        renderUpdateBanner();
+        const inGame = !!(current || currentEntry);
+        button('help').hidden = !current;
+        get('#back').hidden = !inGame;
+        button('language').hidden = inGame;
+        lobby.hidden = inGame;
         if (current)
             current.render();
-        else
+        else if (!currentEntry)
             listGames();
     }
+    function hideAllViews() {
+        for (const id of allViews)
+            get('#' + id).hidden = true;
+    }
     function route() {
+        const token = ++routeToken;
         closeModal();
         current?.leave();
-        current = games.find(game => game.id === location.hash.slice(1));
-        const view = current?.view ?? current?.id;
-        for (const game of games) {
-            const id = game.view ?? game.id;
-            get('#' + id).hidden = id !== view;
+        current = undefined;
+        const hashId = location.hash.slice(1);
+        const entry = entries.find(e => e.id === hashId);
+        currentEntry = entry;
+        const notice = get('#notice');
+        if (!entry) {
+            notice.hidden = true;
+            hideAllViews();
+            render();
+            window.scrollTo(0, 0);
+            return;
         }
+        const cached = loadedGames.get(entry.id);
+        if (cached) {
+            notice.hidden = true;
+            current = cached;
+            const view = cached.view ?? cached.id;
+            for (const id of allViews)
+                get('#' + id).hidden = id !== view;
+            render();
+            window.scrollTo(0, 0);
+            return;
+        }
+        hideAllViews();
         render();
-        window.scrollTo(0, 0);
+        notice.textContent = t.loadingGame;
+        notice.hidden = false;
+        void ensureEntryLoaded(entry).then(game => {
+            if (token !== routeToken)
+                return;
+            notice.hidden = true;
+            current = game;
+            const view = game.view ?? game.id;
+            for (const id of allViews)
+                get('#' + id).hidden = id !== view;
+            render();
+            window.scrollTo(0, 0);
+        }).catch(() => {
+            if (token !== routeToken)
+                return;
+            currentEntry = undefined;
+            hideAllViews();
+            render();
+            notice.textContent = t.loadFailed;
+            notice.hidden = false;
+        });
     }
     function preferences() {
         saveSettings();
@@ -6617,6 +10269,72 @@ function launch(games) {
             item('globe', t.language, openLanguage, languages[locale]);
         content.append(menu);
     }
+    const updateBanner = get('#updateBanner');
+    const updateText = get('#updateBanner span');
+    const updateApply = button('updateApply');
+    const updateDismiss = button('updateDismiss');
+    let pendingVersion = null;
+    let dismissedVersion = null;
+    function renderUpdateBanner() {
+        updateText.textContent = t.updateReady;
+        updateApply.textContent = t.updateNow;
+        label('updateDismiss', t.close);
+        updateBanner.hidden = !pendingVersion || pendingVersion === dismissedVersion;
+    }
+    updateApply.onclick = () => {
+        const next = pendingVersion ?? String(Date.now());
+        const url = new URL(location.href);
+        url.searchParams.set('_v', next);
+        location.replace(url.toString());
+    };
+    updateDismiss.onclick = () => {
+        dismissedVersion = pendingVersion;
+        updateBanner.hidden = true;
+    };
+    function setupVersionCheck() {
+        const cleanUrl = new URL(location.href);
+        if (cleanUrl.searchParams.has('_v')) {
+            cleanUrl.searchParams.delete('_v');
+            history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+        }
+        const currentVersion = document.querySelector('meta[name="app-version"]')?.content.trim() ?? '';
+        if (!currentVersion)
+            return;
+        let checking = false;
+        let lastChecked = 0;
+        const check = async (force = false) => {
+            if (checking || document.hidden)
+                return;
+            const now = Date.now();
+            if (!force && now - lastChecked < 60_000)
+                return;
+            checking = true;
+            lastChecked = now;
+            try {
+                const res = await fetch('version.json?t=' + now, { cache: 'no-store' });
+                if (!res.ok)
+                    return;
+                const data = await res.json();
+                const remote = isObject(data) && typeof data.version === 'string' ? data.version.trim() : '';
+                if (remote && remote !== currentVersion) {
+                    pendingVersion = remote;
+                    renderUpdateBanner();
+                }
+            }
+            catch {
+                // Ignore transient offline or network failures.
+            }
+            finally {
+                checking = false;
+            }
+        };
+        window.setTimeout(() => { void check(true); }, 3000);
+        window.setInterval(() => { void check(false); }, 5 * 60_000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden)
+                void check(false);
+        });
+    }
     button('language').onclick = openLanguage;
     button('theme').onclick = openTheme;
     button('settings').onclick = openSettings;
@@ -6628,8 +10346,1535 @@ function launch(games) {
     colorScheme?.addEventListener?.('change', () => { if (themePrefs.mode === 'auto')
         syncTheme(); });
     window.addEventListener('hashchange', route);
+    setupVersionCheck();
     route();
 }
+const puzzleShell = (() => {
+    let active = null;
+    let altMode = false;
+    let paused = false;
+    let lastTick = performance.now();
+    let bannerText = null;
+    let rafId = 0;
+    let canvasW = 480;
+    let canvasH = 480;
+    const root = () => get('#puzzleView');
+    const canvas = () => get('#pzCanvas');
+    const board = () => get('#pzBoard');
+    const tx = () => puzzlesText[document.documentElement.lang in puzzlesText
+        ? document.documentElement.lang : 'en'];
+    function readColors() {
+        const cs = getComputedStyle(document.documentElement);
+        const val = (name, fb) => cs.getPropertyValue(name).trim() || fb;
+        return {
+            dark: document.body.dataset.mode === 'dark',
+            bg: val('--bg', '#f4f6f8'),
+            surface: val('--surface', '#ffffff'),
+            ink: val('--ink', '#1e293b'),
+            muted: val('--muted', '#64748b'),
+            line: val('--line', '#cbd5e1'),
+            accent: val('--accent', '#2563eb'),
+            wash: val('--wash', '#dbeafe'),
+            key: val('--key', '#e2e8f0'),
+        };
+    }
+    function formatTime(ms) {
+        const sec = Math.max(0, Math.floor(ms / 1000));
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+    }
+    function sizeCanvas() {
+        const host = board();
+        const rect = host.getBoundingClientRect();
+        const side = Math.max(220, Math.floor(Math.min(rect.width || 480, rect.height || rect.width || 480)));
+        canvasW = side;
+        canvasH = side;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const cv = canvas();
+        cv.style.width = side + 'px';
+        cv.style.height = side + 'px';
+        const targetW = Math.round(side * dpr);
+        const targetH = Math.round(side * dpr);
+        if (cv.width !== targetW || cv.height !== targetH) {
+            cv.width = targetW;
+            cv.height = targetH;
+        }
+    }
+    function drawNow() {
+        if (!active)
+            return;
+        sizeCanvas();
+        const cv = canvas();
+        const ctx = cv.getContext('2d');
+        if (!ctx)
+            return;
+        const dpr = cv.width / canvasW;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        active.draw(ctx, canvasW, canvasH, readColors(), performance.now());
+        ctx.restore();
+    }
+    function renderUI() {
+        if (!active)
+            return;
+        const m = tx();
+        const info = active.getInfo(m);
+        const [modeA, modeB] = active.modeLabels(m);
+        root().classList.toggle('paused', paused);
+        const diffLabel = info.difficulty === 'easy' ? m.easy : info.difficulty === 'medium' ? m.medium : m.hard;
+        get('#pzSetup span').textContent = `${diffLabel} · ${info.seed}`;
+        button('pzUndo').disabled = !info.canUndo || paused;
+        label('pzUndo', m.undo);
+        label('pzHint', m.hint);
+        label('pzReset', m.reset);
+        label('pzPause', m.pause);
+        get('#pzStatLabel').textContent = info.statLabel;
+        get('#pzStatValue').textContent = info.statValue;
+        const errBox = get('#pzErrBox');
+        errBox.hidden = info.errorCount === 0;
+        errBox.classList.toggle('has-error', info.errorCount > 0);
+        get('#pzErrValue').textContent = (info.errorCount === 1 ? m.errors : m.errorsPlural).replace('{n}', String(info.errorCount));
+        get('#pzTime').textContent = formatTime(active.getElapsed());
+        const msgH = get('#puzzleView .pz-message h2');
+        const msgP = get('#puzzleView .pz-message p');
+        if (paused) {
+            msgH.textContent = m.paused;
+            msgP.textContent = m.resume;
+        }
+        else if (info.won) {
+            msgH.textContent = m.won;
+            msgP.textContent = m.wonSub.replace('{time}', formatTime(active.getElapsed()));
+        }
+        else if (bannerText) {
+            msgH.textContent = info.title;
+            msgP.textContent = bannerText;
+        }
+        else {
+            msgH.textContent = info.title;
+            msgP.textContent = info.subtitle;
+        }
+        const pct = info.progressTotal > 0 ? Math.min(100, Math.round((info.progressDone / info.progressTotal) * 100)) : 0;
+        get('#pzProgressLabel').textContent = m.progress;
+        get('#pzProgressPct').textContent = `${pct}%`;
+        const prog = get('#pzProgress');
+        prog.max = Math.max(1, info.progressTotal);
+        prog.value = Math.min(info.progressDone, prog.max);
+        const btnA = button('pzModeA');
+        const btnB = button('pzModeB');
+        btnA.textContent = modeA;
+        btnB.textContent = modeB;
+        btnA.setAttribute('aria-pressed', String(!altMode));
+        btnB.setAttribute('aria-pressed', String(altMode));
+        get('#pzNew span').textContent = m.newGame;
+        get('#pzFloatNew span').textContent = m.newGame;
+        const overlay = get('#pzOverlay');
+        overlay.hidden = !info.won;
+        if (info.won) {
+            get('#pzOutcome').textContent = `${m.won} ${formatTime(active.getElapsed())}`;
+        }
+        drawNow();
+    }
+    function tick(now) {
+        if (!active) {
+            rafId = 0;
+            return;
+        }
+        const info = active.getInfo(tx());
+        if (!paused && !info.won && active.resumable()) {
+            const dt = Math.min(1000, Math.max(0, now - lastTick));
+            active.setElapsed(active.getElapsed() + dt);
+            get('#pzTime').textContent = formatTime(active.getElapsed());
+        }
+        lastTick = now;
+        drawNow();
+        rafId = requestAnimationFrame(tick);
+    }
+    function startLoop() {
+        lastTick = performance.now();
+        if (!rafId)
+            rafId = requestAnimationFrame(tick);
+    }
+    function stopLoop() {
+        if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+        }
+    }
+    function openSetup() {
+        if (!active)
+            return;
+        const ctrl = active;
+        const m = tx();
+        const info = ctrl.getInfo(m);
+        let chosenDiff = info.difficulty;
+        modal(m.setupTitle);
+        const form = document.createElement('div');
+        form.className = 'pz-setup-form';
+        const diffRow = document.createElement('div');
+        diffRow.className = 'pz-diff-row';
+        const diffButtons = [];
+        for (const d of PuzzleCore.DIFFICULTIES) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = d === 'easy' ? m.easy : d === 'medium' ? m.medium : m.hard;
+            b.setAttribute('aria-pressed', String(d === chosenDiff));
+            b.onclick = () => {
+                chosenDiff = d;
+                for (let i = 0; i < diffButtons.length; i++) {
+                    diffButtons[i].setAttribute('aria-pressed', String(PuzzleCore.DIFFICULTIES[i] === chosenDiff));
+                }
+            };
+            diffButtons.push(b);
+            diffRow.append(b);
+        }
+        const seedRow = document.createElement('div');
+        seedRow.className = 'pz-seed-row';
+        const input = document.createElement('input');
+        input.value = info.seed;
+        input.placeholder = m.seedPlaceholder;
+        input.setAttribute('aria-label', m.seed);
+        const shuf = document.createElement('button');
+        shuf.type = 'button';
+        shuf.textContent = m.shuffle;
+        shuf.onclick = () => { input.value = PuzzleCore.randomSeed(); };
+        seedRow.append(input, shuf);
+        const startBtn = document.createElement('button');
+        startBtn.type = 'button';
+        startBtn.className = 'primary';
+        startBtn.textContent = m.start;
+        startBtn.onclick = () => {
+            paused = false;
+            bannerText = null;
+            ctrl.newGame(chosenDiff, input.value.trim() || undefined);
+            ctrl.setElapsed(0);
+            ctrl.persist();
+            closeModal();
+            renderUI();
+        };
+        form.append(diffRow, seedRow, startBtn);
+        content.append(form);
+    }
+    function pointerCoords(ev) {
+        const rect = canvas().getBoundingClientRect();
+        return [ev.clientX - rect.left, ev.clientY - rect.top];
+    }
+    let wired = false;
+    function wireEvents() {
+        if (wired)
+            return;
+        wired = true;
+        const cv = canvas();
+        cv.addEventListener('contextmenu', e => e.preventDefault());
+        cv.addEventListener('pointerdown', ev => {
+            if (!active)
+                return;
+            if (paused) {
+                paused = false;
+                lastTick = performance.now();
+                renderUI();
+                return;
+            }
+            if (ev.button !== 0 && ev.button !== 2)
+                return;
+            ev.preventDefault();
+            cv.setPointerCapture(ev.pointerId);
+            const [x, y] = pointerCoords(ev);
+            const wasWon = active.getInfo(tx()).won;
+            bannerText = null;
+            const changed = active.onPointerDown(x, y, ev.button, altMode, canvasW, canvasH);
+            if (changed) {
+                active.persist();
+                const nowWon = active.getInfo(tx()).won;
+                if (nowWon && !wasWon) {
+                    tone(523, 0);
+                    tone(659, 0.08);
+                    tone(784, 0.16);
+                    tone(1047, 0.25);
+                }
+                else {
+                    tone(ev.button === 2 || altMode ? 320 : 480);
+                }
+                renderUI();
+            }
+            else {
+                drawNow();
+            }
+        });
+        cv.addEventListener('pointermove', ev => {
+            if (!active || paused || !active.onPointerMove)
+                return;
+            const [x, y] = pointerCoords(ev);
+            const changed = active.onPointerMove(x, y, ev.buttons, altMode, canvasW, canvasH);
+            if (changed) {
+                active.persist();
+                renderUI();
+            }
+            else {
+                drawNow();
+            }
+        });
+        cv.addEventListener('pointerup', ev => {
+            if (!active || paused || !active.onPointerUp)
+                return;
+            const [x, y] = pointerCoords(ev);
+            const wasWon = active.getInfo(tx()).won;
+            const changed = active.onPointerUp(x, y, ev.button, altMode, canvasW, canvasH);
+            if (changed) {
+                active.persist();
+                const nowWon = active.getInfo(tx()).won;
+                if (nowWon && !wasWon) {
+                    tone(523, 0);
+                    tone(659, 0.08);
+                    tone(784, 0.16);
+                    tone(1047, 0.25);
+                }
+                else {
+                    tone(480);
+                }
+                renderUI();
+            }
+        });
+        cv.addEventListener('pointerleave', () => {
+            active?.onPointerLeave?.();
+            drawNow();
+        });
+        get('#pzWindow').addEventListener('click', () => {
+            if (active && paused) {
+                paused = false;
+                lastTick = performance.now();
+                renderUI();
+            }
+        });
+        button('pzSetup').onclick = openSetup;
+        button('pzUndo').onclick = () => {
+            if (!active || paused)
+                return;
+            bannerText = null;
+            if (active.undo()) {
+                tone(340);
+                active.persist();
+                renderUI();
+            }
+        };
+        button('pzHint').onclick = () => {
+            if (!active || paused)
+                return;
+            const msg = active.hint(tx());
+            if (msg) {
+                bannerText = msg;
+                tone(660);
+                renderUI();
+            }
+        };
+        button('pzReset').onclick = () => {
+            if (!active)
+                return;
+            paused = false;
+            bannerText = null;
+            active.reset();
+            active.setElapsed(0);
+            active.persist();
+            tone(300);
+            renderUI();
+        };
+        button('pzPause').onclick = () => {
+            if (!active)
+                return;
+            if (active.getInfo(tx()).won)
+                return;
+            paused = !paused;
+            lastTick = performance.now();
+            renderUI();
+        };
+        button('pzModeA').onclick = () => {
+            altMode = false;
+            renderUI();
+        };
+        button('pzModeB').onclick = () => {
+            altMode = true;
+            renderUI();
+        };
+        const startFresh = () => {
+            if (!active)
+                return;
+            const diff = active.getInfo(tx()).difficulty;
+            paused = false;
+            bannerText = null;
+            active.newGame(diff);
+            active.setElapsed(0);
+            active.persist();
+            tone(540);
+            renderUI();
+        };
+        button('pzNew').onclick = startFresh;
+        button('pzFloatNew').onclick = startFresh;
+        document.addEventListener('keydown', ev => {
+            if (!active || dialog.open)
+                return;
+            if (ev.target instanceof HTMLElement &&
+                (ev.target.isContentEditable || ev.target.matches('input, textarea, select')))
+                return;
+            if (ev.ctrlKey || ev.metaKey || ev.altKey)
+                return;
+            const k = ev.key.toLowerCase();
+            if (k === 'z') {
+                ev.preventDefault();
+                button('pzUndo').click();
+            }
+            else if (k === 'h') {
+                ev.preventDefault();
+                button('pzHint').click();
+            }
+            else if (k === 'r') {
+                ev.preventDefault();
+                button('pzReset').click();
+            }
+            else if (k === ' ') {
+                ev.preventDefault();
+                button('pzPause').click();
+            }
+        });
+        window.addEventListener('resize', () => {
+            if (active)
+                drawNow();
+        });
+    }
+    function register(controller) {
+        wireEvents();
+        return {
+            id: controller.id,
+            view: 'puzzleView',
+            title: () => controller.title(tx()),
+            category: () => tx().category,
+            description: () => controller.intro(tx()),
+            preview: () => controller.preview(),
+            resumable: () => controller.resumable(),
+            render: () => {
+                active = controller;
+                paused = false;
+                bannerText = null;
+                altMode = false;
+                renderUI();
+                startLoop();
+            },
+            leave: () => {
+                if (active === controller) {
+                    controller.clearTransient?.();
+                    controller.persist();
+                    active = null;
+                    stopLoop();
+                }
+            },
+            help: () => {
+                const m = tx();
+                modal(controller.title(m));
+                for (const p of controller.rules(m))
+                    paragraph(p);
+                paragraph(m.keys);
+            },
+        };
+    }
+    function setBanner(msg) {
+        bannerText = msg;
+    }
+    function svgPreview(inner) {
+        const wrap = document.createElement('div');
+        wrap.className = 'pz-preview-wrap';
+        wrap.innerHTML = `<svg viewBox="0 0 120 120" class="pz-preview" aria-hidden="true">${inner}</svg>`;
+        return wrap;
+    }
+    return { register, setBanner, svgPreview };
+})();
+function lightupGame() {
+    const storageKey = 'puzzle.lightup.v1';
+    const saved = read(storageKey);
+    const savedObj = isObject(saved) ? saved : null;
+    const restored = savedObj ? LightUp.Game.restore(savedObj.game) : null;
+    let game = restored ?? new LightUp.Game('easy');
+    let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
+        ? Math.max(0, savedObj.elapsed) : 0;
+    let hoverIdx = -1;
+    let hintIdx = -1;
+    let hintAt = 0;
+    function persist() {
+        save(storageKey, { game: game.toJSON(), elapsed });
+    }
+    function layout(width, height) {
+        const pad = 12;
+        const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
+        const bw = cell * game.puzzle.width;
+        const bh = cell * game.puzzle.height;
+        const ox = Math.floor((width - bw) / 2);
+        const oy = Math.floor((height - bh) / 2);
+        return { cell, bw, bh, ox, oy };
+    }
+    function hitCell(x, y, width, height) {
+        const { cell, ox, oy } = layout(width, height);
+        const c = Math.floor((x - ox) / cell);
+        const r = Math.floor((y - oy) / cell);
+        if (r < 0 || r >= game.puzzle.height || c < 0 || c >= game.puzzle.width)
+            return -1;
+        return r * game.puzzle.width + c;
+    }
+    function drawBulb(ctx, cx, cy, r, conflict, dark) {
+        ctx.save();
+        // Glow halo
+        const grad = ctx.createRadialGradient(cx, cy - r * 0.08, r * 0.1, cx, cy, r * 1.15);
+        if (conflict) {
+            grad.addColorStop(0, 'rgba(239, 68, 68, 0.55)');
+            grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        }
+        else {
+            grad.addColorStop(0, dark ? 'rgba(250, 204, 21, 0.45)' : 'rgba(245, 158, 11, 0.42)');
+            grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+        // Bulb glass
+        ctx.fillStyle = conflict ? '#ef4444' : '#f5b82e';
+        ctx.strokeStyle = conflict ? '#991b1b' : '#b45309';
+        ctx.lineWidth = Math.max(1.5, r * 0.11);
+        ctx.beginPath();
+        ctx.arc(cx, cy - r * 0.1, r * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Highlight glint
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.18, cy - r * 0.28, r * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        // Socket base
+        ctx.fillStyle = dark ? '#94a3b8' : '#475569';
+        const bw = r * 0.46;
+        const bh = r * 0.22;
+        ctx.beginPath();
+        ctx.roundRect(cx - bw / 2, cy + r * 0.42, bw, bh, 2);
+        ctx.fill();
+        ctx.restore();
+    }
+    function preview() {
+        return puzzleShell.svgPreview(`
+      <rect x="0" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+      <rect x="30" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+      <rect x="60" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+      <rect x="90" y="0" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+      <rect x="0" y="30" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+      <rect x="0" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+      <rect x="60" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+      <rect x="90" y="60" width="30" height="30" fill="rgba(245,184,46,0.28)"/>
+      <rect x="30" y="30" width="30" height="30" fill="#25323d"/>
+      <rect x="90" y="90" width="30" height="30" fill="#25323d"/>
+      <text x="45" y="51" text-anchor="middle" font-size="18" font-weight="700" fill="#f8fafc">2</text>
+      <text x="105" y="111" text-anchor="middle" font-size="18" font-weight="700" fill="#f8fafc">1</text>
+      <circle cx="15" cy="15" r="8.5" fill="#f5b82e" stroke="#b45309" stroke-width="1.6"/>
+      <circle cx="75" cy="75" r="8.5" fill="#f5b82e" stroke="#b45309" stroke-width="1.6"/>
+      <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1.4"/>
+    `);
+    }
+    return puzzleShell.register({
+        id: 'lightup',
+        title: tx => tx.lightupTitle,
+        intro: tx => tx.lightupIntro,
+        rules: tx => [tx.lightupRules1, tx.lightupRules2, tx.lightupRules3],
+        modeLabels: tx => [tx.lightupModeA, tx.lightupModeB],
+        preview,
+        resumable: () => !game.won && game.started,
+        getInfo: tx => {
+            const st = game.status;
+            return {
+                statLabel: tx.lightupStat,
+                statValue: `${st.litCount}/${st.whiteCount}`,
+                errorCount: st.errorCount,
+                progressDone: st.litCount,
+                progressTotal: st.whiteCount,
+                title: tx.lightupReady,
+                subtitle: tx.lightupSub,
+                won: game.won,
+                canUndo: game.canUndo,
+                difficulty: game.puzzle.difficulty,
+                seed: game.puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            game = new LightUp.Game(diff, seed);
+            hintIdx = -1;
+        },
+        reset: () => {
+            game.reset();
+            hintIdx = -1;
+        },
+        undo: () => {
+            hintIdx = -1;
+            return game.undo();
+        },
+        hint: tx => {
+            const h = game.hint();
+            if (!h)
+                return null;
+            hintIdx = h.index;
+            hintAt = performance.now();
+            return h.action === 'remove'
+                ? tx.lightupHintRemove
+                : h.action === 'place'
+                    ? tx.lightupHintPlace
+                    : tx.lightupHintMark;
+        },
+        draw: (ctx, width, height, colors, now) => {
+            const { cell, bw, bh, ox, oy } = layout(width, height);
+            const st = game.status;
+            const { width: w, height: h, cells } = game.puzzle;
+            // Board background
+            ctx.fillStyle = colors.surface;
+            ctx.beginPath();
+            ctx.roundRect(ox, oy, bw, bh, 8);
+            ctx.fill();
+            const litFill = colors.dark ? 'rgba(250, 204, 21, 0.22)' : 'rgba(251, 191, 36, 0.28)';
+            const wallFill = colors.dark ? '#1e293b' : '#26323d';
+            const wallTextDefault = '#f8fafc';
+            const wallTextOk = '#4ade80';
+            const wallTextErr = '#f87171';
+            for (let r = 0; r < h; r++) {
+                for (let c = 0; c < w; c++) {
+                    const idx = r * w + c;
+                    const x = ox + c * cell;
+                    const y = oy + r * cell;
+                    const def = cells[idx];
+                    if (def !== -2) {
+                        ctx.fillStyle = wallFill;
+                        ctx.fillRect(x, y, cell, cell);
+                        if (def >= 0) {
+                            const ws = st.wallState[idx];
+                            ctx.fillStyle = ws === 2 ? wallTextErr : ws === 1 ? wallTextOk : wallTextDefault;
+                            ctx.font = `700 ${Math.round(cell * 0.52)}px system-ui, sans-serif`;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(String(def), x + cell / 2, y + cell / 2 + 1);
+                        }
+                        continue;
+                    }
+                    if (st.lit[idx]) {
+                        ctx.fillStyle = litFill;
+                        ctx.fillRect(x, y, cell, cell);
+                    }
+                    if (idx === hoverIdx && !game.won) {
+                        ctx.fillStyle = colors.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)';
+                        ctx.fillRect(x, y, cell, cell);
+                    }
+                    const mark = game.marks[idx];
+                    if (mark === 1) {
+                        drawBulb(ctx, x + cell / 2, y + cell / 2, cell * 0.38, st.bulbConflict[idx], colors.dark);
+                    }
+                    else if (mark === 2) {
+                        ctx.fillStyle = colors.muted;
+                        ctx.beginPath();
+                        ctx.arc(x + cell / 2, y + cell / 2, Math.max(2.5, cell * 0.1), 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+            // Grid lines
+            ctx.strokeStyle = colors.line;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let r = 0; r <= h; r++) {
+                const y = oy + r * cell + 0.5;
+                ctx.moveTo(ox, y);
+                ctx.lineTo(ox + bw, y);
+            }
+            for (let c = 0; c <= w; c++) {
+                const x = ox + c * cell + 0.5;
+                ctx.moveTo(x, oy);
+                ctx.lineTo(x, oy + bh);
+            }
+            ctx.stroke();
+            // Outer border
+            ctx.strokeStyle = colors.ink;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(ox, oy, bw, bh);
+            // Hint pulse
+            if (hintIdx >= 0 && now - hintAt < 6000) {
+                const hr = Math.floor(hintIdx / w);
+                const hc = hintIdx % w;
+                const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 180);
+                ctx.save();
+                ctx.strokeStyle = colors.accent;
+                ctx.lineWidth = 3 + pulse * 1.5;
+                ctx.strokeRect(ox + hc * cell + 2, oy + hr * cell + 2, cell - 4, cell - 4);
+                ctx.restore();
+            }
+        },
+        onPointerDown: (x, y, button, altMode, width, height) => {
+            if (game.won)
+                return false;
+            const idx = hitCell(x, y, width, height);
+            if (idx < 0 || game.puzzle.cells[idx] !== -2)
+                return false;
+            hintIdx = -1;
+            const useCross = button === 2 || altMode;
+            return useCross ? game.toggleCross(idx) : game.toggleBulb(idx);
+        },
+        onPointerMove: (x, y, _buttons, _altMode, width, height) => {
+            hoverIdx = hitCell(x, y, width, height);
+            return false;
+        },
+        onPointerLeave: () => { hoverIdx = -1; },
+        clearTransient: () => { hoverIdx = -1; hintIdx = -1; },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    });
+}
+registerBundle('lightup', () => [lightupGame()]);
+function tentsGame() {
+    const storageKey = 'puzzle.tents.v1';
+    const saved = read(storageKey);
+    const savedObj = isObject(saved) ? saved : null;
+    const restored = savedObj ? Tents.Game.restore(savedObj.game) : null;
+    let game = restored ?? new Tents.Game('easy');
+    let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
+        ? Math.max(0, savedObj.elapsed) : 0;
+    let hoverIdx = -1;
+    let hintIdx = -1;
+    let hintAt = 0;
+    let dragMark = null;
+    function persist() {
+        save(storageKey, { game: game.toJSON(), elapsed });
+    }
+    function layout(width, height) {
+        const pad = 10;
+        const cols = game.puzzle.width + 1;
+        const rows = game.puzzle.height + 1;
+        const cell = Math.floor(Math.min((width - pad * 2) / cols, (height - pad * 2) / rows));
+        const totalW = cell * cols;
+        const totalH = cell * rows;
+        const ox = Math.floor((width - totalW) / 2);
+        const oy = Math.floor((height - totalH) / 2);
+        return { cell, ox, oy, gx: ox + cell, gy: oy + cell, gw: cell * game.puzzle.width, gh: cell * game.puzzle.height };
+    }
+    function hitCell(x, y, width, height) {
+        const { cell, gx, gy } = layout(width, height);
+        const c = Math.floor((x - gx) / cell);
+        const r = Math.floor((y - gy) / cell);
+        if (r < 0 || r >= game.puzzle.height || c < 0 || c >= game.puzzle.width)
+            return -1;
+        return r * game.puzzle.width + c;
+    }
+    function drawTree(ctx, cx, cy, s) {
+        ctx.save();
+        // Trunk
+        ctx.fillStyle = '#8b5a2b';
+        ctx.fillRect(cx - s * 0.1, cy + s * 0.16, s * 0.2, s * 0.24);
+        // Canopy layers
+        ctx.fillStyle = '#2e8b57';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s * 0.4);
+        ctx.lineTo(cx + s * 0.34, cy + s * 0.22);
+        ctx.lineTo(cx - s * 0.34, cy + s * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#3ca36b';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s * 0.42);
+        ctx.lineTo(cx + s * 0.26, cy + s * 0.02);
+        ctx.lineTo(cx - s * 0.26, cy + s * 0.02);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+    function drawTent(ctx, cx, cy, s, conflict) {
+        ctx.save();
+        ctx.fillStyle = conflict ? '#ef4444' : '#e06d3b';
+        ctx.strokeStyle = conflict ? '#991b1b' : '#9a3412';
+        ctx.lineWidth = Math.max(1.4, s * 0.05);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s * 0.34);
+        ctx.lineTo(cx + s * 0.36, cy + s * 0.3);
+        ctx.lineTo(cx - s * 0.36, cy + s * 0.3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Door flap
+        ctx.fillStyle = conflict ? '#7f1d1d' : '#5c2410';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s * 0.02);
+        ctx.lineTo(cx + s * 0.12, cy + s * 0.3);
+        ctx.lineTo(cx - s * 0.12, cy + s * 0.3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+    function preview() {
+        return puzzleShell.svgPreview(`
+      <text x="43" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+      <text x="69" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">0</text>
+      <text x="95" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+      <text x="19" y="45" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+      <text x="19" y="71" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">0</text>
+      <text x="19" y="97" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">1</text>
+      <rect x="30" y="28" width="78" height="78" rx="6" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+      <rect x="30" y="54" width="26" height="26" fill="rgba(46,139,87,0.16)"/>
+      <rect x="56" y="28" width="26" height="26" fill="rgba(46,139,87,0.16)"/>
+      <path d="M56 28v78M82 28v78M30 54h78M30 80h78" stroke="var(--line)" stroke-width="1.2"/>
+      <polygon points="43,33 52,49 34,49" fill="#e06d3b"/>
+      <polygon points="69,59 78,74 60,74" fill="#2e8b57"/>
+      <polygon points="95,85 104,101 86,101" fill="#e06d3b"/>
+      <polygon points="69,85 78,100 60,100" fill="#2e8b57"/>
+    `);
+    }
+    return puzzleShell.register({
+        id: 'tents',
+        title: tx => tx.tentsTitle,
+        intro: tx => tx.tentsIntro,
+        rules: tx => [tx.tentsRules1, tx.tentsRules2, tx.tentsRules3],
+        modeLabels: tx => [tx.tentsModeA, tx.tentsModeB],
+        preview,
+        resumable: () => !game.won && game.started,
+        getInfo: tx => {
+            const st = game.status;
+            return {
+                statLabel: tx.tentsStat,
+                statValue: `${st.tentCount}/${st.treeCount}`,
+                errorCount: st.errorCount,
+                progressDone: Math.min(st.tentCount, st.treeCount),
+                progressTotal: st.treeCount,
+                title: tx.tentsReady,
+                subtitle: tx.tentsSub,
+                won: game.won,
+                canUndo: game.canUndo,
+                difficulty: game.puzzle.difficulty,
+                seed: game.puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            game = new Tents.Game(diff, seed);
+            hintIdx = -1;
+        },
+        reset: () => {
+            game.reset();
+            hintIdx = -1;
+        },
+        undo: () => {
+            hintIdx = -1;
+            return game.undo();
+        },
+        hint: tx => {
+            const h = game.hint();
+            if (!h)
+                return null;
+            hintIdx = h.index;
+            hintAt = performance.now();
+            return h.action === 'remove'
+                ? tx.tentsHintRemove
+                : h.action === 'tent'
+                    ? tx.tentsHintTent
+                    : tx.tentsHintGrass;
+        },
+        draw: (ctx, width, height, colors, now) => {
+            const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);
+            const st = game.status;
+            const { width: w, height: h, trees, rowClues, colClues } = game.puzzle;
+            // Clues along left and top
+            ctx.font = `700 ${Math.round(cell * 0.44)}px system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (let r = 0; r < h; r++) {
+                const rs = st.rowState[r];
+                ctx.fillStyle = rs === 2 ? '#ef4444' : rs === 1 ? colors.muted : colors.ink;
+                ctx.globalAlpha = rs === 1 ? 0.5 : 1;
+                ctx.fillText(String(rowClues[r]), ox + cell * 0.5, gy + (r + 0.5) * cell);
+            }
+            for (let c = 0; c < w; c++) {
+                const cs = st.colState[c];
+                ctx.fillStyle = cs === 2 ? '#ef4444' : cs === 1 ? colors.muted : colors.ink;
+                ctx.globalAlpha = cs === 1 ? 0.5 : 1;
+                ctx.fillText(String(colClues[c]), gx + (c + 0.5) * cell, oy + cell * 0.5);
+            }
+            ctx.globalAlpha = 1;
+            // Grid background
+            ctx.fillStyle = colors.surface;
+            ctx.beginPath();
+            ctx.roundRect(gx, gy, gw, gh, 8);
+            ctx.fill();
+            const grassFill = colors.dark ? 'rgba(52, 211, 153, 0.16)' : 'rgba(16, 185, 129, 0.18)';
+            for (let r = 0; r < h; r++) {
+                for (let c = 0; c < w; c++) {
+                    const idx = r * w + c;
+                    const x = gx + c * cell;
+                    const y = gy + r * cell;
+                    if (game.marks[idx] === 2) {
+                        ctx.fillStyle = grassFill;
+                        ctx.fillRect(x, y, cell, cell);
+                    }
+                    if (idx === hoverIdx && !trees[idx] && !game.won) {
+                        ctx.fillStyle = colors.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)';
+                        ctx.fillRect(x, y, cell, cell);
+                    }
+                    if (trees[idx]) {
+                        drawTree(ctx, x + cell / 2, y + cell / 2, cell);
+                    }
+                    else if (game.marks[idx] === 1) {
+                        if (st.tentConflict[idx]) {
+                            ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+                            ctx.fillRect(x, y, cell, cell);
+                        }
+                        drawTent(ctx, x + cell / 2, y + cell / 2, cell, st.tentConflict[idx]);
+                    }
+                }
+            }
+            // Grid lines
+            ctx.strokeStyle = colors.line;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let r = 0; r <= h; r++) {
+                const y = gy + r * cell + 0.5;
+                ctx.moveTo(gx, y);
+                ctx.lineTo(gx + gw, y);
+            }
+            for (let c = 0; c <= w; c++) {
+                const x = gx + c * cell + 0.5;
+                ctx.moveTo(x, gy);
+                ctx.lineTo(x, gy + gh);
+            }
+            ctx.stroke();
+            ctx.strokeStyle = colors.ink;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(gx, gy, gw, gh);
+            // Hint pulse
+            if (hintIdx >= 0 && now - hintAt < 6000) {
+                const hr = Math.floor(hintIdx / w);
+                const hc = hintIdx % w;
+                const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 180);
+                ctx.save();
+                ctx.strokeStyle = colors.accent;
+                ctx.lineWidth = 3 + pulse * 1.5;
+                ctx.strokeRect(gx + hc * cell + 2, gy + hr * cell + 2, cell - 4, cell - 4);
+                ctx.restore();
+            }
+        },
+        onPointerDown: (x, y, button, altMode, width, height) => {
+            if (game.won)
+                return false;
+            const idx = hitCell(x, y, width, height);
+            if (idx < 0 || game.puzzle.trees[idx])
+                return false;
+            hintIdx = -1;
+            const useGrass = button === 2 || altMode;
+            if (useGrass) {
+                const next = game.marks[idx] === 2 ? 0 : 2;
+                dragMark = next;
+                return game.setMark(idx, next);
+            }
+            dragMark = null;
+            return game.toggleTent(idx);
+        },
+        onPointerMove: (x, y, buttons, _altMode, width, height) => {
+            const idx = hitCell(x, y, width, height);
+            hoverIdx = idx;
+            if (dragMark !== null && buttons !== 0 && !game.won && idx >= 0 && !game.puzzle.trees[idx]) {
+                return game.setMark(idx, dragMark);
+            }
+            return false;
+        },
+        onPointerUp: () => {
+            dragMark = null;
+            return false;
+        },
+        onPointerLeave: () => {
+            hoverIdx = -1;
+            dragMark = null;
+        },
+        clearTransient: () => { hoverIdx = -1; hintIdx = -1; dragMark = null; },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    });
+}
+registerBundle('tents', () => [tentsGame()]);
+function loopyGame() {
+    const storageKey = 'puzzle.loopy.v1';
+    const saved = read(storageKey);
+    const savedObj = isObject(saved) ? saved : null;
+    const restored = savedObj ? Loopy.Game.restore(savedObj.game) : null;
+    let game = restored ?? new Loopy.Game('easy');
+    let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
+        ? Math.max(0, savedObj.elapsed) : 0;
+    let hoverEdge = -1;
+    let hintEdge = -1;
+    let hintAt = 0;
+    function persist() {
+        save(storageKey, { game: game.toJSON(), elapsed });
+    }
+    function layout(width, height) {
+        const pad = 22;
+        const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
+        const bw = cell * game.puzzle.width;
+        const bh = cell * game.puzzle.height;
+        const ox = Math.floor((width - bw) / 2);
+        const oy = Math.floor((height - bh) / 2);
+        return { cell, bw, bh, ox, oy };
+    }
+    function edgeSegment(edge, cell, ox, oy) {
+        const { width: w, height: h } = game.puzzle;
+        const hc = Loopy.hEdgeCount(w, h);
+        if (edge < hc) {
+            const r = Math.floor(edge / w);
+            const c = edge % w;
+            return [ox + c * cell, oy + r * cell, ox + (c + 1) * cell, oy + r * cell];
+        }
+        const idx = edge - hc;
+        const vw = w + 1;
+        const r = Math.floor(idx / vw);
+        const c = idx % vw;
+        return [ox + c * cell, oy + r * cell, ox + c * cell, oy + (r + 1) * cell];
+    }
+    function hitEdge(x, y, width, height) {
+        const { cell, ox, oy } = layout(width, height);
+        const { width: w, height: h } = game.puzzle;
+        const total = Loopy.totalEdgeCount(w, h);
+        const maxDist = Math.max(12, cell * 0.34);
+        let best = -1;
+        let bestD = maxDist;
+        for (let e = 0; e < total; e++) {
+            const [x1, y1, x2, y2] = edgeSegment(e, cell, ox, oy);
+            // Distance to segment interior (avoid picking corner ambiguity)
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len2 = dx * dx + dy * dy;
+            const t = Math.max(0.12, Math.min(0.88, ((x - x1) * dx + (y - y1) * dy) / len2));
+            const px = x1 + t * dx;
+            const py = y1 + t * dy;
+            const d = Math.hypot(x - px, y - py);
+            if (d < bestD) {
+                bestD = d;
+                best = e;
+            }
+        }
+        return best;
+    }
+    function preview() {
+        return puzzleShell.svgPreview(`
+      <path d="M20 20h80v80H20z M46.7 20v80 M73.3 20v80 M20 46.7h80 M20 73.3h80" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="2 3" fill="none"/>
+      <path d="M20 20 L73.3 20 L73.3 46.7 L100 46.7 L100 100 L46.7 100 L46.7 73.3 L20 73.3 Z" fill="none" stroke="var(--accent)" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <text x="33.3" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+      <text x="60" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+      <text x="86.7" y="66" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+      <text x="60" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">2</text>
+      <text x="86.7" y="39" text-anchor="middle" font-size="15" font-weight="700" fill="var(--muted)">1</text>
+      <g fill="var(--ink)">
+        <circle cx="20" cy="20" r="3"/><circle cx="46.7" cy="20" r="3"/><circle cx="73.3" cy="20" r="3"/><circle cx="100" cy="20" r="3"/>
+        <circle cx="20" cy="46.7" r="3"/><circle cx="46.7" cy="46.7" r="3"/><circle cx="73.3" cy="46.7" r="3"/><circle cx="100" cy="46.7" r="3"/>
+        <circle cx="20" cy="73.3" r="3"/><circle cx="46.7" cy="73.3" r="3"/><circle cx="73.3" cy="73.3" r="3"/><circle cx="100" cy="73.3" r="3"/>
+        <circle cx="20" cy="100" r="3"/><circle cx="46.7" cy="100" r="3"/><circle cx="73.3" cy="100" r="3"/><circle cx="100" cy="100" r="3"/>
+      </g>
+    `);
+    }
+    return puzzleShell.register({
+        id: 'loopy',
+        title: tx => tx.loopyTitle,
+        intro: tx => tx.loopyIntro,
+        rules: tx => [tx.loopyRules1, tx.loopyRules2, tx.loopyRules3],
+        modeLabels: tx => [tx.loopyModeA, tx.loopyModeB],
+        preview,
+        resumable: () => !game.won && game.started,
+        getInfo: tx => {
+            const st = game.status;
+            return {
+                statLabel: tx.loopyStat,
+                statValue: `${st.lineCount}/${st.targetLines}`,
+                errorCount: st.errorCount,
+                progressDone: Math.min(st.lineCount, st.targetLines),
+                progressTotal: st.targetLines,
+                title: tx.loopyReady,
+                subtitle: tx.loopySub,
+                won: game.won,
+                canUndo: game.canUndo,
+                difficulty: game.puzzle.difficulty,
+                seed: game.puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            game = new Loopy.Game(diff, seed);
+            hintEdge = -1;
+        },
+        reset: () => {
+            game.reset();
+            hintEdge = -1;
+        },
+        undo: () => {
+            hintEdge = -1;
+            return game.undo();
+        },
+        hint: tx => {
+            const h = game.hint();
+            if (!h)
+                return null;
+            hintEdge = h.edge;
+            hintAt = performance.now();
+            return h.action === 'remove'
+                ? tx.loopyHintRemove
+                : h.action === 'line'
+                    ? tx.loopyHintLine
+                    : tx.loopyHintCross;
+        },
+        draw: (ctx, width, height, colors, now) => {
+            const { cell, ox, oy } = layout(width, height);
+            const { width: w, height: h, clues } = game.puzzle;
+            const st = game.status;
+            const total = Loopy.totalEdgeCount(w, h);
+            // Subtle dashed base grid
+            ctx.save();
+            ctx.strokeStyle = colors.line;
+            ctx.globalAlpha = colors.dark ? 0.38 : 0.55;
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([3, 4]);
+            ctx.beginPath();
+            for (let e = 0; e < total; e++) {
+                if (game.edges[e] !== 0)
+                    continue;
+                const [x1, y1, x2, y2] = edgeSegment(e, cell, ox, oy);
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+            }
+            ctx.stroke();
+            ctx.restore();
+            // Hovered edge preview
+            if (hoverEdge >= 0 && !game.won) {
+                const [x1, y1, x2, y2] = edgeSegment(hoverEdge, cell, ox, oy);
+                ctx.save();
+                ctx.strokeStyle = colors.accent;
+                ctx.globalAlpha = 0.35;
+                ctx.lineWidth = Math.max(6, cell * 0.16);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            // Drawn loop lines & crosses
+            ctx.lineCap = 'round';
+            for (let e = 0; e < total; e++) {
+                const mark = game.edges[e];
+                if (mark === 0)
+                    continue;
+                const [x1, y1, x2, y2] = edgeSegment(e, cell, ox, oy);
+                if (mark === 1) {
+                    ctx.strokeStyle = game.won ? '#10b981' : colors.accent;
+                    ctx.lineWidth = Math.max(3.6, cell * 0.11);
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                }
+                else if (mark === 2) {
+                    const mx = (x1 + x2) / 2;
+                    const my = (y1 + y2) / 2;
+                    const r = Math.max(3.2, cell * 0.1);
+                    ctx.strokeStyle = colors.muted;
+                    ctx.globalAlpha = 0.7;
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(mx - r, my - r);
+                    ctx.lineTo(mx + r, my + r);
+                    ctx.moveTo(mx + r, my - r);
+                    ctx.lineTo(mx - r, my + r);
+                    ctx.stroke();
+                    ctx.globalAlpha = 1;
+                }
+            }
+            // Hint pulse edge
+            if (hintEdge >= 0 && now - hintAt < 6000) {
+                const [x1, y1, x2, y2] = edgeSegment(hintEdge, cell, ox, oy);
+                const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);
+                ctx.save();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = Math.max(5, cell * 0.14) + pulse * 3;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            // Cell clues
+            ctx.font = `700 ${Math.round(cell * 0.48)}px system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (let r = 0; r < h; r++) {
+                for (let c = 0; c < w; c++) {
+                    const ci = r * w + c;
+                    const clue = clues[ci];
+                    if (clue === -1)
+                        continue;
+                    const cs = st.clueState[ci];
+                    ctx.fillStyle = cs === 2 ? '#ef4444' : cs === 1 ? colors.muted : colors.ink;
+                    ctx.globalAlpha = cs === 1 ? 0.45 : 1;
+                    ctx.fillText(String(clue), ox + (c + 0.5) * cell, oy + (r + 0.5) * cell + 1);
+                }
+            }
+            ctx.globalAlpha = 1;
+            // Grid dots (vertices)
+            const vw = w + 1;
+            const dotR = Math.max(2.8, cell * 0.08);
+            for (let r = 0; r <= h; r++) {
+                for (let c = 0; c <= w; c++) {
+                    const vi = r * vw + c;
+                    const err = st.vertexError[vi];
+                    ctx.fillStyle = err ? '#ef4444' : colors.ink;
+                    ctx.beginPath();
+                    ctx.arc(ox + c * cell, oy + r * cell, err ? dotR * 1.45 : dotR, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        },
+        onPointerDown: (x, y, button, altMode, width, height) => {
+            if (game.won)
+                return false;
+            const e = hitEdge(x, y, width, height);
+            if (e < 0)
+                return false;
+            hintEdge = -1;
+            const useCross = button === 2 || altMode;
+            return useCross ? game.toggleCross(e) : game.toggleLine(e);
+        },
+        onPointerMove: (x, y, _buttons, _altMode, width, height) => {
+            hoverEdge = hitEdge(x, y, width, height);
+            return false;
+        },
+        onPointerLeave: () => { hoverEdge = -1; },
+        clearTransient: () => { hoverEdge = -1; hintEdge = -1; },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    });
+}
+registerBundle('loopy', () => [loopyGame()]);
+function bridgesGame() {
+    const storageKey = 'puzzle.bridges.v1';
+    const saved = read(storageKey);
+    const savedObj = isObject(saved) ? saved : null;
+    const restored = savedObj ? Bridges.Game.restore(savedObj.game) : null;
+    let game = restored ?? new Bridges.Game('easy');
+    let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
+        ? Math.max(0, savedObj.elapsed) : 0;
+    let hoverEdge = -1;
+    let dragFromIsland = -1;
+    let dragX = 0;
+    let dragY = 0;
+    let hintEdge = -1;
+    let hintAt = 0;
+    function persist() {
+        save(storageKey, { game: game.toJSON(), elapsed });
+    }
+    function layout(width, height) {
+        const pad = 26;
+        const w = game.puzzle.width;
+        const h = game.puzzle.height;
+        const step = Math.floor(Math.min((width - pad * 2) / Math.max(1, w - 1), (height - pad * 2) / Math.max(1, h - 1)));
+        const bw = step * (w - 1);
+        const bh = step * (h - 1);
+        const ox = Math.floor((width - bw) / 2);
+        const oy = Math.floor((height - bh) / 2);
+        const radius = Math.max(11, Math.min(22, step * 0.36));
+        return { step, ox, oy, radius };
+    }
+    function islandCenter(id, step, ox, oy) {
+        const isl = game.puzzle.islands[id];
+        return [ox + isl.c * step, oy + isl.r * step];
+    }
+    function hitIsland(x, y, width, height) {
+        const { step, ox, oy, radius } = layout(width, height);
+        const limit = radius * 1.25;
+        for (const isl of game.puzzle.islands) {
+            const [ix, iy] = islandCenter(isl.id, step, ox, oy);
+            if (Math.hypot(x - ix, y - iy) <= limit)
+                return isl.id;
+        }
+        return -1;
+    }
+    function hitChannel(x, y, width, height) {
+        const { step, ox, oy, radius } = layout(width, height);
+        const maxD = Math.max(13, step * 0.32);
+        let best = -1;
+        let bestD = maxD;
+        for (const edge of game.puzzle.edges) {
+            const [x1, y1] = islandCenter(edge.a, step, ox, oy);
+            const [x2, y2] = islandCenter(edge.b, step, ox, oy);
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.hypot(dx, dy);
+            if (len < 1)
+                continue;
+            const proj = ((x - x1) * dx + (y - y1) * dy) / len;
+            if (proj < radius * 0.6 || proj > len - radius * 0.6)
+                continue;
+            const px = x1 + (dx / len) * proj;
+            const py = y1 + (dy / len) * proj;
+            const d = Math.hypot(x - px, y - py);
+            if (d < bestD) {
+                bestD = d;
+                best = edge.id;
+            }
+        }
+        return best;
+    }
+    function preview() {
+        return puzzleShell.svgPreview(`
+      <line x1="28" y1="28" x2="92" y2="28" stroke="var(--accent)" stroke-width="2.8"/>
+      <line x1="28" y1="35" x2="92" y2="35" stroke="var(--accent)" stroke-width="2.8"/>
+      <line x1="28" y1="31.5" x2="28" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+      <line x1="92" y1="31.5" x2="92" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+      <line x1="28" y1="88.5" x2="92" y2="88.5" stroke="var(--accent)" stroke-width="3.2"/>
+      <circle cx="28" cy="31.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+      <circle cx="92" cy="31.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+      <circle cx="28" cy="88.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+      <circle cx="92" cy="88.5" r="14.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4"/>
+      <text x="28" y="37" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">3</text>
+      <text x="92" y="37" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">3</text>
+      <text x="28" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">2</text>
+      <text x="92" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">2</text>
+    `);
+    }
+    return puzzleShell.register({
+        id: 'bridges',
+        title: tx => tx.bridgesTitle,
+        intro: tx => tx.bridgesIntro,
+        rules: tx => [tx.bridgesRules1, tx.bridgesRules2, tx.bridgesRules3],
+        modeLabels: tx => [tx.bridgesModeA, tx.bridgesModeB],
+        preview,
+        resumable: () => !game.won && game.started,
+        getInfo: tx => {
+            const st = game.status;
+            const allSat = st.islandState.every(s => s === 1);
+            const subtitle = allSat && !st.connected && st.errorCount === 0
+                ? tx.bridgesDisconnected
+                : tx.bridgesSub;
+            return {
+                statLabel: tx.bridgesStat,
+                statValue: `${st.totalBridges}/${st.targetBridges}`,
+                errorCount: st.errorCount,
+                progressDone: Math.min(st.totalBridges, st.targetBridges),
+                progressTotal: st.targetBridges,
+                title: tx.bridgesReady,
+                subtitle,
+                won: game.won,
+                canUndo: game.canUndo,
+                difficulty: game.puzzle.difficulty,
+                seed: game.puzzle.seed,
+            };
+        },
+        newGame: (diff, seed) => {
+            game = new Bridges.Game(diff, seed);
+            hintEdge = -1;
+            dragFromIsland = -1;
+        },
+        reset: () => {
+            game.reset();
+            hintEdge = -1;
+            dragFromIsland = -1;
+        },
+        undo: () => {
+            hintEdge = -1;
+            return game.undo();
+        },
+        hint: tx => {
+            const h = game.hint();
+            if (!h)
+                return null;
+            hintEdge = h.edgeId;
+            hintAt = performance.now();
+            return h.target < game.bridges[h.edgeId]
+                ? tx.bridgesHintRemove
+                : tx.bridgesHintAdd.replace('{n}', String(h.target));
+        },
+        draw: (ctx, width, height, colors, now) => {
+            const { step, ox, oy, radius } = layout(width, height);
+            const st = game.status;
+            // Subtle guide grid dots
+            ctx.fillStyle = colors.line;
+            ctx.globalAlpha = colors.dark ? 0.25 : 0.4;
+            for (let r = 0; r < game.puzzle.height; r++) {
+                for (let c = 0; c < game.puzzle.width; c++) {
+                    ctx.beginPath();
+                    ctx.arc(ox + c * step, oy + r * step, 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            ctx.globalAlpha = 1;
+            // Hover channel preview
+            if (hoverEdge >= 0 && !game.won && !game.isBlocked(hoverEdge)) {
+                const edge = game.puzzle.edges[hoverEdge];
+                const [x1, y1] = islandCenter(edge.a, step, ox, oy);
+                const [x2, y2] = islandCenter(edge.b, step, ox, oy);
+                ctx.save();
+                ctx.strokeStyle = colors.accent;
+                ctx.globalAlpha = 0.24;
+                ctx.lineWidth = Math.max(8, radius * 0.65);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            // Active drag rubber-band
+            if (dragFromIsland >= 0 && !game.won) {
+                const [x1, y1] = islandCenter(dragFromIsland, step, ox, oy);
+                ctx.save();
+                ctx.strokeStyle = colors.accent;
+                ctx.globalAlpha = 0.5;
+                ctx.lineWidth = 3;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(dragX, dragY);
+                ctx.stroke();
+                ctx.restore();
+            }
+            // Built bridges
+            for (const edge of game.puzzle.edges) {
+                const cnt = game.bridges[edge.id];
+                if (cnt === 0)
+                    continue;
+                const [x1, y1] = islandCenter(edge.a, step, ox, oy);
+                const [x2, y2] = islandCenter(edge.b, step, ox, oy);
+                ctx.strokeStyle = game.won ? '#10b981' : colors.accent;
+                ctx.lineWidth = Math.max(2.6, radius * 0.18);
+                ctx.lineCap = 'round';
+                if (cnt === 1) {
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                }
+                else {
+                    const offset = Math.max(3.2, radius * 0.22);
+                    const nx = edge.dir === 'h' ? 0 : offset;
+                    const ny = edge.dir === 'h' ? offset : 0;
+                    ctx.beginPath();
+                    ctx.moveTo(x1 - nx, y1 - ny);
+                    ctx.lineTo(x2 - nx, y2 - ny);
+                    ctx.moveTo(x1 + nx, y1 + ny);
+                    ctx.lineTo(x2 + nx, y2 + ny);
+                    ctx.stroke();
+                }
+            }
+            // Hint pulse channel
+            if (hintEdge >= 0 && now - hintAt < 6000) {
+                const edge = game.puzzle.edges[hintEdge];
+                const [x1, y1] = islandCenter(edge.a, step, ox, oy);
+                const [x2, y2] = islandCenter(edge.b, step, ox, oy);
+                const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);
+                ctx.save();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 5 + pulse * 3;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            // Islands
+            ctx.font = `700 ${Math.round(radius * 1.05)}px system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (const isl of game.puzzle.islands) {
+                const [ix, iy] = islandCenter(isl.id, step, ox, oy);
+                const state = st.islandState[isl.id];
+                const isDragSrc = dragFromIsland === isl.id;
+                ctx.fillStyle = state === 1
+                    ? (colors.dark ? '#14532d' : '#dcfce7')
+                    : state === 2
+                        ? (colors.dark ? '#7f1d1d' : '#fee2e2')
+                        : colors.surface;
+                ctx.strokeStyle = isDragSrc
+                    ? colors.accent
+                    : state === 1
+                        ? '#16a34a'
+                        : state === 2
+                            ? '#ef4444'
+                            : colors.ink;
+                ctx.lineWidth = isDragSrc ? 3 : 2.2;
+                ctx.beginPath();
+                ctx.arc(ix, iy, radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = state === 2 ? '#ef4444' : state === 1 ? (colors.dark ? '#86efac' : '#15803d') : colors.ink;
+                ctx.fillText(String(isl.req), ix, iy + 1);
+            }
+        },
+        onPointerDown: (x, y, button, altMode, width, height) => {
+            if (game.won)
+                return false;
+            hintEdge = -1;
+            const isl = hitIsland(x, y, width, height);
+            if (isl >= 0) {
+                dragFromIsland = isl;
+                dragX = x;
+                dragY = y;
+                return false;
+            }
+            const ch = hitChannel(x, y, width, height);
+            if (ch < 0)
+                return false;
+            const dir = button === 2 || altMode ? -1 : 1;
+            const res = game.cycleEdge(ch, dir);
+            if (res === 'blocked') {
+                const loc = document.documentElement.lang in puzzlesText
+                    ? document.documentElement.lang : 'en';
+                puzzleShell.setBanner(puzzlesText[loc].bridgesBlocked);
+                tone(180);
+                return false;
+            }
+            return res === 'ok';
+        },
+        onPointerMove: (x, y, _buttons, _altMode, width, height) => {
+            if (dragFromIsland >= 0) {
+                dragX = x;
+                dragY = y;
+                return false;
+            }
+            hoverEdge = hitChannel(x, y, width, height);
+            return false;
+        },
+        onPointerUp: (x, y, button, altMode, width, height) => {
+            if (dragFromIsland < 0)
+                return false;
+            const from = dragFromIsland;
+            dragFromIsland = -1;
+            const to = hitIsland(x, y, width, height);
+            if (to < 0 || to === from)
+                return false;
+            const eid = game.findEdge(from, to);
+            if (eid < 0)
+                return false;
+            const dir = button === 2 || altMode ? -1 : 1;
+            const res = game.cycleEdge(eid, dir);
+            if (res === 'blocked') {
+                const loc = document.documentElement.lang in puzzlesText
+                    ? document.documentElement.lang : 'en';
+                puzzleShell.setBanner(puzzlesText[loc].bridgesBlocked);
+                tone(180);
+                return false;
+            }
+            return res === 'ok';
+        },
+        onPointerLeave: () => {
+            hoverEdge = -1;
+            dragFromIsland = -1;
+        },
+        clearTransient: () => { hoverEdge = -1; dragFromIsland = -1; hintEdge = -1; },
+        getElapsed: () => elapsed,
+        setElapsed: ms => { elapsed = ms; },
+        persist,
+    });
+}
+registerBundle('bridges', () => [bridgesGame()]);
 function minesGame() {
     const key = 'mines.v1';
     const prefsKey = 'mines.prefs.v1';
@@ -7848,6 +13093,7 @@ function minesGame() {
         settings: renderSettings
     };
 }
+registerBundle('mines', () => [minesGame()]);
 function hexcellsGame() {
     const key = 'hexcells.v1';
     const prefsKey = 'hexcells.prefs.v1';
@@ -7865,12 +13111,12 @@ function hexcellsGame() {
     const text = () => hexcellsText[document.documentElement.lang];
     const saved = read(key);
     const savedPrefs = read(prefsKey);
-    let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
     let tapBlack = isObject(savedPrefs) && typeof savedPrefs.tapBlack === 'boolean'
-        ? savedPrefs.tapBlack : swapButtons;
+        ? savedPrefs.tapBlack : (isObject(savedPrefs) && savedPrefs.swapButtons === true);
+    let autoReveal = !isObject(savedPrefs) || savedPrefs.autoReveal !== false;
     let autoDim = !isObject(savedPrefs) || savedPrefs.autoDim !== false;
     let animations = !isObject(savedPrefs) || savedPrefs.animations !== false;
-    const savePrefs = () => save(prefsKey, { swapButtons, tapBlack, autoDim, animations });
+    const savePrefs = () => save(prefsKey, { tapBlack, autoReveal, autoDim, animations });
     const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
     const isDesktopLayout = () => window.matchMedia('(min-width: 861px)').matches;
     const savedObj = isObject(saved) ? saved : null;
@@ -7884,7 +13130,10 @@ function hexcellsGame() {
     let paused = false;
     const overlay = get('#hexOverlay');
     const outcomeEl = get('#hexOutcome');
+    const tooltip = get('#hexTooltip');
+    const paper = get('#hexcells .paper');
     // Interactive highlight, hover & animation state
+    let activeNeighborCell = -1;
     let activeFlowerCell = -1;
     let activeLineId = -1;
     let activeHint = null;
@@ -8108,6 +13357,10 @@ function hexcellsGame() {
         }
         // Highlight sets
         const regionSet = new Set();
+        if (activeNeighborCell >= 0) {
+            for (const nb of game.topo.neighbors[activeNeighborCell])
+                regionSet.add(nb.id);
+        }
         if (activeFlowerCell >= 0) {
             for (const id of game.topo.flowers[activeFlowerCell])
                 regionSet.add(id);
@@ -8122,7 +13375,7 @@ function hexcellsGame() {
         const hintSourceLines = new Set(activeHint?.sourceLines ?? []);
         // Highlight fade-in factor
         let hlAlpha = 1;
-        if (useAnim && (activeFlowerCell >= 0 || activeLineId >= 0) && highlightAnimStart > 0) {
+        if (useAnim && (activeNeighborCell >= 0 || activeFlowerCell >= 0 || activeLineId >= 0) && highlightAnimStart > 0) {
             const dt = now - highlightAnimStart;
             if (dt < 180) {
                 hlAlpha = dt / 180;
@@ -8204,6 +13457,9 @@ function hexcellsGame() {
                 const dt = now - rev.start;
                 if (!useAnim || dt >= 340) {
                     revealAnims.delete(c.id);
+                }
+                else if (dt < 0) {
+                    needsMoreFrames = true;
                 }
                 else {
                     if (dt < 220) {
@@ -8305,6 +13561,15 @@ function hexcellsGame() {
                 ctx.restore();
             }
             // Highlight overlays
+            if (isHovered && state !== 'hidden' && ((state === 'black' && c.neighborClue) || (state === 'blue' && c.flowerClue !== null))) {
+                ctx.save();
+                ctx.globalAlpha = cellAlpha * 0.65;
+                hexPath(0, 0, DRAW_R - 1);
+                ctx.lineWidth = 2.4;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+                ctx.restore();
+            }
             if (regionSet.has(c.id)) {
                 ctx.save();
                 ctx.globalAlpha = cellAlpha * hlAlpha;
@@ -8314,7 +13579,7 @@ function hexcellsGame() {
                 ctx.stroke();
                 ctx.restore();
             }
-            if (activeFlowerCell === c.id) {
+            if (activeFlowerCell === c.id || activeNeighborCell === c.id) {
                 hexPath(0, 0, DRAW_R - 1);
                 ctx.lineWidth = 3;
                 ctx.strokeStyle = '#ffffff';
@@ -8434,6 +13699,78 @@ function hexcellsGame() {
         if (needsMoreFrames)
             scheduleDraw();
     }
+    // ---- Hover Tooltip for Clues ----
+    function hideTooltip() {
+        tooltip.hidden = true;
+    }
+    function clueTooltipText(kind, id) {
+        if (id < 0 || !kind)
+            return '';
+        const h = text();
+        const fill = (tpl, n, found) => tpl.replace(/\{n\}/g, String(n)).replace(/\{found\}/g, String(found));
+        if (kind === 'line') {
+            const line = game.puzzle.lines[id];
+            if (!line)
+                return '';
+            let found = 0;
+            for (const cid of line.cells) {
+                if (game.revealed.has(cid) && game.puzzle.cells[cid].isBlue)
+                    found++;
+            }
+            const tpl = line.kind === 'contiguous' ? h.tipLineContig
+                : line.kind === 'separated' ? h.tipLineSep
+                    : h.tipLinePlain;
+            return fill(tpl, line.count, found);
+        }
+        const cell = game.puzzle.cells[id];
+        if (!cell || !game.revealed.has(id))
+            return '';
+        if (cell.isBlue) {
+            if (cell.flowerClue === null)
+                return '';
+            let found = 0;
+            for (const fid of game.topo.flowers[id]) {
+                if (game.revealed.has(fid) && game.puzzle.cells[fid].isBlue)
+                    found++;
+            }
+            return fill(h.tipFlower, cell.flowerClue, found);
+        }
+        if (!cell.neighborClue)
+            return h.tipNeighborBlank;
+        let found = 0;
+        for (const nb of game.topo.neighbors[id]) {
+            if (game.revealed.has(nb.id) && game.puzzle.cells[nb.id].isBlue)
+                found++;
+        }
+        const tpl = cell.neighborClue.kind === 'contiguous' ? h.tipNeighborContig
+            : cell.neighborClue.kind === 'separated' ? h.tipNeighborSep
+                : h.tipNeighborPlain;
+        return fill(tpl, cell.neighborClue.count, found);
+    }
+    function updateTooltip(clientX, clientY) {
+        if (root.hidden || dialog.open || paused || bothDragging || isMobileUI()) {
+            hideTooltip();
+            return;
+        }
+        const msg = clueTooltipText(hoverKind, hoverId);
+        if (!msg) {
+            hideTooltip();
+            return;
+        }
+        tooltip.textContent = msg;
+        tooltip.hidden = false;
+        const pRect = paper.getBoundingClientRect();
+        const rawX = clientX - pRect.left;
+        const rawY = clientY - pRect.top;
+        const tipW = tooltip.offsetWidth || 220;
+        const tipH = tooltip.offsetHeight || 40;
+        const pad = 12;
+        const clampedX = Math.max(tipW / 2 + pad, Math.min(pRect.width - tipW / 2 - pad, rawX));
+        const placeBelow = rawY - tipH - 18 < 6;
+        tooltip.classList.toggle('below', placeBelow);
+        tooltip.style.left = clampedX.toFixed(1) + 'px';
+        tooltip.style.top = (placeBelow ? rawY + 18 : rawY - 14).toFixed(1) + 'px';
+    }
     // ---- Player Actions ----
     function clearFeedback() {
         activeHint = null;
@@ -8461,8 +13798,17 @@ function hexcellsGame() {
                 }
             }
             else if (cell.isBlue && cell.flowerClue !== null) {
+                activeNeighborCell = -1;
                 activeLineId = -1;
                 activeFlowerCell = activeFlowerCell === id ? -1 : id;
+                highlightAnimStart = performance.now();
+                tone(440);
+                scheduleDraw();
+            }
+            else if (!cell.isBlue && cell.neighborClue) {
+                activeFlowerCell = -1;
+                activeLineId = -1;
+                activeNeighborCell = activeNeighborCell === id ? -1 : id;
                 highlightAnimStart = performance.now();
                 tone(440);
                 scheduleDraw();
@@ -8473,15 +13819,20 @@ function hexcellsGame() {
         const prevWon = game.won;
         const res = game.act(id, asBlack ? 'black' : 'blue');
         if (res === 'ok') {
+            const now = performance.now();
+            const extraOpened = autoReveal ? game.autoRevealSatisfied() : [];
             if (animEnabled()) {
-                const now = performance.now();
                 revealAnims.set(id, { start: now, kind: asBlack ? 'black' : 'blue' });
+                for (let i = 0; i < extraOpened.length; i++) {
+                    revealAnims.set(extraOpened[i], { start: now + (i + 1) * 28, kind: 'black' });
+                }
                 if (!prevWon && game.won) {
                     winAnimStart = now;
                     winOrigin = id;
                 }
             }
             if (game.won) {
+                activeNeighborCell = -1;
                 activeFlowerCell = -1;
                 activeLineId = -1;
                 tone(660);
@@ -8516,6 +13867,7 @@ function hexcellsGame() {
             persist();
         }
         else {
+            activeNeighborCell = -1;
             activeFlowerCell = -1;
             activeLineId = activeLineId === lineId ? -1 : lineId;
             highlightAnimStart = performance.now();
@@ -8565,6 +13917,7 @@ function hexcellsGame() {
     });
     window.addEventListener('mousemove', event => {
         if (bothDragging) {
+            hideTooltip();
             if ((event.buttons & 3) !== 3) {
                 viewport.classList.remove('dragging');
                 return;
@@ -8581,11 +13934,16 @@ function hexcellsGame() {
         if (hit.kind !== hoverKind || hit.id !== hoverId) {
             hoverKind = hit.kind;
             hoverId = hit.id;
-            canvas.style.cursor = hit.id >= 0 ? 'pointer' : 'default';
+            const clickable = hit.kind === 'line' || (hit.kind === 'cell' && (!game.revealed.has(hit.id) ||
+                (game.puzzle.cells[hit.id].isBlue && game.puzzle.cells[hit.id].flowerClue !== null) ||
+                (!game.puzzle.cells[hit.id].isBlue && game.puzzle.cells[hit.id].neighborClue !== null)));
+            canvas.style.cursor = clickable ? 'pointer' : 'default';
             scheduleDraw();
         }
+        updateTooltip(event.clientX, event.clientY);
     });
     canvas.addEventListener('mouseleave', () => {
+        hideTooltip();
         if (hoverId >= 0) {
             hoverKind = '';
             hoverId = -1;
@@ -8626,7 +13984,7 @@ function hexcellsGame() {
                         actOnCell(pressedId, isRight);
                     }
                     else {
-                        const asBlack = isRight ? !swapButtons : modeBlack;
+                        const asBlack = isRight ? !tapBlack : modeBlack;
                         actOnCell(pressedId, asBlack);
                     }
                 }
@@ -8634,6 +13992,12 @@ function hexcellsGame() {
                     actOnLine(pressedId, pressedButton === 2);
                 }
             }
+        }
+        else if (pressedId < 0 && event.target === canvas && (activeNeighborCell >= 0 || activeFlowerCell >= 0 || activeLineId >= 0)) {
+            activeNeighborCell = -1;
+            activeFlowerCell = -1;
+            activeLineId = -1;
+            scheduleDraw();
         }
     });
     // Tap/click fallback for touch screens
@@ -8651,7 +14015,8 @@ function hexcellsGame() {
         else if (hit.kind === 'line') {
             actOnLine(hit.id, false);
         }
-        else if (activeFlowerCell >= 0 || activeLineId >= 0) {
+        else if (activeNeighborCell >= 0 || activeFlowerCell >= 0 || activeLineId >= 0) {
+            activeNeighborCell = -1;
             activeFlowerCell = -1;
             activeLineId = -1;
             scheduleDraw();
@@ -8868,6 +14233,7 @@ function hexcellsGame() {
         if (!d)
             return;
         activeHint = d;
+        activeNeighborCell = -1;
         activeFlowerCell = -1;
         activeLineId = -1;
         focusCell = d.cellId;
@@ -8879,6 +14245,7 @@ function hexcellsGame() {
         closeModal();
         setPaused(false);
         clearFeedback();
+        activeNeighborCell = -1;
         activeFlowerCell = -1;
         activeLineId = -1;
         revealAnims.clear();
@@ -8978,34 +14345,54 @@ function hexcellsGame() {
         function syncTap() {
             blueBtn.setAttribute('aria-pressed', String(!tapBlack));
             blackBtn.setAttribute('aria-pressed', String(tapBlack));
+            tapHelp.textContent = h.tapHelp
+                .replace('{l}', tapBlack ? h.black : h.blue)
+                .replace('{r}', tapBlack ? h.blue : h.black);
         }
         blueBtn.onclick = () => { tapBlack = false; modeBlack = false; savePrefs(); syncTap(); render(); };
         blackBtn.onclick = () => { tapBlack = true; modeBlack = true; savePrefs(); syncTap(); render(); };
-        syncTap();
         group.append(blueBtn, blackBtn);
         const tapHelp = document.createElement('small');
-        tapHelp.textContent = h.tapHelp;
+        syncTap();
         box.append(heading, group, tapHelp);
-        if (!isMobileUI()) {
-            const divider = document.createElement('hr');
-            divider.className = 'settings-divider';
-            const toggle = document.createElement('label');
-            const input = document.createElement('input');
-            input.type = 'checkbox';
-            input.checked = swapButtons;
-            input.onchange = () => {
-                swapButtons = input.checked;
-                tapBlack = swapButtons;
-                modeBlack = swapButtons;
-                savePrefs();
-                syncTap();
-                render();
-            };
-            toggle.append(h.swapButtons, input);
-            const help = document.createElement('small');
-            help.textContent = h.swapHelp;
-            box.append(divider, toggle, help);
-        }
+        const revealDivider = document.createElement('hr');
+        revealDivider.className = 'settings-divider';
+        const revealToggle = document.createElement('label');
+        const revealInput = document.createElement('input');
+        revealInput.type = 'checkbox';
+        revealInput.checked = autoReveal;
+        revealInput.onchange = () => {
+            autoReveal = revealInput.checked;
+            savePrefs();
+            if (autoReveal && !game.won) {
+                const prevWon = game.won;
+                const opened = game.autoRevealSatisfied();
+                if (opened.length > 0) {
+                    const now = performance.now();
+                    if (animEnabled()) {
+                        for (let i = 0; i < opened.length; i++) {
+                            revealAnims.set(opened[i], { start: now + i * 28, kind: 'black' });
+                        }
+                        if (!prevWon && game.won) {
+                            winAnimStart = now;
+                            winOrigin = opened[opened.length - 1];
+                        }
+                    }
+                    if (game.won) {
+                        tone(660);
+                        tone(880, 0.13);
+                    }
+                    else
+                        tone(420);
+                    persist();
+                    render();
+                }
+            }
+        };
+        revealToggle.append(h.autoReveal, revealInput);
+        const revealHelp = document.createElement('small');
+        revealHelp.textContent = h.autoRevealHelp;
+        box.append(revealDivider, revealToggle, revealHelp);
         const dimDivider = document.createElement('hr');
         dimDivider.className = 'settings-divider';
         const dimToggle = document.createElement('label');
@@ -9044,6 +14431,7 @@ function hexcellsGame() {
         closeModal();
         setPaused(false);
         clearFeedback();
+        activeNeighborCell = -1;
         activeFlowerCell = -1;
         activeLineId = -1;
         revealAnims.clear();
@@ -9222,6 +14610,7 @@ function hexcellsGame() {
         },
         leave() {
             entered = false;
+            hideTooltip();
             tick();
             resetMouseState();
             stopPan();
@@ -9257,6 +14646,7 @@ function hexcellsGame() {
         settings: renderSettings,
     };
 }
+registerBundle('hexcells', () => [hexcellsGame()]);
 function nonogramGames() {
     const modeKeys = {
         mono: 'nonogram.mono.v1',
@@ -10493,6 +15883,7 @@ function nonogramGames() {
         settings: renderSettings,
     }));
 }
+registerBundle('nonogram', nonogramGames);
 function sudokuStandings() {
     const storageKey = 'sudoku.records.v1';
     let records = SudokuRecords.restore(read(storageKey));
@@ -11187,11 +16578,5 @@ function sudokuGames() {
         }
     }));
 }
-// The order here is also the order of the cards in the lobby.
-const games = [
-    ...sudokuGames(),
-    minesGame(),
-    hexcellsGame(),
-    ...nonogramGames(),
-];
-launch(games);
+registerBundle('sudoku', sudokuGames);
+launch(createCatalog());

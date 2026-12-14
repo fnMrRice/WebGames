@@ -1311,3 +1311,5 @@ function nonogramGames(): Game[] {
     settings: renderSettings,
   }));
 }
+
+registerBundle('nonogram', nonogramGames);

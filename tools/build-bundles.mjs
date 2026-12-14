@@ -1,0 +1,124 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ts = require('typescript');
+
+const ROOT = process.cwd();
+
+const BUNDLES = [
+  {
+    out: 'dist/core.js',
+    files: [
+      'src/i18n.ts',
+      'src/theme.ts',
+      'src/catalog.ts',
+      'src/shell.ts',
+      'src/main.ts',
+    ],
+  },
+  {
+    out: 'dist/games/sudoku.js',
+    files: [
+      'src/sudoku.ts',
+      'src/bank.ts',
+      'src/jigsaw-bank.ts',
+      'src/techniques.ts',
+      'src/session.ts',
+      'src/records.ts',
+      'src/hints.ts',
+      'src/records-ui.ts',
+      'src/game.ts',
+    ],
+  },
+  {
+    out: 'dist/games/mines.js',
+    files: [
+      'src/mines.ts',
+      'src/mines-i18n.ts',
+      'src/mines-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/hexcells.js',
+    files: [
+      'src/hexcells.ts',
+      'src/hexcells-i18n.ts',
+      'src/hexcells-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/nonogram.js',
+    files: [
+      'src/nonogram.ts',
+      'src/nonogram-bank.ts',
+      'src/nonogram-i18n.ts',
+      'src/nonogram-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/puzzles-kit.js',
+    files: [
+      'src/puzzle-core.ts',
+      'src/puzzles-i18n.ts',
+      'src/puzzle-shell.ts',
+    ],
+  },
+  {
+    out: 'dist/games/lightup.js',
+    files: [
+      'src/lightup.ts',
+      'src/lightup-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/tents.js',
+    files: [
+      'src/tents.ts',
+      'src/tents-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/loopy.js',
+    files: [
+      'src/loopy.ts',
+      'src/loopy-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/bridges.js',
+    files: [
+      'src/bridges.ts',
+      'src/bridges-ui.ts',
+    ],
+  },
+];
+
+const compilerOptions = {
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.None,
+  strict: true,
+  removeComments: false,
+};
+
+for (const bundle of BUNDLES) {
+  const parts = [];
+  for (const rel of bundle.files) {
+    const abs = path.join(ROOT, rel);
+    const source = fs.readFileSync(abs, 'utf8');
+    const result = ts.transpileModule(source, {
+      compilerOptions,
+      fileName: rel,
+      reportDiagnostics: true,
+    });
+    if (result.diagnostics && result.diagnostics.length > 0) {
+      const msg = result.diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n');
+      throw new Error(`Transpile error in ${rel}:\n${msg}`);
+    }
+    parts.push(`// --- ${rel} ---\n${result.outputText}`);
+  }
+  const outPath = path.join(ROOT, bundle.out);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, `"use strict";\n${parts.join('\n')}`, 'utf8');
+}

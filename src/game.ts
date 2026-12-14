@@ -540,3 +540,5 @@ function sudokuGames(): Game[] {
     }
   }));
 }
+
+registerBundle('sudoku', sudokuGames);

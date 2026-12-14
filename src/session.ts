@@ -33,9 +33,6 @@ function seededEntry(seed: string, variant: Variant): Entry {
   }
   return entries[(hash >>> 0) % entries.length]!;
 }
-function isObject(x: unknown): x is Record<string, unknown> {
-  return typeof x === 'object' && x !== null;
-}
 function validMasks(data: unknown): data is number[] {
   return Array.isArray(data) && data.length === 81 && data.every((n: unknown) =>
     typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);

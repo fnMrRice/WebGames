@@ -1,3 +1,7 @@
+function isObject(x: unknown): x is Record<string, unknown> {
+  return typeof x === 'object' && x !== null;
+}
+
 const locales = ['zh-CN', 'zh-TW', 'en', 'ja'] as const;
 type Locale = typeof locales[number];
 type Language = Locale | 'auto';
@@ -61,7 +65,12 @@ const english = {
   boxText: 'In region {g}, only this cell still has {n} as a candidate.',
   trialText: 'Trying {x} here leaves no complete solution. The only remaining candidate is {n}.',
   errorText: 'With {n} here the puzzle has no solution. Clear it before continuing.',
-  storage: 'Progress can only be kept in this tab.'
+  storage: 'Progress can only be kept in this tab.',
+  updateReady: 'A new version is available.',
+  updateNow: 'Refresh',
+  catAll: 'All', catNumbers: 'Numbers', catMines: 'Mines & Clues', catShading: 'Shading & Placement', catLoops: 'Loops & Paths',
+  prevPage: 'Previous', nextPage: 'Next', pageOf: 'Page {p} / {n}',
+  loadingGame: 'Loading game…', loadFailed: 'Failed to load game. Please refresh and try again.'
 };
 type Messages = Record<keyof typeof english, string>;
 const messages: Record<Locale, Messages> = {
@@ -110,7 +119,12 @@ const messages: Record<Locale, Messages> = {
     boxText: '第 {g} 宫只有这一格还保留候选数 {n}。',
     trialText: '依次试填 {x}，继续推演都会导致棋盘无解。排除后只剩下 {n}。',
     errorText: '这里填 {n} 会导致棋盘无解。先擦除这个数字，再继续推理。',
-    storage: '当前只能在本标签页保留进度。'
+    storage: '当前只能在本标签页保留进度。',
+    updateReady: '发现新版本，刷新即可更新。',
+    updateNow: '立即刷新',
+    catAll: '全部', catNumbers: '填数推理', catMines: '扫雷计数', catShading: '涂黑与放置', catLoops: '连线与回路',
+    prevPage: '上一页', nextPage: '下一页', pageOf: '第 {p} / {n} 页',
+    loadingGame: '正在加载游戏…', loadFailed: '游戏加载失败，请刷新重试。'
   },
   'zh-TW': {
     brand: '邏輯遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
@@ -156,7 +170,12 @@ const messages: Record<Locale, Messages> = {
     boxText: '第 {g} 宮只有這一格還保留候選數 {n}。',
     trialText: '嘗試填入 {x}，繼續推演都會導致棋盤無解。排除後只剩下 {n}。',
     errorText: '這裡填 {n} 會導致棋盤無解。先擦除這個數字，再繼續推理。',
-    storage: '目前只能在這個分頁保留進度。'
+    storage: '目前只能在這個分頁保留進度。',
+    updateReady: '發現新版本，重新整理即可更新。',
+    updateNow: '立即重新整理',
+    catAll: '全部', catNumbers: '填數推理', catMines: '掃雷計數', catShading: '塗黑與放置', catLoops: '連線與迴路',
+    prevPage: '上一頁', nextPage: '下一頁', pageOf: '第 {p} / {n} 頁',
+    loadingGame: '正在載入遊戲…', loadFailed: '遊戲載入失敗，請重新整理重試。'
   },
   ja: {
     brand: 'ロジックゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
@@ -202,6 +221,11 @@ const messages: Record<Locale, Messages> = {
     boxText: '第 {g} ブロックで候補に {n} が残るのはここだけです。',
     trialText: '{x} を試すと、どの場合も解が存在しません。残る候補は {n} だけです。',
     errorText: 'ここに {n} を入れると解がなくなります。まずこの数字を消しましょう。',
-    storage: 'このタブでのみ進行状況が保持されます。'
+    storage: 'このタブでのみ進行状況が保持されます。',
+    updateReady: '新しいバージョンがあります。',
+    updateNow: '更新する',
+    catAll: 'すべて', catNumbers: '数字推理', catMines: '地雷・数え', catShading: '塗り・配置', catLoops: '線・ループ',
+    prevPage: '前へ', nextPage: '次へ', pageOf: '{p} / {n} ページ',
+    loadingGame: 'ゲームを読み込み中…', loadFailed: 'ゲームの読み込みに失敗しました。再読み込みしてください。'
   }
 };
