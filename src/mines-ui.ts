@@ -11,12 +11,11 @@ function minesGame(): Game {
   const text = () => mineText[document.documentElement.lang as Locale];
   const saved = read(key);
   const savedPrefs = read(prefsKey);
-  let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
-  let tapFlag = isObject(savedPrefs) && typeof savedPrefs.tapFlag === 'boolean'
-    ? savedPrefs.tapFlag : swapButtons;
+  let tapFlag = isObject(savedPrefs)
+    ? (typeof savedPrefs.tapFlag === 'boolean' ? savedPrefs.tapFlag : savedPrefs.swapButtons === true)
+    : false;
   let animations = !isObject(savedPrefs) || savedPrefs.animations !== false;
-  const savePrefs = () => save(prefsKey, { swapButtons, tapFlag, animations });
-  const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
+  const savePrefs = () => save(prefsKey, { tapFlag, animations });
   const isDesktopLayout = () => window.matchMedia('(min-width: 861px)').matches;
   const defaultTile = 38;
   const defaultMarking = () => tapFlag;
@@ -224,7 +223,7 @@ function minesGame(): Game {
       suppressClickUntil = performance.now() + 120;
       if (tileIndex(event) === pressedTile) {
         showFocus = false;
-        move(pressedTile, pressedButton === 2 ? !swapButtons : marking);
+        move(pressedTile, pressedButton === 2 ? !tapFlag : marking);
       }
     }
   });
@@ -847,26 +846,6 @@ function minesGame(): Game {
     const tapHelp = document.createElement('small');
     tapHelp.textContent = m.tapHelp;
     box.append(heading, group, tapHelp);
-    if (!isMobileUI()) {
-      const divider = document.createElement('hr');
-      divider.className = 'settings-divider';
-      const toggle = document.createElement('label');
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.checked = swapButtons;
-      input.onchange = () => {
-        swapButtons = input.checked;
-        tapFlag = swapButtons;
-        marking = swapButtons;
-        savePrefs();
-        sync();
-        render();
-      };
-      toggle.append(m.swapButtons, input);
-      const help = document.createElement('small');
-      help.textContent = m.swapHelp;
-      box.append(divider, toggle, help);
-    }
     const animDivider = document.createElement('hr');
     animDivider.className = 'settings-divider';
     const animToggle = document.createElement('label');

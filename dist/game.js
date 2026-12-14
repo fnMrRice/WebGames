@@ -5260,9 +5260,8 @@ const mineText = {
         sizes: ['小', '中', '大', '特大', '巨无霸'], size: '棋盘大小', setup: '棋盘与难度', zoom: '放大棋盘', fit: '显示全盘',
         restart: '快速重开', customSize: '自定义大小（5–1000）',
         largeNote: '超过 32×32 的超大棋盘采用极速随机布雷与画布渲染，最高支持 1000×1000。',
-        settings: '扫雷设置', modeTitle: '游戏模式', swapButtons: '交换左右键',
-        swapHelp: '默认左键翻开、右键插旗；开启后改为左键插旗、右键翻开。',
-        tapAction: '点击行为', tapHelp: '设置点击格子时的默认操作，可选择翻开或标记。',
+        settings: '扫雷设置', modeTitle: '游戏模式',
+        tapAction: '点击行为', tapHelp: '选择点击格子的默认操作：选「翻开」时左键翻开、右键插旗；选「插旗」时左键插旗、右键翻开。',
         animations: '动画效果', animHelp: '翻开、插旗、踩雷与通关时播放过渡动画。',
         rating: '棋盘指标', density: '雷密度', mines: '{n} 颗雷',
         benchmark: '3BV 是不用插旗和连开时，理论上翻开所有安全格的最少点击数。每片相连的空白区计 1 次，无法随空白区展开的数字格各计 1 次。首点后显示原始棋盘的数值。',
@@ -5285,9 +5284,8 @@ const mineText = {
         sizes: ['小', '中', '大', '特大', '巨無霸'], size: '棋盤大小', setup: '棋盤與難度', zoom: '放大棋盤', fit: '顯示全盤',
         restart: '快速重開', customSize: '自訂大小（5–1000）',
         largeNote: '超過 32×32 的超大棋盤採用極速隨機布雷與畫布渲染，最高支援 1000×1000。',
-        settings: '踩地雷設定', modeTitle: '遊戲模式', swapButtons: '交換左右鍵',
-        swapHelp: '預設左鍵翻開、右鍵插旗；開啟後改為左鍵插旗、右鍵翻開。',
-        tapAction: '點擊行為', tapHelp: '設定點擊格子時的預設操作，可選擇翻開或標記。',
+        settings: '踩地雷設定', modeTitle: '遊戲模式',
+        tapAction: '點擊行為', tapHelp: '選擇點擊格子的預設操作：選「翻開」時左鍵翻開、右鍵插旗；選「插旗」時左鍵插旗、右鍵翻開。',
         animations: '動畫效果', animHelp: '翻開、插旗、踩雷與通關時播放過渡動畫。',
         rating: '棋盤指標', density: '地雷密度', mines: '{n} 顆地雷',
         benchmark: '3BV 是不用插旗和連開時，理論上翻開所有安全格的最少點擊數。每片相連的空白區計 1 次，無法隨空白區展開的數字格各計 1 次。首格翻開後顯示原始棋盤的數值。',
@@ -5310,9 +5308,8 @@ const mineText = {
         sizes: ['Small', 'Medium', 'Large', 'XL', 'Giant'], size: 'Board size', setup: 'Board & difficulty', zoom: 'Zoom in', fit: 'Fit board',
         restart: 'Quick restart', customSize: 'Custom size (5–1000)',
         largeNote: 'Boards above 32×32 use fast random mine placement and canvas rendering, up to 1000×1000.',
-        settings: 'Minesweeper settings', modeTitle: 'Game mode', swapButtons: 'Swap mouse buttons',
-        swapHelp: 'Default: left-click reveals, right-click flags. When enabled, left-click flags and right-click reveals.',
-        tapAction: 'Click / tap action', tapHelp: 'Choose what clicking or tapping a tile does by default: reveal or flag.',
+        settings: 'Minesweeper settings', modeTitle: 'Game mode',
+        tapAction: 'Click / tap action', tapHelp: 'Choose the default tile action: Reveal uses left-click to reveal and right-click to flag; Flag uses left-click to flag and right-click to reveal.',
         animations: 'Animations', animHelp: 'Play animations when revealing tiles, flagging, hitting a mine, or winning.',
         rating: 'Board stats', density: 'Mine density', mines: '{n} mines',
         benchmark: '3BV is the minimum number of clicks to clear a board without flags or chords. Count each connected opening once, then add each number no opening reveals. The value refers to the original layout and appears after the first move.',
@@ -5335,9 +5332,8 @@ const mineText = {
         sizes: ['小', '中', '大', '特大', '超特大'], size: '盤面サイズ', setup: '盤面と難易度', zoom: '拡大する', fit: '全体を表示',
         restart: 'すぐやり直す', customSize: 'カスタムサイズ（5–1000）',
         largeNote: '32×32 を超える超大型盤面は高速ランダム配置とキャンバス描画を使用します（最大 1000×1000）。',
-        settings: 'マインスイーパー設定', modeTitle: 'ゲームモード', swapButtons: '左右ボタンを入れ替える',
-        swapHelp: '初期設定は左クリックで開き、右クリックで旗を立てます。オンにすると左で旗、右で開きます。',
-        tapAction: 'クリック・タップ操作', tapHelp: 'マスをクリックまたはタップしたときの初期動作を「開く」または「旗」から選びます。',
+        settings: 'マインスイーパー設定', modeTitle: 'ゲームモード',
+        tapAction: 'クリック・タップ操作', tapHelp: 'マスをクリックしたときの初期動作を選びます。「開く」は左で開き右で旗、「旗」は左で旗を立て右で開きます。',
         animations: 'アニメーション', animHelp: 'マスを開く・旗を立てる・地雷を踏む・クリア時にアニメーションを再生します。',
         rating: '盤面の指標', density: '地雷の密度', mines: '地雷 {n} 個',
         benchmark: '3BV は旗や一括開きを使わずに全ての安全なマスを開くための理論上の最少クリック数です。つながった空白の領域を 1 回ずつ数え、自動で開かない数字のマスを加算します。最初の一手の後に元の盤面の値を表示します。',
@@ -6566,12 +6562,11 @@ function minesGame() {
     const text = () => mineText[document.documentElement.lang];
     const saved = read(key);
     const savedPrefs = read(prefsKey);
-    let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
-    let tapFlag = isObject(savedPrefs) && typeof savedPrefs.tapFlag === 'boolean'
-        ? savedPrefs.tapFlag : swapButtons;
+    let tapFlag = isObject(savedPrefs)
+        ? (typeof savedPrefs.tapFlag === 'boolean' ? savedPrefs.tapFlag : savedPrefs.swapButtons === true)
+        : false;
     let animations = !isObject(savedPrefs) || savedPrefs.animations !== false;
-    const savePrefs = () => save(prefsKey, { swapButtons, tapFlag, animations });
-    const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
+    const savePrefs = () => save(prefsKey, { tapFlag, animations });
     const isDesktopLayout = () => window.matchMedia('(min-width: 861px)').matches;
     const defaultTile = 38;
     const defaultMarking = () => tapFlag;
@@ -6802,7 +6797,7 @@ function minesGame() {
             suppressClickUntil = performance.now() + 120;
             if (tileIndex(event) === pressedTile) {
                 showFocus = false;
-                move(pressedTile, pressedButton === 2 ? !swapButtons : marking);
+                move(pressedTile, pressedButton === 2 ? !tapFlag : marking);
             }
         }
     });
@@ -7493,26 +7488,6 @@ function minesGame() {
         const tapHelp = document.createElement('small');
         tapHelp.textContent = m.tapHelp;
         box.append(heading, group, tapHelp);
-        if (!isMobileUI()) {
-            const divider = document.createElement('hr');
-            divider.className = 'settings-divider';
-            const toggle = document.createElement('label');
-            const input = document.createElement('input');
-            input.type = 'checkbox';
-            input.checked = swapButtons;
-            input.onchange = () => {
-                swapButtons = input.checked;
-                tapFlag = swapButtons;
-                marking = swapButtons;
-                savePrefs();
-                sync();
-                render();
-            };
-            toggle.append(m.swapButtons, input);
-            const help = document.createElement('small');
-            help.textContent = m.swapHelp;
-            box.append(divider, toggle, help);
-        }
         const animDivider = document.createElement('hr');
         animDivider.className = 'settings-divider';
         const animToggle = document.createElement('label');
