@@ -53,6 +53,39 @@ var PuzzleCore;
         return min + Math.floor(rng() * (max - min + 1));
     }
     PuzzleCore.randInt = randInt;
+    function generateLatinSquare(n, rng) {
+        const grid = new Array(n * n).fill(0);
+        const rowMask = new Int32Array(n);
+        const colMask = new Int32Array(n);
+        const digits = [];
+        for (let d = 1; d <= n; d++)
+            digits.push(d);
+        function fill(idx) {
+            if (idx === n * n)
+                return true;
+            const r = Math.floor(idx / n);
+            const c = idx % n;
+            const used = rowMask[r] | colMask[c];
+            const order = shuffle(digits.slice(), rng);
+            for (const d of order) {
+                const bit = 1 << d;
+                if (used & bit)
+                    continue;
+                grid[idx] = d;
+                rowMask[r] = rowMask[r] | bit;
+                colMask[c] = colMask[c] | bit;
+                if (fill(idx + 1))
+                    return true;
+                rowMask[r] = rowMask[r] ^ bit;
+                colMask[c] = colMask[c] ^ bit;
+            }
+            grid[idx] = 0;
+            return false;
+        }
+        fill(0);
+        return grid;
+    }
+    PuzzleCore.generateLatinSquare = generateLatinSquare;
     PuzzleCore.DIRS4 = [
         [-1, 0], [1, 0], [0, -1], [0, 1],
     ];
@@ -189,6 +222,58 @@ const puzzlesEnglish = {
     bridgesDisconnected: 'All counts match, but the islands must be connected into one single network.',
     bridgesHintAdd: 'Adjust the highlighted channel to {n} bridge(s).',
     bridgesHintRemove: 'Remove extra bridge(s) on the highlighted channel.',
+    // Towers
+    towersTitle: 'Towers',
+    towersIntro: 'Fill each row and column with tower heights 1–N matching how many towers are visible from each side.',
+    towersRules1: 'Fill every row and column with the numbers 1 to N once each, representing tower heights.',
+    towersRules2: 'Numbers around the edge show how many towers are visible looking from that direction—taller towers block shorter ones behind them.',
+    towersRules3: 'Click a cell and use the keypad or keys 1–N to enter a height. Switch to Notes (N) to mark candidates.',
+    towersModeA: 'Height',
+    towersModeB: 'Notes',
+    towersStat: 'Filled',
+    towersReady: 'Match every skyline view',
+    towersSub: 'Select a cell and enter 1–N, or toggle Notes (N).',
+    towersHintFix: 'Fix the incorrect height in the highlighted cell.',
+    towersHintPlace: 'Enter {n} in the highlighted cell.',
+    // Unequal
+    unequalTitle: 'Unequal',
+    unequalIntro: 'Fill each row and column with 1–N while obeying every inequality sign between adjacent cells.',
+    unequalRules1: 'Fill every row and column with the numbers 1 to N so no number repeats in a row or column.',
+    unequalRules2: 'Inequality symbols (<, >, ∧, ∨) between adjacent squares point toward the smaller number.',
+    unequalRules3: 'Click a cell and enter 1–N using the keypad or keyboard. Toggle Notes (N) to jot down candidates.',
+    unequalModeA: 'Number',
+    unequalModeB: 'Notes',
+    unequalStat: 'Filled',
+    unequalReady: 'Satisfy every inequality',
+    unequalSub: 'Select a cell and enter 1–N, or toggle Notes (N).',
+    unequalHintFix: 'Fix the incorrect number in the highlighted cell.',
+    unequalHintPlace: 'Enter {n} in the highlighted cell.',
+    // Calcudoku
+    calcudokuTitle: 'Calcudoku',
+    calcudokuIntro: 'Fill each row and column with 1–N so every bold cage hits its arithmetic target.',
+    calcudokuRules1: 'Fill every row and column with the numbers 1 to N without repeating in any row or column.',
+    calcudokuRules2: 'Each outlined cage shows a target number and operator (+, −, ×, ÷). Combine the numbers in that cage to match the target.',
+    calcudokuRules3: 'Subtraction and division apply to 2-cell cages in either order (larger minus/divided by smaller).',
+    calcudokuModeA: 'Number',
+    calcudokuModeB: 'Notes',
+    calcudokuStat: 'Filled',
+    calcudokuReady: 'Solve every arithmetic cage',
+    calcudokuSub: 'Select a cell and enter 1–N, or toggle Notes (N).',
+    calcudokuHintFix: 'Fix the incorrect number in the highlighted cell.',
+    calcudokuHintPlace: 'Enter {n} in the highlighted cell.',
+    // Unruly
+    unrulyTitle: 'Unruly',
+    unrulyIntro: 'Color every square black or white with equal counts per row and column and no three in a row.',
+    unrulyRules1: 'Left-click to toggle a dark tile, right-click (or switch mode) to toggle a light tile. Locked tiles with a dot cannot be changed.',
+    unrulyRules2: 'Every row and every column must contain an equal number of dark and light tiles.',
+    unrulyRules3: 'No three consecutive tiles of the same color may appear horizontally or vertically.',
+    unrulyModeA: 'Dark',
+    unrulyModeB: 'Light',
+    unrulyStat: 'Filled',
+    unrulyReady: 'Balance every row and column',
+    unrulySub: 'Left-click places dark; right-click places light.',
+    unrulyHintDark: 'Place a dark tile on the highlighted square.',
+    unrulyHintLight: 'Place a light tile on the highlighted square.',
 };
 const puzzlesText = {
     en: puzzlesEnglish,
@@ -268,6 +353,54 @@ const puzzlesText = {
         bridgesDisconnected: '各岛数字已满足，但所有岛屿还必须连通为一个整体。',
         bridgesHintAdd: '将高亮通道调整为 {n} 座桥。',
         bridgesHintRemove: '减少高亮通道上多余的桥梁。',
+        towersTitle: '摩天大楼',
+        towersIntro: '在每行每列填入 1–N 的楼高，使四周能看到的摩天大楼数量与提示数字一致。',
+        towersRules1: '在每行和每列各填入一次 1 至 N，每个数字代表该位置摩天大楼的高度。',
+        towersRules2: '棋盘四周的数字表示从该方向往里看能看到的楼栋数——高楼会挡住后面所有更矮的楼。',
+        towersRules3: '点选格子后通过下方数字键或键盘 1–N 填数；可切换到「草稿」（快捷键 N）记录候选数。',
+        towersModeA: '填数',
+        towersModeB: '草稿',
+        towersStat: '已填',
+        towersReady: '还原四周天际线视野',
+        towersSub: '点选格子后输入 1–N，或按 N 切换草稿。',
+        towersHintFix: '先修正高亮格子里的错误数字。',
+        towersHintPlace: '在高亮格子里填入 {n}。',
+        unequalTitle: '不等号',
+        unequalIntro: '在每行每列填入不重复的 1–N，并满足相邻格子之间所有的大小不等号。',
+        unequalRules1: '每行和每列都必须恰好填入 1 至 N 各一次，不能重复。',
+        unequalRules2: '相邻格子之间的不等号（<、>、∧、∨）尖端指向较小的数字。',
+        unequalRules3: '点选格子后输入 1–N，可按 N 切换草稿模式标记候选数。',
+        unequalModeA: '填数',
+        unequalModeB: '草稿',
+        unequalStat: '已填',
+        unequalReady: '满足全部大小关系',
+        unequalSub: '点选格子后输入 1–N，或按 N 切换草稿。',
+        unequalHintFix: '先修正高亮格子里的错误数字。',
+        unequalHintPlace: '在高亮格子里填入 {n}。',
+        calcudokuTitle: '算术数独',
+        calcudokuIntro: '在每行每列填入不重复的 1–N，并使每个粗线分区内的数字运算结果等于角标。',
+        calcudokuRules1: '每行和每列都必须恰好填入 1 至 N 各一次，数字不重复。',
+        calcudokuRules2: '每个粗线分区左上角标有目标值和运算符（+、−、×、÷），分区内所有数字按该运算组合必须等于目标值。',
+        calcudokuRules3: '减法与除法仅出现在两格分区中，按大数减/除小数计算，不限位置顺序。',
+        calcudokuModeA: '填数',
+        calcudokuModeB: '草稿',
+        calcudokuStat: '已填',
+        calcudokuReady: '解开所有算术分区',
+        calcudokuSub: '点选格子后输入 1–N，或按 N 切换草稿。',
+        calcudokuHintFix: '先修正高亮格子里的错误数字。',
+        calcudokuHintPlace: '在高亮格子里填入 {n}。',
+        unrulyTitle: '01 填数',
+        unrulyIntro: '在棋盘中填入深浅双色，使每行每列数量相等且任意方向不出现连续三格同色。',
+        unrulyRules1: '左键放置/清除深色格，右键（或切换模式）放置/清除浅色格；带圆点的开局格不可更改。',
+        unrulyRules2: '每一行和每一列中，深色格与浅色格的数量必须完全相等。',
+        unrulyRules3: '横向和纵向均不能出现连续三个相同颜色的格子。',
+        unrulyModeA: '深色',
+        unrulyModeB: '浅色',
+        unrulyStat: '已填',
+        unrulyReady: '平衡每行每色且禁止三连',
+        unrulySub: '左键填深色，右键填浅色。',
+        unrulyHintDark: '将高亮格子填为深色。',
+        unrulyHintLight: '将高亮格子填为浅色。',
     },
     'zh-TW': {
         category: '邏輯推理',
@@ -345,6 +478,54 @@ const puzzlesText = {
         bridgesDisconnected: '各島數字已滿足，但所有島嶼仍須連通為一體。',
         bridgesHintAdd: '將高亮通道調整為 {n} 座橋。',
         bridgesHintRemove: '減少高亮通道上多餘的橋樑。',
+        towersTitle: '摩天大樓',
+        towersIntro: '在每列每行填入 1–N 的樓高，使四周能看到的摩天大樓數量與提示數字一致。',
+        towersRules1: '每橫列與每直行各填入一次 1 至 N，數字代表該位置大樓的高度。',
+        towersRules2: '棋盤四周的數字代表從該方向往裡看可見的樓棟數——高樓會遮住後方較矮的樓。',
+        towersRules3: '點選格子後透過下方數字鍵或鍵盤 1–N 填數；可切換至「草稿」（快捷鍵 N）標記候選數。',
+        towersModeA: '填數',
+        towersModeB: '草稿',
+        towersStat: '已填',
+        towersReady: '還原四周天際線視野',
+        towersSub: '點選格子後輸入 1–N，或按 N 切換草稿。',
+        towersHintFix: '先修正高亮格子中的錯誤數字。',
+        towersHintPlace: '在高亮格子中填入 {n}。',
+        unequalTitle: '不等號',
+        unequalIntro: '在每列每行填入不重複的 1–N，並滿足相鄰格子間所有的大小不等號。',
+        unequalRules1: '每橫列與每直行都必須恰好填入 1 至 N 各一次。',
+        unequalRules2: '相鄰格子之間的不等號（<、>、∧、∨）尖端指向較小的數字。',
+        unequalRules3: '點選格子後輸入 1–N，可按 N 切換草稿模式標記候選數。',
+        unequalModeA: '填數',
+        unequalModeB: '草稿',
+        unequalStat: '已填',
+        unequalReady: '滿足全部大小關係',
+        unequalSub: '點選格子後輸入 1–N，或按 N 切換草稿。',
+        unequalHintFix: '先修正高亮格子中的錯誤數字。',
+        unequalHintPlace: '在高亮格子中填入 {n}。',
+        calcudokuTitle: '算術數獨',
+        calcudokuIntro: '在每列每行填入不重複的 1–N，並使每個粗線分區內的數字運算結果等於角標。',
+        calcudokuRules1: '每橫列與每直行都必須恰好填入 1 至 N 各一次。',
+        calcudokuRules2: '每個粗線分區左上角標有目標值與運算符（+、−、×、÷），分區內數字組合需等於目標值。',
+        calcudokuRules3: '減法與除法僅出現在兩格分區中，以大數減/除小數計算，不限順序。',
+        calcudokuModeA: '填數',
+        calcudokuModeB: '草稿',
+        calcudokuStat: '已填',
+        calcudokuReady: '解開所有算術分區',
+        calcudokuSub: '點選格子後輸入 1–N，或按 N 切換草稿。',
+        calcudokuHintFix: '先修正高亮格子中的錯誤數字。',
+        calcudokuHintPlace: '在高亮格子中填入 {n}。',
+        unrulyTitle: '01 填數',
+        unrulyIntro: '在棋盤中填入深淺雙色，使每列每行數量相等且任意方向不可連續三格同色。',
+        unrulyRules1: '左鍵放置/清除深色格，右鍵（或切換模式）放置/清除淺色格；帶圓點的初始格不可更動。',
+        unrulyRules2: '每一橫列與直行中，深色格與淺色格數量必須相等。',
+        unrulyRules3: '橫向與縱向皆不可出現連續三個相同顏色的格子。',
+        unrulyModeA: '深色',
+        unrulyModeB: '淺色',
+        unrulyStat: '已填',
+        unrulyReady: '平衡每列每色且禁止三連',
+        unrulySub: '左鍵填深色，右鍵填淺色。',
+        unrulyHintDark: '將高亮格子填為深色。',
+        unrulyHintLight: '將高亮格子填為淺色。',
     },
     ja: {
         category: 'ロジックパズル',
@@ -422,6 +603,54 @@ const puzzlesText = {
         bridgesDisconnected: '数字は合っていますが、すべての島が1つにつながっていません。',
         bridgesHintAdd: 'ハイライトされた区間の橋を {n} 本に調整しましょう。',
         bridgesHintRemove: 'ハイライトされた区間の余分な橋を外しましょう。',
+        towersTitle: 'ビルディング',
+        towersIntro: '各行・各列に 1–N の高さを入れ、外周の数字と同じ棟数が見えるように配置しましょう。',
+        towersRules1: '各行・各列に 1 から N までの数字（ビルの高さ）を重複なく入れます。',
+        towersRules2: '外周の数字はその方向から見たときに見えるビルの棟数を示します。高いビルの後ろの低いビルは隠れます。',
+        towersRules3: 'マスを選択してキーパッドまたは 1–N キーで入力。メモ（N）で候補を書き込めます。',
+        towersModeA: '入力',
+        towersModeB: 'メモ',
+        towersStat: '入力済',
+        towersReady: '全方向の視界を合わせよう',
+        towersSub: 'マスを選んで 1–N を入力、N でメモ切替。',
+        towersHintFix: 'ハイライトされたマスの誤った数字を修正しましょう。',
+        towersHintPlace: 'ハイライトされたマスに {n} を入れましょう。',
+        unequalTitle: '不等号パズル',
+        unequalIntro: '各行・各列に 1–N を入れ、隣り合うマス間のすべての不等号を満たしましょう。',
+        unequalRules1: '各行・各列に 1 から N までの数字を重複なく入れます。',
+        unequalRules2: '隣り合うマス間の不等号（<, >, ∧, ∨）は小さい数字の方を指します。',
+        unequalRules3: 'マスを選択して 1–N を入力。メモ（N）で候補を書き込めます。',
+        unequalModeA: '入力',
+        unequalModeB: 'メモ',
+        unequalStat: '入力済',
+        unequalReady: 'すべての不等号を満たそう',
+        unequalSub: 'マスを選んで 1–N を入力、N でメモ切替。',
+        unequalHintFix: 'ハイライトされたマスの誤った数字を修正しましょう。',
+        unequalHintPlace: 'ハイライトされたマスに {n} を入れましょう。',
+        calcudokuTitle: '計算数独',
+        calcudokuIntro: '各行・各列に 1–N を入れ、太線ブロックごとの計算結果を目標値に合わせましょう。',
+        calcudokuRules1: '各行・各列に 1 から N までの数字を重複なく入れます。',
+        calcudokuRules2: '太線ブロック左上の目標値と演算記号（+, −, ×, ÷）に合うように数字を入れます。',
+        calcudokuRules3: '引き算と割り算は2マスブロックのみで、大きい数から小さい数を引いた（割った）結果となります。',
+        calcudokuModeA: '入力',
+        calcudokuModeB: 'メモ',
+        calcudokuStat: '入力済',
+        calcudokuReady: 'すべての計算ブロックを解こう',
+        calcudokuSub: 'マスを選んで 1–N を入力、N でメモ切替。',
+        calcudokuHintFix: 'ハイライトされたマスの誤った数字を修正しましょう。',
+        calcudokuHintPlace: 'ハイライトされたマスに {n} を入れましょう。',
+        unrulyTitle: '01 パズル',
+        unrulyIntro: '各行・各列で濃淡の数が等しく、同じ色が3つ連続しないように盤面を埋めましょう。',
+        unrulyRules1: '左クリックで濃色、右クリック（またはモード切替）で淡色を配置。点付きのマスは固定です。',
+        unrulyRules2: 'すべての行と列で、濃色と淡色のマス数がちょうど同じになる必要があります。',
+        unrulyRules3: '縦横いずれの方向にも同じ色が3マス以上連続してはいけません。',
+        unrulyModeA: '濃色',
+        unrulyModeB: '淡色',
+        unrulyStat: '入力済',
+        unrulyReady: '各行列を均等に・3連続禁止',
+        unrulySub: '左クリックで濃色、右クリックで淡色。',
+        unrulyHintDark: 'ハイライトされたマスに濃色を置きましょう。',
+        unrulyHintLight: 'ハイライトされたマスに淡色を置きましょう。',
     },
 };
 
@@ -545,6 +774,25 @@ const puzzleShell = (() => {
         btnB.textContent = modeB;
         btnA.setAttribute('aria-pressed', String(!altMode));
         btnB.setAttribute('aria-pressed', String(altMode));
+        const padEl = get('#pzNumpad');
+        const maxDigit = active.numberPad ? active.numberPad() : 0;
+        padEl.hidden = maxDigit <= 0;
+        if (maxDigit > 0) {
+            padEl.replaceChildren();
+            for (let d = 1; d <= maxDigit; d++) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = String(d);
+                b.onclick = () => triggerDigit(d);
+                padEl.append(b);
+            }
+            const erase = document.createElement('button');
+            erase.type = 'button';
+            erase.className = 'pz-erase';
+            erase.textContent = '✕';
+            erase.onclick = () => triggerDigit(0);
+            padEl.append(erase);
+        }
         get('#pzNew span').textContent = m.newGame;
         get('#pzFloatNew span').textContent = m.newGame;
         const overlay = get('#pzOverlay');
@@ -633,6 +881,26 @@ const puzzleShell = (() => {
         };
         form.append(diffRow, seedRow, startBtn);
         content.append(form);
+    }
+    function triggerDigit(digit) {
+        if (!active || paused || !active.onDigit)
+            return;
+        const wasWon = active.getInfo(tx()).won;
+        bannerText = null;
+        if (active.onDigit(digit, altMode)) {
+            active.persist();
+            const nowWon = active.getInfo(tx()).won;
+            if (nowWon && !wasWon) {
+                tone(523, 0);
+                tone(659, 0.08);
+                tone(784, 0.16);
+                tone(1047, 0.25);
+            }
+            else {
+                tone(digit === 0 ? 300 : altMode ? 360 : 500);
+            }
+            renderUI();
+        }
     }
     function pointerCoords(ev) {
         const rect = canvas().getBoundingClientRect();
@@ -812,6 +1080,41 @@ const puzzleShell = (() => {
             else if (k === ' ') {
                 ev.preventDefault();
                 button('pzPause').click();
+            }
+            else if (k >= '1' && k <= '9' && active.numberPad && Number(k) <= active.numberPad()) {
+                ev.preventDefault();
+                triggerDigit(Number(k));
+            }
+            else if ((k === 'backspace' || k === 'delete' || k === '0') && active.onDigit) {
+                ev.preventDefault();
+                triggerDigit(0);
+            }
+            else if (k === 'n' && active.numberPad && active.numberPad() > 0) {
+                ev.preventDefault();
+                altMode = !altMode;
+                renderUI();
+            }
+            else if (active.onArrow) {
+                if (k === 'arrowup') {
+                    ev.preventDefault();
+                    if (active.onArrow(-1, 0))
+                        drawNow();
+                }
+                else if (k === 'arrowdown') {
+                    ev.preventDefault();
+                    if (active.onArrow(1, 0))
+                        drawNow();
+                }
+                else if (k === 'arrowleft') {
+                    ev.preventDefault();
+                    if (active.onArrow(0, -1))
+                        drawNow();
+                }
+                else if (k === 'arrowright') {
+                    ev.preventDefault();
+                    if (active.onArrow(0, 1))
+                        drawNow();
+                }
             }
         });
         window.addEventListener('resize', () => {

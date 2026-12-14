@@ -30,6 +30,9 @@ interface PuzzleController {
   onPointerMove?(x: number, y: number, buttons: number, altMode: boolean, width: number, height: number): boolean;
   onPointerUp?(x: number, y: number, button: number, altMode: boolean, width: number, height: number): boolean;
   onPointerLeave?(): void;
+  numberPad?(): number;
+  onDigit?(digit: number, altMode: boolean): boolean;
+  onArrow?(dr: number, dc: number): boolean;
   clearTransient?(): void;
   getElapsed(): number;
   setElapsed(ms: number): void;
@@ -176,6 +179,26 @@ const puzzleShell = (() => {
     btnA.setAttribute('aria-pressed', String(!altMode));
     btnB.setAttribute('aria-pressed', String(altMode));
 
+    const padEl = get('#pzNumpad');
+    const maxDigit = active.numberPad ? active.numberPad() : 0;
+    padEl.hidden = maxDigit <= 0;
+    if (maxDigit > 0) {
+      padEl.replaceChildren();
+      for (let d = 1; d <= maxDigit; d++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = String(d);
+        b.onclick = () => triggerDigit(d);
+        padEl.append(b);
+      }
+      const erase = document.createElement('button');
+      erase.type = 'button';
+      erase.className = 'pz-erase';
+      erase.textContent = '✕';
+      erase.onclick = () => triggerDigit(0);
+      padEl.append(erase);
+    }
+
     get('#pzNew span').textContent = m.newGame;
     get('#pzFloatNew span').textContent = m.newGame;
 
@@ -273,6 +296,25 @@ const puzzleShell = (() => {
 
     form.append(diffRow, seedRow, startBtn);
     content.append(form);
+  }
+
+  function triggerDigit(digit: number) {
+    if (!active || paused || !active.onDigit) return;
+    const wasWon = active.getInfo(tx()).won;
+    bannerText = null;
+    if (active.onDigit(digit, altMode)) {
+      active.persist();
+      const nowWon = active.getInfo(tx()).won;
+      if (nowWon && !wasWon) {
+        tone(523, 0);
+        tone(659, 0.08);
+        tone(784, 0.16);
+        tone(1047, 0.25);
+      } else {
+        tone(digit === 0 ? 300 : altMode ? 360 : 500);
+      }
+      renderUI();
+    }
   }
 
   function pointerCoords(ev: PointerEvent): [number, number] {
@@ -441,6 +483,21 @@ const puzzleShell = (() => {
       } else if (k === ' ') {
         ev.preventDefault();
         button('pzPause').click();
+      } else if (k >= '1' && k <= '9' && active.numberPad && Number(k) <= active.numberPad()) {
+        ev.preventDefault();
+        triggerDigit(Number(k));
+      } else if ((k === 'backspace' || k === 'delete' || k === '0') && active.onDigit) {
+        ev.preventDefault();
+        triggerDigit(0);
+      } else if (k === 'n' && active.numberPad && active.numberPad() > 0) {
+        ev.preventDefault();
+        altMode = !altMode;
+        renderUI();
+      } else if (active.onArrow) {
+        if (k === 'arrowup') { ev.preventDefault(); if (active.onArrow(-1, 0)) drawNow(); }
+        else if (k === 'arrowdown') { ev.preventDefault(); if (active.onArrow(1, 0)) drawNow(); }
+        else if (k === 'arrowleft') { ev.preventDefault(); if (active.onArrow(0, -1)) drawNow(); }
+        else if (k === 'arrowright') { ev.preventDefault(); if (active.onArrow(0, 1)) drawNow(); }
       }
     });
 

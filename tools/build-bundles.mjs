@@ -93,6 +93,34 @@ const BUNDLES = [
       'src/bridges-ui.ts',
     ],
   },
+  {
+    out: 'dist/games/towers.js',
+    files: [
+      'src/towers.ts',
+      'src/towers-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/unequal.js',
+    files: [
+      'src/unequal.ts',
+      'src/unequal-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/calcudoku.js',
+    files: [
+      'src/calcudoku.ts',
+      'src/calcudoku-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/unruly.js',
+    files: [
+      'src/unruly.ts',
+      'src/unruly-ui.ts',
+    ],
+  },
 ];
 
 const compilerOptions = {

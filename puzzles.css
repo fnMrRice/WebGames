@@ -85,6 +85,16 @@ body.cover #pzBoard { visibility:hidden }
 .pz-actions button[aria-pressed=true] {
   color:var(--accent); background:var(--wash); box-shadow:inset 0 0 0 2px var(--accent);
 }
+.pz-numpad {
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(36px, 1fr)); gap:6px;
+}
+.pz-numpad[hidden] { display:none }
+.pz-numpad button {
+  height:40px; border-radius:10px; background:var(--key); color:var(--ink);
+  font:700 16px system-ui, sans-serif;
+}
+.pz-numpad button:hover { background:var(--wash); color:var(--accent) }
+.pz-numpad button.pz-erase { color:var(--muted) }
 #pzNew { height:44px; border-radius:12px; gap:8px; font-weight:600 }
 #pzNew svg { width:18px; height:18px }
 

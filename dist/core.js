@@ -782,6 +782,101 @@ function createCatalog() {
         <text x="92" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">2</text>
       `),
         },
+        {
+            id: 'towers',
+            view: 'puzzleView',
+            category: 'numbers',
+            bundle: 'towers',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/towers.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '摩天大楼', 'zh-TW': '摩天大樓', en: 'Towers', ja: 'ビルディング' },
+            resumable: puzzleResumable('puzzle.towers.v1', 'values'),
+            preview: () => catalogSvgPreview(`
+        <g font-size="11" font-weight="700" text-anchor="middle" fill="var(--muted)" font-family="system-ui,sans-serif">
+          <text x="40" y="18">2</text><text x="60" y="18">1</text><text x="80" y="18">3</text>
+          <text x="18" y="44">2</text><text x="18" y="64">3</text><text x="18" y="84">1</text>
+          <text x="102" y="44">2</text><text x="102" y="84">2</text>
+        </g>
+        <rect x="28" y="26" width="64" height="64" rx="5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/>
+        <path d="M49.3 26v64M70.7 26v64M28 47.3h64M28 68.7h64" stroke="var(--line)" stroke-width="1.2"/>
+        <g font-size="15" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="38.7" y="42">2</text><text x="60" y="42" fill="var(--accent)">3</text><text x="81.3" y="42">1</text>
+          <text x="38.7" y="63">1</text><text x="60" y="63">2</text><text x="81.3" y="63">3</text>
+          <text x="38.7" y="85">3</text><text x="60" y="85">1</text><text x="81.3" y="85">2</text>
+        </g>
+      `),
+        },
+        {
+            id: 'unequal',
+            view: 'puzzleView',
+            category: 'numbers',
+            bundle: 'unequal',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/unequal.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '不等号', 'zh-TW': '不等號', en: 'Unequal', ja: '不等号パズル' },
+            resumable: puzzleResumable('puzzle.unequal.v1', 'values'),
+            preview: () => catalogSvgPreview(`
+        <g fill="var(--surface)" stroke="var(--line)" stroke-width="1.8">
+          <rect x="12" y="12" width="26" height="26" rx="5"/><rect x="47" y="12" width="26" height="26" rx="5"/><rect x="82" y="12" width="26" height="26" rx="5"/>
+          <rect x="12" y="47" width="26" height="26" rx="5"/><rect x="47" y="47" width="26" height="26" rx="5"/><rect x="82" y="47" width="26" height="26" rx="5"/>
+          <rect x="12" y="82" width="26" height="26" rx="5"/><rect x="47" y="82" width="26" height="26" rx="5"/><rect x="82" y="82" width="26" height="26" rx="5"/>
+        </g>
+        <g fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M40 21l4 4-4 4"/><path d="M79 21l-4 4 4 4"/><path d="M21 41l4 4 4-4"/><path d="M56 79l4-4 4 4"/>
+        </g>
+        <g font-size="14" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="25" y="30">3</text><text x="60" y="30" fill="var(--accent)">1</text><text x="95" y="30">2</text>
+          <text x="60" y="65">3</text><text x="95" y="100">1</text>
+        </g>
+      `),
+        },
+        {
+            id: 'calcudoku',
+            view: 'puzzleView',
+            category: 'numbers',
+            bundle: 'calcudoku',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/calcudoku.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '算术数独', 'zh-TW': '算術數獨', en: 'Calcudoku', ja: '計算数独' },
+            resumable: puzzleResumable('puzzle.calcudoku.v1', 'values'),
+            preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="80" height="40" fill="var(--wash)" opacity="0.5"/>
+        <rect x="80" y="0" width="40" height="80" fill="var(--match)" opacity="0.45"/>
+        <rect x="0" y="40" width="40" height="80" fill="var(--match)" opacity="0.45"/>
+        <rect x="40" y="80" width="80" height="40" fill="var(--wash)" opacity="0.5"/>
+        <path d="M40 0v120M80 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1"/>
+        <path d="M80 0v80H40V40H0 M40 40v80 M40 80h80" fill="none" stroke="var(--ink)" stroke-width="2.8"/>
+        <g font-size="11" font-weight="700" fill="var(--accent)" font-family="system-ui,sans-serif">
+          <text x="6" y="14">5+</text><text x="86" y="14">6×</text><text x="6" y="54">1−</text><text x="46" y="54">2</text><text x="46" y="94">3+</text>
+        </g>
+        <g font-size="17" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="20" y="32">2</text><text x="60" y="32">3</text><text x="100" y="32">1</text>
+          <text x="60" y="72">2</text>
+        </g>
+      `),
+        },
+        {
+            id: 'unruly',
+            view: 'puzzleView',
+            category: 'numbers',
+            bundle: 'unruly',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/unruly.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '01 填数', 'zh-TW': '01 填數', en: 'Unruly', ja: '01 パズル' },
+            resumable: puzzleResumable('puzzle.unruly.v1', 'tiles'),
+            preview: () => catalogSvgPreview(`
+        <rect x="4" y="4" width="26" height="26" rx="5" fill="#25323d"/><rect x="34" y="4" width="26" height="26" rx="5" fill="#f3efe4" stroke="var(--line)"/>
+        <rect x="64" y="4" width="26" height="26" rx="5" fill="#25323d"/><rect x="94" y="4" width="22" height="26" rx="5" fill="#f3efe4" stroke="var(--line)"/>
+        <rect x="4" y="34" width="26" height="26" rx="5" fill="#f3efe4" stroke="var(--line)"/><rect x="34" y="34" width="26" height="26" rx="5" fill="#25323d"/>
+        <rect x="64" y="34" width="26" height="26" rx="5" fill="#f3efe4" stroke="var(--line)"/><rect x="94" y="34" width="22" height="26" rx="5" fill="#25323d"/>
+        <rect x="4" y="64" width="26" height="26" rx="5" fill="#25323d"/><rect x="34" y="64" width="26" height="26" rx="5" fill="#25323d"/>
+        <rect x="64" y="64" width="26" height="26" rx="5" fill="#f3efe4" stroke="var(--line)"/><rect x="94" y="64" width="22" height="26" rx="5" fill="#f3efe4" stroke="var(--line)"/>
+        <rect x="4" y="94" width="26" height="22" rx="5" fill="#f3efe4" stroke="var(--line)"/><rect x="34" y="94" width="26" height="22" rx="5" fill="#f3efe4" stroke="var(--line)"/>
+        <rect x="64" y="94" width="26" height="22" rx="5" fill="#25323d"/><rect x="94" y="94" width="22" height="22" rx="5" fill="#25323d"/>
+        <circle cx="17" cy="17" r="3" fill="rgba(255,255,255,0.65)"/><circle cx="47" cy="47" r="3" fill="rgba(255,255,255,0.65)"/>
+        <circle cx="77" cy="47" r="3" fill="rgba(37,50,61,0.5)"/>
+      `),
+        },
     ];
 }
 

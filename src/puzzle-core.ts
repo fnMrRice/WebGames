@@ -51,6 +51,37 @@ namespace PuzzleCore {
     return min + Math.floor(rng() * (max - min + 1));
   }
 
+  export function generateLatinSquare(n: number, rng: () => number): number[] {
+    const grid = new Array<number>(n * n).fill(0);
+    const rowMask = new Int32Array(n);
+    const colMask = new Int32Array(n);
+    const digits: number[] = [];
+    for (let d = 1; d <= n; d++) digits.push(d);
+
+    function fill(idx: number): boolean {
+      if (idx === n * n) return true;
+      const r = Math.floor(idx / n);
+      const c = idx % n;
+      const used = rowMask[r]! | colMask[c]!;
+      const order = shuffle(digits.slice(), rng);
+      for (const d of order) {
+        const bit = 1 << d;
+        if (used & bit) continue;
+        grid[idx] = d;
+        rowMask[r] = rowMask[r]! | bit;
+        colMask[c] = colMask[c]! | bit;
+        if (fill(idx + 1)) return true;
+        rowMask[r] = rowMask[r]! ^ bit;
+        colMask[c] = colMask[c]! ^ bit;
+      }
+      grid[idx] = 0;
+      return false;
+    }
+
+    fill(0);
+    return grid;
+  }
+
   export const DIRS4: readonly (readonly [number, number])[] = [
     [-1, 0], [1, 0], [0, -1], [0, 1],
   ];
