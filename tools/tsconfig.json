@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["node"], "moduleResolution": "node", "outFile": "../.cache/build-bank.cjs" },
+  "files": ["../src/sudoku.ts", "build-bank.ts"]
+}

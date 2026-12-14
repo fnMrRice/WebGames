@@ -4,11 +4,13 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "check": "tsc -p tsconfig.json --noEmit",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit",
+    "bank": "tsc -p tools && node .cache/build-bank.cjs",
     "test": "npm run build && node --test tests/*.test.cjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "hodoku-core-js": "1.4.0",
     "sudoku": "0.0.4",
     "typescript": "5.9.3"
   }
