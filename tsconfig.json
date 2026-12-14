@@ -16,7 +16,7 @@
     "noEmitOnError": true
   },
   "files": [
-    "src/sudoku.ts", "src/bank.ts", "src/jigsaw-bank.ts", "src/session.ts",
+    "src/sudoku.ts", "src/bank.ts", "src/jigsaw-bank.ts", "src/techniques.ts", "src/session.ts",
     "src/mines.ts", "src/i18n.ts", "src/mines-i18n.ts",
     "src/landscape.ts", "src/shell.ts",
     "src/mines-ui.ts", "src/game.ts",

@@ -16,7 +16,6 @@ interface Skyscraper {
   roofs: [number, number];
   targets: number[];
 }
-type Deduction = Hint | Skyscraper;
 
 function adjacentCells(i: number): number[] {
   const neighbors: number[] = [];
@@ -154,32 +153,33 @@ function createSudoku(regions?: string) {
     return null;
   }
 
-  // Keep the original placement-only solver for reproducible bank ratings.
-  function hint(grid: Grid, solution: readonly Digit[], selected: number): Hint | null;
-  function hint(grid: Grid, solution: readonly Digit[], selected: number, excluded: readonly number[]): Deduction | null;
-  function hint(grid: Grid, solution: readonly Digit[], selected: number, excluded?: readonly number[]): Deduction | null {
+  function placements(grid: Grid, solution: readonly Digit[], selected: number, possible: readonly Digit[][]): Hint[] {
     const order = [selected, ...indices.filter(i => i !== selected)];
     const error = order.find(i => grid[i] && grid[i] !== solution[i]);
-    if (error !== undefined) return { i: error, n: grid[error] as Digit, type: 'error' };
-    const empty = order.filter(i => !grid[i]);
-    if (!empty.length) return null;
-    const possible = grid.map((_, i) => bits[candidateMask(grid, i) & ~(excluded?.[i] ?? 0)]!);
-    for (const i of empty) {
-      if (possible[i]!.length === 1) return { i, n: possible[i]![0]!, type: 'single' };
+    if (error !== undefined) return [{ i: error, n: grid[error] as Digit, type: 'error' }];
+    const found = new Map<Hint['type'],Hint>();
+    for (const i of order) {
+      if (possible[i]!.length === 1) {
+        found.set('single', { i, n: possible[i]![0]!, type: 'single' });
+        break;
+      }
     }
-    for (const i of empty) {
+    for (const i of order) {
       for (const n of possible[i]!) {
         for (const g of groups[i]!) {
-          if (units[g]!.every(j => j === i || !possible[j]!.includes(n))) {
-            return { i, n, type: g < 9 ? 'row' : g < 18 ? 'col' : 'box', group: g % 9 + 1 };
+          const type = g < 9 ? 'row' : g < 18 ? 'col' : 'box';
+          if (!found.has(type) && units[g]!.every(j => j === i || !possible[j]!.includes(n))) {
+            found.set(type, { i, n, type, group: g % 9 + 1 });
           }
         }
       }
     }
-    if (excluded) {
-      const pattern = skyscraper(possible);
-      if (pattern) return pattern;
-    }
+    return [...found.values()];
+  }
+
+  function trialHint(grid: Grid, solution: readonly Digit[], selected: number, possible: readonly Digit[][]): Hint | null {
+    const empty = [selected, ...indices.filter(i => i !== selected)].filter(i => !grid[i]);
+    if (!empty.length) return null;
     // When singles run out, prove which candidate can lead to a full grid.
     const i = empty.sort((a, b) => possible[a]!.length - possible[b]!.length)[0]!;
     const rejected = possible[i]!.filter(n => {
@@ -190,7 +190,13 @@ function createSudoku(regions?: string) {
     return { i, type: 'trial', n: solution[i]!, rejected };
   }
 
-  return { shuffle, search, hint, candidates, candidateMask, peers, row, col, box, digits, bits };
+  // Preserve the placement-only model used for the original bank ratings.
+  function hint(grid: Grid, solution: readonly Digit[], selected: number): Hint | null {
+    const possible = indices.map(i => candidates(grid,i));
+    return placements(grid,solution,selected,possible)[0] ?? trialHint(grid,solution,selected,possible);
+  }
+
+  return { shuffle, search, hint, placements, trialHint, units, skyscraper, candidates, candidateMask, peers, row, col, box, digits, bits };
 }
 
 const Sudoku = createSudoku();

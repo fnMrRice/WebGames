@@ -125,19 +125,34 @@ class Session {
     return this.rules.candidateMask(this.step.values, i) & ~(this.step.excluded?.[i] ?? 0);
   }
 
-  nextHint(): Deduction | null {
-    return this.rules.hint(this.step.values, this.solution, this.step.selected, this.step.excluded ?? []);
+  hints(alternatives = true): Deduction[] {
+    const { values, selected } = this.step;
+    const masks = values.map((_,i) => this.candidateMask(i));
+    const possible = masks.map(mask => this.rules.bits[mask]!);
+    const basic = this.rules.placements(values, this.solution, selected, possible);
+    if (basic[0]?.type === 'error' || (!alternatives && basic.length)) return basic;
+    const hints = [...basic, ...findEliminations(this.rules, masks)];
+    if (hints.length) return hints;
+    const trial = this.rules.trialHint(values, this.solution, selected, possible);
+    return trial ? [trial] : [];
   }
 
-  applyElimination(pattern: Skyscraper) {
-    const bit = 1 << pattern.n;
-    if (!pattern.targets.length || pattern.targets.some(i =>
-      this.solution[i] === pattern.n || !(this.candidateMask(i) & bit))) return false;
+  nextHint(): Deduction | null {
+    return this.hints(false)[0] ?? null;
+  }
+
+  applyElimination(pattern: Elimination) {
+    const changes = new Map<number, number>();
+    for (const {i,n} of pattern.removals) {
+      if (this.solution[i] === n || !(this.candidateMask(i) & (1 << n))) return false;
+      changes.set(i, (changes.get(i) ?? 0) | (1 << n));
+    }
+    if (!changes.size) return false;
     this.remember();
     const excluded = this.step.excluded?.slice() ?? Array<number>(81).fill(0);
-    for (const i of pattern.targets) {
-      excluded[i]! |= bit;
-      this.step.notes[i] = (this.step.notes[i] || this.candidateMask(i)) & ~bit;
+    for (const [i,mask] of changes) {
+      excluded[i]! |= mask;
+      this.step.notes[i] = (this.step.notes[i] || this.candidateMask(i)) & ~mask;
     }
     this.step.excluded = excluded;
     return true;
