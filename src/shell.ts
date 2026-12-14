@@ -23,16 +23,17 @@ let theme: Theme = isObject(prefs) ? themes.find(x => x === prefs.theme) ?? 'for
 let sound = !isObject(prefs) || prefs.sound !== false;
 let t = messages.en;
 let audio: AudioContext | undefined;
-function tone(frequency: number) {
+function tone(frequency: number, delay = 0) {
   if (!sound || !window.AudioContext) return;
   audio ??= new AudioContext();
+  const start = audio.currentTime + delay;
   const osc = audio.createOscillator(), volume = audio.createGain();
   osc.frequency.value = frequency;
-  volume.gain.setValueAtTime(.045, audio.currentTime);
-  volume.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .24);
+  volume.gain.setValueAtTime(.045, start);
+  volume.gain.exponentialRampToValueAtTime(.0001, start + .24);
   osc.connect(volume).connect(audio.destination);
-  osc.start();
-  osc.stop(audio.currentTime + .25);
+  osc.start(start);
+  osc.stop(start + .25);
 }
 
 function label(id: string, value: string) {
@@ -40,6 +41,31 @@ function label(id: string, value: string) {
   el.title = value;
   el.setAttribute('aria-label', value);
 }
+function renderSound() {
+  get('#audio use').setAttribute('href', sound ? '#volume' : '#mute');
+  button('audio').classList.toggle('muted', !sound);
+  label('audio', (sound ? t.soundOff : t.soundOn) + ' (M)');
+}
+function toggleSound() {
+  sound = !sound;
+  if (!sound) {
+    // Closing the context silences both active and scheduled notes.
+    void audio?.close();
+    audio = undefined;
+  } else tone(660);
+  save('settings', { theme, language, sound });
+  renderSound();
+}
+button('audio').onclick = toggleSound;
+document.addEventListener('keydown', event => {
+  if (event.key.toLowerCase() !== 'm' || event.repeat || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+  if (event.target instanceof HTMLElement &&
+      (event.target.isContentEditable || event.target.matches('input, textarea, select'))) return;
+  event.preventDefault();
+  toggleSound();
+});
+
 const dialog = get<HTMLDialogElement>('dialog');
 const content = get('#content');
 function closeModal() {
@@ -129,10 +155,9 @@ function launch(games: readonly Game[]) {
     document.title = current ? current.title() + ' · ' + t.brand : t.brand;
     get('#brand').textContent = current?.title() ?? t.brand;
     get('#language span').textContent = languages[locale];
-    get('#audio use').setAttribute('href', sound ? '#volume' : '#mute');
+    renderSound();
     label('language', t.language);
     label('theme', t.theme);
-    label('audio', sound ? t.soundOff : t.soundOn);
     label('close', t.close);
     label('home', t.home);
     label('help', t.help);
@@ -160,7 +185,6 @@ function launch(games: readonly Game[]) {
     clearTimeout(resizeId);
     resizeId = window.setTimeout(draw, 100);
   });
-  button('audio').onclick = () => { sound = !sound; tone(660); preferences(); };
   button('language').onclick = () => {
     modal(t.language);
     for (const lang of ['auto', ...locales] as const) {

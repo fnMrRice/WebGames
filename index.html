@@ -25,6 +25,7 @@
     <symbol id="pen" viewBox="0 0 24 24"><path d="m3 21 1-5L17 3q1-1 2 0l2 2q1 1 0 2L8 20zm11-15 4 4M13 21h8"/></symbol>
     <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 17c0-3-4-4-4-8a7 7 0 1 1 14 0c0 4-4 5-4 8ZM10 21h4m-2-4v-6m-2-2 2 2 2-2"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1.8 7"/></symbol>
     <symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
     <symbol id="pennant" viewBox="0 0 24 24">
@@ -53,7 +54,7 @@
     </a>
     <nav>
       <a id="home" href="#" hidden><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3Z"/></svg></a>
-      <button id="audio"><svg><use href="#volume"/></svg></button>
+      <button id="audio" aria-keyshortcuts="M"><svg><use href="#volume"/></svg></button>
       <button id="help" hidden><svg><use href="#question"/></svg></button>
       <button id="theme"><svg><use href="#palette"/></svg></button>
       <button id="language"><svg><use href="#globe"/></svg><span></span><svg class="down"><use href="#chevron"/></svg></button>
@@ -86,7 +87,10 @@
         <strong></strong><p></p>
         <div class="row"><span></span><button id="apply"></button></div>
       </aside>
-      <button class="primary" id="newGame"><svg><use href="#plus"/></svg><span></span></button>
+      <div class="sudoku-actions">
+        <button id="reset"><svg><use href="#restart"/></svg><span></span></button>
+        <button class="primary" id="newGame"><svg><use href="#plus"/></svg><span></span></button>
+      </div>
     </section>
   </main>
   <main id="mines" hidden>

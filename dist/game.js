@@ -677,6 +677,9 @@ class Session {
         return { id: this.entry[0], seed: this.seed, step, history, elapsed, started, pencil };
     }
     get won() { return this.solution.every((n, i) => n === this.step.values[i]); }
+    reset() {
+        return new Session(this.entry, this.seed);
+    }
     input(n, applyHint = false) {
         const { selected: i, values, notes } = this.step;
         if (this.clues[i] || this.won)
@@ -953,6 +956,7 @@ const english = {
     ratings: 'Puzzle ratings', time: 'Time',
     seed: 'Seed', currentSeed: 'Current seed', shuffle: 'Shuffle',
     seedHelp: 'Enter a seed to match its puzzle and difficulty.',
+    reset: 'Reset', restart: 'Reset puzzle', resetHelp: 'Keep this puzzle and its seed. Clear all entries, notes, time and undo history?',
     undo: 'Undo', erase: 'Erase', notes: 'Notes', hint: 'Hint', newGame: 'New game',
     pause: 'Pause', paused: 'Game paused', resume: 'Resume', close: 'Close', cancel: 'Cancel',
     start: 'Start game', confirm: 'Starting a new puzzle will replace your current progress.',
@@ -982,6 +986,7 @@ const messages = {
         ratings: '题目难度评分', time: '用时',
         seed: '种子 Seed', currentSeed: '当前种子', shuffle: '换一组',
         seedHelp: '输入相同种子可复现同一题，难度会自动匹配。',
+        reset: '重置', restart: '重置本题', resetHelp: '保留题目和种子，清空已填数字、草稿、计时和撤回记录。确定重置吗？',
         undo: '撤回', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新游戏',
         pause: '暂停', paused: '游戏已暂停', resume: '继续游戏', close: '关闭', cancel: '取消',
         start: '开始游戏', confirm: '开始新游戏将替换当前进度。',
@@ -1009,6 +1014,7 @@ const messages = {
         ratings: '題目難度評分', time: '用時',
         seed: '種子 Seed', currentSeed: '目前種子', shuffle: '換一組',
         seedHelp: '輸入相同種子可重現同一題，難度會自動配對。',
+        reset: '重設', restart: '重設本題', resetHelp: '保留題目和種子，清除已填數字、草稿、計時和復原記錄。確定重設嗎？',
         undo: '復原', erase: '擦除', notes: '草稿', hint: '提示', newGame: '新遊戲',
         pause: '暫停', paused: '遊戲已暫停', resume: '繼續遊戲', close: '關閉', cancel: '取消',
         start: '開始遊戲', confirm: '開始新遊戲將取代目前的進度。',
@@ -1036,6 +1042,7 @@ const messages = {
         ratings: '問題の難易度評価', time: '時間',
         seed: 'シード', currentSeed: '現在のシード', shuffle: '入れ替え',
         seedHelp: '同じシードを入力すると同じ問題と難易度になります。',
+        reset: 'リセット', restart: '問題をリセット', resetHelp: '問題とシードを残し、入力した数字、メモ、時間、操作履歴を消去しますか？',
         undo: '戻す', erase: '消す', notes: 'メモ', hint: 'ヒント', newGame: '新しいゲーム',
         pause: '一時停止', paused: '一時停止中', resume: '再開', close: '閉じる', cancel: 'キャンセル',
         start: '開始する', confirm: '新しいゲームを始めると、現在の進行状況は失われます。',
@@ -1321,23 +1328,52 @@ let theme = isObject(prefs) ? themes.find(x => x === prefs.theme) ?? 'forest' : 
 let sound = !isObject(prefs) || prefs.sound !== false;
 let t = messages.en;
 let audio;
-function tone(frequency) {
+function tone(frequency, delay = 0) {
     if (!sound || !window.AudioContext)
         return;
     audio ??= new AudioContext();
+    const start = audio.currentTime + delay;
     const osc = audio.createOscillator(), volume = audio.createGain();
     osc.frequency.value = frequency;
-    volume.gain.setValueAtTime(.045, audio.currentTime);
-    volume.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .24);
+    volume.gain.setValueAtTime(.045, start);
+    volume.gain.exponentialRampToValueAtTime(.0001, start + .24);
     osc.connect(volume).connect(audio.destination);
-    osc.start();
-    osc.stop(audio.currentTime + .25);
+    osc.start(start);
+    osc.stop(start + .25);
 }
 function label(id, value) {
     const el = get('#' + id);
     el.title = value;
     el.setAttribute('aria-label', value);
 }
+function renderSound() {
+    get('#audio use').setAttribute('href', sound ? '#volume' : '#mute');
+    button('audio').classList.toggle('muted', !sound);
+    label('audio', (sound ? t.soundOff : t.soundOn) + ' (M)');
+}
+function toggleSound() {
+    sound = !sound;
+    if (!sound) {
+        // Closing the context silences both active and scheduled notes.
+        void audio?.close();
+        audio = undefined;
+    }
+    else
+        tone(660);
+    save('settings', { theme, language, sound });
+    renderSound();
+}
+button('audio').onclick = toggleSound;
+document.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 'm' || event.repeat || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented)
+        return;
+    if (event.target instanceof HTMLElement &&
+        (event.target.isContentEditable || event.target.matches('input, textarea, select')))
+        return;
+    event.preventDefault();
+    toggleSound();
+});
 const dialog = get('dialog');
 const content = get('#content');
 function closeModal() {
@@ -1418,10 +1454,9 @@ function launch(games) {
         document.title = current ? current.title() + ' · ' + t.brand : t.brand;
         get('#brand').textContent = current?.title() ?? t.brand;
         get('#language span').textContent = languages[locale];
-        get('#audio use').setAttribute('href', sound ? '#volume' : '#mute');
+        renderSound();
         label('language', t.language);
         label('theme', t.theme);
-        label('audio', sound ? t.soundOff : t.soundOn);
         label('close', t.close);
         label('home', t.home);
         label('help', t.help);
@@ -1452,7 +1487,6 @@ function launch(games) {
         clearTimeout(resizeId);
         resizeId = window.setTimeout(draw, 100);
     });
-    button('audio').onclick = () => { sound = !sound; tone(660); preferences(); };
     button('language').onclick = () => {
         modal(t.language);
         for (const lang of ['auto', ...locales]) {
@@ -1532,7 +1566,7 @@ function minesGame() {
             tone(135);
         else if (game.won) {
             tone(660);
-            window.setTimeout(() => tone(880), 130);
+            tone(880, .13);
         }
         else if (game.open.size !== before)
             tone(520);
@@ -1749,7 +1783,7 @@ function sudokuGame() {
         render();
         persist();
         if (game.won) {
-            window.setTimeout(() => tone(840), 130);
+            tone(840, .13);
             modal(t.won);
             paragraph(t.time + '  ' + clockText() + ' · ' + t[levels[level()]]);
             paragraph(ratingText());
@@ -1777,7 +1811,7 @@ function sudokuGame() {
         get('#se').textContent = game.entry[1].toFixed(1);
         get('#hd').textContent = String(game.entry[2]);
         get('#rp').textContent = game.entry[3].toFixed(2);
-        for (const id of ['notes', 'undo', 'erase', 'hint', 'newGame'])
+        for (const id of ['notes', 'undo', 'erase', 'hint', 'newGame', 'reset'])
             get('#' + id + ' span').textContent = t[id];
         for (const [i, cell] of cells.entries()) {
             const n = values[i];
@@ -1834,6 +1868,14 @@ function sudokuGame() {
         code.textContent = game.seed;
         row.append(t.currentSeed, code);
         content.append(row);
+    }
+    function startPuzzle(next) {
+        game = next;
+        suggestion = null;
+        last = performance.now();
+        closeModal();
+        render();
+        persist();
     }
     function chooseGame() {
         modal(t.newGame);
@@ -1908,19 +1950,21 @@ function sudokuGame() {
         };
         if (game.history.length && !game.won)
             paragraph(t.confirm);
-        const start = action(t.start, () => {
-            game = next;
-            suggestion = null;
-            closeModal();
-            render();
-            persist();
-        });
+        const start = action(t.start, () => startPuzzle(next));
         field.onkeydown = e => {
             if (e.key === 'Enter' && !e.isComposing)
                 start.click();
         };
     }
     button('newGame').onclick = button('difficulty').onclick = chooseGame;
+    button('reset').onclick = () => {
+        modal(t.restart);
+        showSeed();
+        paragraph(t.resetHelp);
+        action(t.restart, () => startPuzzle(game.reset()));
+        const cancel = action(t.cancel, closeModal);
+        cancel.className = 'cancel-reset';
+    };
     button('ratings').onclick = () => {
         modal(t.ratings);
         showSeed();

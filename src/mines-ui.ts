@@ -44,7 +44,7 @@ function minesGame(): Game {
     if (flag) game.flag(i);
     else game.reveal(i);
     if (game.hit >= 0) tone(135);
-    else if (game.won) { tone(660); window.setTimeout(() => tone(880), 130); }
+    else if (game.won) { tone(660); tone(880, .13); }
     else if (game.open.size !== before) tone(520);
     else if (game.flags.size !== flags) tone(360);
     render();

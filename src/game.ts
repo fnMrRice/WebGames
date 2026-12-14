@@ -65,7 +65,7 @@ function sudokuGame(): Game {
     render();
     persist();
     if (game.won) {
-      window.setTimeout(() => tone(840), 130);
+      tone(840, .13);
       modal(t.won);
       paragraph(t.time + '  ' + clockText() + ' · ' + t[levels[level()]]);
       paragraph(ratingText());
@@ -95,7 +95,7 @@ function sudokuGame(): Game {
     get('#se').textContent = game.entry[1].toFixed(1);
     get('#hd').textContent = String(game.entry[2]);
     get('#rp').textContent = game.entry[3].toFixed(2);
-    for (const id of ['notes','undo','erase','hint','newGame'] as const) get('#'+id+' span').textContent = t[id];
+    for (const id of ['notes','undo','erase','hint','newGame','reset'] as const) get('#'+id+' span').textContent = t[id];
     for (const [i, cell] of cells.entries()) {
       const n = values[i];
       const fixed = game.clues[i];
@@ -147,6 +147,14 @@ function sudokuGame(): Game {
     code.textContent = game.seed;
     row.append(t.currentSeed, code);
     content.append(row);
+  }
+  function startPuzzle(next: Session) {
+    game = next;
+    suggestion = null;
+    last = performance.now();
+    closeModal();
+    render();
+    persist();
   }
   function chooseGame() {
     modal(t.newGame);
@@ -218,18 +226,20 @@ function sudokuGame(): Game {
       selectPuzzle(entered ?? candidates[difficultyOf(next.entry)]!, true);
     };
     if (game.history.length && !game.won) paragraph(t.confirm);
-    const start = action(t.start, () => {
-      game = next;
-      suggestion = null;
-      closeModal();
-      render();
-      persist();
-    });
+    const start = action(t.start, () => startPuzzle(next));
     field.onkeydown = e => {
       if (e.key === 'Enter' && !e.isComposing) start.click();
     };
   }
   button('newGame').onclick = button('difficulty').onclick = chooseGame;
+  button('reset').onclick = () => {
+    modal(t.restart);
+    showSeed();
+    paragraph(t.resetHelp);
+    action(t.restart, () => startPuzzle(game.reset()));
+    const cancel = action(t.cancel, closeModal);
+    cancel.className = 'cancel-reset';
+  };
   button('ratings').onclick = () => {
     modal(t.ratings);
     showSeed();
