@@ -5670,7 +5670,7 @@ const nonogramText = {
         dragLockHelp: '按住拖动时自动锁定到同一行或同一列，防止涂偏。',
         helpRules: '每行左侧和每列顶部的数字，按顺序表示该行或该列中每段连续色块的长度。',
         helpColor: '单色模式下，相邻两段之间至少有 1 个空格；多色模式下，相同颜色的两段之间至少有 1 个空格，不同颜色的色块可以直接紧挨在一起。',
-        helpControls: '左键点击或拖拽填色，再次点击同色格擦除；右键或切换到「标叉」标记空白格。支持键盘方向键移动、空格/回车涂色、X 标叉、数字键 1-5 切换颜色、Z 撤销。',
+        helpControls: '左键点击或拖拽填色，再次点击同色格擦除；右键或切换到「标叉」标记空白格。滚轮或双指捏合缩放画布，鼠标左右键同时按住或双指拖动可平移。支持方向键移动、空格/回车涂色、X 标叉、数字键 1-5 切换颜色、Z 撤销。',
         colorN: '颜色 {n}',
         filled: '已填色',
         crossed: '已标叉',
@@ -5718,7 +5718,7 @@ const nonogramText = {
         dragLockHelp: '按住拖動時自動鎖定到同一行或同一列，避免塗偏。',
         helpRules: '每行左側和每列頂部的數字，按順序表示該行或該列中每段連續色塊的長度。',
         helpColor: '單色模式下，相鄰兩段之間至少有 1 個空格；多色模式下，相同顏色的兩段之間至少有 1 個空格，不同顏色的色塊可以直接緊挨在一起。',
-        helpControls: '左鍵點擊或拖曳填色，再次點擊同色格擦除；右鍵或切換到「標叉」標記空白格。支援方向鍵移動、空白/Enter 塗色、X 標叉、數字鍵 1-5 切換顏色、Z 復原。',
+        helpControls: '左鍵點擊或拖曳填色，再次點擊同色格擦除；右鍵或切換到「標叉」標記空白格。滾輪或雙指縮放畫布，滑鼠左右鍵同時按住或雙指拖動可平移。支援方向鍵移動、空白/Enter 塗色、X 標叉、數字鍵 1-5 切換顏色、Z 復原。',
         colorN: '顏色 {n}',
         filled: '已填色',
         crossed: '已標叉',
@@ -5766,7 +5766,7 @@ const nonogramText = {
         dragLockHelp: 'Keep drag strokes aligned to a single row or column to prevent accidental slips.',
         helpRules: 'Numbers along each row and column list the lengths of consecutive filled blocks in order.',
         helpColor: 'In Monochrome mode, consecutive groups have at least one blank cell between them. In Color mode, same-color groups need at least one gap, while different colors may touch directly.',
-        helpControls: 'Left-click or drag to fill (click again to erase). Right-click or switch to Cross to mark empty cells. Use arrow keys to move, Space/Enter to fill, X to cross, 1–5 to pick colors, and Z to undo.',
+        helpControls: 'Left-click or drag to fill (click again to erase). Right-click or switch to Cross to mark empty cells. Scroll or pinch to zoom; hold both left and right mouse buttons (or use two fingers) to pan. Use arrow keys, Space/Enter, X, 1–5, and Z.',
         colorN: 'Color {n}',
         filled: 'Filled',
         crossed: 'Crossed',
@@ -5814,7 +5814,7 @@ const nonogramText = {
         dragLockHelp: 'ドラッグ操作を同じ行または同じ列にロックしてズレを防ぎます。',
         helpRules: '行の左と列の上にある数字は、その列に並ぶ塗りつぶしマスの連続数を順番に表しています。',
         helpColor: 'モノクロでは数字と数字の間に 1 マス以上の空白が必要です。カラーでは同じ色同士は 1 マス以上空け、違う色同士は隙間なく並べられます。',
-        helpControls: '左クリック・ドラッグで塗りつぶし（同色クリックで消去）、右クリックまたは「×印」で空白マーク。矢印キーで移動、Space/Enter で塗る、X で×、1〜5 で色変更、Z で元に戻す。',
+        helpControls: '左クリック・ドラッグで塗りつぶし（同色クリックで消去）、右クリックまたは「×印」で空白マーク。ホイールやピンチ操作で拡大縮小、左右同時押しドラッグや2本指ドラッグで盤面を移動できます。矢印キー・Space/Enter・X・1〜5・Z にも対応。',
         colorN: '色 {n}',
         filled: '塗り済み',
         crossed: '×印',
@@ -9313,13 +9313,34 @@ function nonogramGames() {
     let hintUntil = 0;
     // Canvas layout metrics in CSS pixels
     let layout = {
-        size: 400,
+        cssW: 400,
+        cssH: 400,
         clueW: 96,
         clueH: 96,
         gridX: 96,
         gridY: 96,
         cell: 30,
+        totalW: 246,
+        totalH: 246,
     };
+    // Viewport zoom & pan state
+    const MIN_ZOOM = 1;
+    const MAX_ZOOM = 3;
+    let zoom = 1;
+    let panX = 0;
+    let panY = 0;
+    // Mouse chord (left + right button) pan state
+    let mousePanning = false;
+    let chordCooldown = false;
+    let panLastX = 0;
+    let panLastY = 0;
+    // Mobile two-finger pinch zoom & pan state
+    const activeTouches = new Map();
+    let pinchActive = false;
+    let pinchCooldown = false;
+    let pinchDist = 0;
+    let pinchMidX = 0;
+    let pinchMidY = 0;
     // Drag painting state
     let dragging = false;
     let dragPointerId = -1;
@@ -9329,6 +9350,17 @@ function nonogramGames() {
     let dragAxis = 'none';
     let dragEdits = new Map();
     let dragOriginCells = [];
+    function resetViewport() {
+        zoom = 1;
+        panX = 0;
+        panY = 0;
+        mousePanning = false;
+        chordCooldown = false;
+        pinchActive = false;
+        pinchCooldown = false;
+        activeTouches.clear();
+        canvas.classList.remove('panning');
+    }
     const slot = () => slots[currentMode];
     function contrastInk(hex) {
         const clean = hex.replace('#', '');
@@ -9352,6 +9384,7 @@ function nonogramGames() {
         focusRow = focusCol = 0;
         hoverRow = hoverCol = -1;
         hintCell = -1;
+        resetViewport();
         persist();
         render();
     }
@@ -9405,12 +9438,12 @@ function nonogramGames() {
             line: v('--line', dark ? '#3a4642' : '#bdc9c4'),
         };
     }
-    function computeLayout(cssSize) {
+    function computeLayout(cssW, cssH) {
         const n = game.width;
         const maxRowClues = Math.max(1, ...game.rowClues.map(c => c.length));
         const maxColClues = Math.max(1, ...game.colClues.map(c => c.length));
         const pad = 4;
-        const usable = Math.max(120, cssSize - pad * 2);
+        const usable = Math.max(120, Math.min(cssW, cssH) - pad * 2);
         // Cap per-cell size so small/medium boards stay compact and crisp (comparable to Minesweeper's 38px tiles)
         const maxCell = n <= 5 ? 44 : n <= 10 ? 34 : 28;
         const clueScale = 0.66;
@@ -9424,31 +9457,70 @@ function nonogramGames() {
         const gridH = cell * n;
         const totalW = clueW + gridW;
         const totalH = clueH + gridH;
-        const offsetX = Math.floor((cssSize - totalW) / 2);
-        const offsetY = Math.floor((cssSize - totalH) / 2);
+        const offsetX = Math.floor((cssW - totalW) / 2);
+        const offsetY = Math.floor((cssH - totalH) / 2);
         layout = {
-            size: cssSize,
+            cssW,
+            cssH,
             clueW,
             clueH,
             gridX: offsetX + clueW,
             gridY: offsetY + clueH,
             cell,
+            totalW,
+            totalH,
         };
+    }
+    function clampPan() {
+        if (zoom <= MIN_ZOOM + 0.001) {
+            zoom = MIN_ZOOM;
+            panX = 0;
+            panY = 0;
+            return;
+        }
+        const scaledW = layout.totalW * zoom;
+        const scaledH = layout.totalH * zoom;
+        const maxX = Math.max(Math.abs(layout.cssW - scaledW) * 0.45, (scaledW - layout.cssW) / 2 + 48);
+        const maxY = Math.max(Math.abs(layout.cssH - scaledH) * 0.45, (scaledH - layout.cssH) / 2 + 48);
+        panX = Math.max(-maxX, Math.min(maxX, panX));
+        panY = Math.max(-maxY, Math.min(maxY, panY));
+    }
+    function screenToBoard(screenX, screenY) {
+        const cx = layout.cssW / 2;
+        const cy = layout.cssH / 2;
+        return {
+            x: (screenX - cx - panX) / zoom + cx,
+            y: (screenY - cy - panY) / zoom + cy,
+        };
+    }
+    function zoomAt(nextZoom, screenX, screenY) {
+        const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+        const pt = screenToBoard(screenX, screenY);
+        const cx = layout.cssW / 2;
+        const cy = layout.cssH / 2;
+        zoom = clamped;
+        panX = screenX - cx - (pt.x - cx) * zoom;
+        panY = screenY - cy - (pt.y - cy) * zoom;
+        clampPan();
+        drawCanvas();
     }
     function drawCanvas() {
         if (root.hidden)
             return;
         const rect = board.getBoundingClientRect();
-        const cssSize = Math.floor(Math.min(rect.width, rect.height));
-        if (cssSize < 40)
+        const cssW = Math.floor(rect.width);
+        const cssH = Math.floor(rect.height);
+        if (cssW < 40 || cssH < 40)
             return;
         const dpr = window.devicePixelRatio || 1;
-        const px = Math.round(cssSize * dpr);
-        if (canvas.width !== px || canvas.height !== px) {
-            canvas.width = px;
-            canvas.height = px;
+        const pxW = Math.round(cssW * dpr);
+        const pxH = Math.round(cssH * dpr);
+        if (canvas.width !== pxW || canvas.height !== pxH) {
+            canvas.width = pxW;
+            canvas.height = pxH;
         }
-        computeLayout(cssSize);
+        computeLayout(cssW, cssH);
+        clampPan();
         const { clueW, clueH, gridX, gridY, cell } = layout;
         const n = game.width;
         const gridW = cell * n;
@@ -9462,7 +9534,13 @@ function nonogramGames() {
         const activeC = !game.won ? (hoverCol >= 0 ? hoverCol : (keyboardFocus ? focusCol : -1)) : -1;
         ctx.save();
         ctx.scale(dpr, dpr);
-        ctx.clearRect(0, 0, cssSize, cssSize);
+        ctx.clearRect(0, 0, cssW, cssH);
+        // Apply viewport zoom & pan centered on canvas
+        if (zoom !== 1 || panX !== 0 || panY !== 0) {
+            ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
+            ctx.scale(zoom, zoom);
+            ctx.translate(-cssW / 2, -cssH / 2);
+        }
         // Outer rounded board backdrop
         ctx.save();
         roundRectPath(leftX, topY, clueW + gridW, clueH + gridH, 10);
@@ -9714,13 +9792,22 @@ function nonogramGames() {
     // ---------------------------------------------------------------------------
     function hitTest(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
-        const x = clientX - rect.left;
-        const y = clientY - rect.top;
-        const c = Math.floor((x - layout.gridX) / layout.cell);
-        const r = Math.floor((y - layout.gridY) / layout.cell);
+        const pt = screenToBoard(clientX - rect.left, clientY - rect.top);
+        const c = Math.floor((pt.x - layout.gridX) / layout.cell);
+        const r = Math.floor((pt.y - layout.gridY) / layout.cell);
         if (r < 0 || r >= game.height || c < 0 || c >= game.width)
             return null;
         return { r, c };
+    }
+    function cancelDrag() {
+        if (!dragging)
+            return;
+        dragging = false;
+        dragPointerId = -1;
+        for (let i = 0; i < dragOriginCells.length; i++)
+            game.cells[i] = dragOriginCells[i];
+        dragEdits.clear();
+        drawCanvas();
     }
     function paintCellDuringDrag(r, c) {
         if (dragLock && dragAxis === 'none' && (r !== dragStartR || c !== dragStartC)) {
@@ -9761,9 +9848,61 @@ function nonogramGames() {
         }
         render();
     }
+    function readPinchMetrics() {
+        const pts = [...activeTouches.values()];
+        const a = pts[0];
+        const b = pts[1];
+        return {
+            dist: Math.hypot(b.x - a.x, b.y - a.y),
+            midX: (a.x + b.x) / 2,
+            midY: (a.y + b.y) / 2,
+        };
+    }
+    // Wheel zoom (desktop & trackpad pinch)
+    canvas.addEventListener('wheel', e => {
+        if (dialog.open)
+            return;
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0016));
+        zoomAt(zoom * factor, e.clientX - rect.left, e.clientY - rect.top);
+    }, { passive: false });
     canvas.oncontextmenu = e => e.preventDefault();
     canvas.onpointerdown = e => {
-        if (game.won || dialog.open)
+        if (dialog.open)
+            return;
+        // Mobile touch tracking for 2-finger pinch zoom & pan
+        if (e.pointerType === 'touch') {
+            activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            canvas.setPointerCapture?.(e.pointerId);
+            if (activeTouches.size >= 2) {
+                cancelDrag();
+                pinchActive = true;
+                pinchCooldown = true;
+                const m = readPinchMetrics();
+                pinchDist = m.dist;
+                pinchMidX = m.midX;
+                pinchMidY = m.midY;
+                return;
+            }
+            if (pinchCooldown)
+                return;
+        }
+        // Desktop mouse: left + right buttons pressed simultaneously => pan mode
+        if (e.pointerType === 'mouse' && (e.buttons & 3) === 3) {
+            e.preventDefault();
+            cancelDrag();
+            mousePanning = true;
+            chordCooldown = true;
+            panLastX = e.clientX;
+            panLastY = e.clientY;
+            canvas.classList.add('panning');
+            canvas.setPointerCapture?.(e.pointerId);
+            return;
+        }
+        if (e.pointerType === 'mouse' && chordCooldown)
+            return;
+        if (game.won)
             return;
         if (e.button !== 0 && e.button !== 2)
             return;
@@ -9795,6 +9934,60 @@ function nonogramGames() {
         paintCellDuringDrag(hit.r, hit.c);
     };
     canvas.onpointermove = e => {
+        // Handle active two-finger pinch zoom & pan
+        if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+            activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (pinchActive && activeTouches.size >= 2) {
+                const m = readPinchMetrics();
+                const rect = canvas.getBoundingClientRect();
+                panX += m.midX - pinchMidX;
+                panY += m.midY - pinchMidY;
+                if (pinchDist > 8 && m.dist > 8) {
+                    zoomAt(zoom * (m.dist / pinchDist), m.midX - rect.left, m.midY - rect.top);
+                }
+                else {
+                    clampPan();
+                    drawCanvas();
+                }
+                pinchDist = m.dist;
+                pinchMidX = m.midX;
+                pinchMidY = m.midY;
+                return;
+            }
+            if (pinchCooldown)
+                return;
+        }
+        // Handle desktop left + right mouse chord pan
+        if (e.pointerType === 'mouse') {
+            if ((e.buttons & 3) === 3) {
+                if (!mousePanning) {
+                    cancelDrag();
+                    mousePanning = true;
+                    chordCooldown = true;
+                    panLastX = e.clientX;
+                    panLastY = e.clientY;
+                    canvas.classList.add('panning');
+                }
+                else {
+                    panX += e.clientX - panLastX;
+                    panY += e.clientY - panLastY;
+                    panLastX = e.clientX;
+                    panLastY = e.clientY;
+                    clampPan();
+                    drawCanvas();
+                }
+                return;
+            }
+            if (mousePanning) {
+                mousePanning = false;
+                canvas.classList.remove('panning');
+            }
+            if (chordCooldown) {
+                if (e.buttons === 0)
+                    chordCooldown = false;
+                return;
+            }
+        }
         const hit = hitTest(e.clientX, e.clientY);
         if (dragging && e.pointerId === dragPointerId) {
             if (hit)
@@ -9809,16 +10002,33 @@ function nonogramGames() {
             drawCanvas();
         }
     };
-    canvas.onpointerup = e => {
+    function endPointer(e) {
+        if (e.pointerType === 'touch') {
+            activeTouches.delete(e.pointerId);
+            if (activeTouches.size < 2)
+                pinchActive = false;
+            if (activeTouches.size === 0)
+                pinchCooldown = false;
+        }
+        if (e.pointerType === 'mouse') {
+            if (mousePanning && (e.buttons & 3) !== 3) {
+                mousePanning = false;
+                canvas.classList.remove('panning');
+            }
+            if (chordCooldown && e.buttons === 0)
+                chordCooldown = false;
+        }
         if (dragging && e.pointerId === dragPointerId)
             commitDrag();
-    };
+    }
+    canvas.onpointerup = endPointer;
     canvas.onpointercancel = e => {
         if (dragging && e.pointerId === dragPointerId)
-            commitDrag();
+            cancelDrag();
+        endPointer(e);
     };
     canvas.onpointerleave = () => {
-        if (!dragging && (hoverRow !== -1 || hoverCol !== -1)) {
+        if (!dragging && !mousePanning && (hoverRow !== -1 || hoverCol !== -1)) {
             hoverRow = hoverCol = -1;
             drawCanvas();
         }
@@ -10270,6 +10480,7 @@ function nonogramGames() {
             focusRow = focusCol = 0;
             hoverRow = hoverCol = -1;
             hintCell = -1;
+            resetViewport();
             render();
             requestAnimationFrame(drawCanvas);
         },
