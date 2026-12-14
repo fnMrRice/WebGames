@@ -152,16 +152,37 @@ function createCatalog(): readonly GameEntry[] {
         const g = raw.game;
         return isObject(g) && Array.isArray(g.revealed) && g.revealed.length > 0 && g.won !== true;
       }),
-      preview: () => catalogSvgPreview(`
-        <g stroke-width="2" stroke-linejoin="round">
-          <polygon points="60,16 79,27 79,49 60,60 41,49 41,27" fill="#189ee6" stroke="#0d7bb8"/>
-          <polygon points="41,49 60,60 60,82 41,93 22,82 22,60" fill="#f0a524" stroke="#c78110"/>
-          <polygon points="79,49 98,60 98,82 79,93 60,82 60,60" fill="#34434b" stroke="#243036"/>
-          <polygon points="60,82 79,93 79,109 60,115 41,109 41,93" fill="#189ee6" stroke="#0d7bb8"/>
-        </g>
-        <text x="79" y="77" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">2</text>
-        <text x="60" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">{2}</text>
-      `),
+      preview: () => {
+        const R = 19, r = 17.4, s3 = Math.sqrt(3);
+        const poly = (cx: number, cy: number, rad: number) =>
+          Array.from({ length: 6 }, (_, i) => {
+            const a = (Math.PI / 3) * i;
+            return (cx + rad * Math.cos(a)).toFixed(1) + ',' + (cy + rad * Math.sin(a)).toFixed(1);
+          }).join(' ');
+        const cells: readonly { q: number; r: number; fill: string; stroke: string; text?: string; flower?: boolean }[] = [
+          { q: 0, r: 0, fill: '#34434b', stroke: '#243036', text: '{3}' },
+          { q: 0, r: -1, fill: '#f0a524', stroke: '#c78110' },
+          { q: 1, r: -1, fill: '#189ee6', stroke: '#0d7bb8' },
+          { q: 1, r: 0, fill: '#189ee6', stroke: '#0d7bb8', text: '2', flower: true },
+          { q: 0, r: 1, fill: '#189ee6', stroke: '#0d7bb8' },
+          { q: -1, r: 1, fill: '#f0a524', stroke: '#c78110' },
+          { q: -1, r: 0, fill: '#34434b', stroke: '#243036', text: '1' },
+        ];
+        const parts = cells.map(c => {
+          const cx = 60 + R * 1.5 * c.q;
+          const cy = 60 + R * s3 * (c.r + c.q / 2);
+          let out = `<polygon points="${poly(cx, cy, r)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.8" stroke-linejoin="round"/>`;
+          if (c.flower) {
+            out += `<polygon points="${poly(cx, cy, r - 3.6)}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="2.5 2"/>`;
+          }
+          if (c.text) {
+            const fs = c.text.length > 1 ? 10.5 : 12;
+            out += `<text x="${cx.toFixed(1)}" y="${(cy + 0.5).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">${c.text}</text>`;
+          }
+          return out;
+        });
+        return catalogSvgPreview(parts.join(''));
+      },
     },
     {
       id: 'nonogram',
@@ -410,6 +431,93 @@ function createCatalog(): readonly GameEntry[] {
         <rect x="64" y="94" width="26" height="22" rx="5" fill="#25323d"/><rect x="94" y="94" width="22" height="22" rx="5" fill="#25323d"/>
         <circle cx="17" cy="17" r="3" fill="rgba(255,255,255,0.65)"/><circle cx="47" cy="47" r="3" fill="rgba(255,255,255,0.65)"/>
         <circle cx="77" cy="47" r="3" fill="rgba(37,50,61,0.5)"/>
+      `),
+    },
+    {
+      id: 'mosaic',
+      view: 'puzzleView',
+      category: 'mines',
+      bundle: 'mosaic',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/mosaic.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '马赛克', 'zh-TW': '馬賽克', en: 'Mosaic', ja: 'モザイク' },
+      resumable: puzzleResumable('puzzle.mosaic.v1', 'marks'),
+      preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="30" height="30" fill="#25323d"/><rect x="30" y="0" width="30" height="30" fill="#25323d"/>
+        <rect x="0" y="30" width="30" height="30" fill="#25323d"/><rect x="60" y="30" width="30" height="30" fill="#25323d"/>
+        <rect x="30" y="60" width="30" height="30" fill="#25323d"/><rect x="60" y="60" width="30" height="30" fill="#25323d"/>
+        <rect x="90" y="60" width="30" height="30" fill="#25323d"/><rect x="60" y="90" width="30" height="30" fill="#25323d"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1.2"/>
+        <g font-size="16" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">
+          <text x="15" y="21" fill="#f8fafc">3</text><text x="45" y="51" fill="var(--ink)">5</text>
+          <text x="75" y="81" fill="#f8fafc">5</text><text x="105" y="21" fill="var(--ink)">1</text>
+          <text x="15" y="111" fill="var(--ink)">1</text>
+        </g>
+      `),
+    },
+    {
+      id: 'rectangles',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'rectangles',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/rectangles.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '数方', 'zh-TW': '數方', en: 'Rectangles', ja: '四角に切れ' },
+      resumable: () => hasSavedProgress('puzzle.rectangles.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.rects) && g.rects.length > 0;
+      }),
+      preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="60" height="40" fill="rgba(59,130,246,0.22)"/>
+        <rect x="60" y="0" width="60" height="80" fill="rgba(16,185,129,0.22)"/>
+        <rect x="0" y="40" width="60" height="80" fill="rgba(245,158,11,0.24)"/>
+        <rect x="60" y="80" width="60" height="40" fill="rgba(168,85,247,0.22)"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1"/>
+        <path d="M60 0v120M0 40h60M60 80h60" stroke="var(--ink)" stroke-width="2.6"/>
+        <g font-size="16" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="15" y="26">2</text><text x="105" y="66">4</text><text x="45" y="106">4</text><text x="75" y="106">2</text>
+        </g>
+      `),
+    },
+    {
+      id: 'pearl',
+      view: 'puzzleView',
+      category: 'loops',
+      bundle: 'pearl',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/pearl.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '珍珠', 'zh-TW': '珍珠', en: 'Pearl', ja: 'パール' },
+      resumable: puzzleResumable('puzzle.pearl.v1', 'edges'),
+      preview: () => catalogSvgPreview(`
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1"/>
+        <path d="M15 15 L105 15 L105 105 L45 105 L45 75 L15 75 Z" fill="none" stroke="var(--accent)" stroke-width="4.5" stroke-linejoin="round"/>
+        <circle cx="15" cy="15" r="8.5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+        <circle cx="105" cy="105" r="8.5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+        <circle cx="60" cy="15" r="8.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.2"/>
+        <circle cx="105" cy="60" r="8.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.2"/>
+        <circle cx="15" cy="45" r="8.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.2"/>
+      `),
+    },
+    {
+      id: 'islands',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'islands',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/islands.js'],
+      styles: ['puzzles.css'],
+      titles: { 'zh-CN': '数墙', 'zh-TW': '數牆', en: 'Islands', ja: 'ぬりかべ' },
+      resumable: puzzleResumable('puzzle.islands.v1', 'marks'),
+      preview: () => catalogSvgPreview(`
+        <rect x="30" y="0" width="30" height="30" fill="#25323d"/>
+        <rect x="0" y="30" width="30" height="30" fill="#25323d"/><rect x="30" y="30" width="30" height="30" fill="#25323d"/><rect x="60" y="30" width="30" height="30" fill="#25323d"/>
+        <rect x="60" y="60" width="30" height="30" fill="#25323d"/><rect x="90" y="60" width="30" height="30" fill="#25323d"/>
+        <rect x="30" y="90" width="30" height="30" fill="#25323d"/><rect x="60" y="90" width="30" height="30" fill="#25323d"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1.2"/>
+        <g font-size="16" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="15" y="21">1</text><text x="75" y="21">3</text><text x="15" y="81">3</text><text x="105" y="111">1</text>
+        </g>
+        <circle cx="105" cy="15" r="3.5" fill="var(--accent)"/><circle cx="105" cy="45" r="3.5" fill="var(--accent)"/>
+        <circle cx="45" cy="75" r="3.5" fill="var(--accent)"/><circle cx="15" cy="105" r="3.5" fill="var(--accent)"/>
       `),
     },
   ];

@@ -617,16 +617,36 @@ function createCatalog() {
                 const g = raw.game;
                 return isObject(g) && Array.isArray(g.revealed) && g.revealed.length > 0 && g.won !== true;
             }),
-            preview: () => catalogSvgPreview(`
-        <g stroke-width="2" stroke-linejoin="round">
-          <polygon points="60,16 79,27 79,49 60,60 41,49 41,27" fill="#189ee6" stroke="#0d7bb8"/>
-          <polygon points="41,49 60,60 60,82 41,93 22,82 22,60" fill="#f0a524" stroke="#c78110"/>
-          <polygon points="79,49 98,60 98,82 79,93 60,82 60,60" fill="#34434b" stroke="#243036"/>
-          <polygon points="60,82 79,93 79,109 60,115 41,109 41,93" fill="#189ee6" stroke="#0d7bb8"/>
-        </g>
-        <text x="79" y="77" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">2</text>
-        <text x="60" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">{2}</text>
-      `),
+            preview: () => {
+                const R = 19, r = 17.4, s3 = Math.sqrt(3);
+                const poly = (cx, cy, rad) => Array.from({ length: 6 }, (_, i) => {
+                    const a = (Math.PI / 3) * i;
+                    return (cx + rad * Math.cos(a)).toFixed(1) + ',' + (cy + rad * Math.sin(a)).toFixed(1);
+                }).join(' ');
+                const cells = [
+                    { q: 0, r: 0, fill: '#34434b', stroke: '#243036', text: '{3}' },
+                    { q: 0, r: -1, fill: '#f0a524', stroke: '#c78110' },
+                    { q: 1, r: -1, fill: '#189ee6', stroke: '#0d7bb8' },
+                    { q: 1, r: 0, fill: '#189ee6', stroke: '#0d7bb8', text: '2', flower: true },
+                    { q: 0, r: 1, fill: '#189ee6', stroke: '#0d7bb8' },
+                    { q: -1, r: 1, fill: '#f0a524', stroke: '#c78110' },
+                    { q: -1, r: 0, fill: '#34434b', stroke: '#243036', text: '1' },
+                ];
+                const parts = cells.map(c => {
+                    const cx = 60 + R * 1.5 * c.q;
+                    const cy = 60 + R * s3 * (c.r + c.q / 2);
+                    let out = `<polygon points="${poly(cx, cy, r)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.8" stroke-linejoin="round"/>`;
+                    if (c.flower) {
+                        out += `<polygon points="${poly(cx, cy, r - 3.6)}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="2.5 2"/>`;
+                    }
+                    if (c.text) {
+                        const fs = c.text.length > 1 ? 10.5 : 12;
+                        out += `<text x="${cx.toFixed(1)}" y="${(cy + 0.5).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="700" fill="#ffffff" font-family="system-ui,sans-serif">${c.text}</text>`;
+                    }
+                    return out;
+                });
+                return catalogSvgPreview(parts.join(''));
+            },
         },
         {
             id: 'nonogram',
