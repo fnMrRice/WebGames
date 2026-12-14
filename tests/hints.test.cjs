@@ -41,8 +41,7 @@ test('all techniques have real examples in both banks and remove only impossible
       const game = new Session(entry);
       const {row,col,box} = game.rules;
       const sees = (i,j) => i !== j && (row(i) === row(j) || col(i) === col(j) || box(i) === box(j));
-      game.started = true;
-      const hints = game.hints();
+      const hints = game.requestHints();
       assert.equal(hints.length,new Set(hints.map(h => h.method ?? h.type)).size);
       for (const pattern of hints) {
         if (pattern.type !== 'elimination') continue;

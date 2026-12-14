@@ -1174,6 +1174,9 @@ class Session {
     elapsed = 0;
     started = false;
     pencil = false;
+    // These belong to the attempt, outside the undo history.
+    assisted = false;
+    recorded = false;
     constructor(entry, seed) {
         this.entry = entry;
         const variant = variantOf(entry);
@@ -1216,11 +1219,14 @@ class Session {
         session.elapsed = typeof data.elapsed === 'number' && Number.isFinite(data.elapsed) ? Math.max(0, data.elapsed) : 0;
         session.started = data.started === true;
         session.pencil = data.pencil === true;
+        session.assisted = data.assisted === true || (data.assisted === undefined &&
+            [session.step, ...session.history].some(step => step.excluded?.some(Boolean)));
+        session.recorded = data.recorded === true || session.won;
         return session;
     }
     toJSON() {
-        const { step, history, elapsed, started, pencil } = this;
-        return { id: this.entry[0], regions: this.entry[4], seed: this.seed, step, history, elapsed, started, pencil };
+        const { step, history, elapsed, started, pencil, assisted, recorded } = this;
+        return { id: this.entry[0], regions: this.entry[4], seed: this.seed, step, history, elapsed, started, pencil, assisted, recorded };
     }
     get won() { return this.solution.every((n, i) => n === this.step.values[i]); }
     reset() {
@@ -1247,6 +1253,12 @@ class Session {
         const trial = this.rules.trialHint(values, this.solution, selected, possible);
         return trial ? [trial] : [];
     }
+    requestHints() {
+        const choices = this.hints();
+        if (choices.length)
+            this.started = this.assisted = true;
+        return choices;
+    }
     nextHint() {
         return this.hints(false)[0] ?? null;
     }
@@ -1265,15 +1277,18 @@ class Session {
             excluded[i] |= mask;
             this.step.notes[i] = (this.step.notes[i] || this.candidateMask(i)) & ~mask;
         }
+        this.assisted = true;
         this.step.excluded = excluded;
         return true;
     }
-    autoNotes() {
+    autoNotes(countsAsAssist = true) {
         const { values, notes } = this.step;
         const computed = values.map((_, i) => this.candidateMask(i));
         if (computed.every((mask, i) => mask === notes[i]))
             return false;
         this.remember();
+        if (countsAsAssist)
+            this.assisted = true;
         this.step.notes = computed;
         return true;
     }
@@ -1285,6 +1300,8 @@ class Session {
         if (draft ? !!values[i] : n === values[i] && !notes[i])
             return false;
         this.remember();
+        if (applyHint)
+            this.assisted = true;
         if (draft) {
             notes[i] ^= 1 << n;
         }
@@ -1304,6 +1321,71 @@ class Session {
         const previous = this.history.pop();
         if (previous)
             this.step = previous;
+    }
+}
+function validFinish(value) {
+    return isObject(value) && typeof value.seed === 'string' && !!value.seed.trim() &&
+        typeof value.elapsed === 'number' && Number.isSafeInteger(value.elapsed) && value.elapsed >= 0 &&
+        typeof value.finishedAt === 'number' && Number.isSafeInteger(value.finishedAt) &&
+        value.finishedAt >= 0 && value.finishedAt <= 8.64e15;
+}
+function compareFinishes(a, b) {
+    return a.elapsed - b.elapsed || a.finishedAt - b.finishedAt;
+}
+function formatDuration(ms, precise = false) {
+    const seconds = Math.floor(ms / 1000);
+    const clock = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+    return precise ? clock + '.' + String(Math.floor(ms % 1000)).padStart(3, '0') : clock;
+}
+class SudokuRecords {
+    boards = {};
+    limit = 10;
+    autoAssist = true;
+    get capacity() { return this.limit; }
+    setCapacity(n) {
+        if (!Number.isInteger(n) || n < 1 || n > 100)
+            return false;
+        this.limit = n;
+        for (const board of Object.values(this.boards))
+            board.best.splice(n);
+        return true;
+    }
+    standings(variant, level, assisted) {
+        const key = variant + '.' + level + (assisted ? '.assisted' : '.clear');
+        return this.boards[key] ??= { count: 0, best: [] };
+    }
+    // An undo after winning must not submit the same attempt again.
+    finish(game, now = Date.now()) {
+        if (!game.won || game.recorded)
+            return;
+        const board = this.standings(variantOf(game.entry), difficultyOf(game.entry), game.assisted);
+        const result = { seed: game.seed, elapsed: Math.floor(game.elapsed), finishedAt: now };
+        board.count++;
+        board.best.push(result);
+        board.best.sort(compareFinishes);
+        board.best.splice(this.limit);
+        game.recorded = true;
+        return { result, rank: board.best.indexOf(result) + 1 };
+    }
+    static restore(data) {
+        const records = new SudokuRecords();
+        if (!isObject(data))
+            return records;
+        if (typeof data.limit === 'number')
+            records.setCapacity(data.limit);
+        records.autoAssist = data.autoAssist !== false;
+        if (!isObject(data.boards))
+            return records;
+        for (const [key, board] of Object.entries(data.boards)) {
+            if (!/^(sudoku|jigsaw)\.[012]\.(clear|assisted)$/.test(key) ||
+                !isObject(board) || !Array.isArray(board.best))
+                continue;
+            const valid = board.best.filter(validFinish);
+            const count = typeof board.count === 'number' && Number.isSafeInteger(board.count)
+                ? Math.max(board.count, valid.length) : valid.length;
+            records.boards[key] = { count, best: valid.sort(compareFinishes).slice(0, records.limit) };
+        }
+        return records;
     }
 }
 var Mines;

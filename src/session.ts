@@ -60,6 +60,9 @@ class Session {
   elapsed = 0;
   started = false;
   pencil = false;
+  // These belong to the attempt, outside the undo history.
+  assisted = false;
+  recorded = false;
 
   constructor(entry: Entry, seed?: string) {
     this.entry = entry;
@@ -101,12 +104,15 @@ class Session {
     session.elapsed = typeof data.elapsed === 'number' && Number.isFinite(data.elapsed) ? Math.max(0, data.elapsed) : 0;
     session.started = data.started === true;
     session.pencil = data.pencil === true;
+    session.assisted = data.assisted === true || (data.assisted === undefined &&
+      [session.step, ...session.history].some(step => step.excluded?.some(Boolean)));
+    session.recorded = data.recorded === true || session.won;
     return session;
   }
 
   toJSON() {
-    const { step, history, elapsed, started, pencil } = this;
-    return { id: this.entry[0], regions: this.entry[4], seed: this.seed, step, history, elapsed, started, pencil };
+    const { step, history, elapsed, started, pencil, assisted, recorded } = this;
+    return { id: this.entry[0], regions: this.entry[4], seed: this.seed, step, history, elapsed, started, pencil, assisted, recorded };
   }
 
   get won() { return this.solution.every((n, i) => n === this.step.values[i]); }
@@ -137,6 +143,12 @@ class Session {
     return trial ? [trial] : [];
   }
 
+  requestHints() {
+    const choices = this.hints();
+    if (choices.length) this.started = this.assisted = true;
+    return choices;
+  }
+
   nextHint(): Deduction | null {
     return this.hints(false)[0] ?? null;
   }
@@ -154,15 +166,17 @@ class Session {
       excluded[i]! |= mask;
       this.step.notes[i] = (this.step.notes[i] || this.candidateMask(i)) & ~mask;
     }
+    this.assisted = true;
     this.step.excluded = excluded;
     return true;
   }
 
-  autoNotes(): boolean {
+  autoNotes(countsAsAssist = true): boolean {
     const { values, notes } = this.step;
     const computed = values.map((_, i) => this.candidateMask(i));
     if (computed.every((mask, i) => mask === notes[i])) return false;
     this.remember();
+    if (countsAsAssist) this.assisted = true;
     this.step.notes = computed;
     return true;
   }
@@ -173,6 +187,7 @@ class Session {
     const draft = !applyHint && this.pencil && n !== 0;
     if (draft ? !!values[i] : n === values[i] && !notes[i]) return false;
     this.remember();
+    if (applyHint) this.assisted = true;
     if (draft) {
       notes[i]! ^= 1 << n;
     } else {
