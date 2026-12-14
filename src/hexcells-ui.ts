@@ -19,7 +19,7 @@ function hexcellsGame(): Game {
   const savedPrefs = read(prefsKey);
   let tapBlack = isObject(savedPrefs) && typeof savedPrefs.tapBlack === 'boolean'
     ? savedPrefs.tapBlack : (isObject(savedPrefs) && savedPrefs.swapButtons === true);
-  let autoReveal = isObject(savedPrefs) && savedPrefs.autoReveal === true;
+  let autoReveal = !isObject(savedPrefs) || savedPrefs.autoReveal !== false;
   let autoDim = !isObject(savedPrefs) || savedPrefs.autoDim !== false;
   let animations = !isObject(savedPrefs) || savedPrefs.animations !== false;
   const savePrefs = () => save(prefsKey, { tapBlack, autoReveal, autoDim, animations });
