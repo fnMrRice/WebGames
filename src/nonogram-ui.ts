@@ -178,13 +178,19 @@ function nonogramGames(): Game[] {
     const n = game.width;
     const maxRowClues = Math.max(1, ...game.rowClues.map(c => c.length));
     const maxColClues = Math.max(1, ...game.colClues.map(c => c.length));
-    const rowRatio = n === 5 ? 0.24 : Math.min(0.36, Math.max(0.22, maxRowClues * (n === 15 ? 0.05 : 0.062) + 0.05));
-    const colRatio = n === 5 ? 0.24 : Math.min(0.36, Math.max(0.22, maxColClues * (n === 15 ? 0.05 : 0.062) + 0.05));
-    const pad = 2;
+    const pad = 4;
     const usable = Math.max(120, cssSize - pad * 2);
-    const clueW = Math.floor(usable * rowRatio);
-    const clueH = Math.floor(usable * colRatio);
-    const cell = Math.floor(Math.min((usable - clueW) / n, (usable - clueH) / n));
+
+    // Cap per-cell size so small/medium boards stay compact and crisp (comparable to Minesweeper's 38px tiles)
+    const maxCell = n <= 5 ? 44 : n <= 10 ? 34 : 28;
+    const clueScale = 0.66;
+    const rowUnits = Math.max(2.1, maxRowClues * clueScale + 0.35);
+    const colUnits = Math.max(2.1, maxColClues * clueScale + 0.35);
+
+    const fitCell = Math.min(usable / (n + rowUnits), usable / (n + colUnits));
+    const cell = Math.max(12, Math.floor(Math.min(maxCell, fitCell)));
+    const clueW = Math.floor(rowUnits * cell);
+    const clueH = Math.floor(colUnits * cell);
     const gridW = cell * n;
     const gridH = cell * n;
     const totalW = clueW + gridW;

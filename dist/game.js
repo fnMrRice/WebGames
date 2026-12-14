@@ -7893,10 +7893,15 @@ function hexcellsGame() {
     let focusCell = 0;
     let wrongFlashCell = -1;
     let wrongFlashStart = 0;
-    let revealAnimCell = -1;
-    let revealAnimStart = 0;
+    const revealAnims = new Map();
+    let introAnimStart = 0;
     let winAnimStart = 0;
+    let winOrigin = 0;
+    let highlightAnimStart = 0;
+    let entered = false;
     let rafId = 0;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const animEnabled = () => animations && !reducedMotion?.matches;
     // Mouse & touch gesture state (mirrors mines-ui.ts)
     let suppressClickUntil = 0;
     let suppressMouseUntil = 0;
@@ -8080,6 +8085,7 @@ function hexcellsGame() {
         const colAccent = bodyCs.getPropertyValue('--accent').trim() || '#18765f';
         const colRed = bodyCs.getPropertyValue('--red').trim() || '#d14343';
         const puzzle = game.puzzle;
+        const useAnim = animEnabled();
         let needsMoreFrames = false;
         // Expire wrong flash after 600ms
         const wrongAge = wrongFlashCell >= 0 ? now - wrongFlashStart : Infinity;
@@ -8089,6 +8095,16 @@ function hexcellsGame() {
         }
         else if (wrongFlashCell >= 0) {
             needsMoreFrames = true;
+        }
+        // Subtle whole-board recoil on mistake
+        let boardShakeX = 0;
+        if (useAnim && wrongFlashCell >= 0 && wrongAge < 220) {
+            const decay = 1 - wrongAge / 220;
+            boardShakeX = Math.sin((wrongAge / 220) * Math.PI * 3) * 2.2 * decay;
+            needsMoreFrames = true;
+        }
+        if (boardShakeX) {
+            ctx.translate(boardShakeX, 0);
         }
         // Highlight sets
         const regionSet = new Set();
@@ -8104,6 +8120,15 @@ function hexcellsGame() {
         }
         const hintSourceCells = new Set(activeHint?.sourceCells ?? []);
         const hintSourceLines = new Set(activeHint?.sourceLines ?? []);
+        // Highlight fade-in factor
+        let hlAlpha = 1;
+        if (useAnim && (activeFlowerCell >= 0 || activeLineId >= 0) && highlightAnimStart > 0) {
+            const dt = now - highlightAnimStart;
+            if (dt < 180) {
+                hlAlpha = dt / 180;
+                needsMoreFrames = true;
+            }
+        }
         // 1. Line guide rays behind cells
         const guideLines = [];
         if (activeLineId >= 0)
@@ -8115,7 +8140,7 @@ function hexcellsGame() {
         if (guideLines.length > 0) {
             ctx.save();
             ctx.strokeStyle = colBlue;
-            ctx.globalAlpha = 0.24;
+            ctx.globalAlpha = 0.24 * hlAlpha;
             ctx.lineWidth = 12;
             ctx.lineCap = 'round';
             for (const lid of guideLines) {
@@ -8124,17 +8149,24 @@ function hexcellsGame() {
                     continue;
                 const p0 = cellCenters[line.cells[0]];
                 const p1 = cellCenters[line.cells[line.cells.length - 1]];
+                const px = p0.x + (p1.x - p0.x) * (0.25 + 0.75 * hlAlpha);
+                const py = p0.y + (p1.y - p0.y) * (0.25 + 0.75 * hlAlpha);
                 ctx.beginPath();
                 ctx.moveTo(p0.x, p0.y);
-                ctx.lineTo(p1.x, p1.y);
+                ctx.lineTo(px, py);
                 ctx.stroke();
             }
             ctx.restore();
         }
+        // Collect post-cell ripple effects so they render cleanly above neighbors
+        const ripples = [];
         // 2. Draw hex cells
         ctx.lineJoin = 'round';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        const winOriginCell = puzzle.cells[winOrigin] ?? puzzle.cells[0];
+        let introActive = false;
+        let winActive = false;
         for (const c of puzzle.cells) {
             const p = cellCenters[c.id];
             const state = game.stateOf(c.id);
@@ -8142,40 +8174,92 @@ function hexcellsGame() {
             const isHovered = hoverKind === 'cell' && hoverId === c.id;
             const isWrong = wrongFlashCell === c.id;
             let scaleCell = 1;
+            let cellAlpha = 1;
             let offsetX = 0;
-            if (animations && revealAnimCell === c.id) {
-                const dt = now - revealAnimStart;
-                if (dt < 210) {
-                    const k = dt / 210;
-                    scaleCell = k < 0.65 ? 0.78 + (k / 0.65) * 0.27 : 1.05 - ((k - 0.65) / 0.35) * 0.05;
+            let flashAlpha = 0;
+            // Board intro wave
+            if (useAnim && introAnimStart > 0) {
+                const dist = Hexcells.hexDist(c, { q: 0, r: 0 });
+                const delay = dist * 34 + (c.id % 5) * 8;
+                const dt = now - introAnimStart - delay;
+                if (dt < 0) {
+                    scaleCell = 0.01;
+                    cellAlpha = 0;
+                    introActive = true;
                     needsMoreFrames = true;
+                }
+                else if (dt < 240) {
+                    const k = dt / 240;
+                    // Ease-out back
+                    const inv = 1 - k;
+                    scaleCell = 1 - inv * inv * inv * 0.42 + Math.sin(k * Math.PI) * 0.05;
+                    cellAlpha = Math.min(1, k * 1.4);
+                    introActive = true;
+                    needsMoreFrames = true;
+                }
+            }
+            // Per-cell reveal pop + ripple + subtle white sheen
+            const rev = revealAnims.get(c.id);
+            if (rev) {
+                const dt = now - rev.start;
+                if (!useAnim || dt >= 340) {
+                    revealAnims.delete(c.id);
                 }
                 else {
-                    revealAnimCell = -1;
-                }
-            }
-            if (animations && isWrong && wrongAge < 280) {
-                offsetX = Math.sin((wrongAge / 280) * Math.PI * 4) * 3.5;
-            }
-            if (animations && winAnimStart > 0) {
-                const delay = (c.id % 12) * 26;
-                const dt = now - winAnimStart - delay;
-                if (dt >= 0 && dt < 360) {
-                    scaleCell = 1 + Math.sin((dt / 360) * Math.PI) * 0.09;
+                    if (dt < 220) {
+                        const k = dt / 220;
+                        scaleCell *= k < 0.55
+                            ? 0.78 + (k / 0.55) * 0.29
+                            : 1.07 - ((k - 0.55) / 0.45) * 0.07;
+                        flashAlpha = (1 - k) * (rev.kind === 'blue' ? 0.36 : 0.18);
+                    }
+                    ripples.push({
+                        x: p.x,
+                        y: p.y,
+                        progress: dt / 340,
+                        color: rev.kind === 'blue' ? colBlue : colBlackStroke,
+                        maxGrow: rev.kind === 'blue' ? 11 : 7,
+                    });
                     needsMoreFrames = true;
                 }
-                else if (dt < 0) {
+            }
+            // Wrong cell damped shake
+            if (useAnim && isWrong && wrongAge < 300) {
+                const decay = 1 - wrongAge / 300;
+                offsetX = Math.sin((wrongAge / 300) * Math.PI * 5) * 4.5 * decay;
+            }
+            // Win cascade wave radiating from final clicked cell
+            if (useAnim && winAnimStart > 0 && winOriginCell) {
+                const dist = Hexcells.hexDist(c, winOriginCell);
+                const delay = dist * 55;
+                const dt = now - winAnimStart - delay;
+                if (dt < 0) {
+                    winActive = true;
+                    needsMoreFrames = true;
+                }
+                else if (dt < 440) {
+                    const k = dt / 440;
+                    scaleCell *= 1 + Math.sin(k * Math.PI) * (c.isBlue ? 0.13 : 0.06);
+                    if (c.isBlue) {
+                        flashAlpha = Math.max(flashAlpha, Math.sin(k * Math.PI) * 0.35);
+                        if (dt < 380) {
+                            ripples.push({
+                                x: p.x,
+                                y: p.y,
+                                progress: dt / 380,
+                                color: colBlue,
+                                maxGrow: 10,
+                            });
+                        }
+                    }
+                    winActive = true;
                     needsMoreFrames = true;
                 }
             }
             let fill = colOrange;
             let stroke = colOrangeStroke;
-            let lineW = 1.9;
-            if (isWrong) {
-                fill = colRed;
-                stroke = '#a7281e';
-            }
-            else if (state === 'hidden') {
+            const lineW = 1.9;
+            if (state === 'hidden') {
                 fill = isHovered ? colOrangeHover : colOrange;
                 stroke = colOrangeStroke;
             }
@@ -8188,6 +8272,7 @@ function hexcellsGame() {
                 stroke = colBlackStroke;
             }
             ctx.save();
+            ctx.globalAlpha = cellAlpha;
             ctx.translate(p.x + offsetX, p.y);
             if (scaleCell !== 1)
                 ctx.scale(scaleCell, scaleCell);
@@ -8197,12 +8282,37 @@ function hexcellsGame() {
             ctx.lineWidth = lineW;
             ctx.strokeStyle = stroke;
             ctx.stroke();
+            // Smooth red overlay on mistake (fades out gracefully)
+            if (isWrong) {
+                const redAlpha = Math.max(0, 1 - wrongAge / 600);
+                ctx.save();
+                ctx.globalAlpha = cellAlpha * redAlpha;
+                hexPath(0, 0, DRAW_R);
+                ctx.fillStyle = colRed;
+                ctx.fill();
+                ctx.lineWidth = 2.4;
+                ctx.strokeStyle = '#a7281e';
+                ctx.stroke();
+                ctx.restore();
+            }
+            // Brief specular sheen on reveal / win
+            if (flashAlpha > 0.01) {
+                ctx.save();
+                ctx.globalAlpha = cellAlpha * flashAlpha;
+                hexPath(0, 0, DRAW_R - 0.5);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.restore();
+            }
             // Highlight overlays
             if (regionSet.has(c.id)) {
+                ctx.save();
+                ctx.globalAlpha = cellAlpha * hlAlpha;
                 hexPath(0, 0, DRAW_R - 1.2);
                 ctx.lineWidth = 2.6;
                 ctx.strokeStyle = '#ffffff';
                 ctx.stroke();
+                ctx.restore();
             }
             if (activeFlowerCell === c.id) {
                 hexPath(0, 0, DRAW_R - 1);
@@ -8217,10 +8327,23 @@ function hexcellsGame() {
                 ctx.stroke();
             }
             if (activeHint && activeHint.cellId === c.id) {
+                const pulse = useAnim ? 0.5 + 0.5 * Math.sin(now * 0.0065) : 1;
+                if (useAnim)
+                    needsMoreFrames = true;
                 hexPath(0, 0, DRAW_R - 0.8);
-                ctx.lineWidth = 3.6;
+                ctx.lineWidth = 3.2 + pulse * 1.1;
                 ctx.strokeStyle = activeHint.action === 'blue' ? colBlue : colInk;
                 ctx.stroke();
+                // Outer breathing pulse ring
+                if (useAnim) {
+                    ctx.save();
+                    ctx.globalAlpha = (1 - pulse) * 0.55;
+                    hexPath(0, 0, DRAW_R + 1.5 + pulse * 5.5);
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = activeHint.action === 'blue' ? colBlue : colAccent;
+                    ctx.stroke();
+                    ctx.restore();
+                }
             }
             // Flower ring & cell clue text
             if (state === 'blue' && c.flowerClue !== null) {
@@ -8258,7 +8381,20 @@ function hexcellsGame() {
             }
             ctx.restore();
         }
-        // 3. Draw edge line clues
+        // 3. Draw expanding hex ripples on top of cells
+        if (ripples.length > 0) {
+            ctx.save();
+            for (const rp of ripples) {
+                const ease = 1 - Math.pow(1 - rp.progress, 2);
+                ctx.globalAlpha = (1 - rp.progress) * 0.65;
+                ctx.lineWidth = Math.max(0.8, 2.6 * (1 - rp.progress));
+                ctx.strokeStyle = rp.color;
+                hexPath(rp.x, rp.y, DRAW_R + ease * rp.maxGrow);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        // 4. Draw edge line clues
         for (let i = 0; i < puzzle.lines.length; i++) {
             const line = puzzle.lines[i];
             const lg = lineGeoms[i];
@@ -8291,9 +8427,10 @@ function hexcellsGame() {
             ctx.fillText(Hexcells.formatClue(line.count, line.kind), lg.x, lg.y + 0.5);
             ctx.restore();
         }
-        if (winAnimStart > 0 && now - winAnimStart > 900) {
+        if (introAnimStart > 0 && !introActive)
+            introAnimStart = 0;
+        if (winAnimStart > 0 && !winActive)
             winAnimStart = 0;
-        }
         if (needsMoreFrames)
             scheduleDraw();
     }
@@ -8326,6 +8463,7 @@ function hexcellsGame() {
             else if (cell.isBlue && cell.flowerClue !== null) {
                 activeLineId = -1;
                 activeFlowerCell = activeFlowerCell === id ? -1 : id;
+                highlightAnimStart = performance.now();
                 tone(440);
                 scheduleDraw();
             }
@@ -8335,11 +8473,13 @@ function hexcellsGame() {
         const prevWon = game.won;
         const res = game.act(id, asBlack ? 'black' : 'blue');
         if (res === 'ok') {
-            if (animations) {
-                revealAnimCell = id;
-                revealAnimStart = performance.now();
-                if (!prevWon && game.won)
-                    winAnimStart = performance.now();
+            if (animEnabled()) {
+                const now = performance.now();
+                revealAnims.set(id, { start: now, kind: asBlack ? 'black' : 'blue' });
+                if (!prevWon && game.won) {
+                    winAnimStart = now;
+                    winOrigin = id;
+                }
             }
             if (game.won) {
                 activeFlowerCell = -1;
@@ -8378,6 +8518,7 @@ function hexcellsGame() {
         else {
             activeFlowerCell = -1;
             activeLineId = activeLineId === lineId ? -1 : lineId;
+            highlightAnimStart = performance.now();
             tone(440);
             scheduleDraw();
         }
@@ -8740,8 +8881,9 @@ function hexcellsGame() {
         clearFeedback();
         activeFlowerCell = -1;
         activeLineId = -1;
-        revealAnimCell = -1;
+        revealAnims.clear();
         winAnimStart = 0;
+        introAnimStart = animEnabled() ? performance.now() : 0;
         hoverKind = '';
         hoverId = -1;
         game = new Hexcells.Game(difficulty, seed);
@@ -8904,6 +9046,9 @@ function hexcellsGame() {
         clearFeedback();
         activeFlowerCell = -1;
         activeLineId = -1;
+        revealAnims.clear();
+        winAnimStart = 0;
+        introAnimStart = animEnabled() ? performance.now() : 0;
         game.reset();
         elapsed = 0;
         persist();
@@ -9068,9 +9213,15 @@ function hexcellsGame() {
         resumable,
         render() {
             last = performance.now();
+            if (!entered) {
+                entered = true;
+                if (animEnabled())
+                    introAnimStart = performance.now();
+            }
             render();
         },
         leave() {
+            entered = false;
             tick();
             resetMouseState();
             stopPan();
@@ -9258,13 +9409,17 @@ function nonogramGames() {
         const n = game.width;
         const maxRowClues = Math.max(1, ...game.rowClues.map(c => c.length));
         const maxColClues = Math.max(1, ...game.colClues.map(c => c.length));
-        const rowRatio = n === 5 ? 0.24 : Math.min(0.36, Math.max(0.22, maxRowClues * (n === 15 ? 0.05 : 0.062) + 0.05));
-        const colRatio = n === 5 ? 0.24 : Math.min(0.36, Math.max(0.22, maxColClues * (n === 15 ? 0.05 : 0.062) + 0.05));
-        const pad = 2;
+        const pad = 4;
         const usable = Math.max(120, cssSize - pad * 2);
-        const clueW = Math.floor(usable * rowRatio);
-        const clueH = Math.floor(usable * colRatio);
-        const cell = Math.floor(Math.min((usable - clueW) / n, (usable - clueH) / n));
+        // Cap per-cell size so small/medium boards stay compact and crisp (comparable to Minesweeper's 38px tiles)
+        const maxCell = n <= 5 ? 44 : n <= 10 ? 34 : 28;
+        const clueScale = 0.66;
+        const rowUnits = Math.max(2.1, maxRowClues * clueScale + 0.35);
+        const colUnits = Math.max(2.1, maxColClues * clueScale + 0.35);
+        const fitCell = Math.min(usable / (n + rowUnits), usable / (n + colUnits));
+        const cell = Math.max(12, Math.floor(Math.min(maxCell, fitCell)));
+        const clueW = Math.floor(rowUnits * cell);
+        const clueH = Math.floor(colUnits * cell);
         const gridW = cell * n;
         const gridH = cell * n;
         const totalW = clueW + gridW;
