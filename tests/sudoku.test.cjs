@@ -226,6 +226,30 @@ test('forceValue fills a cell directly even while pencil mode is active without 
   assert.equal(s.pencil, true);
 });
 
+test('advanceToMidgame deterministically fills requested fraction without winning or marking assisted', () => {
+  const a = Session.fromSeed('S-010', 'sudoku');
+  const b = Session.fromSeed('S-010', 'sudoku');
+  const blanks = a.clues.filter(v => v === 0).length;
+  assert.ok(a.advanceToMidgame(0.5, true));
+  assert.ok(b.advanceToMidgame(0.5, true));
+  assert.deepEqual(a.step.values, b.step.values);
+  assert.deepEqual(a.step.notes, b.step.notes);
+  const remaining = a.step.values.filter(v => v === 0).length;
+  assert.equal(blanks - remaining, Math.round(blanks * 0.5));
+  assert.equal(a.won, false);
+  assert.equal(a.started, true);
+  assert.equal(a.assisted, false);
+  assert.equal(a.step.values[a.step.selected], 0);
+  for (let i = 0; i < 81; i++) {
+    if (a.step.values[i]) {
+      assert.equal(a.step.values[i], a.solution[i]);
+      assert.equal(a.step.notes[i], 0);
+    } else {
+      assert.equal(a.step.notes[i], a.candidateMask(i));
+    }
+  }
+});
+
 test('locale priority, fallbacks and translation placeholders', () => {
   assert.equal(detectLanguage(['fr-FR','zh-HK','en']), 'zh-TW');
   assert.equal(detectLanguage(['zh-Hans-HK']), 'zh-CN');

@@ -17,6 +17,90 @@ function save(key: string, value: unknown) {
   }
 }
 
+type LaunchDifficulty = 'easy' | 'medium' | 'hard';
+
+interface LaunchOptions {
+  readonly game?: string;
+  readonly category?: CategoryFilter;
+  readonly difficulty?: LaunchDifficulty;
+  readonly seed?: string;
+  readonly mode?: string;
+  readonly size?: number;
+  readonly mid?: number;
+  readonly fresh?: boolean;
+  readonly notes?: boolean;
+}
+
+const LAUNCH_PARAM_KEYS = [
+  'game', 'g', 'category', 'cat', 'difficulty', 'level', 'd',
+  'seed', 's', 'mode', 'size', 'mid', 'half', 'progress', 'fresh', 'new', 'notes',
+] as const;
+
+function parseMidValue(raw: string | null): number | undefined {
+  if (raw === null) return undefined;
+  const text = raw.trim().toLowerCase();
+  if (text === '' || text === '1' || text === 'true' || text === 'yes') return 0.5;
+  if (text === '0' || text === 'false' || text === 'no') return undefined;
+  const num = Number(text);
+  if (!Number.isFinite(num) || num <= 0) return undefined;
+  const frac = num > 1 ? num / 100 : num;
+  return Math.max(0.05, Math.min(0.95, frac));
+}
+
+function parseBoolParam(raw: string | null): boolean {
+  if (raw === null) return false;
+  const text = raw.trim().toLowerCase();
+  return text === '' || text === '1' || text === 'true' || text === 'yes';
+}
+
+function parseDifficultyParam(raw: string | null): LaunchDifficulty | undefined {
+  if (!raw) return undefined;
+  const text = raw.trim().toLowerCase();
+  if (text === 'easy' || text === '0') return 'easy';
+  if (text === 'medium' || text === '1') return 'medium';
+  if (text === 'hard' || text === '2') return 'hard';
+  return undefined;
+}
+
+function parseLaunchQuery(search: string, hash: string): LaunchOptions {
+  const searchParams = new URLSearchParams(search);
+  const rawHash = hash.replace(/^#/, '');
+  const qIndex = rawHash.indexOf('?');
+  const hashId = (qIndex >= 0 ? rawHash.slice(0, qIndex) : rawHash).trim().toLowerCase();
+  const hashParams = qIndex >= 0 ? new URLSearchParams(rawHash.slice(qIndex + 1)) : new URLSearchParams();
+  const param = (key: string): string | null => hashParams.has(key) ? hashParams.get(key) : searchParams.get(key);
+
+  const rawGame = (param('game') ?? param('g') ?? hashId).trim().toLowerCase();
+  const rawCat = (param('category') ?? param('cat') ?? '').trim().toLowerCase();
+  const category = GAME_CATEGORIES.find(c => c === rawCat);
+  const difficulty = parseDifficultyParam(param('difficulty') ?? param('level') ?? param('d'));
+  const rawSeed = (param('seed') ?? param('s') ?? '').trim();
+  const rawMode = (param('mode') ?? '').trim().toLowerCase();
+  const rawSize = param('size');
+  const parsedSize = rawSize !== null ? Number(rawSize) : NaN;
+  const size = Number.isInteger(parsedSize) && parsedSize > 0 ? parsedSize : undefined;
+  const mid = parseMidValue(param('mid') ?? param('half') ?? param('progress'));
+  const fresh = parseBoolParam(param('fresh') ?? param('new'));
+  const notes = parseBoolParam(param('notes'));
+
+  return {
+    ...(rawGame ? { game: rawGame } : {}),
+    ...(category ? { category } : {}),
+    ...(difficulty ? { difficulty } : {}),
+    ...(rawSeed ? { seed: rawSeed } : {}),
+    ...(rawMode ? { mode: rawMode } : {}),
+    ...(size !== undefined ? { size } : {}),
+    ...(mid !== undefined ? { mid } : {}),
+    ...(fresh ? { fresh: true } : {}),
+    ...(notes ? { notes: true } : {}),
+  };
+}
+
+function hasLaunchSetup(options: LaunchOptions): boolean {
+  return options.difficulty !== undefined || options.seed !== undefined || options.mode !== undefined ||
+    options.size !== undefined || options.mid !== undefined || !!options.fresh || !!options.notes;
+}
+
 const prefs = read('settings');
 let language: Language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';
 const themePrefs: ThemePrefs = parseThemePrefs(prefs);
@@ -141,6 +225,7 @@ interface Game {
   description: () => string;
   preview: () => HTMLElement;
   resumable: () => boolean;
+  launch?: (options: LaunchOptions) => void;
   render: () => void;
   leave: () => void;
   help: () => void;
@@ -202,6 +287,7 @@ function launch(entries: readonly GameEntry[]) {
   let currentEntry: GameEntry | undefined;
   let routeToken = 0;
   let activeCategory: CategoryFilter = 'all';
+  let lastLaunchKey = '';
 
   const loadedGames = new Map<string, Game>();
   const bundlePromises = new Map<string, Promise<void>>();
@@ -352,17 +438,40 @@ function launch(entries: readonly GameEntry[]) {
   function hideAllViews() {
     for (const id of allViews) get('#' + id).hidden = true;
   }
+  function clearLaunchSearch() {
+    const url = new URL(location.href);
+    let changed = false;
+    for (const k of LAUNCH_PARAM_KEYS) {
+      if (url.searchParams.has(k)) {
+        url.searchParams.delete(k);
+        changed = true;
+      }
+    }
+    if (changed || url.hash) {
+      history.pushState(null, '', url.pathname + url.search);
+    }
+  }
+  function applyLaunchIfNeeded(game: Game, options: LaunchOptions, launchKey: string) {
+    if (!hasLaunchSetup(options) || launchKey === lastLaunchKey) return;
+    lastLaunchKey = launchKey;
+    game.launch?.(options);
+  }
   function route() {
     const token = ++routeToken;
     closeModal();
     current?.leave();
     current = undefined;
-    const hashId = location.hash.slice(1);
-    const entry = entries.find(e => e.id === hashId);
+    const launchOptions = parseLaunchQuery(location.search, location.hash);
+    const launchKey = location.search + '|' + location.hash;
+    if (launchOptions.category && !launchOptions.game) {
+      activeCategory = launchOptions.category;
+    }
+    const entry = entries.find(e => e.id === launchOptions.game);
     currentEntry = entry;
     const notice = get('#notice');
 
     if (!entry) {
+      lastLaunchKey = '';
       notice.hidden = true;
       hideAllViews();
       render();
@@ -374,6 +483,7 @@ function launch(entries: readonly GameEntry[]) {
     if (cached) {
       notice.hidden = true;
       current = cached;
+      applyLaunchIfNeeded(cached, launchOptions, launchKey);
       const view = cached.view ?? cached.id;
       for (const id of allViews) get('#' + id).hidden = id !== view;
       render();
@@ -390,6 +500,7 @@ function launch(entries: readonly GameEntry[]) {
       if (token !== routeToken) return;
       notice.hidden = true;
       current = game;
+      applyLaunchIfNeeded(game, launchOptions, launchKey);
       const view = game.view ?? game.id;
       for (const id of allViews) get('#' + id).hidden = id !== view;
       render();
@@ -781,9 +892,17 @@ function launch(entries: readonly GameEntry[]) {
   button('theme').onclick = openTheme;
   button('settings').onclick = openSettings;
   button('help').onclick = () => current?.help();
+  get('#back').onclick = event => {
+    if (location.search) {
+      event.preventDefault();
+      clearLaunchSearch();
+      route();
+    }
+  };
   window.addEventListener('languagechange', () => { if (language === 'auto') { closeModal(); render(); } });
   colorScheme?.addEventListener?.('change', () => { if (themePrefs.mode === 'auto') syncTheme(); });
   window.addEventListener('hashchange', route);
+  window.addEventListener('popstate', route);
   setupVersionCheck();
   route();
 }

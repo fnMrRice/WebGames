@@ -241,4 +241,42 @@ class Session {
     const previous = this.history.pop();
     if (previous) this.step = previous;
   }
+
+  advanceToMidgame(progress = 0.5, fillNotes = false): boolean {
+    const blanks: number[] = [];
+    for (let i = 0; i < 81; i++) {
+      if (!this.step.values[i]) blanks.push(i);
+    }
+    if (blanks.length <= 1) return false;
+    const clamped = Math.max(0.05, Math.min(0.95, progress));
+    const count = Math.max(1, Math.min(blanks.length - 1, Math.round(blanks.length * clamped)));
+    let hash = 2166136261;
+    for (const byte of new TextEncoder().encode(this.seed)) {
+      hash = Math.imul(hash ^ byte, 16777619);
+    }
+    let state = (hash >>> 0) || 1;
+    const nextRand = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 0x100000000;
+    };
+    for (let k = blanks.length - 1; k > 0; k--) {
+      const j = Math.floor(nextRand() * (k + 1));
+      [blanks[k], blanks[j]] = [blanks[j]!, blanks[k]!];
+    }
+    for (let k = 0; k < count; k++) {
+      const idx = blanks[k]!;
+      this.step.values[idx] = this.solution[idx]!;
+      this.step.notes[idx] = 0;
+    }
+    const remaining = blanks[count];
+    if (remaining !== undefined) this.step.selected = remaining;
+    if (fillNotes) {
+      for (let i = 0; i < 81; i++) {
+        this.step.notes[i] = this.step.values[i] ? 0 : this.candidateMask(i);
+      }
+    }
+    this.history = [];
+    this.started = true;
+    return true;
+  }
 }

@@ -522,6 +522,30 @@ function sudokuGames(): Game[] {
     description: () => id === 'jigsaw' ? t.jigsawIntro : t.intro,
     resumable: () => sessions[id].started && !sessions[id].won,
     preview: () => preview(sessions[id]),
+    launch: (opts: LaunchOptions) => {
+      const diffMap: Record<LaunchDifficulty, Level> = { easy: 0, medium: 1, hard: 2 };
+      const diff = opts.difficulty ? diffMap[opts.difficulty] : difficultyOf(sessions[id].entry);
+      const shouldReset = opts.seed !== undefined || opts.difficulty !== undefined || opts.fresh || opts.mid !== undefined;
+      const next = opts.seed
+        ? (Session.fromSeed(opts.seed, id) ?? Session.fresh(diff, undefined, id))
+        : shouldReset
+          ? Session.fresh(diff, undefined, id)
+          : sessions[id];
+      if (opts.mid !== undefined) {
+        next.advanceToMidgame(opts.mid, !!opts.notes);
+      } else if (opts.notes) {
+        for (let i = 0; i < 81; i++) {
+          next.step.notes[i] = next.step.values[i] ? 0 : next.candidateMask(i);
+        }
+        next.started = true;
+      }
+      sessions[id] = next;
+      if (variant === id) game = next;
+      suggestion = null;
+      highlightedNote = 0;
+      lastNoteClick = null;
+      save(id + '.v1', next);
+    },
     render: () => {
       variant = id;
       game = sessions[id];

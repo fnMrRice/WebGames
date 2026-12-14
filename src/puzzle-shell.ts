@@ -516,6 +516,16 @@ const puzzleShell = (() => {
       description: () => controller.intro(tx()),
       preview: () => controller.preview(),
       resumable: () => controller.resumable(),
+      launch: (opts: LaunchOptions) => {
+        const m = tx();
+        const currentInfo = controller.getInfo(m);
+        const diff: PuzzleCore.Difficulty = opts.difficulty ?? currentInfo.difficulty;
+        if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
+          controller.newGame(diff, opts.seed);
+          controller.setElapsed(0);
+          controller.persist();
+        }
+      },
       render: () => {
         active = controller;
         paused = false;
