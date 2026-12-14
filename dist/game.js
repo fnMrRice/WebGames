@@ -6401,6 +6401,11 @@ function minesGame() {
     let last = performance.now();
     let marking = defaultMarking();
     let zoom = 1;
+    let targetZoom = 1;
+    let zoomFrame = 0;
+    let zoomLast = 0;
+    let zoomX;
+    let zoomY;
     let suppressClickUntil = 0;
     let suppressMouseUntil = 0;
     let downTile = -1;
@@ -6605,12 +6610,12 @@ function minesGame() {
         const key = event.key.toLowerCase();
         if (key === 'q') {
             event.preventDefault();
-            applyZoom(zoom / 1.2);
+            applyZoom(targetZoom / 1.2);
             return;
         }
         if (key === 'e') {
             event.preventDefault();
-            applyZoom(zoom * 1.2);
+            applyZoom(targetZoom * 1.2);
             return;
         }
         const dir = keyToDir[key];
@@ -6660,7 +6665,8 @@ function minesGame() {
         game = new Mines.Game(mode, side, level);
         elapsed = focus = 0;
         marking = defaultMarking();
-        zoom = 1;
+        stopZoom();
+        zoom = targetZoom = 1;
         board.classList.remove('zoomed');
         board.style.removeProperty('--zoom');
         viewport.scrollTo(0, 0);
@@ -6745,11 +6751,14 @@ function minesGame() {
         const width = viewport.clientWidth || 320;
         return Math.min(6, Math.max(3, (game.board.side * 48) / width));
     }
-    function applyZoom(next, clientX, clientY) {
-        const low = minZoom();
-        const clamped = Math.min(maxZoom(), Math.max(low, next));
-        const target = Math.abs(clamped - 1) < 0.02 ? 1 : clamped;
-        if (Math.abs(target - zoom) < 0.001 && (target === 1) === (zoom === 1))
+    function stopZoom() {
+        if (zoomFrame) {
+            cancelAnimationFrame(zoomFrame);
+            zoomFrame = 0;
+        }
+    }
+    function setZoomImmediate(next, clientX, clientY) {
+        if (Math.abs(next - zoom) < 0.0005 && (next === 1) === (zoom === 1))
             return;
         const vRect = viewport.getBoundingClientRect();
         const bRect = board.getBoundingClientRect();
@@ -6759,7 +6768,7 @@ function minesGame() {
         const oy = py - vRect.top;
         const rx = bRect.width > 0 ? (px - bRect.left) / bRect.width : 0.5;
         const ry = bRect.height > 0 ? (py - bRect.top) / bRect.height : 0.5;
-        zoom = target;
+        zoom = next;
         const zoomed = isDesktopLayout() ? Math.abs(zoom - 1) > 0.001 : zoom > 1;
         board.classList.toggle('zoomed', zoomed);
         if (zoom === 1)
@@ -6774,6 +6783,35 @@ function minesGame() {
             viewport.scrollTop = ry * board.offsetHeight - oy;
         }
     }
+    function stepZoom(now) {
+        const dt = Math.min(0.05, (now - zoomLast) / 1000);
+        zoomLast = now;
+        const diff = targetZoom - zoom;
+        if (Math.abs(diff) < 0.002 || !animations || root.hidden) {
+            setZoomImmediate(targetZoom, zoomX, zoomY);
+            zoomFrame = 0;
+            return;
+        }
+        setZoomImmediate(zoom + diff * (1 - Math.exp(-18 * dt)), zoomX, zoomY);
+        zoomFrame = requestAnimationFrame(stepZoom);
+    }
+    function applyZoom(next, clientX, clientY, immediate = false) {
+        const low = minZoom();
+        const clamped = Math.min(maxZoom(), Math.max(low, next));
+        const target = Math.abs(clamped - 1) < 0.02 ? 1 : clamped;
+        targetZoom = target;
+        zoomX = clientX;
+        zoomY = clientY;
+        if (immediate || !animations || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            stopZoom();
+            setZoomImmediate(target, clientX, clientY);
+            return;
+        }
+        if (!zoomFrame) {
+            zoomLast = performance.now();
+            zoomFrame = requestAnimationFrame(stepZoom);
+        }
+    }
     viewport.addEventListener('wheel', event => {
         if (dialog.open)
             return;
@@ -6783,7 +6821,7 @@ function minesGame() {
         if (!delta)
             return;
         const factor = Math.min(1.35, Math.max(0.74, Math.exp(-delta * 0.002)));
-        applyZoom(zoom * factor, event.clientX, event.clientY);
+        applyZoom(targetZoom * factor, event.clientX, event.clientY);
     }, { passive: false });
     let pinchDist = 0;
     let pinchZoom = 1;
@@ -6791,6 +6829,7 @@ function minesGame() {
     viewport.addEventListener('touchstart', event => {
         suppressMouseUntil = performance.now() + 600;
         if (event.touches.length === 2) {
+            stopZoom();
             pinchDist = touchDist(event.touches[0], event.touches[1]);
             pinchZoom = zoom;
         }
@@ -6800,7 +6839,7 @@ function minesGame() {
             event.preventDefault();
             const t0 = event.touches[0], t1 = event.touches[1];
             const dist = touchDist(t0, t1);
-            applyZoom(pinchZoom * (dist / pinchDist), (t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2);
+            applyZoom(pinchZoom * (dist / pinchDist), (t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2, true);
             suppressClickUntil = performance.now() + 300;
         }
     }, { passive: false });
@@ -7034,7 +7073,7 @@ function minesGame() {
         id: 'mines', title: () => text().title, category: () => t.category, description: () => text().intro,
         preview, resumable,
         render: () => { last = performance.now(); render(); },
-        leave: () => { stopPan(); resetMouseState(); tick(); persist(); if (game.over)
+        leave: () => { stopPan(); stopZoom(); resetMouseState(); tick(); persist(); if (game.over)
             start(game.mode); },
         help: () => {
             modal(t.help);
