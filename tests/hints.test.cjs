@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const code = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const {Session,bank,jigsawBank} = vm.runInNewContext(
-  code.split('const prefs =')[0] + '\n({Session,bank,jigsawBank})', {TextEncoder});
+const {Session,bank,jigsawBank,hintFrame,messages} = vm.runInNewContext(
+  code.split('const prefs =')[0] + '\n({Session,bank,jigsawBank,hintFrame,messages})', {TextEncoder});
 
 function applyPlacement(s,h) {
   assert.ok(h && h.type !== 'error' && h.type !== 'elimination');
@@ -109,5 +109,39 @@ test('skyscraper eliminations preserve digits, survive auto notes and reload, an
     assert.deepEqual(JSON.parse(JSON.stringify(restored)),JSON.parse(before));
     saved.step.excluded[0] |= 1 << game.solution[0];
     assert.equal(Session.restore(saved,variant),undefined);
+  }
+});
+
+test('each method reveals only the requested step in all four languages', () => {
+  const examples = new Map();
+  for (const entry of bank.slice(0,20)) {
+    const s = new Session(entry);
+    for (const h of s.hints()) examples.set(h.method ?? h.type,h);
+  }
+  examples.set('error',{type:'error',i:3,n:2});
+  examples.set('trial',{type:'trial',i:4,n:3,rejected:[2,5]});
+  assert.equal(examples.size,25);
+  for (const t of Object.values(messages)) for (const h of examples.values()) {
+    const frame = stage => hintFrame(h,stage,t,i => 'R' + (1+Math.floor(i/9)) + 'C' + (1+i%9));
+    const first = frame(0), second = frame(1), third = frame(2);
+    for (const f of [first,second]) {
+      assert.equal(f.pattern,null);
+      assert.equal(f.position,null);
+      assert.equal(f.apply,'');
+      assert.ok(f.next && f.name && f.explanation);
+      assert.doesNotMatch(f.explanation,/\d/);
+    }
+    assert.equal(first.heading,'');
+    for (const n of h.digits ?? [h.n]) assert.ok(second.heading.includes(n));
+    if (h.type === 'elimination') {
+      assert.equal(third.apply,'');
+      assert.equal(third.pattern.removals.length,0);
+      assert.match(third.explanation,/R\dC\d/);
+      assert.deepEqual(frame(3).pattern.removals,h.removals);
+    } else assert.equal(third.position,h.i);
+    const final = frame(first.steps-1);
+    assert.ok(final.apply);
+    assert.equal(final.next,'');
+    assert.doesNotMatch(final.explanation,/\{|undefined/);
   }
 });
