@@ -1,0 +1,60 @@
+# 山间游戏
+
+双击 `index.html` 打开游戏大厅。数独可从 `index.html#sudoku` 进入。静态部署时保留 `index.html`、根目录下的样式文件和 `dist/game.js` 的相对路径。运行游戏无需依赖服务器、Java 或外部网络。
+
+语言默认按浏览器偏好依次匹配简体中文、繁體中文、英语、日语，无匹配时使用英语。语言、主题和音效可在顶部切换。游戏进度和设置保存在当前浏览器的本地存储里。浏览器限制本地文件存储时，跨会话保存可能不可用。
+
+## 经典数独
+
+- 点选格子后用数字键填数。数字旁的小字是该数字还需填入的个数。
+- 开启草稿后可在空格中切换多个候选数。正确填入会清除同行、同列、同宫的对应草稿。撤回会连同受影响的草稿一起还原。
+- 提示会优先检查错误，接着寻找唯一候选数或唯一位置。必要时逐一排除无解分支。可以只读解释，也可以直接应用建议。
+- 方向键移动，数字键填入，N 切换草稿，H 查看提示，Z 或 Ctrl+Z 撤回，Delete 或 Backspace 擦除。棋盘聚焦时按空格暂停。
+
+### 题目评分
+
+题库包含 480 道经唯一解校验的题。三项数值在制题时分别计算，点按评分区域可查看完整数值。游戏过程中分数固定。
+
+| 指标 | 计算方法 |
+| --- | --- |
+| [Sudoku Explainer](https://github.com/1to9only/SudokuExplainer) | 取 serate 输出的 ER，即解题时最难步骤的评级 |
+| [HoDoKu](https://github.com/starxmaker/Hodoku) | 用 hodoku-core-js 的 TeaVM 版本累计各解题步骤的分值 |
+| [ratepuzzle](https://www.npmjs.com/package/sudoku) | 用 sudoku 0.0.4 求解 16 次，取最终猜测栈深度的平均值。0 表示基础推理即可完成。重复采样可能得到不同数值 |
+
+三个选题档位是本项目的筛选规则。先筛出 SE ≥ 4.0 或 HoDoKu ≥ 800 的困难题，其余题目中 SE ≥ 1.5 或 HoDoKu ≥ 300 的归为中等，剩下为简单。当前有 212 道简单题、204 道中等题、64 道困难题。
+
+## 开发
+
+使用 Node.js 22.13+ 和 npm。项目在 Node.js 26 上验证。TypeScript 开启 strict、noUncheckedIndexedAccess 和 exactOptionalPropertyTypes。
+
+```sh
+npm ci
+npm run check
+npm test
+npm run build
+```
+
+`npm test` 会先编译，然后运行全部测试。数独测试逐格验证整套题的推理，并用独立求解器核对答案。提交源文件改动时一并更新 `dist/game.js`，便于直接离线打开。
+
+### 添加游戏
+
+1. 在 `index.html` 添加带唯一 id 和 hidden 属性的 main 元素。选择不与其他游戏冲突的控件 id，样式限定在该游戏内。
+2. 实现 `src/shell.ts` 中的 Game 接口。入口 id 与 main 元素一致。提供本地化标题、分类、简介、预览、续局状态、渲染、离开和帮助处理。游戏隐藏时跳过键盘输入和计时，使用独立的版本化存档键。
+3. 在 `tsconfig.json` 的 files 中把新文件放到 `src/main.ts` 前，再将实例加入 `src/main.ts` 的 games 列表。列表顺序就是大厅顺序，网址片段自动对应 id。
+4. 添加测试，运行类型检查和测试。检查大厅、直接链接、语言切换与返回续局。
+
+### 可选的数独题库重建
+
+普通编译直接使用已提交的 `src/bank.ts`。仅在需要换一批题时运行 `npm run bank`，它会替换题库，旧存档对应的题目可能失效。
+
+重建需 JDK 及 Sudoku Explainer 的 serate 类。当前使用 [Sudoku Explainer 源码版本 b1f9ed4](https://github.com/1to9only/SudokuExplainer/tree/b1f9ed4dd28dc3a7ad51975d4a8b9dd1d74d6a0e)。在 Windows 下将源码解压至 `.cache/SudokuExplainer-main`，将 json-simple 1.1.1 和 FlatLaf 3.5.4 分别放在 `.cache/json.jar`、`.cache/flatlaf.jar`，再执行以下 PowerShell 命令。
+
+```powershell
+Push-Location .cache/SudokuExplainer-main
+javac -encoding windows-1252 -cp ".;../json.jar;../flatlaf.jar" diuf/sudoku/test/serate.java
+Pop-Location
+npm run bank
+npm test
+```
+
+若已有编好的 serate，可通过环境变量 `SE_CLASSPATH` 指向它及其依赖。其他系统使用对应平台的 Java 类路径分隔符。脚本会将每个评分与原始棋盘逐一核对，并比较内置求解器、sudoku 和 HoDoKu 给出的答案。
