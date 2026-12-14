@@ -1725,6 +1725,7 @@ const english = {
     customSelected: 'Highlight', customGrid: 'Grid lines', resetColors: 'Reset',
     sage: 'Sage', teal: 'Teal', ocean: 'Ocean', indigo: 'Indigo', rose: 'Rose', amber: 'Amber', slate: 'Slate',
     help: 'How to play', settings: 'Settings', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
+    vibration: 'Vibration', on: 'On', off: 'Off',
     difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
     records: 'Records', standings: 'Best times', clearWin: 'Clear', aidedWin: 'Assisted',
     recordSettings: 'Record settings', autoAssist: 'Count Auto notes as assistance',
@@ -1770,6 +1771,7 @@ const messages = {
         customSelected: '选中高亮', customGrid: '棋盘线条', resetColors: '恢复默认',
         sage: '松绿', teal: '青碧', ocean: '海蓝', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
         help: '玩法说明', settings: '设置', soundOn: '开启音效', soundOff: '关闭音效',
+        vibration: '震动模式', on: '已开启', off: '已关闭',
         difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
         records: '记录', standings: '通关记录', clearWin: 'Clear 通关', aidedWin: '辅助通关',
         recordSettings: '记录设置', autoAssist: '一键草稿计为辅助',
@@ -1813,6 +1815,7 @@ const messages = {
         customSelected: '選取高亮', customGrid: '棋盤線條', resetColors: '重設預設',
         sage: '松綠', teal: '青碧', ocean: '海藍', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
         help: '玩法說明', settings: '設定', soundOn: '開啟音效', soundOff: '關閉音效',
+        vibration: '震動模式', on: '已開啟', off: '已關閉',
         difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
         records: '紀錄', standings: '通關紀錄', clearWin: 'Clear 通關', aidedWin: '輔助通關',
         recordSettings: '紀錄設定', autoAssist: '一鍵草稿計為輔助',
@@ -1856,6 +1859,7 @@ const messages = {
         customSelected: '選択ハイライト', customGrid: 'グリッド線', resetColors: 'リセット',
         sage: 'セージ', teal: 'ティール', ocean: 'オーシャン', indigo: 'インディゴ', rose: 'ローズ', amber: 'アンバー', slate: 'スレート',
         help: '遊び方', settings: '設定', soundOn: '音をオン', soundOff: '音をオフ',
+        vibration: 'バイブレーション', on: 'オン', off: 'オフ',
         difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
         records: '記録', standings: 'クリア記録', clearWin: 'クリア', aidedWin: 'アシストあり',
         recordSettings: '記録設定', autoAssist: '自動メモをアシストに含める',
@@ -2417,7 +2421,8 @@ function save(key, value) {
 const prefs = read('settings');
 let language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';
 const themePrefs = parseThemePrefs(prefs);
-let sound = !isObject(prefs) || prefs.sound !== false;
+let sound = isObject(prefs) && prefs.sound === true;
+let vibration = isObject(prefs) && prefs.vibration === true;
 function saveSettings() {
     save('settings', {
         mode: themePrefs.mode,
@@ -2426,11 +2431,28 @@ function saveSettings() {
         custom: themePrefs.custom,
         language,
         sound,
+        vibration,
     });
 }
 let t = messages.en;
 let audio;
+function buzz(pattern) {
+    if (!vibration || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function')
+        return;
+    try {
+        navigator.vibrate(pattern);
+    }
+    catch { }
+}
+function vibrationPattern(frequency) {
+    if (frequency >= 800)
+        return [24, 40, 24, 40, 56];
+    if (frequency < 220)
+        return [45, 45, 65];
+    return frequency < 400 ? 12 : 16;
+}
 function tone(frequency, delay = 0) {
+    buzz(vibrationPattern(frequency));
     if (!sound || !window.AudioContext)
         return;
     audio ??= new AudioContext();
@@ -2464,6 +2486,18 @@ function toggleSound() {
         tone(660);
     saveSettings();
     renderSound();
+}
+function toggleVibration() {
+    vibration = !vibration;
+    if (vibration)
+        buzz(18);
+    else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+            navigator.vibrate(0);
+        }
+        catch { }
+    }
+    saveSettings();
 }
 button('audio').onclick = toggleSound;
 document.addEventListener('keydown', event => {
@@ -2891,6 +2925,12 @@ function launch(games) {
             soundBtn.querySelector('use').setAttribute('href', sound ? '#volume' : '#mute');
             soundBtn.querySelector('span').textContent = sound ? t.soundOff : t.soundOn;
         });
+        const vibBtn = item('vibrateIcon', t.vibration, () => {
+            toggleVibration();
+            vibBtn.setAttribute('aria-pressed', String(vibration));
+            vibBtn.querySelector('small').textContent = vibration ? t.on : t.off;
+        }, vibration ? t.on : t.off);
+        vibBtn.setAttribute('aria-pressed', String(vibration));
         if (current)
             item('question', t.help, () => current?.help());
         const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;

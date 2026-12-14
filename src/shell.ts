@@ -20,7 +20,8 @@ function save(key: string, value: unknown) {
 const prefs = read('settings');
 let language: Language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';
 const themePrefs: ThemePrefs = parseThemePrefs(prefs);
-let sound = !isObject(prefs) || prefs.sound !== false;
+let sound = isObject(prefs) && prefs.sound === true;
+let vibration = isObject(prefs) && prefs.vibration === true;
 function saveSettings() {
   save('settings', {
     mode: themePrefs.mode,
@@ -29,11 +30,23 @@ function saveSettings() {
     custom: themePrefs.custom,
     language,
     sound,
+    vibration,
   });
 }
 let t = messages.en;
 let audio: AudioContext | undefined;
+function buzz(pattern: number | number[]) {
+  if (!vibration || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try { navigator.vibrate(pattern); }
+  catch {}
+}
+function vibrationPattern(frequency: number): number | number[] {
+  if (frequency >= 800) return [24, 40, 24, 40, 56];
+  if (frequency < 220) return [45, 45, 65];
+  return frequency < 400 ? 12 : 16;
+}
 function tone(frequency: number, delay = 0) {
+  buzz(vibrationPattern(frequency));
   if (!sound || !window.AudioContext) return;
   audio ??= new AudioContext();
   const start = audio.currentTime + delay;
@@ -65,6 +78,15 @@ function toggleSound() {
   } else tone(660);
   saveSettings();
   renderSound();
+}
+function toggleVibration() {
+  vibration = !vibration;
+  if (vibration) buzz(18);
+  else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(0); }
+    catch {}
+  }
+  saveSettings();
 }
 button('audio').onclick = toggleSound;
 document.addEventListener('keydown', event => {
@@ -505,6 +527,12 @@ function launch(games: readonly Game[]) {
       soundBtn.querySelector('use')!.setAttribute('href', sound ? '#volume' : '#mute');
       soundBtn.querySelector('span')!.textContent = sound ? t.soundOff : t.soundOn;
     });
+    const vibBtn = item('vibrateIcon', t.vibration, () => {
+      toggleVibration();
+      vibBtn.setAttribute('aria-pressed', String(vibration));
+      vibBtn.querySelector('small')!.textContent = vibration ? t.on : t.off;
+    }, vibration ? t.on : t.off);
+    vibBtn.setAttribute('aria-pressed', String(vibration));
     if (current) item('question', t.help, () => current?.help());
     const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
     item('palette', t.theme, openTheme, themeSummary());
