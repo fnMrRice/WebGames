@@ -12,6 +12,37 @@ namespace Mines {
     typeof n === 'number' && Number.isInteger(n) && n >= minSide && n <= maxSide;
   export const mineCount = (side: Size, level: Difficulty) =>
     Math.max(1, Math.min(side * side - 9, Math.round(side * side * density[level])));
+  const seedAlphabet = '23456789abcdefghjkmnpqrstuvwxyz';
+  export function randomSeed(): string {
+    let out = '';
+    for (let i = 0; i < 8; i++) out += seedAlphabet[Math.floor(Math.random() * seedAlphabet.length)]!;
+    return out;
+  }
+  function hashSeed(seed: string): number {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+  export function seededRng(seed: string): () => number {
+    let state = hashSeed(seed) || 1;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  export function seedStartCell(seed: string, side: number): number {
+    const rng = seededRng(seed + '#start');
+    const margin = side >= 10 ? 2 : 0;
+    const span = Math.max(1, side - margin * 2);
+    const x = margin + Math.floor(rng() * span);
+    const y = margin + Math.floor(rng() * span);
+    return y * side + x;
+  }
   type Clue = { area: number[]; count: number };
 
   function createBoard(side: Size, level: Difficulty) {
@@ -198,8 +229,12 @@ namespace Mines {
 
   export class Game {
     readonly board;
-    constructor(readonly mode: Mode, side: Size = 10, level: Difficulty = 'medium') {
+    readonly seed: string;
+    private readonly useSeedRng: boolean;
+    constructor(readonly mode: Mode, side: Size = 10, level: Difficulty = 'medium', seed?: string) {
       this.board = createBoard(side, level);
+      this.useSeedRng = seed !== undefined && seed.trim().length > 0;
+      this.seed = this.useSeedRng ? seed!.trim() : randomSeed();
     }
     fresh() { return new Game(this.mode, this.board.side, this.board.level); }
     benchmark = 0;
@@ -209,7 +244,7 @@ namespace Mines {
     hit = -1;
     guessed = false;
     toJSON() {
-      return { mode: this.mode, side: this.board.side, level: this.board.level, open: [...this.open], flags: [...this.flags], layout: [...this.layout] };
+      return { mode: this.mode, side: this.board.side, level: this.board.level, seed: this.seed, open: [...this.open], flags: [...this.flags], layout: [...this.layout] };
     }
 
     static restore(data: unknown) {
@@ -218,7 +253,8 @@ namespace Mines {
       const side = isValidSide(rawSide) && rawSide <= maxNoGuessSide ? rawSide : undefined;
       const level = levels.find(l => l === (data.level === undefined ? 'medium' : data.level));
       if (!side || !level) return;
-      const game = new Game(data.mode, side, level);
+      const savedSeed = typeof data.seed === 'string' && data.seed.trim() ? data.seed.trim() : undefined;
+      const game = new Game(data.mode, side, level, savedSeed);
       const { cells, total, solvable } = game.board;
       const valid = (a: unknown): a is number[] => Array.isArray(a) && a.length <= cells.length &&
         a.every(i => Number.isInteger(i) && i >= 0 && i < cells.length) && new Set(a).size === a.length;
@@ -254,7 +290,7 @@ namespace Mines {
         targets = around[i]!.filter(j => !this.open.has(j) && !this.flags.has(j));
       }
       if (!this.layout.size) {
-        this.layout = generate(i);
+        this.layout = generate(i, this.useSeedRng ? seededRng(this.seed + '#' + this.board.side + '#' + this.board.level) : Math.random);
         this.benchmark = this.board.benchmark(this.layout);
       } else {
         // A chord is one move. Test every target against the pre-move clues.
@@ -284,6 +320,7 @@ namespace Mines {
     mode: Mode;
     side: number;
     level: Difficulty;
+    seed?: string;
     generated: boolean;
     mines: Uint8Array;
     opened: Uint8Array;
@@ -312,6 +349,7 @@ namespace Mines {
   export class LargeGame {
     readonly board: { side: number; level: Difficulty; total: number };
     readonly cellCount: number;
+    readonly seed: string;
     private readonly mines: Uint8Array;
     private readonly clues: Uint8Array;
     private readonly opened: Uint8Array;
@@ -324,10 +362,11 @@ namespace Mines {
     guessed = false;
     lastOpened: number[] = [];
 
-    constructor(readonly mode: Mode, side: number, level: Difficulty = 'medium') {
+    constructor(readonly mode: Mode, side: number, level: Difficulty = 'medium', seed?: string) {
       const total = mineCount(side, level);
       this.board = { side, level, total };
       this.cellCount = side * side;
+      this.seed = seed !== undefined && seed.trim().length > 0 ? seed.trim() : randomSeed();
       this.mines = new Uint8Array(this.cellCount);
       this.clues = new Uint8Array(this.cellCount);
       this.opened = new Uint8Array(this.cellCount);
@@ -345,10 +384,11 @@ namespace Mines {
       const { side, total } = this.board;
       const fx = first % side, fy = Math.floor(first / side);
       const n = this.cellCount;
+      const rng = seededRng(this.seed + '#' + side + '#' + this.board.level);
       let placed = 0;
       // Fast rejection sampling avoids allocating a 1M-element pool array.
       while (placed < total) {
-        const idx = Math.floor(Math.random() * n);
+        const idx = Math.floor(rng() * n);
         if (this.mines[idx]) continue;
         const x = idx % side, y = Math.floor(idx / side);
         if (Math.abs(x - fx) <= 1 && Math.abs(y - fy) <= 1) continue;
@@ -455,6 +495,7 @@ namespace Mines {
         mode: this.mode,
         side: this.board.side,
         level: this.board.level,
+        seed: this.seed,
         generated: this.generated,
         mines: packBits(this.mines),
         opened: packBits(this.opened),
@@ -470,7 +511,8 @@ namespace Mines {
       if (!(data.mines instanceof Uint8Array) || !(data.opened instanceof Uint8Array) || !(data.flagged instanceof Uint8Array)) return;
       const expectedBytes = (data.side * data.side + 7) >> 3;
       if (data.mines.length !== expectedBytes || data.opened.length !== expectedBytes || data.flagged.length !== expectedBytes) return;
-      const game = new LargeGame(data.mode, data.side, level);
+      const savedSeed = typeof data.seed === 'string' && data.seed.trim() ? data.seed.trim() : undefined;
+      const game = new LargeGame(data.mode, data.side, level, savedSeed);
       const mineCountLoaded = unpackBits(data.mines, game.cellCount, game.mines);
       const openCount = unpackBits(data.opened, game.cellCount, game.opened);
       const flagCount = unpackBits(data.flagged, game.cellCount, game.flagged);
@@ -505,7 +547,12 @@ namespace Mines {
   }
 
   export type AnyGame = Game | LargeGame;
-  export function create(mode: Mode, side: number = 10, level: Difficulty = 'medium'): AnyGame {
-    return side > maxNoGuessSide ? new LargeGame(mode, side, level) : new Game(mode, side, level);
+  export function create(mode: Mode, side: number = 10, level: Difficulty = 'medium', seed?: string): AnyGame {
+    return side > maxNoGuessSide ? new LargeGame(mode, side, level, seed) : new Game(mode, side, level, seed);
+  }
+  export function openSeeded(game: AnyGame): number {
+    const start = seedStartCell(game.seed, game.board.side);
+    game.reveal(start);
+    return start;
   }
 }

@@ -212,3 +212,24 @@ test('custom large boards up to 1000x1000 generate safely and support reveal and
   assert.equal(restored.isFlag(covered), game.isFlag(covered));
   assert.equal(M.LargeGame.restoreSnapshot({ ...snap, mines: new Uint8Array(10) }), undefined);
 });
+
+test('seeded mines games reproduce identical start cell and layout for small and large boards', () => {
+  for (const side of [16, 100]) {
+    const a = M.create('normal', side, 'medium', 'daily-seed-42');
+    const b = M.create('normal', side, 'medium', 'daily-seed-42');
+    const c = M.create('normal', side, 'medium', 'other-seed-99');
+    const startA = M.openSeeded(a);
+    const startB = M.openSeeded(b);
+    M.openSeeded(c);
+    assert.equal(startA, startB);
+    assert.equal(a.openCount, b.openCount);
+    assert.ok(a.openCount > 0 && a.hit === -1);
+    for (let i = 0; i < a.cellCount; i++) {
+      assert.equal(a.isMine(i), b.isMine(i));
+      assert.equal(a.isOpen(i), b.isOpen(i));
+    }
+    let diffs = 0;
+    for (let i = 0; i < a.cellCount; i++) if (a.isMine(i) !== c.isMine(i)) diffs++;
+    assert.ok(diffs > 0);
+  }
+});

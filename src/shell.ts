@@ -32,12 +32,13 @@ interface LaunchOptions {
   readonly zoom?: number;
   readonly tap?: 'dig' | 'flag';
   readonly anim?: boolean;
+  readonly start?: string;
 }
 
 const LAUNCH_PARAM_KEYS = [
   'game', 'g', 'category', 'cat', 'difficulty', 'level', 'd',
   'seed', 's', 'mode', 'size', 'state', 'mid', 'progress', 'fresh', 'new', 'notes',
-  'zoom', 'tap', 'action', 'anim',
+  'zoom', 'tap', 'action', 'anim', 'start',
 ] as const;
 
 function parseBoolParam(raw: string | null): boolean {
@@ -83,6 +84,7 @@ function parseLaunchQuery(search: string, hash: string): LaunchOptions {
     : rawTap === 'dig' || rawTap === 'reveal' ? 'dig' : undefined;
   const rawAnim = param('anim');
   const anim = rawAnim === null ? undefined : parseBoolParam(rawAnim);
+  const rawStart = (param('start') ?? '').trim();
 
   return {
     ...(rawGame ? { game: rawGame } : {}),
@@ -97,13 +99,15 @@ function parseLaunchQuery(search: string, hash: string): LaunchOptions {
     ...(zoom !== undefined ? { zoom } : {}),
     ...(tap ? { tap } : {}),
     ...(anim !== undefined ? { anim } : {}),
+    ...(rawStart ? { start: rawStart } : {}),
   };
 }
 
 function hasLaunchSetup(options: LaunchOptions): boolean {
   return options.difficulty !== undefined || options.seed !== undefined || options.mode !== undefined ||
     options.size !== undefined || options.state !== undefined || !!options.fresh || !!options.notes ||
-    options.zoom !== undefined || options.tap !== undefined || options.anim !== undefined;
+    options.zoom !== undefined || options.tap !== undefined || options.anim !== undefined ||
+    options.start !== undefined;
 }
 
 const prefs = read('settings');

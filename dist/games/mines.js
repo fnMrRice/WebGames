@@ -11,6 +11,41 @@ var Mines;
     Mines.density = { easy: .12, medium: .16, hard: .20 };
     Mines.isValidSide = (n) => typeof n === 'number' && Number.isInteger(n) && n >= Mines.minSide && n <= Mines.maxSide;
     Mines.mineCount = (side, level) => Math.max(1, Math.min(side * side - 9, Math.round(side * side * Mines.density[level])));
+    const seedAlphabet = '23456789abcdefghjkmnpqrstuvwxyz';
+    function randomSeed() {
+        let out = '';
+        for (let i = 0; i < 8; i++)
+            out += seedAlphabet[Math.floor(Math.random() * seedAlphabet.length)];
+        return out;
+    }
+    Mines.randomSeed = randomSeed;
+    function hashSeed(seed) {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < seed.length; i++) {
+            h ^= seed.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+        }
+        return h >>> 0;
+    }
+    function seededRng(seed) {
+        let state = hashSeed(seed) || 1;
+        return () => {
+            state = (state + 0x6d2b79f5) >>> 0;
+            let t = Math.imul(state ^ (state >>> 15), 1 | state);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+    Mines.seededRng = seededRng;
+    function seedStartCell(seed, side) {
+        const rng = seededRng(seed + '#start');
+        const margin = side >= 10 ? 2 : 0;
+        const span = Math.max(1, side - margin * 2);
+        const x = margin + Math.floor(rng() * span);
+        const y = margin + Math.floor(rng() * span);
+        return y * side + x;
+    }
+    Mines.seedStartCell = seedStartCell;
     function createBoard(side, level) {
         const total = Mines.mineCount(side, level);
         const cells = Array.from({ length: side * side }, (_, i) => i);
@@ -227,9 +262,13 @@ var Mines;
     class Game {
         mode;
         board;
-        constructor(mode, side = 10, level = 'medium') {
+        seed;
+        useSeedRng;
+        constructor(mode, side = 10, level = 'medium', seed) {
             this.mode = mode;
             this.board = createBoard(side, level);
+            this.useSeedRng = seed !== undefined && seed.trim().length > 0;
+            this.seed = this.useSeedRng ? seed.trim() : randomSeed();
         }
         fresh() { return new Game(this.mode, this.board.side, this.board.level); }
         benchmark = 0;
@@ -239,7 +278,7 @@ var Mines;
         hit = -1;
         guessed = false;
         toJSON() {
-            return { mode: this.mode, side: this.board.side, level: this.board.level, open: [...this.open], flags: [...this.flags], layout: [...this.layout] };
+            return { mode: this.mode, side: this.board.side, level: this.board.level, seed: this.seed, open: [...this.open], flags: [...this.flags], layout: [...this.layout] };
         }
         static restore(data) {
             if (!isObject(data) || (data.mode !== 'normal' && data.mode !== 'expert'))
@@ -249,7 +288,8 @@ var Mines;
             const level = Mines.levels.find(l => l === (data.level === undefined ? 'medium' : data.level));
             if (!side || !level)
                 return;
-            const game = new Game(data.mode, side, level);
+            const savedSeed = typeof data.seed === 'string' && data.seed.trim() ? data.seed.trim() : undefined;
+            const game = new Game(data.mode, side, level, savedSeed);
             const { cells, total, solvable } = game.board;
             const valid = (a) => Array.isArray(a) && a.length <= cells.length &&
                 a.every(i => Number.isInteger(i) && i >= 0 && i < cells.length) && new Set(a).size === a.length;
@@ -293,7 +333,7 @@ var Mines;
                 targets = around[i].filter(j => !this.open.has(j) && !this.flags.has(j));
             }
             if (!this.layout.size) {
-                this.layout = generate(i);
+                this.layout = generate(i, this.useSeedRng ? seededRng(this.seed + '#' + this.board.side + '#' + this.board.level) : Math.random);
                 this.benchmark = this.board.benchmark(this.layout);
             }
             else {
@@ -344,6 +384,7 @@ var Mines;
         mode;
         board;
         cellCount;
+        seed;
         mines;
         clues;
         opened;
@@ -355,11 +396,12 @@ var Mines;
         hit = -1;
         guessed = false;
         lastOpened = [];
-        constructor(mode, side, level = 'medium') {
+        constructor(mode, side, level = 'medium', seed) {
             this.mode = mode;
             const total = Mines.mineCount(side, level);
             this.board = { side, level, total };
             this.cellCount = side * side;
+            this.seed = seed !== undefined && seed.trim().length > 0 ? seed.trim() : randomSeed();
             this.mines = new Uint8Array(this.cellCount);
             this.clues = new Uint8Array(this.cellCount);
             this.opened = new Uint8Array(this.cellCount);
@@ -376,10 +418,11 @@ var Mines;
             const { side, total } = this.board;
             const fx = first % side, fy = Math.floor(first / side);
             const n = this.cellCount;
+            const rng = seededRng(this.seed + '#' + side + '#' + this.board.level);
             let placed = 0;
             // Fast rejection sampling avoids allocating a 1M-element pool array.
             while (placed < total) {
-                const idx = Math.floor(Math.random() * n);
+                const idx = Math.floor(rng() * n);
                 if (this.mines[idx])
                     continue;
                 const x = idx % side, y = Math.floor(idx / side);
@@ -498,6 +541,7 @@ var Mines;
                 mode: this.mode,
                 side: this.board.side,
                 level: this.board.level,
+                seed: this.seed,
                 generated: this.generated,
                 mines: packBits(this.mines),
                 opened: packBits(this.opened),
@@ -517,7 +561,8 @@ var Mines;
             const expectedBytes = (data.side * data.side + 7) >> 3;
             if (data.mines.length !== expectedBytes || data.opened.length !== expectedBytes || data.flagged.length !== expectedBytes)
                 return;
-            const game = new LargeGame(data.mode, data.side, level);
+            const savedSeed = typeof data.seed === 'string' && data.seed.trim() ? data.seed.trim() : undefined;
+            const game = new LargeGame(data.mode, data.side, level, savedSeed);
             const mineCountLoaded = unpackBits(data.mines, game.cellCount, game.mines);
             const openCount = unpackBits(data.opened, game.cellCount, game.opened);
             const flagCount = unpackBits(data.flagged, game.cellCount, game.flagged);
@@ -558,10 +603,16 @@ var Mines;
         }
     }
     Mines.LargeGame = LargeGame;
-    function create(mode, side = 10, level = 'medium') {
-        return side > Mines.maxNoGuessSide ? new LargeGame(mode, side, level) : new Game(mode, side, level);
+    function create(mode, side = 10, level = 'medium', seed) {
+        return side > Mines.maxNoGuessSide ? new LargeGame(mode, side, level, seed) : new Game(mode, side, level, seed);
     }
     Mines.create = create;
+    function openSeeded(game) {
+        const start = seedStartCell(game.seed, game.board.side);
+        game.reveal(start);
+        return start;
+    }
+    Mines.openSeeded = openSeeded;
 })(Mines || (Mines = {}));
 
 // --- src/mines-i18n.ts ---
@@ -578,6 +629,7 @@ const mineText = {
         changed: '根据当时的数字和总雷数，这一格可能有雷。专家模式已将它变为雷。',
         sizes: ['小', '中', '大', '特大', '巨无霸'], size: '棋盘大小', setup: '棋盘与难度', zoom: '放大棋盘', fit: '显示全盘',
         restart: '快速重开', customSize: '自定义大小（5–1000）',
+        seedHelp: '输入相同种子（搭配相同尺寸和难度）将自动从固定起手格开局，复现完全一致的棋盘。',
         largeNote: '超过 32×32 的超大棋盘采用极速随机布雷与画布渲染，最高支持 1000×1000。',
         settings: '扫雷设置', modeTitle: '游戏模式',
         tapAction: '点击行为', tapHelp: '当前模式：左键{l}，右键{r}',
@@ -602,6 +654,7 @@ const mineText = {
         changed: '根據當時的數字和地雷總數，這一格可能有雷。專家模式已將它變成地雷。',
         sizes: ['小', '中', '大', '特大', '巨無霸'], size: '棋盤大小', setup: '棋盤與難度', zoom: '放大棋盤', fit: '顯示全盤',
         restart: '快速重開', customSize: '自訂大小（5–1000）',
+        seedHelp: '輸入相同種子（搭配相同尺寸與難度）將自動從固定起手格開局，重現完全一致的棋盤。',
         largeNote: '超過 32×32 的超大棋盤採用極速隨機布雷與畫布渲染，最高支援 1000×1000。',
         settings: '踩地雷設定', modeTitle: '遊戲模式',
         tapAction: '點擊行為', tapHelp: '目前模式：左鍵{l}，右鍵{r}',
@@ -626,6 +679,7 @@ const mineText = {
         changed: 'The clues and mine total allowed a mine here, so Expert mode placed one on this tile.',
         sizes: ['Small', 'Medium', 'Large', 'XL', 'Giant'], size: 'Board size', setup: 'Board & difficulty', zoom: 'Zoom in', fit: 'Fit board',
         restart: 'Quick restart', customSize: 'Custom size (5–1000)',
+        seedHelp: 'Entering a seed (with the same size and difficulty) automatically opens the fixed starting tile to reproduce the exact same board.',
         largeNote: 'Boards above 32×32 use fast random mine placement and canvas rendering, up to 1000×1000.',
         settings: 'Minesweeper settings', modeTitle: 'Game mode',
         tapAction: 'Click / tap action', tapHelp: 'Current mode: left-click {l}, right-click {r}',
@@ -650,6 +704,7 @@ const mineText = {
         changed: '数字と地雷の総数からこのマスに地雷がある可能性が残っていたため、地雷に変わりました。',
         sizes: ['小', '中', '大', '特大', '超特大'], size: '盤面サイズ', setup: '盤面と難易度', zoom: '拡大する', fit: '全体を表示',
         restart: 'すぐやり直す', customSize: 'カスタムサイズ（5–1000）',
+        seedHelp: '同じシード（同じサイズ・難易度）を入力すると固定の開始マスを自動で開き、全く同じ盤面を再現します。',
         largeNote: '32×32 を超える超大型盤面は高速ランダム配置とキャンバス描画を使用します（最大 1000×1000）。',
         settings: 'マインスイーパー設定', modeTitle: 'ゲームモード',
         tapAction: 'クリック・タップ操作', tapHelp: '現在のモード：左クリックで{l}、右クリックで{r}',
@@ -1133,11 +1188,21 @@ function minesGame() {
         viewport.scrollLeft = Math.max(0, (board.offsetWidth - viewport.clientWidth) / 2);
         viewport.scrollTop = Math.max(0, (board.offsetHeight - viewport.clientHeight) / 2);
     }
-    function reset(mode, side = game.board.side, level = game.board.level) {
+    function centerOnCell(i) {
+        const { side } = game.board;
+        const pitch = board.offsetWidth / side;
+        if (!pitch) {
+            centerViewport();
+            return;
+        }
+        viewport.scrollLeft = Math.max(0, (i % side + 0.5) * pitch - viewport.clientWidth / 2);
+        viewport.scrollTop = Math.max(0, (Math.floor(i / side) + 0.5) * pitch - viewport.clientHeight / 2);
+    }
+    function reset(mode, side = game.board.side, level = game.board.level, seed, autoOpen = false, startAt) {
         closeModal();
         setPaused(false);
         gameEpoch++;
-        game = Mines.create(mode, side, level);
+        game = Mines.create(mode, side, level, seed);
         elapsed = focus = 0;
         hoverTile = -1;
         showFocus = false;
@@ -1150,9 +1215,22 @@ function minesGame() {
         zoom = targetZoom = 1;
         board.classList.remove('zoomed');
         board.style.removeProperty('--zoom');
+        let startCell = -1;
+        if (startAt !== undefined && startAt >= 0 && startAt < game.cellCount) {
+            game.reveal(startAt);
+            startCell = startAt;
+            focus = startCell;
+        }
+        else if (autoOpen) {
+            startCell = Mines.openSeeded(game);
+            focus = startCell;
+        }
         persist(true);
         render();
-        centerViewport();
+        if (startCell >= 0)
+            centerOnCell(startCell);
+        else
+            centerViewport();
         scheduleCanvas();
     }
     function start(mode) {
@@ -1220,7 +1298,27 @@ function minesGame() {
         const largeNote = document.createElement('p');
         largeNote.className = 'mine-large-note';
         largeNote.textContent = m.largeNote;
-        content.append(summary, largeNote);
+        const currentSeed = document.createElement('div');
+        currentSeed.className = 'current-seed';
+        const seedCode = document.createElement('code');
+        seedCode.textContent = game.seed;
+        currentSeed.append(t.currentSeed + ': ', seedCode);
+        const seedRow = document.createElement('div');
+        seedRow.className = 'seed-row';
+        const seedInput = document.createElement('input');
+        seedInput.id = 'seed';
+        seedInput.placeholder = t.seed;
+        seedInput.autocomplete = 'off';
+        seedInput.spellcheck = false;
+        const shuffleBtn = document.createElement('button');
+        shuffleBtn.type = 'button';
+        shuffleBtn.textContent = t.shuffle;
+        shuffleBtn.onclick = () => { seedInput.value = Mines.randomSeed(); };
+        seedRow.append(seedInput, shuffleBtn);
+        const seedHelp = document.createElement('p');
+        seedHelp.id = 'seed-help';
+        seedHelp.textContent = m.seedHelp;
+        content.append(summary, largeNote, currentSeed, seedRow, seedHelp);
         function update() {
             sizes.forEach((el, i) => {
                 const n = Mines.sizes[i];
@@ -1242,7 +1340,8 @@ function minesGame() {
             const n = Math.floor(customInput.valueAsNumber);
             if (Number.isFinite(n))
                 side = Math.min(Mines.maxSide, Math.max(Mines.minSide, n));
-            reset(game.mode, side, level);
+            const typedSeed = seedInput.value.trim();
+            reset(game.mode, side, level, typedSeed || undefined, !!typedSeed);
         });
     }
     button('mineNew').onclick = configure;
@@ -1935,12 +2034,29 @@ function minesGame() {
         }
         return undefined;
     }
+    function parseStartCell(raw, side) {
+        if (!raw)
+            return undefined;
+        const match = raw.trim().match(/^(\d+)\s*[,xX:\s]\s*(\d+)$/);
+        if (match) {
+            const r = Number(match[1]), c = Number(match[2]);
+            if (r >= 1 && r <= side && c >= 1 && c <= side)
+                return (r - 1) * side + (c - 1);
+            if (r >= 0 && r < side && c >= 0 && c < side)
+                return r * side + c;
+            return undefined;
+        }
+        const idx = Number(raw.trim());
+        return Number.isInteger(idx) && idx >= 0 && idx < side * side ? idx : undefined;
+    }
     function launchGame(options) {
         const mode = options.mode === 'expert' ? 'expert'
             : options.mode === 'normal' ? 'normal' : game.mode;
         const side = options.size !== undefined && Mines.isValidSide(options.size)
             ? options.size : game.board.side;
         const level = options.difficulty ?? game.board.level;
+        const seed = options.seed?.trim() || undefined;
+        const startCell = parseStartCell(options.start, side);
         if (options.tap) {
             tapFlag = options.tap === 'flag';
             marking = tapFlag;
@@ -1951,10 +2067,10 @@ function minesGame() {
             savePrefs();
         }
         const parsedState = parseMineState(options.state);
-        const needReset = !!options.fresh || !!parsedState ||
+        const needReset = !!options.fresh || !!parsedState || !!seed || startCell !== undefined ||
             mode !== game.mode || side !== game.board.side || level !== game.board.level;
         if (needReset)
-            reset(mode, side, level);
+            reset(mode, side, level, seed, !!seed && !parsedState, !parsedState ? startCell : undefined);
         if (parsedState?.kind === 'mid') {
             seedMidGame(parsedState.fraction);
         }

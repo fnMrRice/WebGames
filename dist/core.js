@@ -1020,7 +1020,7 @@ function save(key, value) {
 const LAUNCH_PARAM_KEYS = [
     'game', 'g', 'category', 'cat', 'difficulty', 'level', 'd',
     'seed', 's', 'mode', 'size', 'state', 'mid', 'progress', 'fresh', 'new', 'notes',
-    'zoom', 'tap', 'action', 'anim',
+    'zoom', 'tap', 'action', 'anim', 'start',
 ];
 function parseBoolParam(raw) {
     if (raw === null)
@@ -1067,6 +1067,7 @@ function parseLaunchQuery(search, hash) {
         : rawTap === 'dig' || rawTap === 'reveal' ? 'dig' : undefined;
     const rawAnim = param('anim');
     const anim = rawAnim === null ? undefined : parseBoolParam(rawAnim);
+    const rawStart = (param('start') ?? '').trim();
     return {
         ...(rawGame ? { game: rawGame } : {}),
         ...(category ? { category } : {}),
@@ -1080,12 +1081,14 @@ function parseLaunchQuery(search, hash) {
         ...(zoom !== undefined ? { zoom } : {}),
         ...(tap ? { tap } : {}),
         ...(anim !== undefined ? { anim } : {}),
+        ...(rawStart ? { start: rawStart } : {}),
     };
 }
 function hasLaunchSetup(options) {
     return options.difficulty !== undefined || options.seed !== undefined || options.mode !== undefined ||
         options.size !== undefined || options.state !== undefined || !!options.fresh || !!options.notes ||
-        options.zoom !== undefined || options.tap !== undefined || options.anim !== undefined;
+        options.zoom !== undefined || options.tap !== undefined || options.anim !== undefined ||
+        options.start !== undefined;
 }
 const prefs = read('settings');
 let language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';

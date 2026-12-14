@@ -406,11 +406,18 @@ function minesGame(): Game {
     viewport.scrollLeft = Math.max(0, (board.offsetWidth - viewport.clientWidth) / 2);
     viewport.scrollTop = Math.max(0, (board.offsetHeight - viewport.clientHeight) / 2);
   }
-  function reset(mode: Mines.Mode, side = game.board.side, level = game.board.level) {
+  function centerOnCell(i: number) {
+    const { side } = game.board;
+    const pitch = board.offsetWidth / side;
+    if (!pitch) { centerViewport(); return; }
+    viewport.scrollLeft = Math.max(0, (i % side + 0.5) * pitch - viewport.clientWidth / 2);
+    viewport.scrollTop = Math.max(0, (Math.floor(i / side) + 0.5) * pitch - viewport.clientHeight / 2);
+  }
+  function reset(mode: Mines.Mode, side = game.board.side, level = game.board.level, seed?: string, autoOpen = false, startAt?: number) {
     closeModal();
     setPaused(false);
     gameEpoch++;
-    game = Mines.create(mode, side, level);
+    game = Mines.create(mode, side, level, seed);
     elapsed = focus = 0;
     hoverTile = -1;
     showFocus = false;
@@ -423,9 +430,19 @@ function minesGame(): Game {
     zoom = targetZoom = 1;
     board.classList.remove('zoomed');
     board.style.removeProperty('--zoom');
+    let startCell = -1;
+    if (startAt !== undefined && startAt >= 0 && startAt < game.cellCount) {
+      game.reveal(startAt);
+      startCell = startAt;
+      focus = startCell;
+    } else if (autoOpen) {
+      startCell = Mines.openSeeded(game);
+      focus = startCell;
+    }
     persist(true);
     render();
-    centerViewport();
+    if (startCell >= 0) centerOnCell(startCell);
+    else centerViewport();
     scheduleCanvas();
   }
   function start(mode: Mines.Mode) {
@@ -494,7 +511,27 @@ function minesGame(): Game {
     const largeNote = document.createElement('p');
     largeNote.className = 'mine-large-note';
     largeNote.textContent = m.largeNote;
-    content.append(summary, largeNote);
+    const currentSeed = document.createElement('div');
+    currentSeed.className = 'current-seed';
+    const seedCode = document.createElement('code');
+    seedCode.textContent = game.seed;
+    currentSeed.append(t.currentSeed + ': ', seedCode);
+    const seedRow = document.createElement('div');
+    seedRow.className = 'seed-row';
+    const seedInput = document.createElement('input');
+    seedInput.id = 'seed';
+    seedInput.placeholder = t.seed;
+    seedInput.autocomplete = 'off';
+    seedInput.spellcheck = false;
+    const shuffleBtn = document.createElement('button');
+    shuffleBtn.type = 'button';
+    shuffleBtn.textContent = t.shuffle;
+    shuffleBtn.onclick = () => { seedInput.value = Mines.randomSeed(); };
+    seedRow.append(seedInput, shuffleBtn);
+    const seedHelp = document.createElement('p');
+    seedHelp.id = 'seed-help';
+    seedHelp.textContent = m.seedHelp;
+    content.append(summary, largeNote, currentSeed, seedRow, seedHelp);
     function update() {
       sizes.forEach((el, i) => {
         const n = Mines.sizes[i]!;
@@ -514,7 +551,8 @@ function minesGame(): Game {
     action(t.start + ' · ' + m[game.mode], () => {
       const n = Math.floor(customInput.valueAsNumber);
       if (Number.isFinite(n)) side = Math.min(Mines.maxSide, Math.max(Mines.minSide, n));
-      reset(game.mode, side, level);
+      const typedSeed = seedInput.value.trim();
+      reset(game.mode, side, level, typedSeed || undefined, !!typedSeed);
     });
   }
   button('mineNew').onclick = configure;
@@ -1133,12 +1171,27 @@ function minesGame(): Game {
     return undefined;
   }
 
+  function parseStartCell(raw: string | undefined, side: number): number | undefined {
+    if (!raw) return undefined;
+    const match = raw.trim().match(/^(\d+)\s*[,xX:\s]\s*(\d+)$/);
+    if (match) {
+      const r = Number(match[1]), c = Number(match[2]);
+      if (r >= 1 && r <= side && c >= 1 && c <= side) return (r - 1) * side + (c - 1);
+      if (r >= 0 && r < side && c >= 0 && c < side) return r * side + c;
+      return undefined;
+    }
+    const idx = Number(raw.trim());
+    return Number.isInteger(idx) && idx >= 0 && idx < side * side ? idx : undefined;
+  }
+
   function launchGame(options: LaunchOptions) {
     const mode: Mines.Mode = options.mode === 'expert' ? 'expert'
       : options.mode === 'normal' ? 'normal' : game.mode;
     const side = options.size !== undefined && Mines.isValidSide(options.size)
       ? options.size : game.board.side;
     const level: Mines.Difficulty = options.difficulty ?? game.board.level;
+    const seed = options.seed?.trim() || undefined;
+    const startCell = parseStartCell(options.start, side);
     if (options.tap) {
       tapFlag = options.tap === 'flag';
       marking = tapFlag;
@@ -1149,9 +1202,9 @@ function minesGame(): Game {
       savePrefs();
     }
     const parsedState = parseMineState(options.state);
-    const needReset = !!options.fresh || !!parsedState ||
+    const needReset = !!options.fresh || !!parsedState || !!seed || startCell !== undefined ||
       mode !== game.mode || side !== game.board.side || level !== game.board.level;
-    if (needReset) reset(mode, side, level);
+    if (needReset) reset(mode, side, level, seed, !!seed && !parsedState, !parsedState ? startCell : undefined);
     if (parsedState?.kind === 'mid') {
       seedMidGame(parsedState.fraction);
     } else if (parsedState?.kind === 'win') {
