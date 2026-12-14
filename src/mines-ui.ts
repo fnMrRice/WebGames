@@ -185,7 +185,7 @@ function minesGame(): Game {
     const prevWon = game.won;
     const prevHit = game.hit;
     const before = game.openCount, flags = game.flagCount;
-    if (flag && !wasOpen) game.flag(i);
+    if (flag && !wasOpen && game.openCount > 0) game.flag(i);
     else game.reveal(i);
     if (wasOpen && game.openCount === before && !game.over) {
       const { side } = game.board;
