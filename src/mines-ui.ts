@@ -13,7 +13,8 @@ function minesGame(): Game {
   let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
   let tapFlag = isObject(savedPrefs) && typeof savedPrefs.tapFlag === 'boolean'
     ? savedPrefs.tapFlag : swapButtons;
-  const savePrefs = () => save(prefsKey, { swapButtons, tapFlag });
+  let animations = !isObject(savedPrefs) || savedPrefs.animations !== false;
+  const savePrefs = () => save(prefsKey, { swapButtons, tapFlag, animations });
   const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
   const isDesktopLayout = () => window.matchMedia('(min-width: 861px)').matches;
   const defaultTile = 38;
@@ -34,6 +35,11 @@ function minesGame(): Game {
   let bothDragging = false;
   let dragX = 0;
   let dragY = 0;
+  const animOpen = new Set<number>();
+  const animFlags = new Set<number>();
+  let animOrigin = 0;
+  let animHit = false;
+  let animWin = false;
   let focus = restored && typeof saved.focus === 'number' && game.board.cells.includes(saved.focus)
     ? saved.focus : game.open.values().next().value ?? 0;
   const resumable = () => !game.over && !!(game.open.size || game.flags.size);
@@ -63,9 +69,20 @@ function minesGame(): Game {
     if (game.over || dialog.open) return;
     tick();
     focus = i;
+    const prevOpen = animations ? new Set(game.open) : undefined;
+    const prevFlags = animations ? new Set(game.flags) : undefined;
+    const prevWon = game.won;
+    const prevHit = game.hit;
     const before = game.open.size, flags = game.flags.size;
     if (flag) game.flag(i);
     else game.reveal(i);
+    if (animations && prevOpen && prevFlags) {
+      animOrigin = i;
+      for (const cell of game.open) if (!prevOpen.has(cell)) animOpen.add(cell);
+      for (const cell of game.flags) if (!prevFlags.has(cell)) animFlags.add(cell);
+      animHit = prevHit < 0 && game.hit >= 0;
+      animWin = !prevWon && game.won;
+    }
     if (game.hit >= 0) tone(135);
     else if (game.won) { tone(660); tone(880, .13); }
     else if (game.open.size !== before) tone(520);
@@ -465,6 +482,21 @@ function minesGame(): Game {
       help.textContent = m.swapHelp;
       box.append(divider, toggle, help);
     }
+    const animDivider = document.createElement('hr');
+    animDivider.className = 'settings-divider';
+    const animToggle = document.createElement('label');
+    const animInput = document.createElement('input');
+    animInput.type = 'checkbox';
+    animInput.checked = animations;
+    animInput.onchange = () => {
+      animations = animInput.checked;
+      savePrefs();
+      render();
+    };
+    animToggle.append(m.animations, animInput);
+    const animHelp = document.createElement('small');
+    animHelp.textContent = m.animHelp;
+    box.append(animDivider, animToggle, animHelp);
     container.append(box);
   }
   button('mineOptions').onclick = () => {
@@ -493,6 +525,7 @@ function minesGame(): Game {
   function render() {
     const m = text();
     const { side, level, cells } = game.board;
+    root.classList.toggle('no-anim', !animations);
     if (tiles.length !== cells.length) {
       tiles.length = 0;
       tiles.push(...cells.map(createTile));
@@ -545,12 +578,40 @@ function minesGame(): Game {
       if (wrong || mine) tile.classList.remove('covered');
       if (wrong) tile.classList.add('missed');
       if (i === game.hit) tile.classList.add('hit');
+      if (animations && animOpen.has(i)) {
+        const dist = Math.hypot((i % side) - (animOrigin % side), Math.floor(i / side) - Math.floor(animOrigin / side));
+        tile.style.setProperty('--delay', Math.min(180, Math.round(dist * 16)) + 'ms');
+        tile.classList.add('anim-reveal');
+      } else if (animations && animFlags.has(i)) {
+        tile.style.removeProperty('--delay');
+        tile.classList.add('anim-flag');
+      } else if (animations && animHit && i === game.hit) {
+        tile.style.removeProperty('--delay');
+        tile.classList.add('anim-hit');
+      } else if (animations && animWin && flag) {
+        const wave = Math.floor(i / side) + (i % side);
+        tile.style.setProperty('--delay', Math.min(260, wave * 12) + 'ms');
+        tile.classList.add('anim-win');
+      } else {
+        tile.style.removeProperty('--delay');
+      }
       tile.disabled = game.over;
       tile.tabIndex = i === focus ? 0 : -1;
       const at = t.at.replace('{r}', String(Math.floor(i / side) + 1)).replace('{c}', String(i % side + 1));
       const state = wrong ? m.wrong : flag ? m.marked : mine ? m.mine : n ?? m.closed;
       tile.setAttribute('aria-label', at + ' · ' + state);
     });
+    if (animations && animHit) {
+      board.classList.remove('anim-shake');
+      void board.offsetWidth;
+      board.classList.add('anim-shake');
+    } else if (!lost) {
+      board.classList.remove('anim-shake');
+    }
+    animOpen.clear();
+    animFlags.clear();
+    animHit = false;
+    animWin = false;
   }
 
   function preview() {

@@ -3979,6 +3979,7 @@ const mineText = {
         settings: '扫雷设置', modeTitle: '游戏模式', swapButtons: '交换左右键',
         swapHelp: '默认左键翻开、右键插旗；开启后改为左键插旗、右键翻开。',
         tapAction: '点击行为', tapHelp: '设置点击格子时的默认操作，可选择翻开或标记。',
+        animations: '动画效果', animHelp: '翻开、插旗、踩雷与通关时播放过渡动画。',
         rating: '棋盘指标', density: '雷密度', mines: '{n} 颗雷',
         benchmark: '3BV 是不用插旗和连开时，理论上翻开所有安全格的最少点击数。每片相连的空白区计 1 次，无法随空白区展开的数字格各计 1 次。首点后显示原始棋盘的数值。',
         scale: '简单、中等、困难的雷密度约为 12%、16%、20%。3BV 反映操作量，推理难度还取决于数字间的关系。',
@@ -4001,6 +4002,7 @@ const mineText = {
         settings: '踩地雷設定', modeTitle: '遊戲模式', swapButtons: '交換左右鍵',
         swapHelp: '預設左鍵翻開、右鍵插旗；開啟後改為左鍵插旗、右鍵翻開。',
         tapAction: '點擊行為', tapHelp: '設定點擊格子時的預設操作，可選擇翻開或標記。',
+        animations: '動畫效果', animHelp: '翻開、插旗、踩雷與通關時播放過渡動畫。',
         rating: '棋盤指標', density: '地雷密度', mines: '{n} 顆地雷',
         benchmark: '3BV 是不用插旗和連開時，理論上翻開所有安全格的最少點擊數。每片相連的空白區計 1 次，無法隨空白區展開的數字格各計 1 次。首格翻開後顯示原始棋盤的數值。',
         scale: '簡單、中等、困難的地雷密度約為 12%、16%、20%。3BV 反映操作量，推理難度還取決於數字間的關係。',
@@ -4023,6 +4025,7 @@ const mineText = {
         settings: 'Minesweeper settings', modeTitle: 'Game mode', swapButtons: 'Swap mouse buttons',
         swapHelp: 'Default: left-click reveals, right-click flags. When enabled, left-click flags and right-click reveals.',
         tapAction: 'Click / tap action', tapHelp: 'Choose what clicking or tapping a tile does by default: reveal or flag.',
+        animations: 'Animations', animHelp: 'Play animations when revealing tiles, flagging, hitting a mine, or winning.',
         rating: 'Board stats', density: 'Mine density', mines: '{n} mines',
         benchmark: '3BV is the minimum number of clicks to clear a board without flags or chords. Count each connected opening once, then add each number no opening reveals. The value refers to the original layout and appears after the first move.',
         scale: 'Easy, Medium and Hard have about 12%, 16% and 20% mines. 3BV measures the work of clearing tiles. The reasoning needed depends on how clues interact.',
@@ -4045,6 +4048,7 @@ const mineText = {
         settings: 'マインスイーパー設定', modeTitle: 'ゲームモード', swapButtons: '左右ボタンを入れ替える',
         swapHelp: '初期設定は左クリックで開き、右クリックで旗を立てます。オンにすると左で旗、右で開きます。',
         tapAction: 'クリック・タップ操作', tapHelp: 'マスをクリックまたはタップしたときの初期動作を「開く」または「旗」から選びます。',
+        animations: 'アニメーション', animHelp: 'マスを開く・旗を立てる・地雷を踏む・クリア時にアニメーションを再生します。',
         rating: '盤面の指標', density: '地雷の密度', mines: '地雷 {n} 個',
         benchmark: '3BV は旗や一括開きを使わずに全ての安全なマスを開くための理論上の最少クリック数です。つながった空白の領域を 1 回ずつ数え、自動で開かない数字のマスを加算します。最初の一手の後に元の盤面の値を表示します。',
         scale: '初級・中級・上級の地雷密度は約 12%、16%、20% です。3BV は操作量の目安で、推理の難しさは数字の組み合わせによって変わります。',
@@ -5070,7 +5074,8 @@ function minesGame() {
     let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
     let tapFlag = isObject(savedPrefs) && typeof savedPrefs.tapFlag === 'boolean'
         ? savedPrefs.tapFlag : swapButtons;
-    const savePrefs = () => save(prefsKey, { swapButtons, tapFlag });
+    let animations = !isObject(savedPrefs) || savedPrefs.animations !== false;
+    const savePrefs = () => save(prefsKey, { swapButtons, tapFlag, animations });
     const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
     const isDesktopLayout = () => window.matchMedia('(min-width: 861px)').matches;
     const defaultTile = 38;
@@ -5091,6 +5096,11 @@ function minesGame() {
     let bothDragging = false;
     let dragX = 0;
     let dragY = 0;
+    const animOpen = new Set();
+    const animFlags = new Set();
+    let animOrigin = 0;
+    let animHit = false;
+    let animWin = false;
     let focus = restored && typeof saved.focus === 'number' && game.board.cells.includes(saved.focus)
         ? saved.focus : game.open.values().next().value ?? 0;
     const resumable = () => !game.over && !!(game.open.size || game.flags.size);
@@ -5122,11 +5132,26 @@ function minesGame() {
             return;
         tick();
         focus = i;
+        const prevOpen = animations ? new Set(game.open) : undefined;
+        const prevFlags = animations ? new Set(game.flags) : undefined;
+        const prevWon = game.won;
+        const prevHit = game.hit;
         const before = game.open.size, flags = game.flags.size;
         if (flag)
             game.flag(i);
         else
             game.reveal(i);
+        if (animations && prevOpen && prevFlags) {
+            animOrigin = i;
+            for (const cell of game.open)
+                if (!prevOpen.has(cell))
+                    animOpen.add(cell);
+            for (const cell of game.flags)
+                if (!prevFlags.has(cell))
+                    animFlags.add(cell);
+            animHit = prevHit < 0 && game.hit >= 0;
+            animWin = !prevWon && game.won;
+        }
         if (game.hit >= 0)
             tone(135);
         else if (game.won) {
@@ -5569,6 +5594,21 @@ function minesGame() {
             help.textContent = m.swapHelp;
             box.append(divider, toggle, help);
         }
+        const animDivider = document.createElement('hr');
+        animDivider.className = 'settings-divider';
+        const animToggle = document.createElement('label');
+        const animInput = document.createElement('input');
+        animInput.type = 'checkbox';
+        animInput.checked = animations;
+        animInput.onchange = () => {
+            animations = animInput.checked;
+            savePrefs();
+            render();
+        };
+        animToggle.append(m.animations, animInput);
+        const animHelp = document.createElement('small');
+        animHelp.textContent = m.animHelp;
+        box.append(animDivider, animToggle, animHelp);
         container.append(box);
     }
     button('mineOptions').onclick = () => {
@@ -5601,6 +5641,7 @@ function minesGame() {
     function render() {
         const m = text();
         const { side, level, cells } = game.board;
+        root.classList.toggle('no-anim', !animations);
         if (tiles.length !== cells.length) {
             tiles.length = 0;
             tiles.push(...cells.map(createTile));
@@ -5656,12 +5697,45 @@ function minesGame() {
                 tile.classList.add('missed');
             if (i === game.hit)
                 tile.classList.add('hit');
+            if (animations && animOpen.has(i)) {
+                const dist = Math.hypot((i % side) - (animOrigin % side), Math.floor(i / side) - Math.floor(animOrigin / side));
+                tile.style.setProperty('--delay', Math.min(180, Math.round(dist * 16)) + 'ms');
+                tile.classList.add('anim-reveal');
+            }
+            else if (animations && animFlags.has(i)) {
+                tile.style.removeProperty('--delay');
+                tile.classList.add('anim-flag');
+            }
+            else if (animations && animHit && i === game.hit) {
+                tile.style.removeProperty('--delay');
+                tile.classList.add('anim-hit');
+            }
+            else if (animations && animWin && flag) {
+                const wave = Math.floor(i / side) + (i % side);
+                tile.style.setProperty('--delay', Math.min(260, wave * 12) + 'ms');
+                tile.classList.add('anim-win');
+            }
+            else {
+                tile.style.removeProperty('--delay');
+            }
             tile.disabled = game.over;
             tile.tabIndex = i === focus ? 0 : -1;
             const at = t.at.replace('{r}', String(Math.floor(i / side) + 1)).replace('{c}', String(i % side + 1));
             const state = wrong ? m.wrong : flag ? m.marked : mine ? m.mine : n ?? m.closed;
             tile.setAttribute('aria-label', at + ' · ' + state);
         });
+        if (animations && animHit) {
+            board.classList.remove('anim-shake');
+            void board.offsetWidth;
+            board.classList.add('anim-shake');
+        }
+        else if (!lost) {
+            board.classList.remove('anim-shake');
+        }
+        animOpen.clear();
+        animFlags.clear();
+        animHit = false;
+        animWin = false;
     }
     function preview() {
         const sample = document.createElement('div');

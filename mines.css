@@ -25,6 +25,50 @@ body.cover #mineBoard { visibility:hidden }
 .mine-tile svg { width:64%; height:64%; pointer-events:none }
 .mine-tile.hit { background:#e45a45; color:white }
 .mine-tile.missed { background:var(--pink); color:var(--red) }
+@keyframes mineReveal {
+  0% { transform:scale(.82); opacity:.35 }
+  100% { transform:scale(1); opacity:1 }
+}
+@keyframes mineFlagPop {
+  0% { transform:scale(.35) translateY(-18%); opacity:0 }
+  65% { transform:scale(1.16) translateY(0); opacity:1 }
+  100% { transform:scale(1) }
+}
+@keyframes mineHitPop {
+  0% { transform:scale(.82) }
+  45% { transform:scale(1.1) }
+  100% { transform:scale(1) }
+}
+@keyframes mineBoardShake {
+  0%,100% { transform:translateX(0) }
+  20% { transform:translateX(-6px) }
+  40% { transform:translateX(5px) }
+  60% { transform:translateX(-4px) }
+  80% { transform:translateX(3px) }
+}
+@keyframes mineWinPulse {
+  0%,100% { transform:scale(1) }
+  50% { transform:scale(1.12) }
+}
+#mines:not(.no-anim) .mine-tile.anim-reveal {
+  animation:mineReveal .18s cubic-bezier(.2,.8,.2,1) var(--delay,0ms) both;
+}
+#mines:not(.no-anim) .mine-tile.anim-flag svg {
+  animation:mineFlagPop .2s cubic-bezier(.2,1.2,.4,1) both;
+}
+#mines:not(.no-anim) .mine-tile.hit.anim-hit {
+  animation:mineHitPop .24s ease-out both;
+}
+#mines:not(.no-anim) #mineBoard.anim-shake {
+  animation:mineBoardShake .28s ease-out;
+}
+#mines:not(.no-anim) .mine-tile.anim-win svg {
+  animation:mineWinPulse .36s ease-in-out var(--delay,0ms) both;
+}
+#mines.no-anim .mine-tile { transition:none }
+@media(prefers-reduced-motion:reduce) {
+  #mines .mine-tile,#mines .mine-tile svg,#mineBoard { animation:none !important; transition:none !important }
+}
 .mine-tile[data-n="1"] { color:#2866bd }
 .mine-tile[data-n="2"] { color:#137750 }
 .mine-tile[data-n="3"] { color:#c14730 }
