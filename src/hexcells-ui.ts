@@ -17,12 +17,12 @@ function hexcellsGame(): Game {
 
   const saved = read(key);
   const savedPrefs = read(prefsKey);
-  let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
   let tapBlack = isObject(savedPrefs) && typeof savedPrefs.tapBlack === 'boolean'
-    ? savedPrefs.tapBlack : swapButtons;
+    ? savedPrefs.tapBlack : (isObject(savedPrefs) && savedPrefs.swapButtons === true);
+  let autoReveal = isObject(savedPrefs) && savedPrefs.autoReveal === true;
   let autoDim = !isObject(savedPrefs) || savedPrefs.autoDim !== false;
   let animations = !isObject(savedPrefs) || savedPrefs.animations !== false;
-  const savePrefs = () => save(prefsKey, { swapButtons, tapBlack, autoDim, animations });
+  const savePrefs = () => save(prefsKey, { tapBlack, autoReveal, autoDim, animations });
 
   const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
   const isDesktopLayout = () => window.matchMedia('(min-width: 861px)').matches;
@@ -388,6 +388,8 @@ function hexcellsGame(): Game {
         const dt = now - rev.start;
         if (!useAnim || dt >= 340) {
           revealAnims.delete(c.id);
+        } else if (dt < 0) {
+          needsMoreFrames = true;
         } else {
           if (dt < 220) {
             const k = dt / 220;
@@ -753,9 +755,13 @@ function hexcellsGame(): Game {
     const prevWon = game.won;
     const res = game.act(id, asBlack ? 'black' : 'blue');
     if (res === 'ok') {
+      const now = performance.now();
+      const extraOpened = autoReveal ? game.autoRevealSatisfied() : [];
       if (animEnabled()) {
-        const now = performance.now();
         revealAnims.set(id, { start: now, kind: asBlack ? 'black' : 'blue' });
+        for (let i = 0; i < extraOpened.length; i++) {
+          revealAnims.set(extraOpened[i]!, { start: now + (i + 1) * 28, kind: 'black' });
+        }
         if (!prevWon && game.won) {
           winAnimStart = now;
           winOrigin = id;
@@ -904,7 +910,7 @@ function hexcellsGame(): Game {
           if (cell && game.revealed.has(pressedId)) {
             actOnCell(pressedId, isRight);
           } else {
-            const asBlack = isRight ? !swapButtons : modeBlack;
+            const asBlack = isRight ? !tapBlack : modeBlack;
             actOnCell(pressedId, asBlack);
           }
         } else if (pressedKind === 'line') {
@@ -1254,35 +1260,51 @@ function hexcellsGame(): Game {
     function syncTap() {
       blueBtn.setAttribute('aria-pressed', String(!tapBlack));
       blackBtn.setAttribute('aria-pressed', String(tapBlack));
+      tapHelp.textContent = h.tapHelp
+        .replace('{l}', tapBlack ? h.black : h.blue)
+        .replace('{r}', tapBlack ? h.blue : h.black);
     }
     blueBtn.onclick = () => { tapBlack = false; modeBlack = false; savePrefs(); syncTap(); render(); };
     blackBtn.onclick = () => { tapBlack = true; modeBlack = true; savePrefs(); syncTap(); render(); };
-    syncTap();
     group.append(blueBtn, blackBtn);
     const tapHelp = document.createElement('small');
-    tapHelp.textContent = h.tapHelp;
+    syncTap();
     box.append(heading, group, tapHelp);
 
-    if (!isMobileUI()) {
-      const divider = document.createElement('hr');
-      divider.className = 'settings-divider';
-      const toggle = document.createElement('label');
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.checked = swapButtons;
-      input.onchange = () => {
-        swapButtons = input.checked;
-        tapBlack = swapButtons;
-        modeBlack = swapButtons;
-        savePrefs();
-        syncTap();
-        render();
-      };
-      toggle.append(h.swapButtons, input);
-      const help = document.createElement('small');
-      help.textContent = h.swapHelp;
-      box.append(divider, toggle, help);
-    }
+    const revealDivider = document.createElement('hr');
+    revealDivider.className = 'settings-divider';
+    const revealToggle = document.createElement('label');
+    const revealInput = document.createElement('input');
+    revealInput.type = 'checkbox';
+    revealInput.checked = autoReveal;
+    revealInput.onchange = () => {
+      autoReveal = revealInput.checked;
+      savePrefs();
+      if (autoReveal && !game.won) {
+        const prevWon = game.won;
+        const opened = game.autoRevealSatisfied();
+        if (opened.length > 0) {
+          const now = performance.now();
+          if (animEnabled()) {
+            for (let i = 0; i < opened.length; i++) {
+              revealAnims.set(opened[i]!, { start: now + i * 28, kind: 'black' });
+            }
+            if (!prevWon && game.won) {
+              winAnimStart = now;
+              winOrigin = opened[opened.length - 1]!;
+            }
+          }
+          if (game.won) { tone(660); tone(880, 0.13); }
+          else tone(420);
+          persist();
+          render();
+        }
+      }
+    };
+    revealToggle.append(h.autoReveal, revealInput);
+    const revealHelp = document.createElement('small');
+    revealHelp.textContent = h.autoRevealHelp;
+    box.append(revealDivider, revealToggle, revealHelp);
 
     const dimDivider = document.createElement('hr');
     dimDivider.className = 'settings-divider';

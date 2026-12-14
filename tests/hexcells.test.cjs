@@ -112,6 +112,27 @@ test('interactive game tracks mistakes, hints solve to completion, and save/rest
   assert.equal(restored.started, false);
 });
 
+test('autoRevealSatisfied only opens remaining black cells of satisfied clues', () => {
+  const game = new H.Game('medium', 'DEMO88');
+  // Find a line clue that has at least 1 blue cell and 1 hidden black cell
+  const line = game.puzzle.lines.find(l =>
+    l.count > 0 && l.cells.some(id => !game.revealed.has(id) && !game.puzzle.cells[id].isBlue)
+  );
+  assert.ok(line, 'expected a line with hidden black cells');
+
+  // Reveal all blue cells along that line
+  for (const id of line.cells) {
+    if (game.puzzle.cells[id].isBlue) game.revealed.add(id);
+  }
+  const opened = game.autoRevealSatisfied();
+  assert.ok(opened.length > 0, 'should auto-open remaining black cells on satisfied line');
+  for (const id of opened) {
+    assert.equal(game.puzzle.cells[id].isBlue, false, 'autoRevealSatisfied must never reveal blue cells');
+    assert.equal(game.revealed.has(id), true);
+  }
+  assert.equal(game.isLineComplete(line.id), true, 'satisfied line should now be fully revealed and dimmed');
+});
+
 test('hexcells translations provide complete keys for all four locales', () => {
   const baseKeys = Object.keys(env.hexcellsText.en).sort();
   for (const locale of env.locales) {

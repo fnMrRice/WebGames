@@ -1121,6 +1121,76 @@ namespace Hexcells {
       return line.cells.every(id => this.revealed.has(id));
     }
 
+    /**
+     * Cascade-reveal remaining unrevealed black cells belonging to any active clue
+     * (revealed neighbor clue, revealed flower clue, line clue, or remaining blue total)
+     * whose blue count has already been fully satisfied.
+     * Returns newly revealed cell IDs in wave order.
+     */
+    autoRevealSatisfied(): number[] {
+      const opened: number[] = [];
+      let changed = true;
+      while (changed && !this.won) {
+        changed = false;
+        const toOpen = new Set<number>();
+
+        // Global remaining blue === 0 -> all hidden cells are black
+        if (this.remainingBlue === 0) {
+          for (const c of this.puzzle.cells) {
+            if (!this.revealed.has(c.id) && !c.isBlue) toOpen.add(c.id);
+          }
+        }
+
+        // Active revealed black neighbor clues & blue flower clues
+        for (const id of this.revealed) {
+          const cell = this.puzzle.cells[id]!;
+          if (!cell.isBlue && cell.neighborClue) {
+            const nbs = this.topo.neighbors[id]!;
+            let found = 0;
+            for (const nb of nbs) {
+              if (this.revealed.has(nb.id) && this.puzzle.cells[nb.id]!.isBlue) found++;
+            }
+            if (found === cell.neighborClue.count) {
+              for (const nb of nbs) {
+                if (!this.revealed.has(nb.id) && !this.puzzle.cells[nb.id]!.isBlue) toOpen.add(nb.id);
+              }
+            }
+          } else if (cell.isBlue && cell.flowerClue !== null) {
+            const fl = this.topo.flowers[id]!;
+            let found = 0;
+            for (const fid of fl) {
+              if (this.revealed.has(fid) && this.puzzle.cells[fid]!.isBlue) found++;
+            }
+            if (found === cell.flowerClue) {
+              for (const fid of fl) {
+                if (!this.revealed.has(fid) && !this.puzzle.cells[fid]!.isBlue) toOpen.add(fid);
+              }
+            }
+          }
+        }
+
+        // Active line clues
+        for (const line of this.puzzle.lines) {
+          let found = 0;
+          for (const cid of line.cells) {
+            if (this.revealed.has(cid) && this.puzzle.cells[cid]!.isBlue) found++;
+          }
+          if (found === line.count) {
+            for (const cid of line.cells) {
+              if (!this.revealed.has(cid) && !this.puzzle.cells[cid]!.isBlue) toOpen.add(cid);
+            }
+          }
+        }
+
+        for (const id of toOpen) {
+          this.revealed.add(id);
+          opened.push(id);
+          changed = true;
+        }
+      }
+      return opened;
+    }
+
     toggleDimLine(lineId: number): void {
       if (this.dimmedLines.has(lineId)) this.dimmedLines.delete(lineId);
       else this.dimmedLines.add(lineId);
