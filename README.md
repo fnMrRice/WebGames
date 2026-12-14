@@ -308,3 +308,7 @@ npm test
 - **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
 - **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）。
 - **数独评分与技巧参考**：[Sudoku Explainer](https://github.com/1to9only/SudokuExplainer)、[HoDoKu](https://github.com/starxmaker/Hodoku)（[hodoku-core-js](https://www.npmjs.com/package/hodoku-core-js)）与 [sudoku / ratepuzzle](https://www.npmjs.com/package/sudoku)。
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。
