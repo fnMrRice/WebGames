@@ -24,7 +24,8 @@
     "src/mosaic.ts", "src/rectangles.ts", "src/pearl.ts", "src/islands.ts",
     "src/singles.ts", "src/dominosa.ts", "src/flip.ts", "src/stars.ts", "src/galaxies.ts", "src/signpost.ts",
     "src/net.ts", "src/tracks.ts", "src/magnets.ts", "src/range.ts", "src/filling.ts", "src/undead.ts",
-    "src/hints.ts", "src/mines-i18n.ts", "src/hexcells-i18n.ts", "src/nonogram-i18n.ts", "src/puzzles-i18n.ts",
+    "src/palisade.ts", "src/untangle.ts", "src/crosssums.ts", "src/map.ts", "src/flood.ts", "src/fifteen.ts", "src/clues.ts",
+    "src/hints.ts", "src/mines-i18n.ts", "src/hexcells-i18n.ts", "src/nonogram-i18n.ts", "src/puzzles-i18n.ts", "src/clues-i18n.ts",
     "src/three-lite.d.ts", "src/cube.ts", "src/cube-i18n.ts",
     "src/shell.ts", "src/cube-view.ts", "src/cube-setup.ts", "src/cube-ui.ts",
     "src/puzzle-shell.ts", "src/lightup-ui.ts", "src/tents-ui.ts", "src/loopy-ui.ts", "src/bridges-ui.ts",
@@ -32,6 +33,7 @@
     "src/mosaic-ui.ts", "src/rectangles-ui.ts", "src/pearl-ui.ts", "src/islands-ui.ts",
     "src/singles-ui.ts", "src/dominosa-ui.ts", "src/flip-ui.ts", "src/stars-ui.ts", "src/galaxies-ui.ts", "src/signpost-ui.ts",
     "src/net-ui.ts", "src/tracks-ui.ts", "src/magnets-ui.ts", "src/range-ui.ts", "src/filling-ui.ts", "src/undead-ui.ts",
+    "src/palisade-ui.ts", "src/untangle-ui.ts", "src/crosssums-ui.ts", "src/map-ui.ts", "src/flood-ui.ts", "src/fifteen-ui.ts", "src/clues-ui.ts",
     "src/mines-ui.ts", "src/hexcells-ui.ts", "src/nonogram-ui.ts", "src/records-ui.ts", "src/game.ts",
     "src/main.ts"
   ]

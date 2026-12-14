@@ -237,6 +237,56 @@ const BUNDLES = [
       'src/undead-ui.ts',
     ],
   },
+  {
+    out: 'dist/games/palisade.js',
+    files: [
+      'src/palisade.ts',
+      'src/palisade-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/untangle.js',
+    files: [
+      'src/untangle.ts',
+      'src/untangle-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/crosssums.js',
+    files: [
+      'src/crosssums.ts',
+      'src/crosssums-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/map.js',
+    files: [
+      'src/map.ts',
+      'src/map-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/flood.js',
+    files: [
+      'src/flood.ts',
+      'src/flood-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/fifteen.js',
+    files: [
+      'src/fifteen.ts',
+      'src/fifteen-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/clues.js',
+    files: [
+      'src/clues-i18n.ts',
+      'src/clues.ts',
+      'src/clues-ui.ts',
+    ],
+  },
 ];
 
 const compilerOptions = {

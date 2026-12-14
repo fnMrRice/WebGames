@@ -246,11 +246,22 @@ function registerBundle(name: string, factory: () => readonly Game[]) {
   bundleFactories.set(name, factory);
 }
 
+function appVersion(): string {
+  return document.querySelector<HTMLMetaElement>('meta[name="app-version"]')?.content.trim() ?? '';
+}
+function withAppVersion(url: string): string {
+  const version = appVersion();
+  if (!version || /^(?:[a-z]+:|\/\/|#|data:)/i.test(url)) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return url + sep + 'v=' + encodeURIComponent(version);
+}
+
 const loadedStyles = new Map<string, Promise<void>>();
 function loadStyle(href: string): Promise<void> {
   const existing = loadedStyles.get(href);
   if (existing) return existing;
-  if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
+  const versioned = withAppVersion(href);
+  if (document.querySelector(`link[rel="stylesheet"][href="${href}"], link[rel="stylesheet"][href="${versioned}"]`)) {
     const done = Promise.resolve();
     loadedStyles.set(href, done);
     return done;
@@ -258,7 +269,7 @@ function loadStyle(href: string): Promise<void> {
   const promise = new Promise<void>((resolve, reject) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = href;
+    link.href = versioned;
     link.onload = () => resolve();
     link.onerror = () => {
       loadedStyles.delete(href);
@@ -277,7 +288,7 @@ function loadScript(src: string): Promise<void> {
   if (existing) return existing;
   const promise = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = src;
+    script.src = withAppVersion(src);
     script.async = false;
     script.onload = () => resolve();
     script.onerror = () => {

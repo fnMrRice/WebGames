@@ -829,6 +829,161 @@ function createCatalog(): readonly GameEntry[] {
       `),
     },
     {
+      id: 'palisade',
+      view: 'puzzleView',
+      category: 'loops',
+      bundle: 'palisade',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/palisade.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '等分栅栏', 'zh-TW': '等分柵欄', en: 'Palisade', ja: 'パリセード' },
+      resumable: () => hasSavedProgress('puzzle.palisade.v1', raw => Array.isArray(raw.marks) && raw.marks.some(v => v !== 0)),
+      preview: () => catalogSvgPreview(`
+        <rect x="10" y="10" width="100" height="100" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.6"/>
+        <g stroke="var(--line)" stroke-width="1.2">
+          <line x1="35" y1="10" x2="35" y2="110"/><line x1="60" y1="10" x2="60" y2="110"/><line x1="85" y1="10" x2="85" y2="110"/>
+          <line x1="10" y1="35" x2="110" y2="35"/><line x1="10" y1="60" x2="110" y2="60"/><line x1="10" y1="85" x2="110" y2="85"/>
+        </g>
+        <path d="M60 10V60H10 M60 60H110 M60 60V110" fill="none" stroke="var(--accent)" stroke-width="3.6" stroke-linecap="round"/>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="14" text-anchor="middle" fill="var(--ink)">
+          <text x="22" y="28">2</text><text x="97" y="53">2</text><text x="47" y="78">2</text><text x="72" y="103">2</text>
+        </g>
+      `),
+    },
+    {
+      id: 'untangle',
+      view: 'puzzleView',
+      category: 'loops',
+      bundle: 'untangle',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/untangle.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '解开缠结', 'zh-TW': '解開纏結', en: 'Untangle', ja: 'アントングル' },
+      resumable: () => hasSavedProgress('puzzle.untangle.v1', raw => Array.isArray(raw.points) && raw.points.length > 0),
+      preview: () => catalogSvgPreview(`
+        <g stroke="var(--accent)" stroke-width="2.4" fill="none">
+          <line x1="60" y1="18" x2="22" y2="52"/><line x1="60" y1="18" x2="98" y2="52"/><line x1="60" y1="18" x2="60" y2="62"/>
+          <line x1="22" y1="52" x2="60" y2="62"/><line x1="98" y1="52" x2="60" y2="62"/>
+          <line x1="22" y1="52" x2="36" y2="98"/><line x1="98" y1="52" x2="84" y2="98"/>
+          <line x1="60" y1="62" x2="36" y2="98"/><line x1="60" y1="62" x2="84" y2="98"/><line x1="36" y1="98" x2="84" y2="98"/>
+        </g>
+        <g fill="var(--surface)" stroke="var(--ink)" stroke-width="2.4">
+          <circle cx="60" cy="18" r="7"/><circle cx="22" cy="52" r="7"/><circle cx="98" cy="52" r="7"/>
+          <circle cx="60" cy="62" r="7" fill="var(--accent)"/><circle cx="36" cy="98" r="7"/><circle cx="84" cy="98" r="7"/>
+        </g>
+      `),
+    },
+    {
+      id: 'crosssums',
+      view: 'puzzleView',
+      category: 'numbers',
+      bundle: 'crosssums',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/crosssums.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '数和', 'zh-TW': '數和', en: 'Cross Sums', ja: 'カックロ' },
+      resumable: () => hasSavedProgress('puzzle.crosssums.v1', raw => Array.isArray(raw.values) && raw.values.some(v => typeof v === 'number' && v > 0)),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/>
+        <rect x="8" y="8" width="104" height="35" fill="#25323d"/><rect x="8" y="8" width="35" height="104" fill="#25323d"/>
+        <g stroke="var(--line)" stroke-width="1.2">
+          <line x1="43" y1="8" x2="43" y2="112"/><line x1="77" y1="8" x2="77" y2="112"/>
+          <line x1="8" y1="43" x2="112" y2="43"/><line x1="8" y1="77" x2="112" y2="77"/>
+        </g>
+        <g stroke="rgba(255,255,255,0.4)" stroke-width="1">
+          <line x1="43" y1="8" x2="77" y2="43"/><line x1="77" y1="8" x2="112" y2="43"/>
+          <line x1="8" y1="43" x2="43" y2="77"/><line x1="8" y1="77" x2="43" y2="112"/>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="11" fill="#f8fafc" text-anchor="middle">
+          <text x="54" y="36">4</text><text x="88" y="36">6</text><text x="33" y="56">3</text><text x="33" y="90">7</text>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="18" fill="var(--ink)" text-anchor="middle">
+          <text x="60" y="66">1</text><text x="95" y="66" fill="var(--accent)">2</text><text x="60" y="100">3</text><text x="95" y="100">4</text>
+        </g>
+      `),
+    },
+    {
+      id: 'map',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'map',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/map.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '四色地图', 'zh-TW': '四色地圖', en: 'Map', ja: '四色マップ' },
+      resumable: () => hasSavedProgress('puzzle.map.v1', raw => Array.isArray(raw.colors) && raw.colors.some(v => typeof v === 'number' && v > 0)),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="52" height="44" rx="4" fill="#ef4444" opacity="0.82"/>
+        <rect x="60" y="8" width="52" height="60" rx="4" fill="#3b82f6" opacity="0.82"/>
+        <rect x="8" y="52" width="52" height="60" rx="4" fill="#10b981" opacity="0.82"/>
+        <rect x="60" y="68" width="52" height="44" rx="4" fill="#f59e0b" opacity="0.85"/>
+        <path d="M60 8v104M8 52h52M60 68h52" stroke="var(--ink)" stroke-width="2.6"/>
+        <rect x="8" y="8" width="104" height="104" rx="6" fill="none" stroke="var(--ink)" stroke-width="2.6"/>
+        <circle cx="34" cy="30" r="4" fill="#ffffff"/><circle cx="86" cy="90" r="4" fill="#ffffff"/>
+      `),
+    },
+    {
+      id: 'flood',
+      view: 'puzzleView',
+      category: 'shading',
+      bundle: 'flood',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/flood.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '色彩泛滥', 'zh-TW': '色彩泛濫', en: 'Flood', ja: 'フラッド' },
+      resumable: () => hasSavedProgress('puzzle.flood.v1', raw => Array.isArray(raw.history) && raw.history.length > 0),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="52" height="52" rx="4" fill="#3b82f6"/>
+        <rect x="60" y="8" width="26" height="26" fill="#3b82f6"/><rect x="86" y="8" width="26" height="26" fill="#ef4444"/>
+        <rect x="60" y="34" width="26" height="26" fill="#f59e0b"/><rect x="86" y="34" width="26" height="26" fill="#10b981"/>
+        <rect x="8" y="60" width="26" height="26" fill="#3b82f6"/><rect x="34" y="60" width="26" height="26" fill="#10b981"/>
+        <rect x="60" y="60" width="26" height="26" fill="#8b5cf6"/><rect x="86" y="60" width="26" height="26" fill="#f59e0b"/>
+        <rect x="8" y="86" width="26" height="26" fill="#ef4444"/><rect x="34" y="86" width="26" height="26" fill="#8b5cf6"/>
+        <rect x="60" y="86" width="26" height="26" fill="#ec4899"/><rect x="86" y="86" width="26" height="26" fill="#ef4444"/>
+        <rect x="8" y="8" width="104" height="104" rx="8" fill="none" stroke="var(--ink)" stroke-width="2.4"/>
+      `),
+    },
+    {
+      id: 'fifteen',
+      view: 'puzzleView',
+      category: 'numbers',
+      bundle: 'fifteen',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/fifteen.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '十五数码', 'zh-TW': '十五數碼', en: 'Fifteen', ja: '15 パズル' },
+      resumable: () => hasSavedProgress('puzzle.fifteen.v1', raw => Array.isArray(raw.board) && raw.board.length > 0),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--key)"/>
+        <g fill="var(--surface)" stroke="var(--line)" stroke-width="1.4">
+          <rect x="13" y="13" width="29" height="29" rx="5"/><rect x="45.5" y="13" width="29" height="29" rx="5"/><rect x="78" y="13" width="29" height="29" rx="5"/>
+          <rect x="13" y="45.5" width="29" height="29" rx="5"/><rect x="45.5" y="45.5" width="29" height="29" rx="5"/><rect x="78" y="45.5" width="29" height="29" rx="5"/>
+          <rect x="13" y="78" width="29" height="29" rx="5"/><rect x="45.5" y="78" width="29" height="29" rx="5"/>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="800" font-size="14" text-anchor="middle" fill="var(--ink)">
+          <text x="27.5" y="33">1</text><text x="60" y="33">2</text><text x="92.5" y="33">3</text>
+          <text x="27.5" y="65.5">4</text><text x="60" y="65.5">5</text><text x="92.5" y="65.5">6</text>
+          <text x="27.5" y="98">7</text><text x="60" y="98" fill="var(--accent)">8</text>
+        </g>
+      `),
+    },
+    {
+      id: 'clues',
+      view: 'cluesView',
+      category: 'mines',
+      bundle: 'clues',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/clues.js'],
+      styles: ['static/styles/puzzles.css', 'static/styles/clues.css'],
+      titles: { 'zh-CN': '证词推理', 'zh-TW': '證詞推理', en: 'Clues', ja: '証言ロジック' },
+      resumable: () => hasSavedProgress('puzzle.clues.v1', raw => Array.isArray(raw.revealed) && raw.revealed.filter(Boolean).length > 1),
+      preview: () => catalogSvgPreview(`
+        <rect x="8" y="8" width="48" height="48" rx="8" fill="rgba(16,185,129,0.2)" stroke="#10b981" stroke-width="2"/>
+        <rect x="64" y="8" width="48" height="48" rx="8" fill="rgba(239,68,68,0.2)" stroke="#ef4444" stroke-width="2"/>
+        <rect x="8" y="64" width="48" height="48" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="64" y="64" width="48" height="48" rx="8" fill="rgba(16,185,129,0.2)" stroke="#10b981" stroke-width="2"/>
+        <g fill="var(--ink)" opacity="0.75">
+          <rect x="16" y="20" width="24" height="4" rx="2"/><rect x="16" y="30" width="32" height="3" rx="1.5"/><rect x="16" y="38" width="20" height="3" rx="1.5"/>
+          <rect x="72" y="20" width="24" height="4" rx="2"/><rect x="72" y="30" width="32" height="3" rx="1.5"/><rect x="72" y="38" width="26" height="3" rx="1.5"/>
+          <rect x="72" y="76" width="24" height="4" rx="2"/><rect x="72" y="86" width="30" height="3" rx="1.5"/>
+        </g>
+        <text x="32" y="96" font-family="system-ui,sans-serif" font-weight="800" font-size="22" text-anchor="middle" fill="var(--accent)">?</text>
+      `),
+    },
+    {
       id: 'cube', view: 'cube', category: 'spatial', bundle: 'cube',
       scripts: ['dist/vendor/three.min.js', 'dist/games/cube.js'],
       styles: ['static/styles/cube.css'],
