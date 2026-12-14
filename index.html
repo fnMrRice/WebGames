@@ -6,6 +6,7 @@
   <title>逻辑游戏</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="mines.css">
+  <link rel="stylesheet" href="hexcells.css">
   <link rel="stylesheet" href="nonogram.css">
   <script src="dist/game.js" defer></script>
 </head>
@@ -141,6 +142,47 @@
           <button id="mineFlag"><svg><use href="#pennant"/></svg><span></span></button>
         </div>
         <button class="primary" id="mineNew"><svg><use href="#plus"/></svg><span></span></button>
+      </section>
+    </div>
+  </main>
+  <main id="hexcells" hidden>
+    <div class="panel paper"><div id="hexWindow"><div id="hexBoard"></div></div></div>
+    <div class="hex-bar">
+      <section class="panel hex-settings">
+        <div class="hex-config">
+          <button id="hexSetup"><span></span><svg class="down"><use href="#chevron"/></svg></button>
+          <div class="hex-tools">
+            <button id="hexHint"><svg><use href="#bulb"/></svg><span></span></button>
+            <button id="hexZoom" aria-pressed="false">
+              <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path class="zoom-plus" d="M10 7v6"/></svg>
+            </button>
+            <button id="hexOptions"><svg><use href="#gear"/></svg><span></span></button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="hex-count">
+            <div class="hex-stat"><span class="hex-badge-blue" aria-hidden="true"></span><b id="hexRemaining"></b><span class="hex-stat-label" id="hexRemainingLabel"></span></div>
+            <div class="hex-stat hex-mistakes"><svg style="width:17px;height:17px;color:var(--red)"><use href="#cross"/></svg><b id="hexMistakes"></b><span class="hex-stat-label" id="hexMistakesLabel"></span></div>
+          </div>
+          <div class="timer"><svg><use href="#clock"/></svg><time>00:00</time>
+            <button id="hexPause"><svg><use href="#pauseIcon"/></svg></button>
+          </div>
+        </div>
+      </section>
+      <section class="panel hex-controls">
+        <div class="hex-message" role="status">
+          <h2></h2>
+          <p></p>
+        </div>
+        <div class="hex-progress">
+          <div class="row"><span></span><b></b></div>
+          <progress></progress>
+        </div>
+        <div class="hex-actions">
+          <button id="hexBlue"><span class="hex-badge-blue" aria-hidden="true"></span><span></span></button>
+          <button id="hexBlack"><span class="hex-badge-black" aria-hidden="true"></span><span></span></button>
+        </div>
+        <button class="primary" id="hexNew"><svg><use href="#plus"/></svg><span></span></button>
       </section>
     </div>
   </main>
