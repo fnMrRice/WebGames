@@ -276,7 +276,7 @@ npm test
 npm run build
 ```
 
-`npm test` 会先编译（生成完整类型校验包 `dist/game.js` 与按游戏拆分的 `dist/core.js` + `dist/games/*.js`），然后运行全部单元测试（涵盖目录分类与分包校验、数独/异形数独题库校验与分步提示、无猜扫雷、蜂巢扫雷、黑白/彩色数织，以及点灯、帐篷与树、数回、数桥的确定性生成、唯一解验证、提示求解、存档往返与四语翻译完整性检查）。提交源文件改动时一并更新 `dist/` 目录，便于直接离线打开。
+`npm test` 会先编译（生成完整类型校验包 `dist/game.js` 与按游戏拆分的 `dist/core.js` + `dist/games/*.js`），然后运行全部单元测试（涵盖目录分类与分包校验、数独/异形数独题库校验与分步提示、无猜扫雷、蜂巢扫雷、黑白/彩色数织，以及全部 18 款扩展逻辑谜题的确定性生成、唯一解验证、提示求解、存档往返与四语翻译完整性检查）。提交源文件改动时一并更新 `dist/` 目录，便于直接离线打开。
 
 ### 添加游戏
 
@@ -300,3 +300,11 @@ npm test
 ```
 
 若已有编好的 serate，可通过环境变量 `SE_CLASSPATH` 指向它及其依赖。其他系统使用对应平台的 Java 类路径分隔符。脚本会将每个评分与原始棋盘逐一核对，并比较内置求解器、sudoku 和 HoDoKu 给出的答案。
+
+## 参考与致谢
+
+本项目中的所有游戏引擎、求解器、界面与题库均使用 TypeScript 原创编写；玩法规则与通用命名参考了以下开源项目与公共领域经典逻辑谜题：
+
+- **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
+- **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）。
+- **数独评分与技巧参考**：[Sudoku Explainer](https://github.com/1to9only/SudokuExplainer)、[HoDoKu](https://github.com/starxmaker/Hodoku)（[hodoku-core-js](https://www.npmjs.com/package/hodoku-core-js)）与 [sudoku / ratepuzzle](https://www.npmjs.com/package/sudoku)。
