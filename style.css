@@ -114,10 +114,14 @@ nav button, #home { background:color-mix(in srgb,var(--surface) 72%,transparent)
 .stats { padding-top:calc(var(--size)*.023); border-top:1px solid color-mix(in srgb,var(--line) 40%,transparent) }
 .stats b { font:600 22px "Segoe UI",sans-serif; color:var(--ink); margin-left:2px }
 .controls { display:grid;grid-template-rows:auto 1fr auto; gap:calc(var(--size)*.033);min-height:0 }
-.sudoku-actions { display:grid;grid-template-columns:2fr 3fr;gap:10px }
-#reset,.cancel-reset { background:var(--key);color:var(--accent);gap:6px;border-radius:13px;font-weight:600 }
-#reset svg { width:18px }
-#reset:hover,.cancel-reset:hover { background:var(--match) }
+.sudoku-actions { display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:7px }
+#reset,#records,.cancel-reset { background:var(--key);color:var(--accent);gap:4px;border-radius:13px;font-weight:600 }
+#reset svg,#records svg { width:17px }
+#records.assisted svg { fill:currentColor;fill-opacity:.22 }
+#reset:hover,#records:hover,.cancel-reset:hover { background:var(--match) }
+#sudoku .sudoku-actions button { font-size:14px;gap:4px }
+:lang(en) .sudoku-actions { grid-template-columns:44px 1fr 1.5fr }
+:lang(en) #records span { display:none }
 :lang(ja) .sudoku-actions button { font-size:14px;gap:3px }
 .tools { display:grid; grid-template-columns:repeat(5,1fr); margin:0 -8px }
 .tools button { position:relative; flex-direction:column; gap:6px; font-size:13px; font-weight:500; color:var(--ink) }
@@ -149,6 +153,34 @@ h2 { font-size:22px }
 #content { display:grid;gap:12px;margin-top:17px }
 #content p { font-size:15px;line-height:1.75;color:var(--muted) }
 #content button { height:48px; font-size:16px; border-radius:12px }
+dialog:has(.record-header,.record-settings) { width:min(94vw,470px);padding:clamp(14px,4vw,24px) }
+.record-header { font-weight:600 }
+#content .record-header button { height:34px;padding:0 10px;font-size:14px;gap:5px;background:var(--key);color:var(--accent) }
+.record-header svg { width:17px }
+.record-filter { display:flex;gap:3px;border-radius:12px;padding:4px;background:var(--key) }
+#content .record-filter button { flex:1;height:36px;font-size:14px;border-radius:9px;color:var(--muted) }
+#content .record-filter button[aria-pressed=true] { background:var(--deep);color:white;font-weight:600 }
+.record-summary,.record-list th,.record-settings small { color:var(--muted);font-size:13px;font-weight:400 }
+.record-summary b { color:var(--accent);letter-spacing:1px }
+.record-list { max-height:42svh;overflow:auto;overscroll-behavior:contain }
+.record-list table { width:100%;border-spacing:0;font:14px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;text-align:left }
+.record-list th { position:sticky;top:0;background:var(--surface) }
+.record-list :is(td,th) { padding:9px 3px;border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent) }
+.record-list tr > :first-child { text-align:center }
+.record-list td:first-child { color:var(--accent);font-weight:bold }
+.record-list td:nth-child(2) { font-weight:600 }
+.record-list td:nth-child(3) { overflow-wrap:anywhere;user-select:all;white-space:pre-wrap }
+.record-list tr > :last-child { text-align:right;color:var(--muted);white-space:nowrap }
+.record-settings { display:grid;gap:12px }
+.record-settings label { display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;cursor:pointer }
+.record-settings small { line-height:1.65;margin-bottom:5px }
+.record-settings input { accent-color:var(--accent);width:22px;height:22px;cursor:pointer }
+.record-settings input[type=number] { width:78px;height:38px;background:var(--key);color:var(--ink);font:inherit;border:1px solid var(--line);border-radius:9px;padding:0 8px;cursor:text }
+@media(max-width:400px) {
+  .record-list table,.record-list th { font-size:12px }
+  #sudoku .sudoku-actions button { font-size:13px }
+  :lang(ja) #reset svg { display:none }
+}
 dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px) }
 .puzzle-options { display:grid;gap:5px;font-variant-numeric:tabular-nums }
 #content .puzzle-options > * {

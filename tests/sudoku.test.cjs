@@ -123,7 +123,8 @@ test('one-click notes use only visible digits, undo in one step and skip redunda
   }
   const restored = Session.restore(JSON.parse(JSON.stringify(s)));
   restored.undo();
-  assert.deepEqual(JSON.parse(JSON.stringify(restored)),JSON.parse(before));
+  assert.equal(restored.assisted,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(restored)),{...JSON.parse(before), assisted:true});
 });
 
 test('notes, peer cleanup, full undo and persisted history', () => {

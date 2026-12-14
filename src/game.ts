@@ -25,6 +25,7 @@ function drawRegions(target: HTMLElement, regions: string | undefined) {
 }
 
 function sudokuGames(): Game[] {
+  const standings = sudokuStandings();
   const levels = ['easy','medium','hard'] as const;
   const root = get('#sudoku');
   const board = get('#board');
@@ -48,10 +49,7 @@ function sudokuGames(): Game[] {
   let last = performance.now();
   const persist = () => save(variant + '.v1', game);
   const level = () => difficultyOf(game.entry);
-  const clockText = () => {
-    const seconds = Math.floor(game.elapsed / 1000);
-    return [Math.floor(seconds/60), seconds%60].map(n => String(n).padStart(2,'0')).join(':');
-  };
+  const clockText = () => formatDuration(game.elapsed);
   function tick() {
     const now = performance.now();
     if (!root.hidden && game.started && !game.won && !dialog.open && !document.hidden) {
@@ -61,6 +59,7 @@ function sudokuGames(): Game[] {
     last = now;
   }
   window.setInterval(tick, 500);
+  dialog.addEventListener('beforetoggle', tick);
   document.addEventListener('visibilitychange', () => {
     last = performance.now();
     if (active && document.hidden) persist();
@@ -104,13 +103,18 @@ function sudokuGames(): Game[] {
     suggestion = null;
     tone(!n ? 310 : game.step.values[game.step.selected] === 0 ? 500 :
       game.solution[game.step.selected] !== n ? 185 : 630);
+    const finish = game.won ? standings.finish(game) : undefined;
     render();
     persist();
     if (game.won) {
       tone(840, .13);
       modal(t.won);
-      paragraph(t.time + '  ' + clockText() + ' · ' + t[levels[level()]]);
+      const rank = finish?.rank ? ' · ' + t.rank + ' #' + finish.rank : '';
+      paragraph((game.assisted ? t.aidedWin : t.clearWin) + ' · ' + t[levels[level()]] + rank);
+      paragraph(t.time + '  ' + formatDuration(game.elapsed,true));
+      showSeed();
       paragraph(ratingText());
+      action(t.standings, () => standings.show(game)).className = 'cancel-reset';
       action(t.newGame, chooseGame);
     }
   }
@@ -141,6 +145,9 @@ function sudokuGames(): Game[] {
     label('board', variant === 'jigsaw' ? t.jigsaw : t.board);
     label('difficulty', t.difficulty + ' · ' + t[levels[level()]]);
     label('pause', t.pause);
+    label('records', t.standings);
+    get('#records span').textContent = t.records;
+    button('records').classList.toggle('assisted', game.assisted);
     label('dismiss', t.close);
     label('ratings', t.ratings + ' · ' + ratingText());
     get('#difficulty span').textContent = t[levels[level()]];
@@ -320,6 +327,7 @@ function sudokuGames(): Game[] {
     const cancel = action(t.cancel, closeModal);
     cancel.className = 'cancel-reset';
   };
+  button('records').onclick = () => standings.show(game);
   button('ratings').onclick = () => {
     modal(t.ratings);
     showSeed();
@@ -338,7 +346,7 @@ function sudokuGames(): Game[] {
   };
   button('autoNotes').onclick = () => {
     tick();
-    if (!game.autoNotes()) return;
+    if (!game.autoNotes(standings.autoAssist())) return;
     suggestion = null;
     tone(540);
     render();
@@ -346,7 +354,9 @@ function sudokuGames(): Game[] {
   };
   button('hint').onclick = button('advance').onclick = () => {
     if (!suggestion) {
-      alternatives = game.hints();
+      tick();
+      alternatives = game.requestHints();
+      persist();
       suggestion = alternatives[0] ?? null;
       stage = 0;
     } else if (stage + 1 < hintSteps(suggestion)) stage++;
