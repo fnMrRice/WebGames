@@ -1,5 +1,6 @@
 function minesGame(): Game {
   const key = 'mines.v1';
+  const prefsKey = 'mines.prefs.v1';
   const root = get('#mines');
   const board = get('#mineBoard');
   const viewport = get('#mineWindow');
@@ -8,12 +9,20 @@ function minesGame(): Game {
   const progress = get<HTMLProgressElement>('#mines progress');
   const text = () => mineText[document.documentElement.lang as Locale];
   const saved = read(key);
+  const savedPrefs = read(prefsKey);
+  let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
+  let tapFlag = isObject(savedPrefs) && savedPrefs.tapFlag === true;
+  const savePrefs = () => save(prefsKey, { swapButtons, tapFlag });
+  const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
+  const defaultMarking = () => isMobileUI() ? tapFlag : swapButtons;
   const restored = isObject(saved) && Mines.Game.restore(saved.game);
   let game = restored || new Mines.Game('normal');
   let elapsed = restored && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
     ? Math.max(0, saved.elapsed) : 0;
   let last = performance.now();
-  let marking = false;
+  let marking = defaultMarking();
+  let zoom = 1;
+  let suppressClickUntil = 0;
   let focus = restored && typeof saved.focus === 'number' && game.board.cells.includes(saved.focus)
     ? saved.focus : game.open.values().next().value ?? 0;
   const resumable = () => !game.over && !!(game.open.size || game.flags.size);
@@ -56,8 +65,11 @@ function minesGame(): Game {
 
   function createTile(i: number) {
     const tile = document.createElement('button');
-    tile.onclick = () => move(i, marking);
-    tile.oncontextmenu = event => { event.preventDefault(); move(i, true); };
+    tile.onclick = () => {
+      if (performance.now() < suppressClickUntil) return;
+      move(i, marking);
+    };
+    tile.oncontextmenu = event => { event.preventDefault(); move(i, !swapButtons); };
     tile.onkeydown = event => {
       if (event.altKey || event.metaKey || event.ctrlKey) return;
       const key = event.key.toLowerCase();
@@ -80,8 +92,10 @@ function minesGame(): Game {
     closeModal();
     game = new Mines.Game(mode, side, level);
     elapsed = focus = 0;
-    marking = false;
+    marking = defaultMarking();
+    zoom = 1;
     board.classList.remove('zoomed');
+    board.style.removeProperty('--zoom');
     viewport.scrollTo(0, 0);
     persist();
     render();
@@ -152,22 +166,140 @@ function minesGame(): Game {
     paragraph(m.benchmark);
     paragraph(m.scale);
   };
+  function maxZoom() {
+    const width = viewport.clientWidth || 320;
+    return Math.min(6, Math.max(3, (game.board.side * 48) / width));
+  }
+  function defaultZoom() {
+    const width = viewport.clientWidth || 320;
+    return Math.min(maxZoom(), Math.max(1.45, (game.board.side * 34) / width));
+  }
+  function applyZoom(next: number, clientX?: number, clientY?: number) {
+    const clamped = Math.min(maxZoom(), Math.max(1, next));
+    const target = clamped < 1.02 ? 1 : clamped;
+    if (Math.abs(target - zoom) < 0.001 && (target === 1) === (zoom === 1)) return;
+    const rect = viewport.getBoundingClientRect();
+    const ox = clientX !== undefined ? clientX - rect.left : viewport.clientWidth / 2;
+    const oy = clientY !== undefined ? clientY - rect.top : viewport.clientHeight / 2;
+    const oldW = board.offsetWidth || 1;
+    const oldH = board.offsetHeight || 1;
+    const rx = (viewport.scrollLeft + ox) / oldW;
+    const ry = (viewport.scrollTop + oy) / oldH;
+    zoom = target;
+    if (zoom === 1) {
+      board.classList.remove('zoomed');
+      board.style.removeProperty('--zoom');
+      viewport.scrollTo(0, 0);
+    } else {
+      board.classList.add('zoomed');
+      board.style.setProperty('--zoom', zoom.toFixed(4));
+      viewport.scrollLeft = rx * board.offsetWidth - ox;
+      viewport.scrollTop = ry * board.offsetHeight - oy;
+    }
+    renderZoom();
+  }
   button('mineZoom').onclick = () => {
-    const zoomed = board.classList.toggle('zoomed');
-    if (zoomed) {
+    if (zoom > 1) {
+      applyZoom(1);
+    } else {
+      zoom = defaultZoom();
+      board.classList.add('zoomed');
+      board.style.setProperty('--zoom', zoom.toFixed(4));
       const { side } = game.board;
       const pitch = board.offsetWidth / side;
       const i = game.open.size || game.flags.size ? focus : Math.floor(side / 2) * (side + 1);
       viewport.scrollTo((i % side + .5) * pitch - viewport.clientWidth / 2,
         (Math.floor(i / side) + .5) * pitch - viewport.clientHeight / 2);
+      renderZoom();
     }
-    renderZoom();
   };
+  viewport.addEventListener('wheel', event => {
+    if (dialog.open) return;
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+    const delta = event.deltaY * unit;
+    if (!delta) return;
+    const factor = Math.min(1.35, Math.max(0.74, Math.exp(-delta * 0.002)));
+    applyZoom(zoom * factor, event.clientX, event.clientY);
+  }, { passive: false });
+  let pinchDist = 0;
+  let pinchZoom = 1;
+  const touchDist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  viewport.addEventListener('touchstart', event => {
+    if (event.touches.length === 2) {
+      pinchDist = touchDist(event.touches[0]!, event.touches[1]!);
+      pinchZoom = zoom;
+    }
+  }, { passive: true });
+  viewport.addEventListener('touchmove', event => {
+    if (event.touches.length === 2 && pinchDist > 0) {
+      event.preventDefault();
+      const t0 = event.touches[0]!, t1 = event.touches[1]!;
+      const dist = touchDist(t0, t1);
+      applyZoom(pinchZoom * (dist / pinchDist), (t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2);
+      suppressClickUntil = performance.now() + 300;
+    }
+  }, { passive: false });
+  viewport.addEventListener('touchend', event => {
+    if (pinchDist > 0 && event.touches.length < 2) {
+      pinchDist = 0;
+      suppressClickUntil = performance.now() + 300;
+    }
+  }, { passive: true });
+  viewport.addEventListener('touchcancel', () => { pinchDist = 0; }, { passive: true });
+
   function renderZoom() {
-    const zoomed = board.classList.contains('zoomed');
+    const zoomed = zoom > 1;
     label('mineZoom', zoomed ? text().fit : text().zoom);
     button('mineZoom').setAttribute('aria-pressed', String(zoomed));
   }
+  function renderSettings(container: HTMLElement) {
+    const m = text();
+    const box = document.createElement('div');
+    box.className = 'mine-pref';
+    if (isMobileUI()) {
+      const heading = document.createElement('div');
+      heading.className = 'mine-pref-title';
+      heading.textContent = m.tapAction;
+      const group = document.createElement('div');
+      group.className = 'record-filter';
+      const digBtn = document.createElement('button');
+      const flagBtn = document.createElement('button');
+      digBtn.textContent = m.dig;
+      flagBtn.textContent = m.flag;
+      function sync() {
+        digBtn.setAttribute('aria-pressed', String(!tapFlag));
+        flagBtn.setAttribute('aria-pressed', String(tapFlag));
+      }
+      digBtn.onclick = () => { tapFlag = false; marking = false; savePrefs(); sync(); render(); };
+      flagBtn.onclick = () => { tapFlag = true; marking = true; savePrefs(); sync(); render(); };
+      sync();
+      group.append(digBtn, flagBtn);
+      const help = document.createElement('small');
+      help.textContent = m.tapHelp;
+      box.append(heading, group, help);
+    } else {
+      const toggle = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = swapButtons;
+      input.onchange = () => {
+        swapButtons = input.checked;
+        marking = swapButtons;
+        savePrefs();
+        render();
+      };
+      toggle.append(m.swapButtons, input);
+      const help = document.createElement('small');
+      help.textContent = m.swapHelp;
+      box.append(toggle, help);
+    }
+    container.append(box);
+  }
+  button('mineOptions').onclick = () => {
+    modal(text().settings);
+    renderSettings(content);
+  };
   button('mineNormal').onclick = () => { if (game.mode !== 'normal') start('normal'); };
   button('mineExpert').onclick = () => { if (game.mode !== 'expert') start('expert'); };
   button('mineDig').onclick = () => { marking = false; render(); };
@@ -200,6 +332,7 @@ function minesGame(): Game {
     button('mineSetup').title = m.setup;
     get('#mineRating b').textContent = String(game.benchmark || '—');
     button('mineRating').title = m.rating;
+    label('mineOptions', m.settings);
     renderZoom();
     const lost = game.hit >= 0;
     const expert = game.mode === 'expert';
@@ -268,6 +401,7 @@ function minesGame(): Game {
       modal(t.help);
       const m = text();
       [m.rules, m.controls, m.modes].forEach(paragraph);
-    }
+    },
+    settings: renderSettings
   };
 }

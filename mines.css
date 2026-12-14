@@ -3,14 +3,14 @@
   grid-template-rows:auto 1fr; gap:calc(var(--size)*.03) var(--gap);
 }
 body.cover #mineBoard { visibility:hidden }
-#mineWindow { height:100%; overflow:auto; overscroll-behavior:contain; border-radius:10px }
+#mineWindow { height:100%; overflow:auto; overscroll-behavior:contain; border-radius:10px; touch-action:pan-x pan-y }
 #mineBoard,.mine-preview {
   display:grid; grid-template:repeat(var(--side,10),1fr)/repeat(var(--side,10),1fr);
   gap:1px; padding:1px; border-radius:10px; overflow:hidden;
   background:var(--line); width:100%; aspect-ratio:1; container-type:inline-size;
 }
-#mineBoard.zoomed { width:max(145%,calc(var(--side)*34px)) }
-#mineBoard .mine-tile { font-size:calc(52cqw / var(--side)) }
+#mineBoard.zoomed { width:calc(100% * var(--zoom, 1)) }
+#mineBoard .mine-tile { font-size:calc(52cqw / var(--side)); touch-action:pan-x pan-y }
 #mineBoard .mine-tile.covered { box-shadow:inset 0 .075em #ffffff65,inset 0 -.115em #154e482b }
 .mine-tile {
   display:grid; place-items:center; min-width:0; min-height:0;
@@ -54,11 +54,17 @@ body.cover #mineBoard { visibility:hidden }
 }
 .mine-config { display:flex; justify-content:space-between; align-items:center; gap:6px }
 .mine-config button { height:34px; border-radius:10px; gap:5px; font-size:14px; color:var(--muted) }
+.mine-tools { display:flex; align-items:center; gap:6px }
 #mineSetup { color:var(--accent); font-weight:600; background:var(--wash); padding:0 9px }
 #mineRating b { color:var(--ink); font-variant-numeric:tabular-nums }
-#mineZoom { width:34px; background:var(--key); color:var(--accent) }
-#mineZoom svg { width:19px }
+#mineZoom,#mineOptions { width:34px; background:var(--key); color:var(--accent) }
+#mineZoom svg,#mineOptions svg { width:19px }
 #mineZoom[aria-pressed=true] .zoom-plus { display:none }
+.mine-pref { display:grid; gap:10px }
+.mine-pref-title { font-weight:600; font-size:15px }
+.mine-pref label { display:flex; align-items:center; justify-content:space-between; gap:10px; font-weight:600; cursor:pointer }
+.mine-pref input { accent-color:var(--accent); width:22px; height:22px; cursor:pointer }
+.mine-pref small { color:var(--muted); font-size:13px; line-height:1.6 }
 #content .mine-options { display:flex; border:0; margin:0; padding:0; gap:5px; min-width:0 }
 .mine-options legend { padding:0; font-weight:600; margin-bottom:9px }
 #content .mine-options button {
@@ -86,9 +92,10 @@ body.cover #mineBoard { visibility:hidden }
 .mine-actions button[aria-pressed=true] { color:var(--accent); background:var(--wash); box-shadow:inset 0 0 0 2px var(--accent) }
 @media(hover:hover) {
   button.mine-tile.covered:hover:not(:disabled) { background:var(--selected); box-shadow:inset 0 0 0 2px var(--accent) }
-  .mine-actions button:hover:not(:disabled),.mine-switch button:hover,#minePause:hover { background:var(--match) }
+  .mine-actions button:hover:not(:disabled),.mine-switch button:hover,#minePause:hover,#mineZoom:hover,#mineOptions:hover { background:var(--match) }
 }
 @media(max-width:860px) {
+  #mineOptions { display:none }
   #mines { grid-template-columns:var(--size); grid-template-rows:auto auto auto; gap:10px }
   .mine-settings,.mine-controls { padding:10px; border-radius:15px; gap:10px }
   .mine-settings { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:6px }

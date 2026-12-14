@@ -112,6 +112,7 @@ interface Game {
   render: () => void;
   leave: () => void;
   help: () => void;
+  settings?: (container: HTMLElement) => void;
 }
 
 function launch(games: readonly Game[]) {
@@ -162,6 +163,7 @@ function launch(games: readonly Game[]) {
     label('close', t.close);
     label('home', t.home);
     label('help', t.help);
+    label('settings', t.settings);
     button('help').hidden = get('#home').hidden = !current;
     lobby.hidden = !!current;
     if (current) current.render();
@@ -190,14 +192,14 @@ function launch(games: readonly Game[]) {
     clearTimeout(resizeId);
     resizeId = window.setTimeout(draw, 100);
   });
-  button('language').onclick = () => {
+  function openLanguage() {
     modal(t.language);
     for (const lang of ['auto', ...locales] as const) {
       action(lang === 'auto' ? t.auto : languages[lang],
         () => { language = lang; preferences(); }, language === lang);
     }
-  };
-  button('theme').onclick = () => {
+  }
+  function openTheme() {
     modal(t.theme);
     for (const name of themes) {
       const el = action(t[name], () => { theme = name; preferences(); draw(); }, theme === name);
@@ -207,7 +209,48 @@ function launch(games: readonly Game[]) {
       swatch.style.background = 'linear-gradient(155deg,'+colors[0]+' 25%,'+colors[2]+' 45%,'+colors[7]+' 46%,'+colors[10]+')';
       el.prepend(swatch);
     }
-  };
+  }
+  function openSettings() {
+    modal(t.settings);
+    if (current?.settings) {
+      current.settings(content);
+      const divider = document.createElement('hr');
+      divider.className = 'settings-divider';
+      content.append(divider);
+    }
+    const menu = document.createElement('div');
+    menu.className = 'settings-menu';
+    function item(icon: string, text: string, handler: () => void, detail?: string) {
+      const el = document.createElement('button');
+      el.className = 'choice';
+      el.innerHTML = '<svg><use href="#' + icon + '"/></svg>';
+      const name = document.createElement('span');
+      name.textContent = text;
+      el.append(name);
+      if (detail) {
+        const sub = document.createElement('small');
+        sub.textContent = detail;
+        el.append(sub);
+      }
+      el.onclick = handler;
+      menu.append(el);
+      return el;
+    }
+    if (current) item('homeIcon', t.home, () => { closeModal(); location.hash = ''; });
+    const soundBtn = item(sound ? 'volume' : 'mute', sound ? t.soundOff : t.soundOn, () => {
+      toggleSound();
+      soundBtn.querySelector('use')!.setAttribute('href', sound ? '#volume' : '#mute');
+      soundBtn.querySelector('span')!.textContent = sound ? t.soundOff : t.soundOn;
+    });
+    if (current) item('question', t.help, () => current?.help());
+    const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
+    item('palette', t.theme, openTheme, t[theme]);
+    item('globe', t.language, openLanguage, languages[locale]);
+    content.append(menu);
+  }
+  button('language').onclick = openLanguage;
+  button('theme').onclick = openTheme;
+  button('settings').onclick = openSettings;
   button('help').onclick = () => current?.help();
   window.addEventListener('languagechange', () => { if (language === 'auto') { closeModal(); render(); } });
   window.addEventListener('hashchange', route);

@@ -1721,7 +1721,7 @@ const english = {
     brand: 'Mountain Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
     intro: 'Place the digits 1 to 9 so each appears just once in every row, column and box.', play: 'Play now', language: 'Language', auto: 'Browser default', theme: 'Theme',
     forest: 'Pine Lake', coast: 'Azure Coast', dusk: 'Sunset', night: 'Moonlight',
-    help: 'How to play', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
+    help: 'How to play', settings: 'Settings', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
     difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
     records: 'Records', standings: 'Best times', clearWin: 'Clear', aidedWin: 'Assisted',
     recordSettings: 'Record settings', autoAssist: 'Count Auto notes as assistance',
@@ -1762,7 +1762,7 @@ const messages = {
         brand: '山间游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
         intro: '在九宫格中填入 1 至 9，让每行、每列和每宫的数字都不重复。', play: '开始游戏', language: '语言', auto: '跟随浏览器', theme: '主题',
         forest: '松林湖畔', coast: '蔚蓝海岸', dusk: '落日余晖', night: '静谧月夜',
-        help: '玩法说明', soundOn: '开启音效', soundOff: '关闭音效',
+        help: '玩法说明', settings: '设置', soundOn: '开启音效', soundOff: '关闭音效',
         difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
         records: '记录', standings: '通关记录', clearWin: 'Clear 通关', aidedWin: '辅助通关',
         recordSettings: '记录设置', autoAssist: '一键草稿计为辅助',
@@ -1801,7 +1801,7 @@ const messages = {
         brand: '山間遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
         intro: '在九宮格中填入 1 至 9，讓每一橫列、直行和宮內的數字都不重複。', play: '開始遊戲', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
         forest: '松林湖畔', coast: '蔚藍海岸', dusk: '落日餘暉', night: '靜謐月夜',
-        help: '玩法說明', soundOn: '開啟音效', soundOff: '關閉音效',
+        help: '玩法說明', settings: '設定', soundOn: '開啟音效', soundOff: '關閉音效',
         difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
         records: '紀錄', standings: '通關紀錄', clearWin: 'Clear 通關', aidedWin: '輔助通關',
         recordSettings: '紀錄設定', autoAssist: '一鍵草稿計為輔助',
@@ -1840,7 +1840,7 @@ const messages = {
         brand: '山のゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
         intro: '各行、各列、各ブロックに 1 から 9 までの数字を一度ずつ入れましょう。', play: 'プレイする', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
         forest: '松林の湖', coast: '青い海岸', dusk: '夕暮れ', night: '月夜',
-        help: '遊び方', soundOn: '音をオン', soundOff: '音をオフ',
+        help: '遊び方', settings: '設定', soundOn: '音をオン', soundOff: '音をオフ',
         difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
         records: '記録', standings: 'クリア記録', clearWin: 'クリア', aidedWin: 'アシストあり',
         recordSettings: '記録設定', autoAssist: '自動メモをアシストに含める',
@@ -2049,6 +2049,9 @@ const mineText = {
         result: '已翻开所有安全格。', exploded: '红色格子是踩到的雷，叉号表示插错的旗。',
         changed: '根据当时的数字和总雷数，这一格可能有雷。专家模式已将它变为雷。',
         sizes: ['小', '中', '大', '特大', '巨无霸'], size: '棋盘大小', setup: '棋盘与难度', zoom: '放大棋盘', fit: '显示全盘',
+        settings: '扫雷设置', swapButtons: '交换左右键',
+        swapHelp: '默认左键翻开、右键插旗；开启后改为左键插旗、右键翻开。',
+        tapAction: '点击行为', tapHelp: '设置轻点格子时的默认操作，可选择翻开或标记。',
         rating: '棋盘指标', density: '雷密度', mines: '{n} 颗雷',
         benchmark: '3BV 是不用插旗和连开时，理论上翻开所有安全格的最少点击数。每片相连的空白区计 1 次，无法随空白区展开的数字格各计 1 次。首点后显示原始棋盘的数值。',
         scale: '简单、中等、困难的雷密度约为 12%、16%、20%。3BV 反映操作量，推理难度还取决于数字间的关系。',
@@ -2066,6 +2069,9 @@ const mineText = {
         result: '已翻開所有安全格。', exploded: '紅色格子是踩到的地雷，叉號代表插錯的旗。',
         changed: '根據當時的數字和地雷總數，這一格可能有雷。專家模式已將它變成地雷。',
         sizes: ['小', '中', '大', '特大', '巨無霸'], size: '棋盤大小', setup: '棋盤與難度', zoom: '放大棋盤', fit: '顯示全盤',
+        settings: '踩地雷設定', swapButtons: '交換左右鍵',
+        swapHelp: '預設左鍵翻開、右鍵插旗；開啟後改為左鍵插旗、右鍵翻開。',
+        tapAction: '點擊行為', tapHelp: '設定輕點格子時的預設操作，可選擇翻開或標記。',
         rating: '棋盤指標', density: '地雷密度', mines: '{n} 顆地雷',
         benchmark: '3BV 是不用插旗和連開時，理論上翻開所有安全格的最少點擊數。每片相連的空白區計 1 次，無法隨空白區展開的數字格各計 1 次。首格翻開後顯示原始棋盤的數值。',
         scale: '簡單、中等、困難的地雷密度約為 12%、16%、20%。3BV 反映操作量，推理難度還取決於數字間的關係。',
@@ -2083,6 +2089,9 @@ const mineText = {
         result: 'You uncovered every safe tile.', exploded: 'Red marks the mine you hit. Crosses show incorrect flags.',
         changed: 'The clues and mine total allowed a mine here, so Expert mode placed one on this tile.',
         sizes: ['Small', 'Medium', 'Large', 'XL', 'Giant'], size: 'Board size', setup: 'Board & difficulty', zoom: 'Zoom in', fit: 'Fit board',
+        settings: 'Minesweeper settings', swapButtons: 'Swap mouse buttons',
+        swapHelp: 'Default: left-click reveals, right-click flags. When enabled, left-click flags and right-click reveals.',
+        tapAction: 'Tap action', tapHelp: 'Choose what tapping a tile does by default: reveal or flag.',
         rating: 'Board stats', density: 'Mine density', mines: '{n} mines',
         benchmark: '3BV is the minimum number of clicks to clear a board without flags or chords. Count each connected opening once, then add each number no opening reveals. The value refers to the original layout and appears after the first move.',
         scale: 'Easy, Medium and Hard have about 12%, 16% and 20% mines. 3BV measures the work of clearing tiles. The reasoning needed depends on how clues interact.',
@@ -2100,6 +2109,9 @@ const mineText = {
         result: '安全なマスをすべて開きました。', exploded: '赤は踏んだ地雷、× は間違った旗です。',
         changed: '数字と地雷の総数からこのマスに地雷がある可能性が残っていたため、地雷に変わりました。',
         sizes: ['小', '中', '大', '特大', '超特大'], size: '盤面サイズ', setup: '盤面と難易度', zoom: '拡大する', fit: '全体を表示',
+        settings: 'マインスイーパー設定', swapButtons: '左右ボタンを入れ替える',
+        swapHelp: '初期設定は左クリックで開き、右クリックで旗を立てます。オンにすると左で旗、右で開きます。',
+        tapAction: 'タップ操作', tapHelp: 'マスをタップしたときの初期動作を「開く」または「旗」から選びます。',
         rating: '盤面の指標', density: '地雷の密度', mines: '地雷 {n} 個',
         benchmark: '3BV は旗や一括開きを使わずに全ての安全なマスを開くための理論上の最少クリック数です。つながった空白の領域を 1 回ずつ数え、自動で開かない数字のマスを加算します。最初の一手の後に元の盤面の値を表示します。',
         scale: '初級・中級・上級の地雷密度は約 12%、16%、20% です。3BV は操作量の目安で、推理の難しさは数字の組み合わせによって変わります。',
@@ -2452,6 +2464,7 @@ function launch(games) {
         label('close', t.close);
         label('home', t.home);
         label('help', t.help);
+        label('settings', t.settings);
         button('help').hidden = get('#home').hidden = !current;
         lobby.hidden = !!current;
         if (current)
@@ -2482,13 +2495,13 @@ function launch(games) {
         clearTimeout(resizeId);
         resizeId = window.setTimeout(draw, 100);
     });
-    button('language').onclick = () => {
+    function openLanguage() {
         modal(t.language);
         for (const lang of ['auto', ...locales]) {
             action(lang === 'auto' ? t.auto : languages[lang], () => { language = lang; preferences(); }, language === lang);
         }
-    };
-    button('theme').onclick = () => {
+    }
+    function openTheme() {
         modal(t.theme);
         for (const name of themes) {
             const el = action(t[name], () => { theme = name; preferences(); draw(); }, theme === name);
@@ -2498,7 +2511,50 @@ function launch(games) {
             swatch.style.background = 'linear-gradient(155deg,' + colors[0] + ' 25%,' + colors[2] + ' 45%,' + colors[7] + ' 46%,' + colors[10] + ')';
             el.prepend(swatch);
         }
-    };
+    }
+    function openSettings() {
+        modal(t.settings);
+        if (current?.settings) {
+            current.settings(content);
+            const divider = document.createElement('hr');
+            divider.className = 'settings-divider';
+            content.append(divider);
+        }
+        const menu = document.createElement('div');
+        menu.className = 'settings-menu';
+        function item(icon, text, handler, detail) {
+            const el = document.createElement('button');
+            el.className = 'choice';
+            el.innerHTML = '<svg><use href="#' + icon + '"/></svg>';
+            const name = document.createElement('span');
+            name.textContent = text;
+            el.append(name);
+            if (detail) {
+                const sub = document.createElement('small');
+                sub.textContent = detail;
+                el.append(sub);
+            }
+            el.onclick = handler;
+            menu.append(el);
+            return el;
+        }
+        if (current)
+            item('homeIcon', t.home, () => { closeModal(); location.hash = ''; });
+        const soundBtn = item(sound ? 'volume' : 'mute', sound ? t.soundOff : t.soundOn, () => {
+            toggleSound();
+            soundBtn.querySelector('use').setAttribute('href', sound ? '#volume' : '#mute');
+            soundBtn.querySelector('span').textContent = sound ? t.soundOff : t.soundOn;
+        });
+        if (current)
+            item('question', t.help, () => current?.help());
+        const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
+        item('palette', t.theme, openTheme, t[theme]);
+        item('globe', t.language, openLanguage, languages[locale]);
+        content.append(menu);
+    }
+    button('language').onclick = openLanguage;
+    button('theme').onclick = openTheme;
+    button('settings').onclick = openSettings;
     button('help').onclick = () => current?.help();
     window.addEventListener('languagechange', () => { if (language === 'auto') {
         closeModal();
@@ -2510,6 +2566,7 @@ function launch(games) {
 }
 function minesGame() {
     const key = 'mines.v1';
+    const prefsKey = 'mines.prefs.v1';
     const root = get('#mines');
     const board = get('#mineBoard');
     const viewport = get('#mineWindow');
@@ -2518,12 +2575,20 @@ function minesGame() {
     const progress = get('#mines progress');
     const text = () => mineText[document.documentElement.lang];
     const saved = read(key);
+    const savedPrefs = read(prefsKey);
+    let swapButtons = isObject(savedPrefs) && savedPrefs.swapButtons === true;
+    let tapFlag = isObject(savedPrefs) && savedPrefs.tapFlag === true;
+    const savePrefs = () => save(prefsKey, { swapButtons, tapFlag });
+    const isMobileUI = () => window.matchMedia('(pointer: coarse), (max-width: 860px)').matches;
+    const defaultMarking = () => isMobileUI() ? tapFlag : swapButtons;
     const restored = isObject(saved) && Mines.Game.restore(saved.game);
     let game = restored || new Mines.Game('normal');
     let elapsed = restored && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
         ? Math.max(0, saved.elapsed) : 0;
     let last = performance.now();
-    let marking = false;
+    let marking = defaultMarking();
+    let zoom = 1;
+    let suppressClickUntil = 0;
     let focus = restored && typeof saved.focus === 'number' && game.board.cells.includes(saved.focus)
         ? saved.focus : game.open.values().next().value ?? 0;
     const resumable = () => !game.over && !!(game.open.size || game.flags.size);
@@ -2575,8 +2640,12 @@ function minesGame() {
     }
     function createTile(i) {
         const tile = document.createElement('button');
-        tile.onclick = () => move(i, marking);
-        tile.oncontextmenu = event => { event.preventDefault(); move(i, true); };
+        tile.onclick = () => {
+            if (performance.now() < suppressClickUntil)
+                return;
+            move(i, marking);
+        };
+        tile.oncontextmenu = event => { event.preventDefault(); move(i, !swapButtons); };
         tile.onkeydown = event => {
             if (event.altKey || event.metaKey || event.ctrlKey)
                 return;
@@ -2601,8 +2670,10 @@ function minesGame() {
         closeModal();
         game = new Mines.Game(mode, side, level);
         elapsed = focus = 0;
-        marking = false;
+        marking = defaultMarking();
+        zoom = 1;
         board.classList.remove('zoomed');
+        board.style.removeProperty('--zoom');
         viewport.scrollTo(0, 0);
         persist();
         render();
@@ -2673,21 +2744,144 @@ function minesGame() {
         paragraph(m.benchmark);
         paragraph(m.scale);
     };
+    function maxZoom() {
+        const width = viewport.clientWidth || 320;
+        return Math.min(6, Math.max(3, (game.board.side * 48) / width));
+    }
+    function defaultZoom() {
+        const width = viewport.clientWidth || 320;
+        return Math.min(maxZoom(), Math.max(1.45, (game.board.side * 34) / width));
+    }
+    function applyZoom(next, clientX, clientY) {
+        const clamped = Math.min(maxZoom(), Math.max(1, next));
+        const target = clamped < 1.02 ? 1 : clamped;
+        if (Math.abs(target - zoom) < 0.001 && (target === 1) === (zoom === 1))
+            return;
+        const rect = viewport.getBoundingClientRect();
+        const ox = clientX !== undefined ? clientX - rect.left : viewport.clientWidth / 2;
+        const oy = clientY !== undefined ? clientY - rect.top : viewport.clientHeight / 2;
+        const oldW = board.offsetWidth || 1;
+        const oldH = board.offsetHeight || 1;
+        const rx = (viewport.scrollLeft + ox) / oldW;
+        const ry = (viewport.scrollTop + oy) / oldH;
+        zoom = target;
+        if (zoom === 1) {
+            board.classList.remove('zoomed');
+            board.style.removeProperty('--zoom');
+            viewport.scrollTo(0, 0);
+        }
+        else {
+            board.classList.add('zoomed');
+            board.style.setProperty('--zoom', zoom.toFixed(4));
+            viewport.scrollLeft = rx * board.offsetWidth - ox;
+            viewport.scrollTop = ry * board.offsetHeight - oy;
+        }
+        renderZoom();
+    }
     button('mineZoom').onclick = () => {
-        const zoomed = board.classList.toggle('zoomed');
-        if (zoomed) {
+        if (zoom > 1) {
+            applyZoom(1);
+        }
+        else {
+            zoom = defaultZoom();
+            board.classList.add('zoomed');
+            board.style.setProperty('--zoom', zoom.toFixed(4));
             const { side } = game.board;
             const pitch = board.offsetWidth / side;
             const i = game.open.size || game.flags.size ? focus : Math.floor(side / 2) * (side + 1);
             viewport.scrollTo((i % side + .5) * pitch - viewport.clientWidth / 2, (Math.floor(i / side) + .5) * pitch - viewport.clientHeight / 2);
+            renderZoom();
         }
-        renderZoom();
     };
+    viewport.addEventListener('wheel', event => {
+        if (dialog.open)
+            return;
+        event.preventDefault();
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+        const delta = event.deltaY * unit;
+        if (!delta)
+            return;
+        const factor = Math.min(1.35, Math.max(0.74, Math.exp(-delta * 0.002)));
+        applyZoom(zoom * factor, event.clientX, event.clientY);
+    }, { passive: false });
+    let pinchDist = 0;
+    let pinchZoom = 1;
+    const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    viewport.addEventListener('touchstart', event => {
+        if (event.touches.length === 2) {
+            pinchDist = touchDist(event.touches[0], event.touches[1]);
+            pinchZoom = zoom;
+        }
+    }, { passive: true });
+    viewport.addEventListener('touchmove', event => {
+        if (event.touches.length === 2 && pinchDist > 0) {
+            event.preventDefault();
+            const t0 = event.touches[0], t1 = event.touches[1];
+            const dist = touchDist(t0, t1);
+            applyZoom(pinchZoom * (dist / pinchDist), (t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2);
+            suppressClickUntil = performance.now() + 300;
+        }
+    }, { passive: false });
+    viewport.addEventListener('touchend', event => {
+        if (pinchDist > 0 && event.touches.length < 2) {
+            pinchDist = 0;
+            suppressClickUntil = performance.now() + 300;
+        }
+    }, { passive: true });
+    viewport.addEventListener('touchcancel', () => { pinchDist = 0; }, { passive: true });
     function renderZoom() {
-        const zoomed = board.classList.contains('zoomed');
+        const zoomed = zoom > 1;
         label('mineZoom', zoomed ? text().fit : text().zoom);
         button('mineZoom').setAttribute('aria-pressed', String(zoomed));
     }
+    function renderSettings(container) {
+        const m = text();
+        const box = document.createElement('div');
+        box.className = 'mine-pref';
+        if (isMobileUI()) {
+            const heading = document.createElement('div');
+            heading.className = 'mine-pref-title';
+            heading.textContent = m.tapAction;
+            const group = document.createElement('div');
+            group.className = 'record-filter';
+            const digBtn = document.createElement('button');
+            const flagBtn = document.createElement('button');
+            digBtn.textContent = m.dig;
+            flagBtn.textContent = m.flag;
+            function sync() {
+                digBtn.setAttribute('aria-pressed', String(!tapFlag));
+                flagBtn.setAttribute('aria-pressed', String(tapFlag));
+            }
+            digBtn.onclick = () => { tapFlag = false; marking = false; savePrefs(); sync(); render(); };
+            flagBtn.onclick = () => { tapFlag = true; marking = true; savePrefs(); sync(); render(); };
+            sync();
+            group.append(digBtn, flagBtn);
+            const help = document.createElement('small');
+            help.textContent = m.tapHelp;
+            box.append(heading, group, help);
+        }
+        else {
+            const toggle = document.createElement('label');
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.checked = swapButtons;
+            input.onchange = () => {
+                swapButtons = input.checked;
+                marking = swapButtons;
+                savePrefs();
+                render();
+            };
+            toggle.append(m.swapButtons, input);
+            const help = document.createElement('small');
+            help.textContent = m.swapHelp;
+            box.append(toggle, help);
+        }
+        container.append(box);
+    }
+    button('mineOptions').onclick = () => {
+        modal(text().settings);
+        renderSettings(content);
+    };
     button('mineNormal').onclick = () => { if (game.mode !== 'normal')
         start('normal'); };
     button('mineExpert').onclick = () => { if (game.mode !== 'expert')
@@ -2724,6 +2918,7 @@ function minesGame() {
         button('mineSetup').title = m.setup;
         get('#mineRating b').textContent = String(game.benchmark || '—');
         button('mineRating').title = m.rating;
+        label('mineOptions', m.settings);
         renderZoom();
         const lost = game.hit >= 0;
         const expert = game.mode === 'expert';
@@ -2795,7 +2990,8 @@ function minesGame() {
             modal(t.help);
             const m = text();
             [m.rules, m.controls, m.modes].forEach(paragraph);
-        }
+        },
+        settings: renderSettings
     };
 }
 function sudokuStandings() {

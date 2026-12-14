@@ -4,8 +4,6 @@ type Language = Locale | 'auto';
 const languages: Record<Locale, string> = {
   'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English', ja: '日本語'
 };
-const themes = ['forest', 'coast', 'dusk', 'night'] as const;
-type Theme = typeof themes[number];
 
 function detectLanguage(preferences: readonly string[]): Locale {
   for (const value of preferences) {
@@ -22,8 +20,10 @@ function detectLanguage(preferences: readonly string[]): Locale {
 const english = {
   brand: 'Mountain Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
     intro: 'Place the digits 1 to 9 so each appears just once in every row, column and box.', play: 'Play now', language: 'Language', auto: 'Browser default', theme: 'Theme',
-  forest: 'Pine Lake', coast: 'Azure Coast', dusk: 'Sunset', night: 'Moonlight',
-  help: 'How to play', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
+  appearance: 'Appearance', modeAuto: 'System', modeLight: 'Light', modeDark: 'Dark',
+  lightDefault: 'Light palette', darkDefault: 'Dark palette', customColor: 'Custom',
+  sage: 'Sage', ocean: 'Ocean', indigo: 'Indigo', rose: 'Rose', amber: 'Amber', slate: 'Slate',
+  help: 'How to play', settings: 'Settings', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
   difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
   records: 'Records', standings: 'Best times', clearWin: 'Clear', aidedWin: 'Assisted',
   recordSettings: 'Record settings', autoAssist: 'Count Auto notes as assistance',
@@ -64,8 +64,10 @@ const messages: Record<Locale, Messages> = {
   'zh-CN': {
     brand: '山间游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
     intro: '在九宫格中填入 1 至 9，让每行、每列和每宫的数字都不重复。', play: '开始游戏', language: '语言', auto: '跟随浏览器', theme: '主题',
-    forest: '松林湖畔', coast: '蔚蓝海岸', dusk: '落日余晖', night: '静谧月夜',
-    help: '玩法说明', soundOn: '开启音效', soundOff: '关闭音效',
+    appearance: '外观模式', modeAuto: '跟随系统', modeLight: '浅色', modeDark: '深色',
+    lightDefault: '浅色默认色', darkDefault: '深色默认色', customColor: '自定义',
+    sage: '松绿', ocean: '海蓝', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
+    help: '玩法说明', settings: '设置', soundOn: '开启音效', soundOff: '关闭音效',
     difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
     records: '记录', standings: '通关记录', clearWin: 'Clear 通关', aidedWin: '辅助通关',
     recordSettings: '记录设置', autoAssist: '一键草稿计为辅助',
@@ -103,8 +105,10 @@ const messages: Record<Locale, Messages> = {
   'zh-TW': {
     brand: '山間遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
     intro: '在九宮格中填入 1 至 9，讓每一橫列、直行和宮內的數字都不重複。', play: '開始遊戲', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
-    forest: '松林湖畔', coast: '蔚藍海岸', dusk: '落日餘暉', night: '靜謐月夜',
-    help: '玩法說明', soundOn: '開啟音效', soundOff: '關閉音效',
+    appearance: '外觀模式', modeAuto: '跟隨系統', modeLight: '淺色', modeDark: '深色',
+    lightDefault: '淺色預設色', darkDefault: '深色預設色', customColor: '自訂',
+    sage: '松綠', ocean: '海藍', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
+    help: '玩法說明', settings: '設定', soundOn: '開啟音效', soundOff: '關閉音效',
     difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
     records: '紀錄', standings: '通關紀錄', clearWin: 'Clear 通關', aidedWin: '輔助通關',
     recordSettings: '紀錄設定', autoAssist: '一鍵草稿計為輔助',
@@ -142,8 +146,10 @@ const messages: Record<Locale, Messages> = {
   ja: {
     brand: '山のゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
     intro: '各行、各列、各ブロックに 1 から 9 までの数字を一度ずつ入れましょう。', play: 'プレイする', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
-    forest: '松林の湖', coast: '青い海岸', dusk: '夕暮れ', night: '月夜',
-    help: '遊び方', soundOn: '音をオン', soundOff: '音をオフ',
+    appearance: '外観モード', modeAuto: 'システム', modeLight: 'ライト', modeDark: 'ダーク',
+    lightDefault: 'ライトの配色', darkDefault: 'ダークの配色', customColor: 'カスタム',
+    sage: 'セージ', ocean: 'オーシャン', indigo: 'インディゴ', rose: 'ローズ', amber: 'アンバー', slate: 'スレート',
+    help: '遊び方', settings: '設定', soundOn: '音をオン', soundOff: '音をオフ',
     difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
     records: '記録', standings: 'クリア記録', clearWin: 'クリア', aidedWin: 'アシストあり',
     recordSettings: '記録設定', autoAssist: '自動メモをアシストに含める',

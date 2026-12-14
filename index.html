@@ -43,6 +43,11 @@
     <symbol id="digIcon" viewBox="0 0 24 24">
       <path d="M3 3l16 7-7 2-2 7zM13 13l7 7" stroke-width="2"/>
     </symbol>
+    <symbol id="homeIcon" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3Z"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>
+    </symbol>
   </svg>
   <header>
     <a class="brand" href="#">
@@ -56,11 +61,12 @@
       <h1 id="brand"></h1>
     </a>
     <nav>
-      <a id="home" href="#" hidden><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3Z"/></svg></a>
+      <a id="home" href="#" hidden><svg><use href="#homeIcon"/></svg></a>
       <button id="audio" aria-keyshortcuts="M"><svg><use href="#volume"/></svg></button>
       <button id="help" hidden><svg><use href="#question"/></svg></button>
       <button id="theme"><svg><use href="#palette"/></svg></button>
       <button id="language"><svg><use href="#globe"/></svg><span></span><svg class="down"><use href="#chevron"/></svg></button>
+      <button id="settings"><svg><use href="#gear"/></svg></button>
     </nav>
   </header>
   <main id="lobby"></main>
@@ -109,9 +115,12 @@
       <div class="mine-config">
         <button id="mineSetup"><span></span><svg class="down"><use href="#chevron"/></svg></button>
         <button id="mineRating">3BV <b>—</b></button>
-        <button id="mineZoom" aria-pressed="false">
-          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path class="zoom-plus" d="M10 7v6"/></svg>
-        </button>
+        <div class="mine-tools">
+          <button id="mineZoom" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path class="zoom-plus" d="M10 7v6"/></svg>
+          </button>
+          <button id="mineOptions"><svg><use href="#gear"/></svg></button>
+        </div>
       </div>
       <div class="row">
         <div class="mine-count"><svg><use href="#mineIcon"/></svg><b></b><span></span></div>
