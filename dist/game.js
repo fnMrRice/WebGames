@@ -6571,7 +6571,14 @@ function minesGame() {
     const defaultTile = 38;
     const defaultMarking = () => tapFlag;
     const restored = isObject(saved) && Mines.Game.restore(saved.game);
-    let game = restored || Mines.create('normal');
+    const restoredConfig = !restored && isObject(saved) && isObject(saved.config)
+        && (saved.config.mode === 'normal' || saved.config.mode === 'expert')
+        && Mines.isValidSide(saved.config.side)
+        && Mines.levels.includes(saved.config.level)
+        ? saved.config
+        : undefined;
+    let game = restored
+        || (restoredConfig ? Mines.create(restoredConfig.mode, restoredConfig.side, restoredConfig.level) : Mines.create('normal'));
     let elapsed = restored && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
         ? Math.max(0, saved.elapsed) : 0;
     let last = performance.now();
@@ -6610,9 +6617,12 @@ function minesGame() {
         ? saved.focus : restored ? restored.open.values().next().value ?? 0 : 0;
     const resumable = () => !game.over && !!(game.openCount || game.flagCount);
     function persist() {
-        if (!(game instanceof Mines.Game))
-            return;
-        save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
+        if (game instanceof Mines.Game) {
+            save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
+        }
+        else {
+            save(key, { config: { mode: game.mode, side: game.board.side, level: game.board.level } });
+        }
     }
     function showTime() {
         const seconds = Math.floor(elapsed / 1000);
