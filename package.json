@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "check": "tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit && tsc -p tools/jigsaw.json --noEmit",
+    "bank:jigsaw": "tsc -p tools/jigsaw.json && node .cache/build-jigsaw.cjs",
     "bank": "tsc -p tools && node .cache/build-bank.cjs",
     "test": "npm run build && node --test tests/*.test.cjs"
   },

@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outFile": "../.cache/build-jigsaw.cjs" },
+  "files": ["../src/sudoku.ts", "build-jigsaw.ts"]
+}
