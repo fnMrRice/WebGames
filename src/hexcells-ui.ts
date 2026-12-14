@@ -35,6 +35,10 @@ function hexcellsGame(): Game {
   let last = performance.now();
   let modeBlack = tapBlack;
   let zoom = 1;
+  let paused = false;
+
+  const overlay = get('#hexOverlay');
+  const outcomeEl = get('#hexOutcome');
 
   // Interactive highlight, hover & animation state
   let activeFlowerCell = -1;
@@ -90,7 +94,7 @@ function hexcellsGame(): Game {
 
   function tick() {
     const now = performance.now();
-    if (game.started && !game.won && !root.hidden && !document.hidden && !dialog.open) {
+    if (game.started && !game.won && !paused && !root.hidden && !document.hidden && !dialog.open) {
       elapsed += now - last;
       showTime();
     }
@@ -480,6 +484,7 @@ function hexcellsGame(): Game {
   }
 
   function actOnCell(id: number, asBlack: boolean) {
+    if (paused) { setPaused(false); return; }
     if (game.won || dialog.open) return;
     tick();
     focusCell = id;
@@ -530,6 +535,7 @@ function hexcellsGame(): Game {
   }
 
   function actOnLine(lineId: number, secondary: boolean) {
+    if (paused) { setPaused(false); return; }
     if (dialog.open) return;
     const line = game.puzzle.lines[lineId];
     if (!line) return;
@@ -557,6 +563,12 @@ function hexcellsGame(): Game {
 
   root.oncontextmenu = event => event.preventDefault();
   viewport.addEventListener('mousedown', event => {
+    if (paused) {
+      event.preventDefault();
+      setPaused(false);
+      suppressClickUntil = performance.now() + 200;
+      return;
+    }
     if (performance.now() < suppressMouseUntil) return;
     if (event.button === 0) leftDown = true;
     else if (event.button === 2) rightDown = true;
@@ -782,9 +794,6 @@ function hexcellsGame(): Game {
   function maxZoom() {
     return isDesktopLayout() ? 3 : 3.5;
   }
-  function defaultZoom() {
-    return isDesktopLayout() ? 1.55 : 1.75;
-  }
   function applyZoom(next: number, clientX?: number, clientY?: number) {
     const clamped = Math.min(maxZoom(), Math.max(minZoom(), next));
     const target = Math.abs(clamped - 1) < 0.02 ? 1 : clamped;
@@ -805,21 +814,8 @@ function hexcellsGame(): Game {
       viewport.scrollLeft = rx * board.offsetWidth - ox;
       viewport.scrollTop = ry * board.offsetHeight - oy;
     }
-    renderZoom();
     scheduleDraw();
   }
-
-  button('hexZoom').onclick = () => {
-    if (isDesktopLayout()) {
-      if (Math.abs(zoom - 1) > 0.01) applyZoom(1);
-      else if (board.offsetWidth > viewport.clientWidth || board.offsetHeight > viewport.clientHeight) applyZoom(minZoom());
-      else applyZoom(defaultZoom());
-    } else if (zoom > 1) {
-      applyZoom(1);
-    } else {
-      applyZoom(defaultZoom());
-    }
-  };
 
   viewport.addEventListener('wheel', event => {
     if (dialog.open) return;
@@ -858,15 +854,19 @@ function hexcellsGame(): Game {
   }, { passive: true });
   viewport.addEventListener('touchcancel', () => { pinchDist = 0; }, { passive: true });
 
-  function renderZoom() {
-    const zoomed = zoom > 1;
-    label('hexZoom', zoomed ? text().fit : text().zoom);
-    button('hexZoom').setAttribute('aria-pressed', String(zoomed));
+  function setPaused(next: boolean) {
+    if (next && (!game.started || game.won)) return;
+    tick();
+    paused = next;
+    root.classList.toggle('paused', paused);
+    label('hexPause', paused ? t.resume : t.pause);
+    button('hexPause').setAttribute('aria-pressed', String(paused));
   }
 
   // ---- Hint, Setup, Settings & Help Dialogs ----
 
   function triggerHint() {
+    if (paused) setPaused(false);
     if (game.won || dialog.open) return;
     tick();
     const d = game.hint();
@@ -882,6 +882,7 @@ function hexcellsGame(): Game {
 
   function startNew(difficulty: Hexcells.Difficulty, seed?: string) {
     closeModal();
+    setPaused(false);
     clearFeedback();
     activeFlowerCell = -1;
     activeLineId = -1;
@@ -1054,20 +1055,29 @@ function hexcellsGame(): Game {
     container.append(box);
   }
 
-  button('hexSetup').onclick = button('hexNew').onclick = configure;
+  function resetCurrent() {
+    if (!game.started) return;
+    closeModal();
+    setPaused(false);
+    clearFeedback();
+    activeFlowerCell = -1;
+    activeLineId = -1;
+    game.reset();
+    elapsed = 0;
+    persist();
+    render();
+  }
+
+  button('hexSetup').onclick = button('hexNew').onclick = button('hexFloatNew').onclick = configure;
   button('hexHint').onclick = triggerHint;
+  button('hexRestart').onclick = resetCurrent;
   button('hexOptions').onclick = () => {
     modal(text().settings);
     renderSettings(content);
   };
   button('hexBlue').onclick = () => { modeBlack = false; render(); };
   button('hexBlack').onclick = () => { modeBlack = true; render(); };
-  button('hexPause').onclick = () => {
-    tick();
-    modal(t.paused, true);
-    paragraph(t.time + '  ' + timer.textContent);
-    action(t.resume, closeModal);
-  };
+  button('hexPause').onclick = () => setPaused(!paused);
 
   function hintMessage(d: Hexcells.Deduction): string {
     const h = text();
@@ -1088,41 +1098,54 @@ function hexcellsGame(): Game {
     msg.classList.toggle('err', wrongFlashCell >= 0);
 
     if (game.won) {
-      heading.textContent = game.mistakes === 0
+      const winText = game.mistakes === 0
         ? h.win
         : h.winWithMistakes.replace('{n}', String(game.mistakes));
+      heading.textContent = winText;
       note.textContent = h.summary
         .replace('{cells}', String(game.puzzle.cells.length))
         .replace('{blue}', String(game.puzzle.totalBlue))
         .replace('{lines}', String(game.puzzle.lines.length));
+      outcomeEl.textContent = winText;
+      overlay.classList.remove('hint-only');
+      overlay.hidden = false;
     } else if (wrongFlashCell >= 0) {
       heading.textContent = h.wrongMove;
       note.textContent = h.rules;
+      overlay.hidden = true;
     } else if (activeHint) {
+      const msgText = hintMessage(activeHint);
       heading.textContent = h.hint;
-      note.textContent = hintMessage(activeHint);
+      note.textContent = msgText;
+      outcomeEl.textContent = msgText;
+      overlay.classList.add('hint-only');
+      overlay.hidden = !isDesktopLayout();
     } else if (!game.started) {
       heading.textContent = h.ready;
       note.textContent = h.rules;
+      overlay.hidden = true;
     } else {
       heading.textContent = h.playing;
       note.textContent = h.summary
         .replace('{cells}', String(game.puzzle.cells.length))
         .replace('{blue}', String(game.puzzle.totalBlue))
         .replace('{lines}', String(game.puzzle.lines.length));
+      overlay.hidden = true;
     }
   }
 
   function render() {
     const h = text();
     canvas.setAttribute('aria-label', h.board);
+    root.classList.toggle('no-anim', !animations);
+    root.classList.toggle('paused', paused);
 
     get('#hexSetup span').textContent = t[game.puzzle.difficulty] + ' · ' + game.puzzle.seed;
     label('hexSetup', h.setup);
-    get('#hexHint span').textContent = h.hint;
     label('hexHint', h.hint + ' (H)');
     button('hexHint').disabled = game.won;
-    get('#hexOptions span').textContent = t.settings;
+    label('hexRestart', h.reset);
+    button('hexRestart').disabled = !game.started;
     label('hexOptions', h.settings);
 
     get('#hexRemaining').textContent = String(game.remainingBlue);
@@ -1137,7 +1160,8 @@ function hexcellsGame(): Game {
     button('hexBlue').setAttribute('aria-pressed', String(!modeBlack));
     button('hexBlack').setAttribute('aria-pressed', String(modeBlack));
     get('#hexNew span').textContent = t.newGame;
-    label('hexPause', t.pause);
+    get('#hexFloatNew span').textContent = t.newGame;
+    label('hexPause', paused ? t.resume : t.pause);
     button('hexPause').disabled = !game.started || game.won;
 
     updateMessage();
@@ -1148,7 +1172,6 @@ function hexcellsGame(): Game {
     progress.value = game.progressCount;
 
     showTime();
-    renderZoom();
     scheduleDraw();
   }
 
