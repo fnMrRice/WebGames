@@ -761,168 +761,255 @@ class Session {
 }
 var Mines;
 (function (Mines) {
-    Mines.side = 10, Mines.total = 16;
-    Mines.cells = Array.from({ length: Mines.side * Mines.side }, (_, i) => i);
-    const around = Mines.cells.map(i => Mines.cells.filter(j => i !== j &&
-        Math.abs(i % Mines.side - j % Mines.side) <= 1 &&
-        Math.abs(Math.floor(i / Mines.side) - Math.floor(j / Mines.side)) <= 1));
-    const count = (layout, i) => around[i].filter(j => layout.has(j)).length;
-    // Flags are guesses. Only revealed numbers and the mine total are evidence.
-    function constraints(layout, open) {
-        const clues = [];
-        for (const i of open) {
-            const area = around[i].filter(j => !open.has(j));
-            if (area.length)
-                clues.push({ area, count: count(layout, i) });
+    Mines.sizes = [10, 16, 20, 24, 32];
+    Mines.levels = ['easy', 'medium', 'hard'];
+    Mines.density = { easy: .12, medium: .16, hard: .20 };
+    Mines.mineCount = (side, level) => Math.round(side * side * Mines.density[level]);
+    function createBoard(side, level) {
+        const total = Mines.mineCount(side, level);
+        const cells = Array.from({ length: side * side }, (_, i) => i);
+        const around = cells.map(i => {
+            const neighbors = [];
+            const x = i % side, y = Math.floor(i / side);
+            for (let r = Math.max(0, y - 1); r <= Math.min(side - 1, y + 1); r++) {
+                for (let c = Math.max(0, x - 1); c <= Math.min(side - 1, x + 1); c++) {
+                    if (r * side + c !== i)
+                        neighbors.push(r * side + c);
+                }
+            }
+            return neighbors;
+        });
+        function count(layout, i) {
+            let n = 0;
+            for (const j of around[i])
+                if (layout.has(j))
+                    n++;
+            return n;
         }
-        clues.push({ area: Mines.cells.filter(i => !open.has(i)), count: Mines.total });
-        return clues;
-    }
-    // -1 unknown, 0 safe, 1 mine. Return a frontier cell to branch on, or
-    // -1 if only the global total remains. null means a contradiction.
-    function propagate(clues, state) {
-        for (;;) {
-            let changed = false, branch = -1, smallest = Infinity;
-            for (const clue of clues) {
-                let left = clue.count, unknown = 0, last = -1;
-                for (const i of clue.area) {
-                    if (state[i] === -1) {
-                        unknown++;
-                        last = i;
+        // Flags are guesses. Only revealed numbers and the mine total are evidence.
+        function constraints(layout, open) {
+            const clues = [];
+            for (const i of open) {
+                const area = around[i].filter(j => !open.has(j));
+                if (area.length)
+                    clues.push({ area, count: count(layout, i) });
+            }
+            clues.push({ area: cells.filter(i => !open.has(i)), count: total });
+            return clues;
+        }
+        // -1 unknown, 0 safe, 1 mine. Return a frontier cell to branch on, or
+        // -1 if only the global total remains. null means a contradiction.
+        function propagate(clues, state, layout) {
+            for (;;) {
+                let changed = false, branch = -1, smallest = Infinity;
+                for (const clue of clues) {
+                    let left = clue.count, unknown = 0, last = -1, original = 0;
+                    for (const i of clue.area) {
+                        if (state[i] === -1) {
+                            unknown++;
+                            last = i;
+                            if (layout.has(i))
+                                original++;
+                        }
+                        else
+                            left -= state[i];
                     }
-                    else
-                        left -= state[i];
+                    if (left < 0 || left > unknown)
+                        return null;
+                    if (!unknown)
+                        continue;
+                    if (left === 0 || left === unknown) {
+                        for (const i of clue.area)
+                            if (state[i] === -1)
+                                state[i] = left ? 1 : 0;
+                        changed = true;
+                    }
+                    else if (clue !== clues.at(-1)) {
+                        // Resolve conflicts near the target before branching on distant regions.
+                        const priority = unknown + (original === left ? 8 : 0);
+                        if (priority < smallest) {
+                            smallest = priority;
+                            branch = last;
+                        }
+                    }
                 }
-                if (left < 0 || left > unknown)
-                    return null;
-                if (!unknown)
-                    continue;
-                if (left === 0 || left === unknown) {
-                    for (const i of clue.area)
-                        if (state[i] === -1)
-                            state[i] = left ? 1 : 0;
-                    changed = true;
-                }
-                else if (clue !== clues.at(-1) && unknown < smallest) {
-                    smallest = unknown;
-                    branch = last;
-                }
+                if (!changed)
+                    return branch;
             }
-            if (!changed)
-                return branch;
         }
-    }
-    // Try to refute safety. A witness doubles as the final layout on a guess.
-    // Prefer the original placement, but explore both values before proving safe.
-    function withMine(layout, open, target) {
-        if (open.has(target))
-            return null;
-        if (layout.has(target))
-            return layout;
-        const clues = constraints(layout, open);
-        function search(state) {
-            const i = propagate(clues, state);
-            if (i === null)
+        // Try to refute safety. A witness doubles as the final layout on a guess.
+        // Prefer the original placement, but explore both values before proving safe.
+        function withMine(layout, open, target) {
+            if (open.has(target))
                 return null;
-            if (i === -1) {
-                const result = new Set(Mines.cells.filter(j => state[j] === 1));
-                // Unconstrained cells are interchangeable. Fill them without branching.
-                for (const pool of [layout, Mines.cells]) {
-                    for (const j of pool)
-                        if (state[j] === -1 && result.size < Mines.total)
-                            result.add(j);
-                }
-                return result;
+            if (layout.has(target))
+                return layout;
+            // A swap outside all visible clues needs no search.
+            if (around[target].every(i => !open.has(i))) {
+                for (const i of layout)
+                    if (around[i].every(j => !open.has(j))) {
+                        const result = new Set(layout);
+                        result.delete(i);
+                        result.add(target);
+                        return result;
+                    }
             }
-            const first = Number(layout.has(i));
-            const copy = state.slice();
-            copy[i] = first;
-            const result = search(copy);
-            if (result)
-                return result;
-            state[i] = 1 - first;
+            const clues = constraints(layout, open);
+            function search(state) {
+                const i = propagate(clues, state, layout);
+                if (i === null)
+                    return null;
+                if (i === -1) {
+                    const result = new Set(cells.filter(j => state[j] === 1));
+                    // Unconstrained cells are interchangeable. Fill them without branching.
+                    for (const pool of [layout, cells]) {
+                        for (const j of pool)
+                            if (state[j] === -1 && result.size < total)
+                                result.add(j);
+                    }
+                    return result;
+                }
+                const first = Number(layout.has(i));
+                const copy = state.slice();
+                copy[i] = first;
+                const result = search(copy);
+                if (result)
+                    return result;
+                state[i] = 1 - first;
+                return search(state);
+            }
+            const state = new Int8Array(cells.length).fill(-1);
+            for (const j of open)
+                state[j] = 0;
+            state[target] = 1;
             return search(state);
         }
-        const state = new Int8Array(Mines.cells.length).fill(-1);
-        for (const j of open)
-            state[j] = 0;
-        state[target] = 1;
-        return search(state);
-    }
-    Mines.withMine = withMine;
-    function expand(layout, open, queue, flags) {
-        for (const i of queue) {
-            if (open.has(i) || flags?.has(i))
-                continue;
-            open.add(i);
-            if (count(layout, i) === 0)
-                queue.push(...around[i]);
-        }
-    }
-    function forcedSafe(layout, open) {
-        const state = new Int8Array(Mines.cells.length).fill(-1);
-        propagate(constraints(layout, open), state);
-        return Mines.cells.filter(i => state[i] === 0);
-    }
-    Mines.forcedSafe = forcedSafe;
-    // Only accept boards that can be finished by repeated local deductions.
-    // Expert play also accepts longer proofs, in any order the player finds.
-    function solvable(layout, first) {
-        const open = new Set();
-        expand(layout, open, [first]);
-        if (open.size === Mines.cells.length - Mines.total)
-            return false;
-        while (open.size < Mines.cells.length - Mines.total) {
-            const safe = forcedSafe(layout, open);
-            if (!safe.length)
-                return false;
-            expand(layout, open, safe);
-        }
-        return true;
-    }
-    function generate(first, random = Math.random) {
-        const pool = Mines.cells.filter(i => i !== first && !around[first].includes(i));
-        for (let attempt = 0; attempt < 64; attempt++) {
-            for (let i = 0; i < Mines.total; i++) {
-                const j = i + Math.floor(random() * (pool.length - i));
-                [pool[i], pool[j]] = [pool[j], pool[i]];
+        function expand(layout, open, queue, flags) {
+            for (const i of queue) {
+                if (open.has(i) || flags?.has(i))
+                    continue;
+                open.add(i);
+                if (count(layout, i) === 0)
+                    queue.push(...around[i]);
             }
-            const layout = new Set(pool.slice(0, Mines.total));
-            if (solvable(layout, first))
-                return layout;
         }
-        // Bounded fallback. The entire upper-left quadrant belongs to the same
-        // zero region on this verified board. Reflect it to cover the first click.
-        const reserve = [8, 9, 17, 18, 37, 57, 61, 65, 78, 81, 85, 87, 89, 90, 91, 97];
-        return new Set(reserve.map(i => {
-            const x = i % Mines.side, y = Math.floor(i / Mines.side);
-            return (first % Mines.side < 5 ? x : 9 - x) + Mines.side * (first < 50 ? y : 9 - y);
-        }));
+        // Each opening is one click. A number outside every opening needs its own click.
+        function benchmark(layout) {
+            const reached = new Set();
+            let openings = 0;
+            for (const i of cells) {
+                if (layout.has(i) || reached.has(i) || count(layout, i))
+                    continue;
+                expand(layout, reached, [i]);
+                openings++;
+            }
+            return openings + cells.length - layout.size - reached.size;
+        }
+        // Replay only deductions. Revisit a clue when a neighbor becomes known,
+        // instead of scanning the whole board again for every wave of new clues.
+        function solve(layout, first) {
+            const state = new Int8Array(cells.length).fill(-1);
+            const queue = [];
+            let remaining = total, unknown = cells.length;
+            function mark(i, mine) {
+                state[i] = mine;
+                unknown--;
+                remaining -= mine;
+                if (!mine)
+                    queue.push(i);
+                for (const j of around[i])
+                    if (state[j] === 0)
+                        queue.push(j);
+            }
+            mark(first, 0);
+            for (const i of queue) {
+                let left = 0, hidden = 0;
+                for (const j of around[i]) {
+                    if (layout.has(j))
+                        left++;
+                    if (state[j] === 1)
+                        left--;
+                    if (state[j] === -1)
+                        hidden++;
+                }
+                if (hidden && (left === 0 || left === hidden)) {
+                    for (const j of around[i])
+                        if (state[j] === -1)
+                            mark(j, left ? 1 : 0);
+                }
+            }
+            // The global mine count resolves all remaining tiles in either case.
+            return remaining === 0 || remaining === unknown ? null : state;
+        }
+        function solvable(layout, first) {
+            return benchmark(layout) > 1 && !solve(layout, first);
+        }
+        function generate(first, random = Math.random) {
+            // After a stalled random board, use a repeatable sequence so every
+            // supported starting position can be checked even with a broken RNG.
+            let seed = first + 1;
+            const fallback = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32;
+            for (let attempt = 0; attempt < 4; attempt++) {
+                if (attempt)
+                    random = fallback;
+                const pool = cells.filter(i => i !== first && !around[first].includes(i));
+                const pick = (list) => list[Math.floor(random() * list.length)];
+                for (let i = 0; i < total; i++) {
+                    const j = i + Math.floor(random() * (pool.length - i));
+                    [pool[i], pool[j]] = [pool[j], pool[i]];
+                }
+                const layout = new Set(pool.slice(0, total));
+                for (let step = 0; step < 64; step++) {
+                    const stuck = solve(layout, first);
+                    if (!stuck) {
+                        if (benchmark(layout) > 1)
+                            return layout;
+                        break;
+                    }
+                    // Move a mine on the stalled frontier, then re-prove from scratch.
+                    const blocked = [...layout].filter(i => stuck[i] === -1 && around[i].some(j => stuck[j] === 0));
+                    const from = pick(blocked.length ? blocked : [...layout].filter(i => stuck[i] === -1));
+                    const to = pick(pool.filter(i => !layout.has(i)));
+                    layout.delete(from);
+                    layout.add(to);
+                }
+            }
+            throw new Error('No solvable layout');
+        }
+        return { side, level, cells, total, count, around, expand, withMine, generate, solvable, benchmark };
     }
-    Mines.generate = generate;
     class Game {
         mode;
+        board;
+        constructor(mode, side = 10, level = 'medium') {
+            this.mode = mode;
+            this.board = createBoard(side, level);
+        }
+        fresh() { return new Game(this.mode, this.board.side, this.board.level); }
+        benchmark = 0;
         open = new Set();
         flags = new Set();
         layout = new Set();
         hit = -1;
         guessed = false;
-        constructor(mode) {
-            this.mode = mode;
-        }
         toJSON() {
-            return { mode: this.mode, open: [...this.open], flags: [...this.flags], layout: [...this.layout] };
+            return { mode: this.mode, side: this.board.side, level: this.board.level, open: [...this.open], flags: [...this.flags], layout: [...this.layout] };
         }
         static restore(data) {
             if (!isObject(data) || (data.mode !== 'normal' && data.mode !== 'expert'))
                 return;
-            const valid = (a) => Array.isArray(a) && a.length <= Mines.cells.length &&
-                a.every(i => Mines.cells.includes(i)) && new Set(a).size === a.length;
+            const side = Mines.sizes.find(n => n === (data.side === undefined ? 10 : data.side));
+            const level = Mines.levels.find(l => l === (data.level === undefined ? 'medium' : data.level));
+            if (!side || !level)
+                return;
+            const game = new Game(data.mode, side, level);
+            const { cells, total, solvable } = game.board;
+            const valid = (a) => Array.isArray(a) && a.length <= cells.length &&
+                a.every(i => Number.isInteger(i) && i >= 0 && i < cells.length) && new Set(a).size === a.length;
             if (!valid(data.open) || !valid(data.flags) || !valid(data.layout))
                 return;
-            const game = new Game(data.mode);
             game.layout = new Set(data.layout);
-            if (data.flags.length > Mines.total || data.open.some(i => game.layout.has(i)))
+            if (data.flags.length > total || data.open.some(i => game.layout.has(i)))
                 return;
             for (const i of data.open)
                 game.open.add(i);
@@ -934,22 +1021,24 @@ var Mines;
             const first = data.open[0];
             if (first === undefined)
                 return game.layout.size ? undefined : game;
-            if (game.layout.size !== Mines.total || game.won || game.clue(first) || !solvable(game.layout, first))
+            if (game.layout.size !== total || game.won || game.clue(first) || !solvable(game.layout, first))
                 return;
+            game.benchmark = game.board.benchmark(game.layout);
             return game;
         }
-        get won() { return this.open.size === Mines.cells.length - Mines.total; }
+        get won() { return this.open.size === this.board.cells.length - this.board.total; }
         get over() { return this.hit >= 0 || this.won; }
-        clue(i) { return count(this.layout, i); }
+        clue(i) { return this.board.count(this.layout, i); }
         flag(i) {
             if (this.over || this.open.has(i))
                 return;
-            if (!this.flags.delete(i) && this.flags.size < Mines.total)
+            if (!this.flags.delete(i) && this.flags.size < this.board.total)
                 this.flags.add(i);
         }
         reveal(i) {
             if (this.over || this.flags.has(i))
                 return;
+            const { count, around, generate, expand, withMine } = this.board;
             let targets = [i];
             if (this.open.has(i)) {
                 if (count(this.flags, i) !== this.clue(i))
@@ -958,6 +1047,7 @@ var Mines;
             }
             if (!this.layout.size) {
                 this.layout = generate(i);
+                this.benchmark = this.board.benchmark(this.layout);
             }
             else {
                 // A chord is one move. Test every target against the pre-move clues.
@@ -1585,7 +1675,7 @@ function minesGame() {
     let focus = 0;
     const resumable = () => !game.over && !!(game.open.size || game.flags.size);
     function persist() {
-        save(key, game.over ? { game: new Mines.Game(game.mode), elapsed: 0 } : { game, elapsed });
+        save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed });
     }
     function showTime() {
         const seconds = Math.floor(elapsed / 1000);
@@ -1630,7 +1720,7 @@ function minesGame() {
         render();
         persist();
     }
-    const tiles = Mines.cells.map(i => {
+    const tiles = game.board.cells.map(i => {
         const tile = document.createElement('button');
         tile.onclick = () => move(i, marking);
         tile.oncontextmenu = event => { event.preventDefault(); move(i, true); };
@@ -1641,10 +1731,10 @@ function minesGame() {
             if (key === 'f')
                 move(i, true);
             else {
-                const delta = { arrowleft: -1, arrowright: 1, arrowup: -Mines.side, arrowdown: Mines.side };
+                const delta = { arrowleft: -1, arrowright: 1, arrowup: -game.board.side, arrowdown: game.board.side };
                 if (!Object.hasOwn(delta, key))
                     return;
-                const next = (i + delta[key] + Mines.cells.length) % Mines.cells.length;
+                const next = (i + delta[key] + game.board.cells.length) % game.board.cells.length;
                 tiles[focus].tabIndex = -1;
                 focus = next;
                 tiles[next].tabIndex = 0;
@@ -1658,7 +1748,7 @@ function minesGame() {
     function start(mode) {
         function reset() {
             closeModal();
-            game = new Mines.Game(mode);
+            game = new Mines.Game(mode, game.board.side, game.board.level);
             elapsed = focus = 0;
             marking = false;
             persist();
@@ -1699,7 +1789,7 @@ function minesGame() {
         const m = text();
         const lost = game.hit >= 0;
         const expert = game.mode === 'expert';
-        const remaining = Mines.total - game.flags.size;
+        const remaining = game.board.total - game.flags.size;
         showTime();
         label('mineBoard', m.title);
         label('minePause', t.pause);
@@ -1716,7 +1806,7 @@ function minesGame() {
             game.open.size ? m.playing : m.ready;
         get('.mine-message p').textContent = game.won ? m.result : game.guessed ? m.changed : lost ? m.exploded :
             expert ? m.expertRule : m.normalRule;
-        progress.max = Mines.cells.length - Mines.total;
+        progress.max = game.board.cells.length - game.board.total;
         progress.value = game.open.size;
         progress.setAttribute('aria-label', m.progress);
         get('.mine-progress span').textContent = m.progress;
@@ -1741,7 +1831,7 @@ function minesGame() {
                 tile.classList.add('hit');
             tile.disabled = game.over;
             tile.tabIndex = i === focus ? 0 : -1;
-            const at = t.at.replace('{r}', String(Math.floor(i / Mines.side) + 1)).replace('{c}', String(i % Mines.side + 1));
+            const at = t.at.replace('{r}', String(Math.floor(i / game.board.side) + 1)).replace('{c}', String(i % game.board.side + 1));
             const state = wrong ? m.wrong : flag ? m.marked : mine ? m.mine : n ?? m.closed;
             tile.setAttribute('aria-label', at + ' · ' + state);
         });

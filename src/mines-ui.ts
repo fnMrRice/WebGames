@@ -15,7 +15,7 @@ function minesGame(): Game {
   let focus = 0;
   const resumable = () => !game.over && !!(game.open.size || game.flags.size);
   function persist() {
-    save(key, game.over ? { game: new Mines.Game(game.mode), elapsed: 0 } : { game, elapsed });
+    save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed });
   }
   function showTime() {
     const seconds = Math.floor(elapsed / 1000);
@@ -51,7 +51,7 @@ function minesGame(): Game {
     persist();
   }
 
-  const tiles = Mines.cells.map(i => {
+  const tiles = game.board.cells.map(i => {
     const tile = document.createElement('button');
     tile.onclick = () => move(i, marking);
     tile.oncontextmenu = event => { event.preventDefault(); move(i, true); };
@@ -60,9 +60,9 @@ function minesGame(): Game {
       const key = event.key.toLowerCase();
       if (key === 'f') move(i, true);
       else {
-        const delta = { arrowleft: -1, arrowright: 1, arrowup: -Mines.side, arrowdown: Mines.side };
+        const delta = { arrowleft: -1, arrowright: 1, arrowup: -game.board.side, arrowdown: game.board.side };
         if (!Object.hasOwn(delta, key)) return;
-        const next = (i + delta[key as keyof typeof delta] + Mines.cells.length) % Mines.cells.length;
+        const next = (i + delta[key as keyof typeof delta] + game.board.cells.length) % game.board.cells.length;
         tiles[focus]!.tabIndex = -1;
         focus = next;
         tiles[next]!.tabIndex = 0;
@@ -77,7 +77,7 @@ function minesGame(): Game {
   function start(mode: Mines.Mode) {
     function reset() {
       closeModal();
-      game = new Mines.Game(mode);
+      game = new Mines.Game(mode, game.board.side, game.board.level);
       elapsed = focus = 0;
       marking = false;
       persist();
@@ -113,7 +113,7 @@ function minesGame(): Game {
     const m = text();
     const lost = game.hit >= 0;
     const expert = game.mode === 'expert';
-    const remaining = Mines.total - game.flags.size;
+    const remaining = game.board.total - game.flags.size;
     showTime();
     label('mineBoard', m.title);
     label('minePause', t.pause);
@@ -130,7 +130,7 @@ function minesGame(): Game {
       game.open.size ? m.playing : m.ready;
     get('.mine-message p').textContent = game.won ? m.result : game.guessed ? m.changed : lost ? m.exploded :
       expert ? m.expertRule : m.normalRule;
-    progress.max = Mines.cells.length - Mines.total;
+    progress.max = game.board.cells.length - game.board.total;
     progress.value = game.open.size;
     progress.setAttribute('aria-label', m.progress);
     get('.mine-progress span').textContent = m.progress;
@@ -152,7 +152,7 @@ function minesGame(): Game {
       if (i === game.hit) tile.classList.add('hit');
       tile.disabled = game.over;
       tile.tabIndex = i === focus ? 0 : -1;
-      const at = t.at.replace('{r}', String(Math.floor(i / Mines.side) + 1)).replace('{c}', String(i % Mines.side + 1));
+      const at = t.at.replace('{r}', String(Math.floor(i / game.board.side) + 1)).replace('{c}', String(i % game.board.side + 1));
       const state = wrong ? m.wrong : flag ? m.marked : mine ? m.mine : n ?? m.closed;
       tile.setAttribute('aria-label', at + ' · ' + state);
     });
