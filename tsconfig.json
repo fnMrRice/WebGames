@@ -15,5 +15,5 @@
     "noUnusedParameters": true,
     "noEmitOnError": true
   },
-  "files": ["src/sudoku.ts", "src/bank.ts", "src/session.ts", "src/i18n.ts", "src/landscape.ts", "src/shell.ts", "src/game.ts"]
+  "files": ["src/sudoku.ts", "src/bank.ts", "src/session.ts", "src/mines.ts", "src/i18n.ts", "src/landscape.ts", "src/shell.ts", "src/game.ts"]
 }
