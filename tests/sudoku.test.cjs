@@ -1,0 +1,122 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const library = require('sudoku');
+
+const code = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
+const { Sudoku, Session, bank, difficultyOf, detectLanguage, messages } =
+  vm.runInNewContext(code.split('const prefs =')[0] +
+    '\n({Sudoku, Session, bank, difficultyOf, detectLanguage, messages})');
+
+test('all rated puzzles are unique, solvable and consistent with the independent solver', () => {
+  assert.ok(bank.length >= 3);
+  assert.equal(new Set(bank.map(p => p[0])).size, bank.length);
+  assert.deepEqual(new Set(bank.map(difficultyOf)),new Set([0,1,2]));
+  for (const entry of bank) {
+    const [grid,se,hd,rp] = entry;
+    assert.match(grid,/^[0-9]{81}$/);
+    assert.ok(se > 0 && hd > 0 && rp >= 0 && Number.isInteger(rp * 16));
+    const s = new Session(entry); // rejects any non-unique puzzle
+    const independent = library.solvepuzzle(Array.from(s.clues,n => n ? n - 1 : null));
+    assert.equal(independent.map(n => n + 1).join(''),s.solution.join(''));
+  }
+});
+
+test('hints finish the entire bank one justified cell at a time', () => {
+  const kinds = new Set();
+  let steps = 0;
+  for (const entry of bank) {
+    const s = new Session(entry);
+    for (let i = 0; !s.won && i < 81; i++) {
+      const grid = s.step.values;
+      const hint = Sudoku.hint(grid,s.solution,s.step.selected);
+      const { type, n, i: index } = hint;
+      kinds.add(type);
+      assert.equal(grid[index], 0);
+      assert.equal(n,s.solution[index]);
+      const candidates = Sudoku.candidates(grid,index);
+      if (type === 'single') assert.equal(candidates.length,1);
+      else if (type === 'trial') {
+        assert.equal(hint.rejected.length,candidates.length - 1);
+        for (const value of hint.rejected) {
+          const trial = Array.from(grid,n => n ? n-1 : null);
+          trial[index] = value - 1;
+          assert.equal(library.solvepuzzle(trial),null);
+        }
+      } else {
+        const group = Sudoku[type];
+        assert.equal(group(index) + 1, hint.group);
+        assert.equal(grid.filter((v,j) => !v && group(j) === group(index) &&
+          Sudoku.candidates(grid,j).includes(n)).length,1);
+      }
+      s.step.selected = index;
+      assert.ok(s.input(n,true));
+      steps++;
+    }
+    assert.ok(s.won);
+    assert.equal(Sudoku.hint(s.step.values,s.solution,0),null);
+    assert.equal(s.entry,entry);
+  }
+  assert.deepEqual(kinds,new Set(['single','row','col','box','trial']));
+  console.log('Verified',steps,'steps on',bank.length,'puzzles');
+});
+
+test('notes, peer cleanup, full undo and persisted history', () => {
+  const s = new Session(bank[0]);
+  const i = s.step.selected, n = s.solution[i];
+  const j = Sudoku.peers[i].find(p => !s.clues[p]);
+  s.pencil = true;
+  s.step.selected = j;
+  s.input(n);
+  s.input(n % 9 + 1);
+  const notes = s.step.notes[j];
+  s.step.selected = i;
+  s.input(n);
+  assert.ok(s.input(n,true));
+  assert.equal(s.step.notes[i],0);
+  assert.equal(s.step.notes[j],notes & ~(1 << n));
+  const saved = Session.restore(JSON.parse(JSON.stringify(s)));
+  saved.undo();
+  assert.equal(saved.step.values[i],0);
+  assert.equal(saved.step.notes[j],notes);
+  assert.equal(saved.step.notes[i],1 << n);
+  saved.undo();
+  assert.equal(saved.step.notes[i],0);
+  saved.undo();
+  saved.undo();
+  assert.equal(saved.step.notes[j],0);
+  assert.equal(saved.history.length,0);
+  saved.step.selected = saved.clues.findIndex(Boolean);
+  assert.equal(saved.input(0),false);
+  assert.equal(saved.input(9),false);
+  assert.equal(Session.restore({id:bank[0][0],step:{}}),undefined);
+});
+
+test('invalid entries trigger a correction before deductions', () => {
+  const s = Session.fresh(2);
+  const i = s.step.selected;
+  const n = s.solution[i] % 9 + 1;
+  s.input(n);
+  const error = Sudoku.hint(s.step.values,s.solution,0);
+  assert.equal(error.type,'error');
+  assert.equal(error.i,i);
+  s.input(0,true);
+  assert.notEqual(Sudoku.hint(s.step.values,s.solution,i).type,'error');
+  s.undo();
+  assert.equal(s.step.values[i],n);
+});
+
+test('locale priority, fallbacks and translation placeholders', () => {
+  assert.equal(detectLanguage(['fr-FR','zh-HK','en']), 'zh-TW');
+  assert.equal(detectLanguage(['zh-Hans-HK']), 'zh-CN');
+  assert.equal(detectLanguage(['zh-Hant']), 'zh-TW');
+  assert.equal(detectLanguage(['ja-JP']), 'ja');
+  assert.equal(detectLanguage(['es']), 'en');
+  for (const lang of Object.values(messages)) {
+    for (const [k, value] of Object.entries(messages.en)) {
+      const slots = text => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort();
+      assert.deepEqual(slots(lang[k]),slots(value),k);
+    }
+  }
+});
