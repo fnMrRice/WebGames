@@ -117,7 +117,7 @@ function minesGame(): Game {
     const prevWon = game.won;
     const prevHit = game.hit;
     const before = game.openCount, flags = game.flagCount;
-    if (flag) game.flag(i);
+    if (flag && !wasOpen) game.flag(i);
     else game.reveal(i);
     if (wasOpen && game.openCount === before && !game.over) {
       const { side } = game.board;
@@ -874,16 +874,18 @@ function minesGame(): Game {
     const flagBtn = document.createElement('button');
     digBtn.textContent = m.dig;
     flagBtn.textContent = m.flag;
+    const tapHelp = document.createElement('small');
     function sync() {
       digBtn.setAttribute('aria-pressed', String(!tapFlag));
       flagBtn.setAttribute('aria-pressed', String(tapFlag));
+      tapHelp.textContent = m.tapHelp
+        .replace('{l}', tapFlag ? m.flag : m.dig)
+        .replace('{r}', tapFlag ? m.dig : m.flag);
     }
     digBtn.onclick = () => { tapFlag = false; marking = false; savePrefs(); sync(); render(); };
     flagBtn.onclick = () => { tapFlag = true; marking = true; savePrefs(); sync(); render(); };
     sync();
     group.append(digBtn, flagBtn);
-    const tapHelp = document.createElement('small');
-    tapHelp.textContent = m.tapHelp;
     box.append(heading, group, tapHelp);
     const animDivider = document.createElement('hr');
     animDivider.className = 'settings-divider';
