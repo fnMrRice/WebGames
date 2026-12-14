@@ -94,7 +94,7 @@ function sudokuGame(): Game {
     timer.textContent = clockText();
     get('#se').textContent = game.entry[1].toFixed(1);
     get('#hd').textContent = String(game.entry[2]);
-    get('#rp').textContent = game.entry[3].toFixed(2);
+    get('#rp').textContent = String(game.entry[3]);
     for (const id of ['notes','autoNotes','undo','erase','hint','newGame','reset'] as const) get('#'+id+' span').textContent = t[id];
     button('autoNotes').title = t.autoHelp;
     button('autoNotes').disabled = notes.every((mask,i) => mask === Sudoku.candidateMask(values,i));
