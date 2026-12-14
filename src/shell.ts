@@ -203,6 +203,7 @@ function launch(games: readonly Game[]) {
     label('help', t.help);
     label('settings', t.settings);
     button('help').hidden = get('#back').hidden = !current;
+    button('language').hidden = !!current;
     lobby.hidden = !!current;
     if (current) current.render();
     else listGames();
@@ -530,7 +531,7 @@ function launch(games: readonly Game[]) {
     if (current) item('question', t.help, () => current?.help());
     const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
     item('palette', t.theme, openTheme, themeSummary());
-    item('globe', t.language, openLanguage, languages[locale]);
+    if (!current) item('globe', t.language, openLanguage, languages[locale]);
     content.append(menu);
   }
   button('language').onclick = openLanguage;

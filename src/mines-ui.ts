@@ -385,17 +385,9 @@ function minesGame(): Game {
       reset(game.mode, side, level);
     });
   }
-  button('mineSetup').onclick = button('mineNew').onclick = configure;
+  button('mineNew').onclick = configure;
   button('mineRestart').onclick = button('mineFloatRestart').onclick = () =>
     reset(game.mode, game.board.side, game.board.level);
-  button('mineRating').onclick = () => {
-    const m = text();
-    modal(m.rating);
-    paragraph(describe(game.board.side, game.board.level));
-    paragraph('3BV  ' + (game.benchmark || '—'));
-    paragraph(m.benchmark);
-    paragraph(m.scale);
-  };
   function minZoom() {
     if (!isDesktopLayout()) return 1;
     const fit = Math.min(viewport.clientWidth || 320, viewport.clientHeight || 320) / (game.board.side * defaultTile);
@@ -753,12 +745,9 @@ function minesGame(): Game {
       tiles.push(...game.board.cells.map(createTile));
       board.replaceChildren(...tiles);
     }
-    get('#mineSetup span').textContent = side + '×' + side + ' · ' + t[level];
-    button('mineSetup').title = m.setup;
-    get('#mineRating b').textContent = String(game.benchmark || '—');
-    button('mineRating').title = m.rating;
+    const colon = document.documentElement.lang === 'en' ? ': ' : '：';
+    get('#mineSetup span').textContent = t.difficulty + colon + side + '×' + side + ' · ' + t[level];
     label('mineRestart', m.restart);
-    get('#mineOptions span').textContent = t.settings;
     label('mineOptions', m.settings);
     const lost = game.hit >= 0;
     const expert = game.mode === 'expert';

@@ -121,18 +121,19 @@
           <button id="mineExpert"></button>
         </div>
         <div class="mine-config">
-          <button id="mineSetup"><span></span><svg class="down"><use href="#chevron"/></svg></button>
-          <button id="mineRating">3BV <b>—</b></button>
+          <div id="mineSetup"><span></span></div>
           <div class="mine-tools">
             <button id="mineRestart"><svg><use href="#restart"/></svg></button>
-            <button id="mineOptions"><svg><use href="#gear"/></svg><span></span></button>
+            <button id="mineOptions"><svg><use href="#gear"/></svg></button>
           </div>
         </div>
         <div class="row">
           <div class="mine-count"><svg><use href="#mineIcon"/></svg><b></b><span></span></div>
-          <div class="timer"><svg><use href="#clock"/></svg><time>00:00</time>
-            <button id="minePause"><svg><use href="#pauseIcon"/></svg></button>
-          </div>
+          <button class="timer" id="minePause">
+            <svg class="clock-icon"><use href="#clock"/></svg>
+            <svg class="pause-icon"><use href="#pauseIcon"/></svg>
+            <time>00:00</time>
+          </button>
         </div>
       </section>
       <section class="panel mine-controls">

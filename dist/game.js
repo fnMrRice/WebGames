@@ -6205,6 +6205,7 @@ function launch(games) {
         label('help', t.help);
         label('settings', t.settings);
         button('help').hidden = get('#back').hidden = !current;
+        button('language').hidden = !!current;
         lobby.hidden = !!current;
         if (current)
             current.render();
@@ -6529,7 +6530,8 @@ function launch(games) {
             item('question', t.help, () => current?.help());
         const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
         item('palette', t.theme, openTheme, themeSummary());
-        item('globe', t.language, openLanguage, languages[locale]);
+        if (!current)
+            item('globe', t.language, openLanguage, languages[locale]);
         content.append(menu);
     }
     button('language').onclick = openLanguage;
@@ -6979,16 +6981,8 @@ function minesGame() {
             reset(game.mode, side, level);
         });
     }
-    button('mineSetup').onclick = button('mineNew').onclick = configure;
+    button('mineNew').onclick = configure;
     button('mineRestart').onclick = button('mineFloatRestart').onclick = () => reset(game.mode, game.board.side, game.board.level);
-    button('mineRating').onclick = () => {
-        const m = text();
-        modal(m.rating);
-        paragraph(describe(game.board.side, game.board.level));
-        paragraph('3BV  ' + (game.benchmark || '—'));
-        paragraph(m.benchmark);
-        paragraph(m.scale);
-    };
     function minZoom() {
         if (!isDesktopLayout())
             return 1;
@@ -7386,12 +7380,9 @@ function minesGame() {
             tiles.push(...game.board.cells.map(createTile));
             board.replaceChildren(...tiles);
         }
-        get('#mineSetup span').textContent = side + '×' + side + ' · ' + t[level];
-        button('mineSetup').title = m.setup;
-        get('#mineRating b').textContent = String(game.benchmark || '—');
-        button('mineRating').title = m.rating;
+        const colon = document.documentElement.lang === 'en' ? ': ' : '：';
+        get('#mineSetup span').textContent = t.difficulty + colon + side + '×' + side + ' · ' + t[level];
         label('mineRestart', m.restart);
-        get('#mineOptions span').textContent = t.settings;
         label('mineOptions', m.settings);
         const lost = game.hit >= 0;
         const expert = game.mode === 'expert';
