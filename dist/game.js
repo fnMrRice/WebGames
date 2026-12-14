@@ -6575,6 +6575,7 @@ function minesGame() {
     let elapsed = restored && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
         ? Math.max(0, saved.elapsed) : 0;
     let last = performance.now();
+    let paused = false;
     let marking = defaultMarking();
     let zoom = 1;
     let targetZoom = 1;
@@ -6617,9 +6618,23 @@ function minesGame() {
         const seconds = Math.floor(elapsed / 1000);
         timer.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
     }
+    function setPaused(next) {
+        if (paused === next)
+            return;
+        tick();
+        paused = next;
+        last = performance.now();
+        root.classList.toggle('paused', paused);
+        button('minePause').setAttribute('aria-pressed', String(paused));
+        label('minePause', paused ? t.resume : t.pause);
+        if (paused) {
+            stopPan();
+            resetMouseState();
+        }
+    }
     function tick() {
         const now = performance.now();
-        if (game.openCount && !game.over && !root.hidden && !document.hidden && !dialog.open) {
+        if (game.openCount && !game.over && !paused && !root.hidden && !document.hidden && !dialog.open) {
             elapsed += now - last;
             showTime();
         }
@@ -6637,7 +6652,7 @@ function minesGame() {
         return animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
     function move(i, flag) {
-        if (game.over || dialog.open || i < 0 || i >= game.cellCount)
+        if (game.over || paused || dialog.open || i < 0 || i >= game.cellCount)
             return;
         tick();
         focus = i;
@@ -6740,6 +6755,11 @@ function minesGame() {
             return;
         if (event.button !== 0 && event.button !== 2)
             return;
+        if (paused) {
+            setPaused(false);
+            suppressClickUntil = performance.now() + 150;
+            return;
+        }
         downButton = event.button;
         downTile = tileIndex(event);
         downX = dragX = event.clientX;
@@ -6844,6 +6864,13 @@ function minesGame() {
             (event.target.isContentEditable || event.target.matches('input, textarea, select')))
             return;
         const key = event.key.toLowerCase();
+        if (paused) {
+            if (key === ' ' || key === 'enter' || key === 'escape') {
+                event.preventDefault();
+                setPaused(false);
+            }
+            return;
+        }
         if (key === 'q') {
             event.preventDefault();
             applyZoom(targetZoom / 1.2);
@@ -6893,6 +6920,7 @@ function minesGame() {
     }
     function reset(mode, side = game.board.side, level = game.board.level) {
         closeModal();
+        setPaused(false);
         game = Mines.create(mode, side, level);
         elapsed = focus = 0;
         hoverTile = -1;
@@ -7093,6 +7121,11 @@ function minesGame() {
     const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
     viewport.addEventListener('touchstart', event => {
         suppressMouseUntil = performance.now() + 600;
+        if (paused) {
+            setPaused(false);
+            suppressClickUntil = performance.now() + 200;
+            return;
+        }
         if (event.touches.length === 2) {
             stopZoom();
             tapTile = -1;
@@ -7516,10 +7549,9 @@ function minesGame() {
     button('mineDig').onclick = () => { marking = false; render(); };
     button('mineFlag').onclick = () => { marking = true; render(); };
     button('minePause').onclick = () => {
-        tick();
-        modal(t.paused, true);
-        paragraph(t.time + '  ' + timer.textContent);
-        action(t.resume, closeModal);
+        if (!game.openCount || game.over)
+            return;
+        setPaused(!paused);
     };
     function drawTile(tile, n, icon) {
         tile.className = 'mine-tile' + (n === undefined ? ' covered' : '');
@@ -7546,7 +7578,8 @@ function minesGame() {
         const remaining = game.board.total - game.flagCount;
         showTime();
         label('mineBoard', m.title);
-        label('minePause', t.pause);
+        label('minePause', paused ? t.resume : t.pause);
+        button('minePause').setAttribute('aria-pressed', String(paused));
         button('minePause').disabled = !game.openCount || game.over;
         button('mineNormal').textContent = m.normal;
         button('mineExpert').textContent = m.expert;
@@ -7600,7 +7633,7 @@ function minesGame() {
                 requestAnimationFrame(() => { centerViewport(); scheduleCanvas(); });
             }
         },
-        leave: () => { stopPan(); stopZoom(); resetMouseState(); tick(); persist(); if (game.over)
+        leave: () => { setPaused(false); stopPan(); stopZoom(); resetMouseState(); tick(); persist(); if (game.over)
             start(game.mode); },
         help: () => {
             modal(t.help);
