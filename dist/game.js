@@ -42,6 +42,7 @@ const english = {
     jigsawScoring: 'Ratings use a fixed solver. Easy uses naked singles, Medium also uses hidden singles, and Hard adds trial steps. These counts stay fixed even if interactive hints find other methods.',
     singlesCount: 'Single', hiddenCount: 'Hidden', trialsCount: 'Trial', region: 'Region {g}',
     seed: 'Seed', currentSeed: 'Current seed', shuffle: 'Shuffle',
+    copyProgress: 'Copy progress link', copied: 'Copied',
     seedHelp: 'Enter a seed to match its puzzle and difficulty.',
     autoNotes: 'Auto', autoHelp: 'Auto fills all empty cells with candidates allowed by the current grid. Undo restores your previous notes in one step.',
     reset: 'Reset', restart: 'Reset puzzle', resetHelp: 'Keep this puzzle and its seed. Clear all entries, notes, time and undo history?',
@@ -95,6 +96,7 @@ const messages = {
         jigsawScoring: '评分按固定顺序统计唯一候选数、唯一位置和反证的次数。评分时，简单只用唯一候选数，中等还用唯一位置，困难会用反证。游戏中的提示可用其他技巧，评分保持不变。',
         singlesCount: '唯一候选', hiddenCount: '唯一位置', trialsCount: '反证', region: '第 {g} 宫',
         seed: '种子 Seed', currentSeed: '当前种子', shuffle: '换一组',
+        copyProgress: '复制进度链接', copied: '已复制',
         seedHelp: '输入相同种子可复现同一题，难度会自动匹配。',
         autoNotes: '一键草稿', autoHelp: '一键草稿会按当前棋盘重新标出所有空格的候选数。撤回一次即可恢复原来的草稿。',
         reset: '重置', restart: '重置本题', resetHelp: '保留题目和种子，清空已填数字、草稿、计时和撤回记录。确定重置吗？',
@@ -146,6 +148,7 @@ const messages = {
         jigsawScoring: '評分按固定順序統計唯一候選數、唯一位置和反證的次數。評分時，簡單只用唯一候選數，中等還用唯一位置，困難會用反證。遊戲中的提示可用其他技巧，評分保持不變。',
         singlesCount: '唯一候選', hiddenCount: '唯一位置', trialsCount: '反證', region: '第 {g} 宮',
         seed: '種子 Seed', currentSeed: '目前種子', shuffle: '換一組',
+        copyProgress: '複製進度連結', copied: '已複製',
         seedHelp: '輸入相同種子可重現同一題，難度會自動配對。',
         autoNotes: '一鍵草稿', autoHelp: '一鍵草稿會依目前的盤面重新標出所有空格的候選數。按一次復原即可恢復原來的草稿。',
         reset: '重設', restart: '重設本題', resetHelp: '保留題目和種子，清除已填數字、草稿、計時和復原記錄。確定重設嗎？',
@@ -197,6 +200,7 @@ const messages = {
         jigsawScoring: '固定の手順で唯一の候補、唯一の位置、背理法の回数を数えます。初級は候補だけ、中級は位置も使い、上級では背理法も使います。ヒントで他の解き方を使っても評価は変わりません。',
         singlesCount: '候補', hiddenCount: '位置', trialsCount: '背理法', region: '第 {g} ブロック',
         seed: 'シード', currentSeed: '現在のシード', shuffle: '入れ替え',
+        copyProgress: '進行リンクをコピー', copied: 'コピー済み',
         seedHelp: '同じシードを入力すると同じ問題と難易度になります。',
         autoNotes: '自動メモ', autoHelp: '自動メモは現在の盤面からすべての空きマスの候補を計算します。「戻す」を一度押せば以前のメモに戻ります。',
         reset: 'リセット', restart: '問題をリセット', resetHelp: '問題とシードを残し、入力した数字、メモ、時間、操作履歴を消去しますか？',
@@ -2336,46 +2340,151 @@ class Session {
         if (previous)
             this.step = previous;
     }
-    advanceToMidgame(progress = 0.5, fillNotes = false) {
-        const blanks = [];
-        for (let i = 0; i < 81; i++) {
-            if (!this.step.values[i])
-                blanks.push(i);
+    toProgressHex() {
+        const valuesHex = this.step.values.map(v => v.toString(16)).join('');
+        const hasNotes = this.step.notes.some(Boolean);
+        const hasColors = this.hasColors();
+        if (!hasNotes && !hasColors)
+            return valuesHex;
+        const flags = (hasNotes ? 1 : 0) | (hasColors ? 2 : 0);
+        let hex = 'f' + flags.toString(16) + valuesHex;
+        if (hasNotes) {
+            hex += this.step.notes.map(m => (m & 0x3fe).toString(16).padStart(3, '0')).join('');
         }
-        if (blanks.length <= 1)
+        if (hasColors) {
+            for (let i = 0; i < 81; i++)
+                hex += this.colorAt(i).toString(16);
+        }
+        return hex;
+    }
+    encodeProgress() {
+        const hex = this.toProgressHex();
+        const bytes = new Uint8Array(hex.length);
+        for (let i = 0; i < hex.length; i++)
+            bytes[i] = hex.charCodeAt(i);
+        return encodeBase64Url(bytes);
+    }
+    applyProgress(encoded) {
+        const bytes = decodeBase64(encoded);
+        if (!bytes || bytes.length === 0)
             return false;
-        const clamped = Math.max(0.05, Math.min(0.95, progress));
-        const count = Math.max(1, Math.min(blanks.length - 1, Math.round(blanks.length * clamped)));
-        let hash = 2166136261;
-        for (const byte of new TextEncoder().encode(this.seed)) {
-            hash = Math.imul(hash ^ byte, 16777619);
+        const isAsciiHex = bytes.every(b => (b >= 48 && b <= 57) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102));
+        let hex = '';
+        if (isAsciiHex) {
+            for (let i = 0; i < bytes.length; i++)
+                hex += String.fromCharCode(bytes[i]);
+            hex = hex.toLowerCase();
         }
-        let state = (hash >>> 0) || 1;
-        const nextRand = () => {
-            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-            return state / 0x100000000;
-        };
-        for (let k = blanks.length - 1; k > 0; k--) {
-            const j = Math.floor(nextRand() * (k + 1));
-            [blanks[k], blanks[j]] = [blanks[j], blanks[k]];
+        else {
+            for (let i = 0; i < bytes.length; i++)
+                hex += bytes[i].toString(16).padStart(2, '0');
         }
-        for (let k = 0; k < count; k++) {
-            const idx = blanks[k];
-            this.step.values[idx] = this.solution[idx];
-            this.step.notes[idx] = 0;
+        let flags = 0;
+        let offset = 0;
+        if (hex[0] === 'f') {
+            if (hex.length < 83)
+                return false;
+            flags = parseInt(hex[1], 16);
+            if (flags < 1 || flags > 3)
+                return false;
+            const expected = 2 + 81 + ((flags & 1) ? 243 : 0) + ((flags & 2) ? 81 : 0);
+            if (hex.length !== expected && !(hex.length === expected + 1 && !isAsciiHex && hex.endsWith('0'))) {
+                return false;
+            }
+            offset = 2;
         }
-        const remaining = blanks[count];
-        if (remaining !== undefined)
-            this.step.selected = remaining;
-        if (fillNotes) {
-            for (let i = 0; i < 81; i++) {
-                this.step.notes[i] = this.step.values[i] ? 0 : this.candidateMask(i);
+        else {
+            if (hex.length !== 81 && !(hex.length === 82 && !isAsciiHex && hex.endsWith('0'))) {
+                return false;
             }
         }
+        const values = [];
+        for (let i = 0; i < 81; i++) {
+            const ch = hex[offset + i];
+            if (ch < '0' || ch > '9')
+                return false;
+            const digit = Number(ch);
+            const clue = this.clues[i];
+            if (clue) {
+                if (digit !== 0 && digit !== clue)
+                    return false;
+                values.push(clue);
+            }
+            else {
+                values.push(digit);
+            }
+        }
+        offset += 81;
+        const notes = Array(81).fill(0);
+        if (flags & 1) {
+            for (let i = 0; i < 81; i++) {
+                const mask = parseInt(hex.slice(offset + i * 3, offset + i * 3 + 3), 16);
+                if (!Number.isInteger(mask) || mask < 0 || mask > 1022 || mask % 2 !== 0)
+                    return false;
+                notes[i] = values[i] ? 0 : mask;
+            }
+            offset += 243;
+        }
+        let colors;
+        if (flags & 2) {
+            colors = Array(81).fill(0);
+            for (let i = 0; i < 81; i++) {
+                const c = parseInt(hex[offset + i], 16);
+                if (!Number.isInteger(c) || c < 0 || c > CELL_COLOR_COUNT)
+                    return false;
+                colors[i] = c;
+            }
+        }
+        this.step.values = values;
+        this.step.notes = notes;
+        if (colors && colors.some(Boolean))
+            this.step.colors = colors;
+        else
+            delete this.step.colors;
+        delete this.step.excluded;
+        const firstEmpty = values.indexOf(0);
+        this.step.selected = firstEmpty >= 0 ? firstEmpty : 0;
         this.history = [];
         this.started = true;
         return true;
     }
+}
+const B64_URL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const B64_STD_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function encodeBase64Url(bytes) {
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+        const a = bytes[i];
+        const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+        const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+        const n = (a << 16) | (b << 8) | c;
+        out += B64_URL_CHARS[(n >> 18) & 63] + B64_URL_CHARS[(n >> 12) & 63] +
+            (i + 1 < bytes.length ? B64_URL_CHARS[(n >> 6) & 63] : '') +
+            (i + 2 < bytes.length ? B64_URL_CHARS[n & 63] : '');
+    }
+    return out;
+}
+function decodeBase64(raw) {
+    const clean = raw.trim().replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+    if (!clean || clean.length % 4 === 1)
+        return null;
+    const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+    let p = 0;
+    for (let i = 0; i < clean.length; i += 4) {
+        const c0 = B64_STD_CHARS.indexOf(clean[i]);
+        const c1 = B64_STD_CHARS.indexOf(clean[i + 1]);
+        const c2 = i + 2 < clean.length ? B64_STD_CHARS.indexOf(clean[i + 2]) : 0;
+        const c3 = i + 3 < clean.length ? B64_STD_CHARS.indexOf(clean[i + 3]) : 0;
+        if (c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0)
+            return null;
+        const n = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
+        out[p++] = (n >> 16) & 255;
+        if (i + 2 < clean.length)
+            out[p++] = (n >> 8) & 255;
+        if (i + 3 < clean.length)
+            out[p++] = n & 255;
+    }
+    return out;
 }
 function validFinish(value) {
     return isObject(value) && typeof value.seed === 'string' && !!value.seed.trim() &&
@@ -13649,6 +13758,84 @@ const puzzlesEnglish = {
     islandsDisconnected: 'Islands match, but all dark wall cells must connect into one continuous sea.',
     islandsHintWall: 'Paint the highlighted cell as a dark wall.',
     islandsHintIsland: 'Mark the highlighted cell as part of an island.',
+    // Singles
+    singlesTitle: 'Singles',
+    singlesIntro: 'Shade duplicate numbers so no row or column repeats, dark cells never touch, and white cells stay connected.',
+    singlesRules1: 'Left-click to shade a cell dark; right-click (or switch to Circle mode) to circle a confirmed white number.',
+    singlesRules2: 'No unshaded number may appear more than once in any row or column.',
+    singlesRules3: 'Shaded cells cannot touch orthogonally, and all unshaded cells must form one connected group.',
+    singlesModeA: 'Shade',
+    singlesModeB: 'Circle',
+    singlesStat: 'Shaded',
+    singlesReady: 'Eliminate duplicate numbers cleanly',
+    singlesSub: 'Left-click shades a duplicate; right-click circles a kept number.',
+    singlesDisconnected: 'No duplicates remain, but all white cells must form one single connected group.',
+    singlesHintShade: 'Shade the highlighted cell dark.',
+    singlesHintKeep: 'Keep the highlighted cell unshaded.',
+    // Dominosa
+    dominosaTitle: 'Dominosa',
+    dominosaIntro: 'Pair adjacent numbers into dominoes so every pair from 0–0 to N–N appears exactly once.',
+    dominosaRules1: 'Click between two adjacent numbers to join or split a domino. Right-click (or use Barrier mode) to mark a divider.',
+    dominosaRules2: 'Every cell must belong to exactly one 1×2 domino.',
+    dominosaRules3: 'Each distinct unordered pair of numbers must appear exactly once across the whole board.',
+    dominosaModeA: 'Pair',
+    dominosaModeB: 'Divider',
+    dominosaStat: 'Dominoes',
+    dominosaReady: 'Assemble the full set of dominoes',
+    dominosaSub: 'Click between two cells to pair them into a domino.',
+    dominosaHintPair: 'Join the highlighted pair into a domino.',
+    dominosaHintSplit: 'Split the conflicting highlighted domino.',
+    // Flip
+    flipTitle: 'Flip',
+    flipIntro: 'Tap tiles to flip themselves and their orthogonal neighbors until the whole board shines bright.',
+    flipRules1: 'Click any tile to flip the color of that tile and its up, down, left, and right neighbors.',
+    flipRules2: 'Your goal is to turn every tile on the board light (lit).',
+    flipRules3: 'The order of clicks does not matter, and clicking the same tile twice cancels out.',
+    flipModeA: 'Flip',
+    flipModeB: 'Flip',
+    flipStat: 'Lit',
+    flipReady: 'Light up every tile on the board',
+    flipSub: 'Each tap flips a tile and its four orthogonal neighbors.',
+    flipHintTap: 'Tap the highlighted tile to progress along an optimal solution.',
+    // Stars
+    starsTitle: 'Stars',
+    starsIntro: 'Place one star in every row, column, and colored region so no two stars touch even diagonally.',
+    starsRules1: 'Left-click to place or remove a star; right-click (or drag in Cross mode) to mark empty cells.',
+    starsRules2: 'Every row, every column, and every outlined region must contain exactly one star.',
+    starsRules3: 'Stars may never touch each other horizontally, vertically, or diagonally.',
+    starsModeA: 'Star',
+    starsModeB: 'Cross',
+    starsStat: 'Stars',
+    starsReady: 'Place one star per row, column, and region',
+    starsSub: 'Left-click places a star; right-click marks impossible cells.',
+    starsHintPlace: 'Place a star on the highlighted square.',
+    starsHintRemove: 'Remove the misplaced star on the highlighted square.',
+    // Galaxies
+    galaxiesTitle: 'Galaxies',
+    galaxiesIntro: 'Draw region borders so every galaxy contains one dot and is 180° rotationally symmetric around it.',
+    galaxiesRules1: 'Click grid edges to draw or erase walls dividing the board into regions.',
+    galaxiesRules2: 'Every region must contain exactly one dot and be 180° rotationally symmetric around that dot.',
+    galaxiesRules3: 'Completed symmetric galaxies highlight automatically.',
+    galaxiesModeA: 'Wall',
+    galaxiesModeB: 'Erase',
+    galaxiesStat: 'Galaxies',
+    galaxiesReady: 'Carve symmetric galaxies around every dot',
+    galaxiesSub: 'Click grid edges to draw or remove region borders.',
+    galaxiesHintAdd: 'Draw the highlighted border edge.',
+    galaxiesHintRemove: 'Remove the incorrect highlighted border edge.',
+    // Signpost
+    signpostTitle: 'Signpost',
+    signpostIntro: 'Follow each cell arrow to link the entire grid into one continuous chain from 1 to N.',
+    signpostRules1: 'Drag from a cell to another cell along its arrow direction to link them consecutively; right-click a cell to unlink its outgoing arrow.',
+    signpostRules2: 'Each number k must point along its arrow straight toward k+1 (at any distance in that direction).',
+    signpostRules3: 'Connect every square into one single chain starting at 1 and ending at the star.',
+    signpostModeA: 'Link',
+    signpostModeB: 'Unlink',
+    signpostStat: 'Linked',
+    signpostReady: 'Chain every arrow from 1 to the end',
+    signpostSub: 'Drag from a cell toward a cell along its arrow to link them.',
+    signpostHintLink: 'Link the highlighted cell to its next step along its arrow.',
+    signpostHintUnlink: 'Unlink the incorrect arrow leaving the highlighted cell.',
 };
 const puzzlesText = {
     en: puzzlesEnglish,
@@ -13824,6 +14011,78 @@ const puzzlesText = {
         islandsDisconnected: '白岛面积已满足，但所有黑墙格必须连成一整片。',
         islandsHintWall: '将高亮格子涂为黑墙。',
         islandsHintIsland: '将高亮格子标记为白岛。',
+        singlesTitle: '数壹',
+        singlesIntro: '涂黑重复数字，使每行每列无重复白格、黑格互不相邻且全部白格连为一体。',
+        singlesRules1: '左键点击涂黑重复数字；右键（或切换到圈白模式）圈出确定保留的白格。',
+        singlesRules2: '每一行和每一列中，未被涂黑的白格数字都不能重复。',
+        singlesRules3: '涂黑的格子不能上下左右相邻，且所有白格必须四方向连成一整片。',
+        singlesModeA: '涂黑',
+        singlesModeB: '圈白',
+        singlesStat: '已涂黑',
+        singlesReady: '消除每行每列的重复数字',
+        singlesSub: '左键涂黑重复格，右键圈出保留格。',
+        singlesDisconnected: '已无重复数字，但所有白格必须连成一整片。',
+        singlesHintShade: '将高亮格子涂黑。',
+        singlesHintKeep: '保留高亮格子为白色（取消涂黑）。',
+        dominosaTitle: '多米诺',
+        dominosaIntro: '把相邻数字两两配对成多米诺骨牌，使从 0–0 到 N–N 的全套骨牌恰好各出现一次。',
+        dominosaRules1: '点击相邻两格之间合成或拆开一张多米诺骨牌；右键（或切换到隔断模式）标记不可配对的边。',
+        dominosaRules2: '棋盘上的每个格子都必须恰好属于一张 1×2 的多米诺骨牌。',
+        dominosaRules3: '全盘所有骨牌的数字组合不能重复，且必须集齐全部组合。',
+        dominosaModeA: '配对',
+        dominosaModeB: '隔断',
+        dominosaStat: '骨牌',
+        dominosaReady: '拼出完整不重复的多米诺全集',
+        dominosaSub: '点击相邻两格的接缝即可配对或拆开。',
+        dominosaHintPair: '将高亮的相邻两格配对为骨牌。',
+        dominosaHintSplit: '拆开高亮显示的冲突骨牌。',
+        flipTitle: '翻转熄灯',
+        flipIntro: '点击方块会同时翻转自身与十字相邻四格的明暗状态，将整盘全部点亮。',
+        flipRules1: '点击任意方块会翻转它自己以及上下左右相邻方块的亮暗状态。',
+        flipRules2: '目标是将棋盘上所有方块全部点亮。',
+        flipRules3: '点击顺序不影响最终结果，重复点击同一格会相互抵消。',
+        flipModeA: '翻转',
+        flipModeB: '翻转',
+        flipStat: '已点亮',
+        flipReady: '点亮棋盘上的全部方块',
+        flipSub: '点击任意格翻转自身与上下左右邻格。',
+        flipHintTap: '点击高亮方块即可沿最短解前进一步。',
+        starsTitle: '星辰战',
+        starsIntro: '在每行、每列和每个彩色区域各放一颗星，且任意两颗星不能八方向相邻。',
+        starsRules1: '左键放置或移除星星；右键（或拖拽标叉模式）标记确定不放星的格子。',
+        starsRules2: '每一行、每一列和每一个粗线围成的区域内，都必须恰好放置 1 颗星。',
+        starsRules3: '任意两颗星不能上下左右或斜向紧邻。',
+        starsModeA: '放星',
+        starsModeB: '标叉',
+        starsStat: '星星',
+        starsReady: '每行每列每区各放一颗星',
+        starsSub: '左键放星，右键拖拽标叉排除。',
+        starsHintPlace: '在高亮格子放置一颗星。',
+        starsHintRemove: '先移除高亮格子上放错的星。',
+        galaxiesTitle: '对称星系',
+        galaxiesIntro: '沿格边画墙切分棋盘，使每个星系区域恰好含一个圆点且以该点为中心 180° 旋转对称。',
+        galaxiesRules1: '点击格边绘制或擦除边界墙，把棋盘分割为若干星系区域。',
+        galaxiesRules2: '每个连通区域必须恰好包含一个星系中心点，且绕该中心点旋转 180° 后完全重合。',
+        galaxiesRules3: '满足对称条件的完整星系会自动柔和上色。',
+        galaxiesModeA: '画墙',
+        galaxiesModeB: '擦除',
+        galaxiesStat: '星系',
+        galaxiesReady: '围绕每个中心点划出对称星系',
+        galaxiesSub: '点击格边绘制或擦除区域分割线。',
+        galaxiesHintAdd: '画出高亮显示的这条分割边。',
+        galaxiesHintRemove: '擦除高亮显示的多余分割边。',
+        signpostTitle: '路标连号',
+        signpostIntro: '沿着每格的八方向箭头串联全盘，组成从 1 到终点的唯一连续数字链。',
+        signpostRules1: '从一个格子按住拖拽到其箭头方向上的目标格即可连接相邻两号；右键点击格子可断开其出边。',
+        signpostRules2: '每个数字 k 的下一步 k+1 必须位于 k 格箭头所指的直线上（距离不限）。',
+        signpostRules3: '将全盘所有格子连成从 1 到终点星标的唯一完整链路。',
+        signpostModeA: '连接',
+        signpostModeB: '断开',
+        signpostStat: '已连',
+        signpostReady: '顺着箭头把全盘连成 1 → N',
+        signpostSub: '从一格拖向箭头方向上的目标格进行连接。',
+        signpostHintLink: '将高亮格子按箭头连接到下一个目标格。',
+        signpostHintUnlink: '断开高亮格子上连错的箭头。',
     },
     'zh-TW': {
         category: '邏輯推理',
@@ -13997,6 +14256,78 @@ const puzzlesText = {
         islandsDisconnected: '白島面積已滿足，但所有黑牆格必須連成一整片。',
         islandsHintWall: '將高亮格子塗為黑牆。',
         islandsHintIsland: '將高亮格子標記為白島。',
+        singlesTitle: '數壹',
+        singlesIntro: '塗黑重複數字，使每列每行無重複白格、黑格互不相鄰且全部白格連為一體。',
+        singlesRules1: '左鍵點擊塗黑重複數字；右鍵（或切換至圈白模式）圈出確定保留的白格。',
+        singlesRules2: '每一橫列與直行中，未被塗黑的白格數字都不能重複。',
+        singlesRules3: '塗黑的格子不可上下左右相鄰，且所有白格必須四方向連成一整片。',
+        singlesModeA: '塗黑',
+        singlesModeB: '圈白',
+        singlesStat: '已塗黑',
+        singlesReady: '消除每列每行的重複數字',
+        singlesSub: '左鍵塗黑重複格，右鍵圈出保留格。',
+        singlesDisconnected: '已無重複數字，但所有白格必須連成一整片。',
+        singlesHintShade: '將高亮格子塗黑。',
+        singlesHintKeep: '保留高亮格子為白色（取消塗黑）。',
+        dominosaTitle: '多米諾',
+        dominosaIntro: '把相鄰數字兩兩配對成多米諾骨牌，使從 0–0 到 N–N 的全套骨牌恰好各出現一次。',
+        dominosaRules1: '點擊相鄰兩格之間合成或拆開一張骨牌；右鍵（或切換至隔斷模式）標記不可配對的邊。',
+        dominosaRules2: '棋盤上的每個格子都必須恰好屬於一張 1×2 的多米諾骨牌。',
+        dominosaRules3: '全盤所有骨牌的數字組合不能重複，且必須集齊全部組合。',
+        dominosaModeA: '配對',
+        dominosaModeB: '隔斷',
+        dominosaStat: '骨牌',
+        dominosaReady: '拼出完整不重複的多米諾全集',
+        dominosaSub: '點擊相鄰兩格的接縫即可配對或拆開。',
+        dominosaHintPair: '將高亮的相鄰兩格配對為骨牌。',
+        dominosaHintSplit: '拆開高亮顯示的衝突骨牌。',
+        flipTitle: '翻轉熄燈',
+        flipIntro: '點擊方塊會同時翻轉自身與十字相鄰四格的明暗狀態，將整盤全部點亮。',
+        flipRules1: '點擊任意方塊會翻轉它自己以及上下左右相鄰方塊的亮暗狀態。',
+        flipRules2: '目標是將棋盤上所有方塊全部點亮。',
+        flipRules3: '點擊順序不影響最終結果，重複點擊同一格會互相抵消。',
+        flipModeA: '翻轉',
+        flipModeB: '翻轉',
+        flipStat: '已點亮',
+        flipReady: '點亮棋盤上的全部方塊',
+        flipSub: '點擊任意格翻轉自身與上下左右鄰格。',
+        flipHintTap: '點擊高亮方塊即可沿最短解前進一步。',
+        starsTitle: '星辰戰',
+        starsIntro: '在每列、每行與每個彩色區域各放一顆星，且任意兩顆星不能八方向相鄰。',
+        starsRules1: '左鍵放置或移除星星；右鍵（或拖曳標叉模式）標記確定不放星的格子。',
+        starsRules2: '每一橫列、直行與粗線區域內，都必須恰好放置 1 顆星。',
+        starsRules3: '任意兩顆星不可上下左右或斜向緊鄰。',
+        starsModeA: '放星',
+        starsModeB: '標叉',
+        starsStat: '星星',
+        starsReady: '每列每行每區各放一顆星',
+        starsSub: '左鍵放星，右鍵拖曳標叉排除。',
+        starsHintPlace: '在高亮格子放置一顆星。',
+        starsHintRemove: '先移除高亮格子上放錯的星。',
+        galaxiesTitle: '對稱星系',
+        galaxiesIntro: '沿格邊畫牆切分棋盤，使每個星系區域恰好含一個圓點且以該點為中心 180° 旋轉對稱。',
+        galaxiesRules1: '點擊格邊繪製或擦除邊界牆，把棋盤分割為若干星系區域。',
+        galaxiesRules2: '每個連通區域必須恰好包含一個中心點，且繞該中心點旋轉 180° 後完全重合。',
+        galaxiesRules3: '滿足對稱條件的完整星系會自動柔和上色。',
+        galaxiesModeA: '畫牆',
+        galaxiesModeB: '擦除',
+        galaxiesStat: '星系',
+        galaxiesReady: '圍繞每個中心點劃出對稱星系',
+        galaxiesSub: '點擊格邊繪製或擦除區域分割線。',
+        galaxiesHintAdd: '畫出高亮顯示的這條分割邊。',
+        galaxiesHintRemove: '擦除高亮顯示的多餘分割邊。',
+        signpostTitle: '路標連號',
+        signpostIntro: '沿著每格的八方向箭頭串聯全盤，組成從 1 到終點的唯一連續數字鏈。',
+        signpostRules1: '從一個格子按住拖曳到其箭頭方向上的目標格即可連接相鄰兩號；右鍵點擊格子可斷開出邊。',
+        signpostRules2: '每個數字 k 的下一步 k+1 必須位於 k 格箭頭所指的直線上（距離不限）。',
+        signpostRules3: '將全盤所有格子連成從 1 到終點星標的唯一完整鏈路。',
+        signpostModeA: '連接',
+        signpostModeB: '斷開',
+        signpostStat: '已連',
+        signpostReady: '順著箭頭把全盤連成 1 → N',
+        signpostSub: '從一格拖向箭頭方向上的目標格進行連接。',
+        signpostHintLink: '將高亮格子按箭頭連接到下一個目標格。',
+        signpostHintUnlink: '斷開高亮格子上連錯的箭頭。',
     },
     ja: {
         category: 'ロジックパズル',
@@ -14170,6 +14501,78 @@ const puzzlesText = {
         islandsDisconnected: '島は揃いましたが、すべての黒壁が1つにつながっていません。',
         islandsHintWall: 'ハイライトされたマスを黒壁に塗りましょう。',
         islandsHintIsland: 'ハイライトされたマスを白島にマークしましょう。',
+        singlesTitle: 'ひとりにしてくれ',
+        singlesIntro: '重複する数字を黒く塗り、黒マスが隣接せず白マスが1つにつながるようにしましょう。',
+        singlesRules1: '左クリックで黒塗り、右クリック（または丸印モード）で残す白マスに印を付けます。',
+        singlesRules2: '同じ行・列に残る白マスの数字は重複してはいけません。',
+        singlesRules3: '黒マス同士は縦横に接してはならず、すべての白マスは縦横に1つにつながります。',
+        singlesModeA: '黒塗り',
+        singlesModeB: '丸印',
+        singlesStat: '黒マス',
+        singlesReady: '各行列の重複数字をなくそう',
+        singlesSub: '左クリックで黒塗り、右クリックで白確定マーク。',
+        singlesDisconnected: '重複はありませんが、すべての白マスを1つにつなげる必要があります。',
+        singlesHintShade: 'ハイライトされたマスを黒く塗りましょう。',
+        singlesHintKeep: 'ハイライトされたマスは白のまま残しましょう。',
+        dominosaTitle: 'ドミノ分割',
+        dominosaIntro: '隣り合う数字をペアにして、0–0 から N–N までの全ドミノが1組ずつ揃うように分けましょう。',
+        dominosaRules1: '隣り合う2マスの間をクリックしてドミノを結合・解除。右クリックで仕切り線を付けます。',
+        dominosaRules2: 'すべてのマスがいずれか1つの 1×2 ドミノに属する必要があります。',
+        dominosaRules3: '同じ数字ペアのドミノが重複してはいけません。',
+        dominosaModeA: 'ペア',
+        dominosaModeB: '仕切り',
+        dominosaStat: 'ドミノ',
+        dominosaReady: '重複なく全ドミノを揃えよう',
+        dominosaSub: '隣り合うマスの境界をクリックして結合します。',
+        dominosaHintPair: 'ハイライトされた2マスをドミノに結合しましょう。',
+        dominosaHintSplit: 'ハイライトされた重複ドミノを解除しましょう。',
+        flipTitle: 'フリップ',
+        flipIntro: 'マスを押すと自身と上下左右の明暗が反転。盤面全体を明るく点灯させましょう。',
+        flipRules1: 'マスをクリックすると、そのマスと上下左右に隣接するマスの状態が反転します。',
+        flipRules2: 'すべてのマスを明るい状態にすればクリアです。',
+        flipRules3: '押す順番は結果に影響せず、同じマスを2回押すと元に戻ります。',
+        flipModeA: '反転',
+        flipModeB: '反転',
+        flipStat: '点灯',
+        flipReady: 'すべてのマスを点灯させよう',
+        flipSub: 'クリックしたマスと上下左右が反転します。',
+        flipHintTap: 'ハイライトされたマスを押して最短手順を進めましょう。',
+        starsTitle: 'スターバトル',
+        starsIntro: '各行・各列・各ブロックに星を1つずつ、星同士が斜めを含め接しないように配置しましょう。',
+        starsRules1: '左クリックで星を配置・撤去。右クリック（または×モード）で空きマスに印を付けます。',
+        starsRules2: 'すべての行・列・太線ブロックに星をちょうど1つ配置します。',
+        starsRules3: '星同士は縦横斜めいずれの方向にも接してはいけません。',
+        starsModeA: '星',
+        starsModeB: '×マーク',
+        starsStat: '星',
+        starsReady: '各行・列・区画に星を1つ配置',
+        starsSub: '左クリックで星、右ドラッグで×マーク。',
+        starsHintPlace: 'ハイライトされたマスに星を置きましょう。',
+        starsHintRemove: 'ハイライトされた誤った星を外しましょう。',
+        galaxiesTitle: '天体ショー',
+        galaxiesIntro: '各領域に丸印が1つ入り、その丸印を中心に180°点対称となるように盤面を分けましょう。',
+        galaxiesRules1: 'マスの辺をクリックして境界線を引き、盤面を領域に分割します。',
+        galaxiesRules2: '各領域は中心点を1つだけ含み、その点を中心に180°回転対称である必要があります。',
+        galaxiesRules3: '完成した対称領域は自動的にハイライトされます。',
+        galaxiesModeA: '境界線',
+        galaxiesModeB: '消す',
+        galaxiesStat: '領域',
+        galaxiesReady: '各中心の周りに点対称の領域を作ろう',
+        galaxiesSub: '辺をクリックして境界線を引きます。',
+        galaxiesHintAdd: 'ハイライトされた辺に境界線を引きましょう。',
+        galaxiesHintRemove: 'ハイライトされた不要な境界線を消しましょう。',
+        signpostTitle: 'サインポスト',
+        signpostIntro: 'マスの矢印に従って盤面全体を 1 からゴールまでの1本の連続した道につなぎましょう。',
+        signpostRules1: 'マスから矢印方向にある次のマスへドラッグして連結。右クリックで連結を解除します。',
+        signpostRules2: '数字 k の次の数字 k+1 は、k のマスの矢印が指す直線上に並んでいる必要があります。',
+        signpostRules3: '1 からゴールの星まで、すべてのマスを1本の列につなぎましょう。',
+        signpostModeA: '連結',
+        signpostModeB: '解除',
+        signpostStat: '連結済',
+        signpostReady: '矢印をたどって 1 からゴールへつなごう',
+        signpostSub: '矢印方向のマスへドラッグして番号をつなぎます。',
+        signpostHintLink: 'ハイライトされたマスを矢印先の次マスへつなぎましょう。',
+        signpostHintUnlink: 'ハイライトされた誤った連結を解除しましょう。',
     },
 };
 function get(selector) {
@@ -14198,22 +14601,9 @@ function save(key, value) {
 }
 const LAUNCH_PARAM_KEYS = [
     'game', 'g', 'category', 'cat', 'difficulty', 'level', 'd',
-    'seed', 's', 'mode', 'size', 'mid', 'half', 'progress', 'fresh', 'new', 'notes',
+    'seed', 's', 'mode', 'size', 'state', 'mid', 'progress', 'fresh', 'new', 'notes',
+    'zoom', 'tap', 'action', 'anim',
 ];
-function parseMidValue(raw) {
-    if (raw === null)
-        return undefined;
-    const text = raw.trim().toLowerCase();
-    if (text === '' || text === '1' || text === 'true' || text === 'yes')
-        return 0.5;
-    if (text === '0' || text === 'false' || text === 'no')
-        return undefined;
-    const num = Number(text);
-    if (!Number.isFinite(num) || num <= 0)
-        return undefined;
-    const frac = num > 1 ? num / 100 : num;
-    return Math.max(0.05, Math.min(0.95, frac));
-}
 function parseBoolParam(raw) {
     if (raw === null)
         return false;
@@ -14248,9 +14638,17 @@ function parseLaunchQuery(search, hash) {
     const rawSize = param('size');
     const parsedSize = rawSize !== null ? Number(rawSize) : NaN;
     const size = Number.isInteger(parsedSize) && parsedSize > 0 ? parsedSize : undefined;
-    const mid = parseMidValue(param('mid') ?? param('half') ?? param('progress'));
+    const rawState = (param('state') ?? param('mid') ?? param('progress') ?? '').trim();
     const fresh = parseBoolParam(param('fresh') ?? param('new'));
     const notes = parseBoolParam(param('notes'));
+    const rawZoom = param('zoom');
+    const parsedZoom = rawZoom !== null ? Number(rawZoom) : NaN;
+    const zoom = Number.isFinite(parsedZoom) && parsedZoom > 0 ? parsedZoom : undefined;
+    const rawTap = (param('tap') ?? param('action') ?? '').trim().toLowerCase();
+    const tap = rawTap === 'flag' || rawTap === 'mark' ? 'flag'
+        : rawTap === 'dig' || rawTap === 'reveal' ? 'dig' : undefined;
+    const rawAnim = param('anim');
+    const anim = rawAnim === null ? undefined : parseBoolParam(rawAnim);
     return {
         ...(rawGame ? { game: rawGame } : {}),
         ...(category ? { category } : {}),
@@ -14258,14 +14656,18 @@ function parseLaunchQuery(search, hash) {
         ...(rawSeed ? { seed: rawSeed } : {}),
         ...(rawMode ? { mode: rawMode } : {}),
         ...(size !== undefined ? { size } : {}),
-        ...(mid !== undefined ? { mid } : {}),
+        ...(rawState ? { state: rawState } : {}),
         ...(fresh ? { fresh: true } : {}),
         ...(notes ? { notes: true } : {}),
+        ...(zoom !== undefined ? { zoom } : {}),
+        ...(tap ? { tap } : {}),
+        ...(anim !== undefined ? { anim } : {}),
     };
 }
 function hasLaunchSetup(options) {
     return options.difficulty !== undefined || options.seed !== undefined || options.mode !== undefined ||
-        options.size !== undefined || options.mid !== undefined || !!options.fresh || !!options.notes;
+        options.size !== undefined || options.state !== undefined || !!options.fresh || !!options.notes ||
+        options.zoom !== undefined || options.tap !== undefined || options.anim !== undefined;
 }
 const prefs = read('settings');
 let language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';
@@ -19702,9 +20104,160 @@ function minesGame() {
         }
         return sample;
     }
+    function seedMidGame(fraction) {
+        const { side, total } = game.board;
+        const safeTotal = game.cellCount - total;
+        const targetOpen = Math.min(safeTotal - 1, Math.max(1, Math.round(safeTotal * fraction)));
+        const center = Math.floor(side / 2) * side + Math.floor(side / 2);
+        game.reveal(center);
+        if (game.openCount < targetOpen) {
+            const visited = new Uint8Array(game.cellCount);
+            const queue = [];
+            for (let i = 0; i < game.cellCount; i++) {
+                if (game.isOpen(i)) {
+                    visited[i] = 1;
+                    queue.push(i);
+                }
+            }
+            for (let head = 0; head < queue.length && game.openCount < targetOpen; head++) {
+                const cur = queue[head];
+                const x = cur % side, y = Math.floor(cur / side);
+                const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+                const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+                for (let r = r0; r <= r1 && game.openCount < targetOpen; r++) {
+                    const row = r * side;
+                    for (let c = c0; c <= c1 && game.openCount < targetOpen; c++) {
+                        const j = row + c;
+                        if (visited[j] || game.isMine(j))
+                            continue;
+                        visited[j] = 1;
+                        if (!game.isOpen(j)) {
+                            if (game instanceof Mines.Game)
+                                game.open.add(j);
+                            else
+                                game.reveal(j);
+                        }
+                        queue.push(j);
+                    }
+                }
+            }
+        }
+        // Flag mines surrounded mostly by opened clues so the mid-game frontier looks natural.
+        for (let i = 0; i < game.cellCount; i++) {
+            if (!game.isMine(i) || game.isFlag(i))
+                continue;
+            const x = i % side, y = Math.floor(i / side);
+            const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+            const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+            let openNeighbors = 0, totalNeighbors = 0;
+            for (let r = r0; r <= r1; r++) {
+                const row = r * side;
+                for (let c = c0; c <= c1; c++) {
+                    const j = row + c;
+                    if (j !== i) {
+                        totalNeighbors++;
+                        if (game.isOpen(j))
+                            openNeighbors++;
+                    }
+                }
+            }
+            if (openNeighbors >= Math.max(3, totalNeighbors - 2))
+                game.flag(i);
+        }
+        elapsed = Math.min(3599_000, Math.round(game.openCount * 180));
+        last = performance.now();
+        persist(true);
+        render();
+        centerViewport();
+        scheduleCanvas();
+    }
+    function parseMineState(raw) {
+        if (!raw)
+            return undefined;
+        const s = raw.trim().toLowerCase();
+        if (s === 'win' || s === 'won')
+            return { kind: 'win' };
+        if (s === 'loss' || s === 'lose' || s === 'lost')
+            return { kind: 'loss' };
+        if (s === 'mid' || s === 'half' || s === '1' || s === 'true' || s === 'yes')
+            return { kind: 'mid', fraction: 0.5 };
+        const n = Number(s);
+        if (Number.isFinite(n) && n > 0) {
+            const frac = n > 1 ? n / 100 : n;
+            return { kind: 'mid', fraction: Math.max(0.05, Math.min(0.95, frac)) };
+        }
+        return undefined;
+    }
+    function launchGame(options) {
+        const mode = options.mode === 'expert' ? 'expert'
+            : options.mode === 'normal' ? 'normal' : game.mode;
+        const side = options.size !== undefined && Mines.isValidSide(options.size)
+            ? options.size : game.board.side;
+        const level = options.difficulty ?? game.board.level;
+        if (options.tap) {
+            tapFlag = options.tap === 'flag';
+            marking = tapFlag;
+            savePrefs();
+        }
+        if (options.anim !== undefined) {
+            animations = options.anim;
+            savePrefs();
+        }
+        const parsedState = parseMineState(options.state);
+        const needReset = !!options.fresh || !!parsedState ||
+            mode !== game.mode || side !== game.board.side || level !== game.board.level;
+        if (needReset)
+            reset(mode, side, level);
+        if (parsedState?.kind === 'mid') {
+            seedMidGame(parsedState.fraction);
+        }
+        else if (parsedState?.kind === 'win') {
+            const center = Math.floor(side / 2) * side + Math.floor(side / 2);
+            game.reveal(center);
+            for (let i = 0; i < game.cellCount; i++) {
+                if (!game.isMine(i) && !game.isOpen(i)) {
+                    if (game instanceof Mines.Game)
+                        game.open.add(i);
+                    else
+                        game.reveal(i);
+                }
+            }
+            if (game instanceof Mines.Game && game.won) {
+                for (const j of game.layout)
+                    game.flags.add(j);
+            }
+            elapsed = Math.min(3599_000, Math.round(game.openCount * 150));
+            render();
+            centerViewport();
+            scheduleCanvas();
+        }
+        else if (parsedState?.kind === 'loss') {
+            const center = Math.floor(side / 2) * side + Math.floor(side / 2);
+            game.reveal(center);
+            for (let i = 0; i < game.cellCount; i++) {
+                if (game.isMine(i)) {
+                    game.reveal(i);
+                    break;
+                }
+            }
+            elapsed = 12_000;
+            render();
+            centerViewport();
+            scheduleCanvas();
+        }
+        if (options.zoom !== undefined) {
+            const target = options.zoom;
+            requestAnimationFrame(() => {
+                applyZoom(target, undefined, undefined, true);
+                centerViewport();
+                scheduleCanvas();
+            });
+        }
+    }
     return {
         id: 'mines', title: () => text().title, category: () => t.category, description: () => text().intro,
         preview, resumable,
+        launch: launchGame,
         render: () => {
             last = performance.now();
             render();
@@ -22961,12 +23514,40 @@ function sudokuGames() {
         const scores = ratingValues(game.entry);
         return ratingNames().map((name, i) => name + ' ' + scores[i]).join(' · ');
     }
+    function buildProgressUrl() {
+        const url = new URL(location.href);
+        url.hash = '';
+        url.search = '';
+        url.searchParams.set('game', variant);
+        url.searchParams.set('seed', game.seed);
+        url.searchParams.set('state', game.encodeProgress());
+        return url.toString();
+    }
     function showSeed() {
         const row = document.createElement('div');
         row.className = 'current-seed';
         const code = document.createElement('code');
         code.textContent = game.seed;
         row.append(t.currentSeed, code);
+        if (!game.won) {
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'copy-progress';
+            copyBtn.textContent = t.copyProgress;
+            copyBtn.onclick = () => {
+                const link = buildProgressUrl();
+                const done = () => {
+                    copyBtn.textContent = t.copied;
+                    window.setTimeout(() => { copyBtn.textContent = t.copyProgress; }, 1600);
+                };
+                if (navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(link).then(done, () => { prompt(t.copyProgress, link); });
+                }
+                else {
+                    prompt(t.copyProgress, link);
+                }
+            };
+            row.append(copyBtn);
+        }
         content.append(row);
     }
     function startPuzzle(next) {
@@ -23203,16 +23784,16 @@ function sudokuGames() {
         launch: (opts) => {
             const diffMap = { easy: 0, medium: 1, hard: 2 };
             const diff = opts.difficulty ? diffMap[opts.difficulty] : difficultyOf(sessions[id].entry);
-            const shouldReset = opts.seed !== undefined || opts.difficulty !== undefined || opts.fresh || opts.mid !== undefined;
+            const shouldReset = opts.seed !== undefined || opts.difficulty !== undefined || opts.fresh;
             const next = opts.seed
                 ? (Session.fromSeed(opts.seed, id) ?? Session.fresh(diff, undefined, id))
                 : shouldReset
                     ? Session.fresh(diff, undefined, id)
                     : sessions[id];
-            if (opts.mid !== undefined) {
-                next.advanceToMidgame(opts.mid, !!opts.notes);
+            if (opts.seed && opts.state) {
+                next.applyProgress(opts.state);
             }
-            else if (opts.notes) {
+            if (opts.notes) {
                 for (let i = 0; i < 81; i++) {
                     next.step.notes[i] = next.step.values[i] ? 0 : next.candidateMask(i);
                 }

@@ -44,6 +44,7 @@ const english = {
     jigsawScoring: 'Ratings use a fixed solver. Easy uses naked singles, Medium also uses hidden singles, and Hard adds trial steps. These counts stay fixed even if interactive hints find other methods.',
     singlesCount: 'Single', hiddenCount: 'Hidden', trialsCount: 'Trial', region: 'Region {g}',
     seed: 'Seed', currentSeed: 'Current seed', shuffle: 'Shuffle',
+    copyProgress: 'Copy progress link', copied: 'Copied',
     seedHelp: 'Enter a seed to match its puzzle and difficulty.',
     autoNotes: 'Auto', autoHelp: 'Auto fills all empty cells with candidates allowed by the current grid. Undo restores your previous notes in one step.',
     reset: 'Reset', restart: 'Reset puzzle', resetHelp: 'Keep this puzzle and its seed. Clear all entries, notes, time and undo history?',
@@ -97,6 +98,7 @@ const messages = {
         jigsawScoring: '评分按固定顺序统计唯一候选数、唯一位置和反证的次数。评分时，简单只用唯一候选数，中等还用唯一位置，困难会用反证。游戏中的提示可用其他技巧，评分保持不变。',
         singlesCount: '唯一候选', hiddenCount: '唯一位置', trialsCount: '反证', region: '第 {g} 宫',
         seed: '种子 Seed', currentSeed: '当前种子', shuffle: '换一组',
+        copyProgress: '复制进度链接', copied: '已复制',
         seedHelp: '输入相同种子可复现同一题，难度会自动匹配。',
         autoNotes: '一键草稿', autoHelp: '一键草稿会按当前棋盘重新标出所有空格的候选数。撤回一次即可恢复原来的草稿。',
         reset: '重置', restart: '重置本题', resetHelp: '保留题目和种子，清空已填数字、草稿、计时和撤回记录。确定重置吗？',
@@ -148,6 +150,7 @@ const messages = {
         jigsawScoring: '評分按固定順序統計唯一候選數、唯一位置和反證的次數。評分時，簡單只用唯一候選數，中等還用唯一位置，困難會用反證。遊戲中的提示可用其他技巧，評分保持不變。',
         singlesCount: '唯一候選', hiddenCount: '唯一位置', trialsCount: '反證', region: '第 {g} 宮',
         seed: '種子 Seed', currentSeed: '目前種子', shuffle: '換一組',
+        copyProgress: '複製進度連結', copied: '已複製',
         seedHelp: '輸入相同種子可重現同一題，難度會自動配對。',
         autoNotes: '一鍵草稿', autoHelp: '一鍵草稿會依目前的盤面重新標出所有空格的候選數。按一次復原即可恢復原來的草稿。',
         reset: '重設', restart: '重設本題', resetHelp: '保留題目和種子，清除已填數字、草稿、計時和復原記錄。確定重設嗎？',
@@ -199,6 +202,7 @@ const messages = {
         jigsawScoring: '固定の手順で唯一の候補、唯一の位置、背理法の回数を数えます。初級は候補だけ、中級は位置も使い、上級では背理法も使います。ヒントで他の解き方を使っても評価は変わりません。',
         singlesCount: '候補', hiddenCount: '位置', trialsCount: '背理法', region: '第 {g} ブロック',
         seed: 'シード', currentSeed: '現在のシード', shuffle: '入れ替え',
+        copyProgress: '進行リンクをコピー', copied: 'コピー済み',
         seedHelp: '同じシードを入力すると同じ問題と難易度になります。',
         autoNotes: '自動メモ', autoHelp: '自動メモは現在の盤面からすべての空きマスの候補を計算します。「戻す」を一度押せば以前のメモに戻ります。',
         reset: 'リセット', restart: '問題をリセット', resetHelp: '問題とシードを残し、入力した数字、メモ、時間、操作履歴を消去しますか？',
@@ -1015,22 +1019,9 @@ function save(key, value) {
 }
 const LAUNCH_PARAM_KEYS = [
     'game', 'g', 'category', 'cat', 'difficulty', 'level', 'd',
-    'seed', 's', 'mode', 'size', 'mid', 'half', 'progress', 'fresh', 'new', 'notes',
+    'seed', 's', 'mode', 'size', 'state', 'mid', 'progress', 'fresh', 'new', 'notes',
+    'zoom', 'tap', 'action', 'anim',
 ];
-function parseMidValue(raw) {
-    if (raw === null)
-        return undefined;
-    const text = raw.trim().toLowerCase();
-    if (text === '' || text === '1' || text === 'true' || text === 'yes')
-        return 0.5;
-    if (text === '0' || text === 'false' || text === 'no')
-        return undefined;
-    const num = Number(text);
-    if (!Number.isFinite(num) || num <= 0)
-        return undefined;
-    const frac = num > 1 ? num / 100 : num;
-    return Math.max(0.05, Math.min(0.95, frac));
-}
 function parseBoolParam(raw) {
     if (raw === null)
         return false;
@@ -1065,9 +1056,17 @@ function parseLaunchQuery(search, hash) {
     const rawSize = param('size');
     const parsedSize = rawSize !== null ? Number(rawSize) : NaN;
     const size = Number.isInteger(parsedSize) && parsedSize > 0 ? parsedSize : undefined;
-    const mid = parseMidValue(param('mid') ?? param('half') ?? param('progress'));
+    const rawState = (param('state') ?? param('mid') ?? param('progress') ?? '').trim();
     const fresh = parseBoolParam(param('fresh') ?? param('new'));
     const notes = parseBoolParam(param('notes'));
+    const rawZoom = param('zoom');
+    const parsedZoom = rawZoom !== null ? Number(rawZoom) : NaN;
+    const zoom = Number.isFinite(parsedZoom) && parsedZoom > 0 ? parsedZoom : undefined;
+    const rawTap = (param('tap') ?? param('action') ?? '').trim().toLowerCase();
+    const tap = rawTap === 'flag' || rawTap === 'mark' ? 'flag'
+        : rawTap === 'dig' || rawTap === 'reveal' ? 'dig' : undefined;
+    const rawAnim = param('anim');
+    const anim = rawAnim === null ? undefined : parseBoolParam(rawAnim);
     return {
         ...(rawGame ? { game: rawGame } : {}),
         ...(category ? { category } : {}),
@@ -1075,14 +1074,18 @@ function parseLaunchQuery(search, hash) {
         ...(rawSeed ? { seed: rawSeed } : {}),
         ...(rawMode ? { mode: rawMode } : {}),
         ...(size !== undefined ? { size } : {}),
-        ...(mid !== undefined ? { mid } : {}),
+        ...(rawState ? { state: rawState } : {}),
         ...(fresh ? { fresh: true } : {}),
         ...(notes ? { notes: true } : {}),
+        ...(zoom !== undefined ? { zoom } : {}),
+        ...(tap ? { tap } : {}),
+        ...(anim !== undefined ? { anim } : {}),
     };
 }
 function hasLaunchSetup(options) {
     return options.difficulty !== undefined || options.seed !== undefined || options.mode !== undefined ||
-        options.size !== undefined || options.mid !== undefined || !!options.fresh || !!options.notes;
+        options.size !== undefined || options.state !== undefined || !!options.fresh || !!options.notes ||
+        options.zoom !== undefined || options.tap !== undefined || options.anim !== undefined;
 }
 const prefs = read('settings');
 let language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';

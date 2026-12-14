@@ -26,26 +26,19 @@ interface LaunchOptions {
   readonly seed?: string;
   readonly mode?: string;
   readonly size?: number;
-  readonly mid?: number;
+  readonly state?: string;
   readonly fresh?: boolean;
   readonly notes?: boolean;
+  readonly zoom?: number;
+  readonly tap?: 'dig' | 'flag';
+  readonly anim?: boolean;
 }
 
 const LAUNCH_PARAM_KEYS = [
   'game', 'g', 'category', 'cat', 'difficulty', 'level', 'd',
-  'seed', 's', 'mode', 'size', 'mid', 'half', 'progress', 'fresh', 'new', 'notes',
+  'seed', 's', 'mode', 'size', 'state', 'mid', 'progress', 'fresh', 'new', 'notes',
+  'zoom', 'tap', 'action', 'anim',
 ] as const;
-
-function parseMidValue(raw: string | null): number | undefined {
-  if (raw === null) return undefined;
-  const text = raw.trim().toLowerCase();
-  if (text === '' || text === '1' || text === 'true' || text === 'yes') return 0.5;
-  if (text === '0' || text === 'false' || text === 'no') return undefined;
-  const num = Number(text);
-  if (!Number.isFinite(num) || num <= 0) return undefined;
-  const frac = num > 1 ? num / 100 : num;
-  return Math.max(0.05, Math.min(0.95, frac));
-}
 
 function parseBoolParam(raw: string | null): boolean {
   if (raw === null) return false;
@@ -79,9 +72,17 @@ function parseLaunchQuery(search: string, hash: string): LaunchOptions {
   const rawSize = param('size');
   const parsedSize = rawSize !== null ? Number(rawSize) : NaN;
   const size = Number.isInteger(parsedSize) && parsedSize > 0 ? parsedSize : undefined;
-  const mid = parseMidValue(param('mid') ?? param('half') ?? param('progress'));
+  const rawState = (param('state') ?? param('mid') ?? param('progress') ?? '').trim();
   const fresh = parseBoolParam(param('fresh') ?? param('new'));
   const notes = parseBoolParam(param('notes'));
+  const rawZoom = param('zoom');
+  const parsedZoom = rawZoom !== null ? Number(rawZoom) : NaN;
+  const zoom = Number.isFinite(parsedZoom) && parsedZoom > 0 ? parsedZoom : undefined;
+  const rawTap = (param('tap') ?? param('action') ?? '').trim().toLowerCase();
+  const tap: 'dig' | 'flag' | undefined = rawTap === 'flag' || rawTap === 'mark' ? 'flag'
+    : rawTap === 'dig' || rawTap === 'reveal' ? 'dig' : undefined;
+  const rawAnim = param('anim');
+  const anim = rawAnim === null ? undefined : parseBoolParam(rawAnim);
 
   return {
     ...(rawGame ? { game: rawGame } : {}),
@@ -90,15 +91,19 @@ function parseLaunchQuery(search: string, hash: string): LaunchOptions {
     ...(rawSeed ? { seed: rawSeed } : {}),
     ...(rawMode ? { mode: rawMode } : {}),
     ...(size !== undefined ? { size } : {}),
-    ...(mid !== undefined ? { mid } : {}),
+    ...(rawState ? { state: rawState } : {}),
     ...(fresh ? { fresh: true } : {}),
     ...(notes ? { notes: true } : {}),
+    ...(zoom !== undefined ? { zoom } : {}),
+    ...(tap ? { tap } : {}),
+    ...(anim !== undefined ? { anim } : {}),
   };
 }
 
 function hasLaunchSetup(options: LaunchOptions): boolean {
   return options.difficulty !== undefined || options.seed !== undefined || options.mode !== undefined ||
-    options.size !== undefined || options.mid !== undefined || !!options.fresh || !!options.notes;
+    options.size !== undefined || options.state !== undefined || !!options.fresh || !!options.notes ||
+    options.zoom !== undefined || options.tap !== undefined || options.anim !== undefined;
 }
 
 const prefs = read('settings');

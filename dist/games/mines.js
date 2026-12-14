@@ -1851,9 +1851,160 @@ function minesGame() {
         }
         return sample;
     }
+    function seedMidGame(fraction) {
+        const { side, total } = game.board;
+        const safeTotal = game.cellCount - total;
+        const targetOpen = Math.min(safeTotal - 1, Math.max(1, Math.round(safeTotal * fraction)));
+        const center = Math.floor(side / 2) * side + Math.floor(side / 2);
+        game.reveal(center);
+        if (game.openCount < targetOpen) {
+            const visited = new Uint8Array(game.cellCount);
+            const queue = [];
+            for (let i = 0; i < game.cellCount; i++) {
+                if (game.isOpen(i)) {
+                    visited[i] = 1;
+                    queue.push(i);
+                }
+            }
+            for (let head = 0; head < queue.length && game.openCount < targetOpen; head++) {
+                const cur = queue[head];
+                const x = cur % side, y = Math.floor(cur / side);
+                const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+                const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+                for (let r = r0; r <= r1 && game.openCount < targetOpen; r++) {
+                    const row = r * side;
+                    for (let c = c0; c <= c1 && game.openCount < targetOpen; c++) {
+                        const j = row + c;
+                        if (visited[j] || game.isMine(j))
+                            continue;
+                        visited[j] = 1;
+                        if (!game.isOpen(j)) {
+                            if (game instanceof Mines.Game)
+                                game.open.add(j);
+                            else
+                                game.reveal(j);
+                        }
+                        queue.push(j);
+                    }
+                }
+            }
+        }
+        // Flag mines surrounded mostly by opened clues so the mid-game frontier looks natural.
+        for (let i = 0; i < game.cellCount; i++) {
+            if (!game.isMine(i) || game.isFlag(i))
+                continue;
+            const x = i % side, y = Math.floor(i / side);
+            const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
+            const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
+            let openNeighbors = 0, totalNeighbors = 0;
+            for (let r = r0; r <= r1; r++) {
+                const row = r * side;
+                for (let c = c0; c <= c1; c++) {
+                    const j = row + c;
+                    if (j !== i) {
+                        totalNeighbors++;
+                        if (game.isOpen(j))
+                            openNeighbors++;
+                    }
+                }
+            }
+            if (openNeighbors >= Math.max(3, totalNeighbors - 2))
+                game.flag(i);
+        }
+        elapsed = Math.min(3599_000, Math.round(game.openCount * 180));
+        last = performance.now();
+        persist(true);
+        render();
+        centerViewport();
+        scheduleCanvas();
+    }
+    function parseMineState(raw) {
+        if (!raw)
+            return undefined;
+        const s = raw.trim().toLowerCase();
+        if (s === 'win' || s === 'won')
+            return { kind: 'win' };
+        if (s === 'loss' || s === 'lose' || s === 'lost')
+            return { kind: 'loss' };
+        if (s === 'mid' || s === 'half' || s === '1' || s === 'true' || s === 'yes')
+            return { kind: 'mid', fraction: 0.5 };
+        const n = Number(s);
+        if (Number.isFinite(n) && n > 0) {
+            const frac = n > 1 ? n / 100 : n;
+            return { kind: 'mid', fraction: Math.max(0.05, Math.min(0.95, frac)) };
+        }
+        return undefined;
+    }
+    function launchGame(options) {
+        const mode = options.mode === 'expert' ? 'expert'
+            : options.mode === 'normal' ? 'normal' : game.mode;
+        const side = options.size !== undefined && Mines.isValidSide(options.size)
+            ? options.size : game.board.side;
+        const level = options.difficulty ?? game.board.level;
+        if (options.tap) {
+            tapFlag = options.tap === 'flag';
+            marking = tapFlag;
+            savePrefs();
+        }
+        if (options.anim !== undefined) {
+            animations = options.anim;
+            savePrefs();
+        }
+        const parsedState = parseMineState(options.state);
+        const needReset = !!options.fresh || !!parsedState ||
+            mode !== game.mode || side !== game.board.side || level !== game.board.level;
+        if (needReset)
+            reset(mode, side, level);
+        if (parsedState?.kind === 'mid') {
+            seedMidGame(parsedState.fraction);
+        }
+        else if (parsedState?.kind === 'win') {
+            const center = Math.floor(side / 2) * side + Math.floor(side / 2);
+            game.reveal(center);
+            for (let i = 0; i < game.cellCount; i++) {
+                if (!game.isMine(i) && !game.isOpen(i)) {
+                    if (game instanceof Mines.Game)
+                        game.open.add(i);
+                    else
+                        game.reveal(i);
+                }
+            }
+            if (game instanceof Mines.Game && game.won) {
+                for (const j of game.layout)
+                    game.flags.add(j);
+            }
+            elapsed = Math.min(3599_000, Math.round(game.openCount * 150));
+            render();
+            centerViewport();
+            scheduleCanvas();
+        }
+        else if (parsedState?.kind === 'loss') {
+            const center = Math.floor(side / 2) * side + Math.floor(side / 2);
+            game.reveal(center);
+            for (let i = 0; i < game.cellCount; i++) {
+                if (game.isMine(i)) {
+                    game.reveal(i);
+                    break;
+                }
+            }
+            elapsed = 12_000;
+            render();
+            centerViewport();
+            scheduleCanvas();
+        }
+        if (options.zoom !== undefined) {
+            const target = options.zoom;
+            requestAnimationFrame(() => {
+                applyZoom(target, undefined, undefined, true);
+                centerViewport();
+                scheduleCanvas();
+            });
+        }
+    }
     return {
         id: 'mines', title: () => text().title, category: () => t.category, description: () => text().intro,
         preview, resumable,
+        launch: launchGame,
         render: () => {
             last = performance.now();
             render();
