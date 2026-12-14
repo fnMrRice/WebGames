@@ -44,6 +44,7 @@ function sudokuGames(): Game[] {
   let alternatives: Deduction[] = [];
   let stage = 0;
   let highlightedNote: Cell = 0;
+  let lastNoteClick: { i: number; note: Digit; at: number } | null = null;
   function selectedCell() {
     return suggestion && suggestion.type !== 'elimination' && stage === 2 ? suggestion.i : game.step.selected;
   }
@@ -127,17 +128,27 @@ function sudokuGames(): Game[] {
     const hadHint = !!suggestion;
     suggestion = null;
     const validNote: Cell = note && !game.step.values[i] && (game.step.notes[i]! & (1 << note)) ? note : 0;
+    const now = performance.now();
+    if (!hadHint && validNote && lastNoteClick && lastNoteClick.i === i && lastNoteClick.note === validNote && now - lastNoteClick.at <= 400) {
+      lastNoteClick = null;
+      highlightedNote = 0;
+      game.step.selected = i;
+      input(validNote, false, true);
+      return;
+    }
+    lastNoteClick = validNote ? { i, note: validNote, at: now } : null;
     highlightedNote = !hadHint && game.step.selected === i && validNote && highlightedNote === validNote ? 0 : validNote;
     game.step.selected = i;
     game.started = true;
     render();
     persist();
   }
-  function input(n: Cell, automatic = false) {
+  function input(n: Cell, automatic = false, forceValue = false) {
     tick();
+    lastNoteClick = null;
     const previous = game.step.selected;
     game.step.selected = selectedCell();
-    if (!game.input(n, automatic)) {
+    if (!game.input(n, automatic, forceValue)) {
       game.step.selected = previous;
       return;
     }
@@ -306,6 +317,7 @@ function sudokuGames(): Game[] {
     game = sessions[variant] = next;
     suggestion = null;
     highlightedNote = 0;
+    lastNoteClick = null;
     last = performance.now();
     closeModal();
     render();
@@ -514,12 +526,13 @@ function sudokuGames(): Game[] {
       variant = id;
       game = sessions[id];
       highlightedNote = 0;
+      lastNoteClick = null;
       if (!active && game.won) { game = sessions[id] = Session.fresh(level(),game.entry); persist(); }
       active = true;
       last = performance.now();
       render();
     },
-    leave: () => { tick(); active = false; suggestion = null; highlightedNote = 0; persist(); },
+    leave: () => { tick(); active = false; suggestion = null; highlightedNote = 0; lastNoteClick = null; persist(); },
     help: () => {
       modal(t.help);
       const jigsaw = id === 'jigsaw';

@@ -220,10 +220,10 @@ class Session {
     return true;
   }
 
-  input(n: Cell, applyHint = false): boolean {
+  input(n: Cell, applyHint = false, forceValue = false): boolean {
     const { selected: i, values, notes } = this.step;
     if (this.clues[i] || this.won) return false;
-    const draft = !applyHint && this.pencil && n !== 0;
+    const draft = !applyHint && !forceValue && this.pencil && n !== 0;
     if (draft ? !!values[i] : n === values[i] && !notes[i]) return false;
     this.remember();
     if (applyHint) this.assisted = true;

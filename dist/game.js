@@ -1330,11 +1330,11 @@ class Session {
         this.step.notes = computed;
         return true;
     }
-    input(n, applyHint = false) {
+    input(n, applyHint = false, forceValue = false) {
         const { selected: i, values, notes } = this.step;
         if (this.clues[i] || this.won)
             return false;
-        const draft = !applyHint && this.pencil && n !== 0;
+        const draft = !applyHint && !forceValue && this.pencil && n !== 0;
         if (draft ? !!values[i] : n === values[i] && !notes[i])
             return false;
         this.remember();
@@ -10249,6 +10249,7 @@ function sudokuGames() {
     let alternatives = [];
     let stage = 0;
     let highlightedNote = 0;
+    let lastNoteClick = null;
     function selectedCell() {
         return suggestion && suggestion.type !== 'elimination' && stage === 2 ? suggestion.i : game.step.selected;
     }
@@ -10334,17 +10335,27 @@ function sudokuGames() {
         const hadHint = !!suggestion;
         suggestion = null;
         const validNote = note && !game.step.values[i] && (game.step.notes[i] & (1 << note)) ? note : 0;
+        const now = performance.now();
+        if (!hadHint && validNote && lastNoteClick && lastNoteClick.i === i && lastNoteClick.note === validNote && now - lastNoteClick.at <= 400) {
+            lastNoteClick = null;
+            highlightedNote = 0;
+            game.step.selected = i;
+            input(validNote, false, true);
+            return;
+        }
+        lastNoteClick = validNote ? { i, note: validNote, at: now } : null;
         highlightedNote = !hadHint && game.step.selected === i && validNote && highlightedNote === validNote ? 0 : validNote;
         game.step.selected = i;
         game.started = true;
         render();
         persist();
     }
-    function input(n, automatic = false) {
+    function input(n, automatic = false, forceValue = false) {
         tick();
+        lastNoteClick = null;
         const previous = game.step.selected;
         game.step.selected = selectedCell();
-        if (!game.input(n, automatic)) {
+        if (!game.input(n, automatic, forceValue)) {
             game.step.selected = previous;
             return;
         }
@@ -10524,6 +10535,7 @@ function sudokuGames() {
         game = sessions[variant] = next;
         suggestion = null;
         highlightedNote = 0;
+        lastNoteClick = null;
         last = performance.now();
         closeModal();
         render();
@@ -10754,6 +10766,7 @@ function sudokuGames() {
             variant = id;
             game = sessions[id];
             highlightedNote = 0;
+            lastNoteClick = null;
             if (!active && game.won) {
                 game = sessions[id] = Session.fresh(level(), game.entry);
                 persist();
@@ -10762,7 +10775,7 @@ function sudokuGames() {
             last = performance.now();
             render();
         },
-        leave: () => { tick(); active = false; suggestion = null; highlightedNote = 0; persist(); },
+        leave: () => { tick(); active = false; suggestion = null; highlightedNote = 0; lastNoteClick = null; persist(); },
         help: () => {
             modal(t.help);
             const jigsaw = id === 'jigsaw';

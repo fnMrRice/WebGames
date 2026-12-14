@@ -211,6 +211,21 @@ test('cell coloring supports setting, clearing, undo, restore and reset', () => 
   assert.equal(Session.restore(corrupted), undefined);
 });
 
+test('forceValue fills a cell directly even while pencil mode is active without marking assisted', () => {
+  const s = new Session(bank[0]);
+  const i = s.step.selected;
+  const n = s.solution[i];
+  s.pencil = true;
+  assert.ok(s.input(n));
+  assert.equal(s.step.values[i], 0);
+  assert.equal(Boolean(s.step.notes[i] & (1 << n)), true);
+  assert.ok(s.input(n, false, true));
+  assert.equal(s.step.values[i], n);
+  assert.equal(s.step.notes[i], 0);
+  assert.equal(s.assisted, false);
+  assert.equal(s.pencil, true);
+});
+
 test('locale priority, fallbacks and translation placeholders', () => {
   assert.equal(detectLanguage(['fr-FR','zh-HK','en']), 'zh-TW');
   assert.equal(detectLanguage(['zh-Hans-HK']), 'zh-CN');
