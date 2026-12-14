@@ -120,7 +120,7 @@ function minesGame(): Game {
   let dragX = 0;
   let dragY = 0;
   let dragging = false;
-  const dragThreshold = 6;
+  const dragThreshold = 12;
   type TileAnim = { kind: 'reveal' | 'flag' | 'hit'; start: number; duration: number };
   const animItems = new Map<number, TileAnim>();
   let shakeStart = 0;
@@ -625,7 +625,7 @@ function minesGame(): Game {
       suppressClickUntil = performance.now() + 300;
     } else if (tapTile >= 0 && event.touches.length === 1) {
       const t0 = event.touches[0]!;
-      if (Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 10) tapTile = -1;
+      if (Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 14) tapTile = -1;
     }
   }, { passive: false });
   viewport.addEventListener('touchend', event => {

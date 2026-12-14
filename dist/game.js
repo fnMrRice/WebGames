@@ -6771,7 +6771,7 @@ function minesGame() {
     let dragX = 0;
     let dragY = 0;
     let dragging = false;
-    const dragThreshold = 6;
+    const dragThreshold = 12;
     const animItems = new Map();
     let shakeStart = 0;
     let winStart = 0;
@@ -7328,7 +7328,7 @@ function minesGame() {
         }
         else if (tapTile >= 0 && event.touches.length === 1) {
             const t0 = event.touches[0];
-            if (Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 10)
+            if (Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 14)
                 tapTile = -1;
         }
     }, { passive: false });
