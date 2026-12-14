@@ -95,6 +95,13 @@ nav button, #home { background:color-mix(in srgb,var(--surface) 72%,transparent)
 .pencil { position:absolute; inset:3%; grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
   color:var(--muted);font:600 2.65cqw/1 Arial }
 .pencil span { place-self:center }
+#board .cell.hint-main { background:var(--match);box-shadow:inset 0 0 0 2px var(--accent) }
+#board .cell.hint-other { background:color-mix(in srgb,#ffc357 36%,var(--surface));box-shadow:inset 0 0 0 2px #d69625 }
+#board .cell.hint-remove { box-shadow:inset 0 0 0 2px var(--red) }
+#board .hint-remove:not(.hint-main,.hint-other) { background:var(--pink) }
+.pencil .focus-digit,.pencil .strike { width:100%;height:100%;display:grid;place-items:center;font-weight:800;border-radius:50%;color:white;background:var(--deep) }
+.hint-other .pencil .focus-digit { background:#92550a }
+.pencil .strike { background:var(--pink);color:var(--red);text-decoration:line-through 2px }
 .row { justify-content:space-between; gap:8px }
 .status,.controls { padding:calc(var(--size)*.036) }
 .status { display:grid; gap:calc(var(--size)*.026) }
@@ -125,11 +132,16 @@ nav button, #home { background:color-mix(in srgb,var(--surface) 72%,transparent)
 #pad .marked { background:var(--match) }
 button.primary,#apply { background:var(--deep);color:#fff; font-weight:600;border-radius:13px;gap:9px;height:calc(var(--size)*.09); font-size:17px }
 .primary svg {stroke-width:2.3}
-#reason { display:flex;flex-direction:column;justify-content:space-between;padding:10px 16px 14px;background:var(--key);border-radius:12px; gap:6px; font-size:14px }
-#reason b { font-size:17px;color:var(--accent) }
+#reason { display:flex;flex-direction:column;justify-content:space-between;min-height:0;padding:9px 13px 12px;background:var(--key);border-radius:12px;gap:6px;font-size:14px }
+#reason b { font-size:16px;color:var(--accent);line-height:1.25 }
+#reason small { margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums }
+#reason .hint-detail { overflow:auto;overscroll-behavior:contain;scrollbar-width:thin }
+#reason strong:not(:empty) { display:block;margin-bottom:4px }
 #reason p, #reason small { color:var(--muted);line-height:1.5 }
 #dismiss { min-width:30px;height:30px }
-#apply { font-size:14px; height:36px; padding:0 14px; border-radius:9px }
+#reason .row:last-child button { font-size:14px;min-height:36px;padding:0 10px;border-radius:9px;font-weight:600 }
+#advance { background:var(--deep);color:white;margin-left:auto }
+#switchHint,#hintBack { color:var(--accent);background:var(--surface) }
 dialog { color:var(--ink);background:var(--surface); width:min(90vw,396px); padding:24px;user-select:text }
 dialog::backdrop { background:#0b242956;backdrop-filter:blur(6px) }
 body.cover #board { visibility:hidden }

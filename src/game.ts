@@ -38,7 +38,12 @@ function sudokuGames(): Game[] {
   const sessions = { sudoku: loadGame('sudoku'), jigsaw: loadGame('jigsaw') };
   let variant: Variant = 'sudoku';
   let game = sessions[variant];
-  let suggestion: Hint | null = null;
+  let suggestion: Deduction | null = null;
+  let alternatives: Deduction[] = [];
+  let stage = 0;
+  function selectedCell() {
+    return suggestion && suggestion.type !== 'elimination' && stage === 2 ? suggestion.i : game.step.selected;
+  }
   let active = false;
   let last = performance.now();
   const persist = () => save(variant + '.v1', game);
@@ -90,7 +95,12 @@ function sudokuGames(): Game[] {
   }
   function input(n: Cell, automatic = false) {
     tick();
-    if (!game.input(n, automatic)) return;
+    const previous = game.step.selected;
+    game.step.selected = selectedCell();
+    if (!game.input(n, automatic)) {
+      game.step.selected = previous;
+      return;
+    }
     suggestion = null;
     tone(!n ? 310 : game.step.values[game.step.selected] === 0 ? 500 :
       game.solution[game.step.selected] !== n ? 185 : 630);
@@ -105,18 +115,28 @@ function sudokuGames(): Game[] {
     }
   }
 
-  function renderHint(h: Hint) {
-    get('#reason b').textContent = t['group' in h ? 'hidden' : h.type];
-    get('#reason strong').textContent = locationText(h.i);
-    get('#reason p').textContent = t[`${h.type}Text`]
-      .replaceAll('{n}', String(h.n))
-      .replace('{g}', 'group' in h ? String(h.group) : '')
-      .replace('{x}', h.type === 'trial' ? h.rejected.join(' / ') : '');
-    button('apply').textContent = h.type === 'error' ? t.clear : t.fill.replace('{n}',String(h.n));
+  function renderHint(frame: ReturnType<typeof hintFrame>) {
+    const tr = hintLanguage(t);
+    get('#reason b').textContent = frame.name;
+    get('#reason small').textContent = (stage+1) + ' / ' + frame.steps;
+    get('#reason strong').textContent = frame.heading;
+    get('#reason p').textContent = frame.explanation;
+    get('.hint-detail').scrollTop = 0;
+    button('switchHint').hidden = stage !== 0 || alternatives.length < 2;
+    button('switchHint').textContent = tr(hintLabels.choose);
+    button('hintBack').hidden = stage === 0;
+    button('hintBack').textContent = tr(hintLabels.back);
+    button('advance').hidden = !frame.next;
+    button('advance').textContent = frame.next;
+    button('apply').hidden = !frame.apply;
+    button('apply').textContent = frame.apply;
   }
 
   function render() {
-    const { selected, notes, values } = game.step;
+    const { notes, values } = game.step;
+    const selected = selectedCell();
+    const frame = suggestion && hintFrame(suggestion,stage,t,locationText);
+    const pattern = frame?.pattern;
     drawRegions(board, game.entry[4]);
     label('board', variant === 'jigsaw' ? t.jigsaw : t.board);
     label('difficulty', t.difficulty + ' · ' + t[levels[level()]]);
@@ -137,29 +157,38 @@ function sudokuGames(): Game[] {
     }));
     for (const id of ['notes','autoNotes','undo','erase','hint','newGame','reset'] as const) get('#'+id+' span').textContent = t[id];
     button('autoNotes').title = t.autoHelp;
-    button('autoNotes').disabled = notes.every((mask,i) => mask === game.rules.candidateMask(values,i));
+    button('autoNotes').disabled = notes.every((mask,i) => mask === game.candidateMask(i));
     for (const [i, cell] of cells.entries()) {
       const n = values[i];
       const fixed = game.clues[i];
       const classes = ['cell'];
+      const main = pattern?.primary.includes(i), other = pattern?.secondary.includes(i);
+      const removed = pattern?.removals.filter(r => r.i === i).map(r => r.n) ?? [];
+      if (main) classes.push('hint-main');
+      if (other) classes.push('hint-other');
+      if (removed.length) classes.push('hint-remove');
       if (variant === 'jigsaw') {
         classes.push('region-' + game.rules.box(i));
         if (game.rules.box(i) === game.rules.box(selected)) classes.push('same-region');
       }
-      if (game.rules.peers[selected]!.includes(i)) classes.push('peer');
-      if (n && values[selected] === n) classes.push('match');
-      if (selected === i) classes.push('selected');
+      if (!pattern && game.rules.peers[selected]!.includes(i)) classes.push('peer');
+      if (!pattern && n && values[selected] === n) classes.push('match');
+      if (!pattern && selected === i) classes.push('selected');
       if (!fixed && n) classes.push(n === game.solution[i] ? 'entered' : 'bad');
       cell.className = classes.join(' ');
       cell.tabIndex = i === selected ? 0 : -1;
       cell.setAttribute('aria-pressed',String(i === selected));
       let description = n ? String(n) + (fixed ? ' ' + t.fixed : n === game.solution[i] ? '' : ' ' + t.error) : t.blank;
-      if (notes[i]) {
-        const marked = Sudoku.bits[notes[i]!]!;
-        cell.innerHTML = '<span class="pencil">' + marked.map(num =>
-          '<span style="grid-area:'+ (1+Math.floor((num-1)/3)) + '/' + (1+(num-1)%3) +'">'+num+'</span>'
-        ).join('')+'</span>';
+      const display = main || other || removed.length ? game.candidateMask(i) : notes[i]!;
+      if (display) {
+        const marked = Sudoku.bits[display]!;
+        cell.innerHTML = '<span class="pencil">' + marked.map(num => {
+          const mark = removed.includes(num) ? 'strike' :
+            (main || other) && pattern?.digits.includes(num) ? 'focus-digit' : '';
+          return '<span class="'+mark+'" style="grid-area:'+ (1+Math.floor((num-1)/3)) + '/' + (1+(num-1)%3) +'">'+num+'</span>';
+        }).join('')+'</span>';
         description = t.notes + ' ' + marked.join(', ');
+        if (removed.length) description += ' · ' + hintLanguage(t)(hintLabels.remove) + ' ' + removed.join(', ');
       } else cell.textContent = n ? String(n) : '';
       cell.setAttribute('aria-label', locationText(i) + ' · ' + description);
     }
@@ -179,7 +208,7 @@ function sudokuGames(): Game[] {
     button('hint').setAttribute('aria-pressed',String(!!suggestion));
     reason.hidden = !suggestion;
     pad.hidden = !!suggestion;
-    if (suggestion) renderHint(suggestion);
+    if (frame) renderHint(frame);
   }
 
   function ratingNames() {
@@ -315,17 +344,45 @@ function sudokuGames(): Game[] {
     render();
     persist();
   };
-  button('hint').onclick = () => {
-    suggestion = suggestion ? null : game.rules.hint(game.step.values, game.solution, game.step.selected);
-    if (suggestion) {
-      game.step.selected = suggestion.i;
-      game.started = true;
+  button('hint').onclick = button('advance').onclick = () => {
+    if (!suggestion) {
+      alternatives = game.hints();
+      suggestion = alternatives[0] ?? null;
+      stage = 0;
+    } else if (stage + 1 < hintSteps(suggestion)) stage++;
+    else return;
+    render();
+  };
+  button('switchHint').onclick = () => {
+    const tr = hintLanguage(t);
+    modal(tr(hintLabels.choose));
+    for (const h of alternatives) {
+      action(tr(hintNames[methodOf(h)]), () => {
+        suggestion = h;
+        stage = 0;
+        closeModal();
+        render();
+      }, h === suggestion);
     }
-    render(); persist();
+  };
+  button('hintBack').onclick = () => {
+    if (stage > 0) stage--;
+    render();
   };
   button('dismiss').onclick = () => { suggestion = null; render(); };
   button('apply').onclick = () => {
-    if (suggestion) input(suggestion.type === 'error' ? 0 : suggestion.n, true);
+    if (!suggestion || stage + 1 !== hintSteps(suggestion)) return;
+    if (suggestion.type !== 'elimination') {
+      input(suggestion.type === 'error' ? 0 : suggestion.n, true);
+      return;
+    }
+    tick();
+    if (game.applyElimination(suggestion)) {
+      suggestion = null;
+      tone(540);
+      render();
+      persist();
+    }
   };
   button('undo').onclick = () => {
     suggestion = null;
@@ -337,7 +394,7 @@ function sudokuGames(): Game[] {
     if (root.hidden || dialog.open || event.altKey || event.isComposing) return;
     const k = event.key.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && (k !== 'z' || event.shiftKey)) return;
-    const i = game.step.selected;
+    const i = selectedCell();
     const digit = Sudoku.digits.find(n => String(n) === k);
     if (k.startsWith('arrow')) {
       const offset = k === 'arrowup' ? -9 : k === 'arrowdown' ? 9 : k === 'arrowleft' ? -1 : 1;
@@ -347,7 +404,7 @@ function sudokuGames(): Game[] {
     else if (k === 'delete' || k === 'backspace' || k === '0') input(0);
     else if (k === 'z') button('undo').click();
     else if (k === 'n') button('notes').click();
-    else if (k === 'h') button('hint').click();
+    else if (k === 'h' && !event.repeat) button('hint').click();
     else if (k === 'escape' && suggestion) button('dismiss').click();
     else if (k === ' ' && (!event.target || !(event.target instanceof HTMLButtonElement) ||
       board.contains(event.target) || !event.target.matches(':focus-visible'))) button('pause').click();
@@ -388,7 +445,7 @@ function sudokuGames(): Game[] {
     help: () => {
       modal(t.help);
       const jigsaw = id === 'jigsaw';
-      [jigsaw ? t.jigsawRules : t.rules,t.pencil,t.autoHelp,jigsaw ? t.jigsawScoring : t.scoring,t.keys].forEach(paragraph);
+      [jigsaw ? t.jigsawRules : t.rules,t.pencil,t.autoHelp,hintLanguage(t)(hintLabels.help),jigsaw ? t.jigsawScoring : t.scoring,t.keys].forEach(paragraph);
     }
   }));
 }

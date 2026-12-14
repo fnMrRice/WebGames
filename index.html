@@ -80,10 +80,15 @@
         <button id="hint"><svg><use href="#bulb"/></svg><span></span></button>
       </div>
       <div id="pad"></div>
-      <aside id="reason" hidden aria-live="polite">
-        <div class="row"><b></b><button id="dismiss"><svg><use href="#cross"/></svg></button></div>
-        <strong></strong><p></p>
-        <div class="row"><span></span><button id="apply"></button></div>
+      <aside id="reason" hidden aria-live="polite" aria-atomic="true">
+        <div class="row"><b></b><small></small><button id="dismiss"><svg><use href="#cross"/></svg></button></div>
+        <div class="hint-detail"><strong></strong><p></p></div>
+        <div class="row">
+          <button id="apply"></button>
+          <button id="switchHint"></button>
+          <button id="hintBack"></button>
+          <button id="advance"></button>
+        </div>
       </aside>
       <div class="sudoku-actions">
         <button id="reset"><svg><use href="#restart"/></svg><span></span></button>
