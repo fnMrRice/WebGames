@@ -4,10 +4,11 @@ function sudokuGame(): Game {
   const board = get('#board');
   const pad = get('#pad');
   const reason = get('#reason');
-  const timer = get('time');
+  const timer = get('#sudoku time');
   const key = 'sudoku.v1';
   let game = Session.restore(read(key)) ?? Session.fresh(1);
   let suggestion: Hint | null = null;
+  let active = false;
   let last = performance.now();
   const persist = () => save(key, game);
   const level = () => difficultyOf(game.entry);
@@ -24,8 +25,11 @@ function sudokuGame(): Game {
     last = now;
   }
   window.setInterval(tick, 500);
-  document.addEventListener('visibilitychange', () => { last = performance.now(); persist(); });
-  window.addEventListener('pagehide', persist);
+  document.addEventListener('visibilitychange', () => {
+    last = performance.now();
+    if (active && document.hidden) persist();
+  });
+  window.addEventListener('pagehide', () => { if (active) persist(); });
 
   function locationText(i: number) {
     return t.at.replace('{r}', String(Sudoku.row(i)+1)).replace('{c}', String(Sudoku.col(i)+1));
@@ -206,7 +210,8 @@ function sudokuGame(): Game {
     else if (k === 'n') button('notes').click();
     else if (k === 'h') button('hint').click();
     else if (k === 'escape' && suggestion) button('dismiss').click();
-    else if (k === ' ' && (!(event.target instanceof HTMLButtonElement) || board.contains(event.target))) button('pause').click();
+    else if (k === ' ' && (!event.target || !(event.target instanceof HTMLButtonElement) ||
+      board.contains(event.target) || !event.target.matches(':focus-visible'))) button('pause').click();
     else return;
     event.preventDefault();
   });
@@ -228,11 +233,12 @@ function sudokuGame(): Game {
     id: 'sudoku', title: () => t.title, category: () => t.category, description: () => t.intro,
     resumable: () => game.started && !game.won, preview,
     render: () => {
-      if (game.won) { game = Session.fresh(level(),game.entry); persist(); }
+      if (!active && game.won) { game = Session.fresh(level(),game.entry); persist(); }
+      active = true;
       last = performance.now();
       render();
     },
-    leave: () => { tick(); persist(); },
+    leave: () => { tick(); active = false; persist(); },
     help: () => {
       modal(t.help);
       [t.rules,t.pencil,t.scoring,t.keys].forEach(paragraph);
