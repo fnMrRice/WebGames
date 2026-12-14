@@ -129,9 +129,6 @@ body[data-mode=dark] .nono-cell.mono-filled { background:var(--accent) }
 /* Side panels */
 .nono-settings, .nono-controls { display:grid; padding:calc(var(--size)*.036); gap:calc(var(--size)*.025) }
 .nono-controls { grid-template-rows:auto auto 1fr auto }
-.nono-switch { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:4px; background:var(--key); border-radius:13px }
-.nono-switch button { height:calc(var(--size)*.064); color:var(--muted); border-radius:10px; font-weight:600; gap:6px }
-.nono-switch button[aria-pressed=true] { color:var(--accent); background:var(--surface); box-shadow:var(--shadow-sm) }
 
 .nono-config { display:flex; justify-content:space-between; align-items:center; gap:6px }
 .nono-config button { height:34px; border-radius:10px; gap:5px; font-size:14px; color:var(--muted) }
@@ -256,12 +253,13 @@ dialog:has(.nono-gallery) { width:min(94vw, 560px); padding:clamp(14px, 4vw, 24p
   height:auto; aspect-ratio:1;
 }
 .nono-preview span { border-radius:4px; background:var(--surface) }
+.nono-preview span.mono-px { background:var(--deep) }
+body[data-mode=dark] .nono-preview span.mono-px { background:var(--accent) }
 .art:has(.nono-preview)::after { display:none }
 
 @media(hover:hover) {
   .nono-tool-row button:hover:not(:disabled),
   .nono-mode-row button:hover:not(:disabled),
-  .nono-switch button:hover,
   #nonoPause:hover, #nonoZoom:hover, #nonoOptions:hover, #nonoGalleryBtn:hover, #nonoRandomBtn:hover { background:var(--match) }
   #content .nono-card:hover { border-color:var(--accent) }
 }
@@ -270,8 +268,6 @@ dialog:has(.nono-gallery) { width:min(94vw, 560px); padding:clamp(14px, 4vw, 24p
   #nonoOptions { display:none }
   #nonogram { grid-template-columns:var(--size); grid-template-rows:auto auto auto; gap:10px }
   .nono-settings, .nono-controls { padding:10px; border-radius:15px; gap:10px }
-  .nono-switch { padding:3px; gap:2px }
-  .nono-switch button { height:32px; font-size:14px }
   #nonoPause { width:27px; height:27px }
   .nono-progress { display:none }
   .nono-mode-row button, #nonoGalleryBtn, #nonoRandomBtn, #nonoNext { height:42px; font-size:13px }

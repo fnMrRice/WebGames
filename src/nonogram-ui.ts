@@ -1,7 +1,12 @@
-function nonogramGame(): Game {
-  const key = 'nonogram.v1';
+function nonogramGames(): Game[] {
+  const modeKeys: Record<Nonogram.Mode, string> = {
+    mono: 'nonogram.mono.v1',
+    color: 'nonogram.color.v1',
+  };
+  const legacyKey = 'nonogram.v1';
   const prefsKey = 'nonogram.prefs.v1';
   const solvedKey = 'nonogram.solved.v1';
+
   const root = get('#nonogram');
   const board = get('#nonoBoard');
   const viewport = get('#nonoWindow');
@@ -27,11 +32,39 @@ function nonogramGame(): Game {
   );
   const saveSolved = () => save(solvedKey, [...solvedIds]);
 
-  const saved = read(key);
-  const restored = isObject(saved) ? Nonogram.Game.restore(saved.game, Nonogram.findPuzzle) : null;
-  let game = restored ?? new Nonogram.Game(Nonogram.PUZZLES[0]!);
-  let elapsed = restored && isObject(saved) && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
-    ? Math.max(0, saved.elapsed) : 0;
+  const puzzlesOf = (mode: Nonogram.Mode) => Nonogram.PUZZLES.filter(p => p.mode === mode);
+
+  interface ModeSlot {
+    game: Nonogram.Game;
+    elapsed: number;
+    randSize: Nonogram.Size;
+    randColors: number;
+    randDensity: Nonogram.Density;
+  }
+
+  function loadSlot(mode: Nonogram.Mode): ModeSlot {
+    const raw = read(modeKeys[mode]) ?? read(legacyKey);
+    const restored = isObject(raw) ? Nonogram.Game.restore(raw.game, Nonogram.findPuzzle) : null;
+    const valid = restored && restored.puzzle.mode === mode ? restored : null;
+    const game = valid ?? new Nonogram.Game(puzzlesOf(mode)[0]!);
+    const elapsed = valid && isObject(raw) && typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed)
+      ? Math.max(0, raw.elapsed) : 0;
+    return {
+      game,
+      elapsed,
+      randSize: game.puzzle.size,
+      randColors: mode === 'color' ? Math.max(2, game.puzzle.palette.length) : 1,
+      randDensity: Nonogram.parseRandomId(game.puzzle.id)?.density ?? 'medium',
+    };
+  }
+
+  const slots: Record<Nonogram.Mode, ModeSlot> = {
+    mono: loadSlot('mono'),
+    color: loadSlot('color'),
+  };
+
+  let currentMode: Nonogram.Mode = 'mono';
+  let game = slots.mono.game;
   let last = performance.now();
   let tool: 'fill' | 'cross' = 'fill';
   let activeColor = 1;
@@ -39,11 +72,6 @@ function nonogramGame(): Game {
   let focus = 0;
   let hoverRow = -1;
   let hoverCol = -1;
-
-  // Remember last random generator preferences
-  let randSize: Nonogram.Size = game.puzzle.size;
-  let randColors = game.puzzle.mode === 'color' ? Math.max(2, game.puzzle.palette.length) : 3;
-  let randDensity: Nonogram.Density = Nonogram.parseRandomId(game.puzzle.id)?.density ?? 'medium';
 
   // DOM caches rebuilt when puzzle changes
   let renderedPuzzleId = '';
@@ -61,7 +89,7 @@ function nonogramGame(): Game {
   let dragEdits = new Map<number, number>();
   let dragOriginCells: number[] = [];
 
-  const resumable = () => !game.won && game.hasProgress();
+  const slot = () => slots[currentMode];
 
   function contrastInk(hex: string): string {
     const clean = hex.replace('#', '');
@@ -72,19 +100,20 @@ function nonogramGame(): Game {
     return lum > 0.62 ? '#16201d' : '#ffffff';
   }
 
-  function persist() {
-    save(key, { game: game.toJSON(), elapsed });
+  function persist(mode = currentMode) {
+    const s = slots[mode];
+    save(modeKeys[mode], { game: s.game.toJSON(), elapsed: s.elapsed });
   }
 
   function showTime() {
-    const seconds = Math.floor(elapsed / 1000);
+    const seconds = Math.floor(slot().elapsed / 1000);
     timer.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
   }
 
   function tick() {
     const now = performance.now();
     if (game.hasProgress() && !game.won && !root.hidden && !document.hidden && !dialog.open) {
-      elapsed += now - last;
+      slot().elapsed += now - last;
       showTime();
     }
     last = now;
@@ -99,8 +128,9 @@ function nonogramGame(): Game {
 
   function selectPuzzle(puzzle: Nonogram.Puzzle) {
     closeModal();
-    game = new Nonogram.Game(puzzle);
-    elapsed = 0;
+    const s = slot();
+    game = s.game = new Nonogram.Game(puzzle);
+    s.elapsed = 0;
     activeColor = 1;
     tool = 'fill';
     focus = 0;
@@ -114,19 +144,13 @@ function nonogramGame(): Game {
   }
 
   function nextPuzzleInMode(mode: Nonogram.Mode): Nonogram.Puzzle {
-    const list = Nonogram.PUZZLES.filter(p => p.mode === mode);
-    const curIdx = list.findIndex(p => p.id === game.puzzle.id);
-    // Prefer next unsolved puzzle in this mode
+    const list = puzzlesOf(mode);
+    const curIdx = list.findIndex(p => p.id === slots[mode].game.puzzle.id);
     for (let offset = 1; offset <= list.length; offset++) {
       const candidate = list[(curIdx + offset) % list.length]!;
       if (!solvedIds.has(candidate.id)) return candidate;
     }
     return list[(curIdx + 1) % list.length]!;
-  }
-
-  function switchMode(mode: Nonogram.Mode) {
-    if (game.puzzle.mode === mode) return;
-    selectPuzzle(nextPuzzleInMode(mode));
   }
 
   function setHighlight(r: number, c: number) {
@@ -153,7 +177,6 @@ function nonogramGame(): Game {
     dragging = false;
     dragPointerId = -1;
     if (dragEdits.size === 0) return;
-    // Restore pre-drag cells so applyBatch records one clean undo step + autoCross
     for (let i = 0; i < dragOriginCells.length; i++) game.cells[i] = dragOriginCells[i]!;
     const batch = [...dragEdits.entries()].map(([index, value]) => ({ index, value }));
     dragEdits.clear();
@@ -201,7 +224,7 @@ function nonogramGame(): Game {
     if (isCrossAction) {
       dragValue = cur === Nonogram.CROSS ? Nonogram.EMPTY : Nonogram.CROSS;
     } else {
-      const targetColor = game.puzzle.mode === 'mono' ? 1 : activeColor;
+      const targetColor = currentMode === 'mono' ? 1 : activeColor;
       dragValue = cur === targetColor ? Nonogram.EMPTY : targetColor;
     }
     dragging = true;
@@ -219,9 +242,9 @@ function nonogramGame(): Game {
     if (!el) return;
     const val = game.cells[idx]!;
     el.classList.toggle('filled', val > 0);
-    el.classList.toggle('mono-filled', val > 0 && game.puzzle.mode === 'mono');
+    el.classList.toggle('mono-filled', val > 0 && currentMode === 'mono');
     el.classList.toggle('crossed', val === Nonogram.CROSS);
-    if (val > 0 && game.puzzle.mode === 'color') {
+    if (val > 0 && currentMode === 'color') {
       const hex = game.puzzle.palette[val - 1]?.hex ?? '#2c3e50';
       el.style.setProperty('--cell-color', hex);
     } else {
@@ -255,9 +278,9 @@ function nonogramGame(): Game {
       } else {
         for (const clue of clues) {
           const span = document.createElement('span');
-          span.className = 'nono-num' + (game.puzzle.mode === 'color' ? ' colored' : '');
+          span.className = 'nono-num' + (currentMode === 'color' ? ' colored' : '');
           span.textContent = String(clue.count);
-          if (game.puzzle.mode === 'color') {
+          if (currentMode === 'color') {
             const hex = game.puzzle.palette[clue.color - 1]!.hex;
             span.style.background = hex;
             span.style.color = contrastInk(hex);
@@ -284,9 +307,9 @@ function nonogramGame(): Game {
       } else {
         for (const clue of clues) {
           const span = document.createElement('span');
-          span.className = 'nono-num' + (game.puzzle.mode === 'color' ? ' colored' : '');
+          span.className = 'nono-num' + (currentMode === 'color' ? ' colored' : '');
           span.textContent = String(clue.count);
-          if (game.puzzle.mode === 'color') {
+          if (currentMode === 'color') {
             const hex = game.puzzle.palette[clue.color - 1]!.hex;
             span.style.background = hex;
             span.style.color = contrastInk(hex);
@@ -346,7 +369,7 @@ function nonogramGame(): Game {
       e.preventDefault();
       if (game.won) return;
       const idx = game.index(r, c);
-      const target = tool === 'cross' ? Nonogram.CROSS : (game.puzzle.mode === 'mono' ? 1 : activeColor);
+      const target = tool === 'cross' ? Nonogram.CROSS : (currentMode === 'mono' ? 1 : activeColor);
       const next = game.cells[idx] === target ? Nonogram.EMPTY : target;
       const wasWon = game.won;
       if (game.setCell(idx, next, autoCross).length > 0) {
@@ -373,7 +396,7 @@ function nonogramGame(): Game {
       return;
     } else if (key >= '1' && key <= '9') {
       const colorIdx = Number(key);
-      if (game.puzzle.mode === 'color' && colorIdx <= game.puzzle.palette.length) {
+      if (currentMode === 'color' && colorIdx <= game.puzzle.palette.length) {
         e.preventDefault();
         activeColor = colorIdx;
         tool = 'fill';
@@ -443,7 +466,7 @@ function nonogramGame(): Game {
     action(text().reset, () => {
       closeModal();
       game.reset();
-      elapsed = 0;
+      slot().elapsed = 0;
       persist();
       render();
     });
@@ -451,7 +474,7 @@ function nonogramGame(): Game {
   }
 
   function renderPalette() {
-    const isColor = game.puzzle.mode === 'color';
+    const isColor = currentMode === 'color';
     paletteWrap.hidden = !isColor;
     if (!isColor) return;
     get('#nonoPaletteLabel').textContent = text().palette;
@@ -502,8 +525,9 @@ function nonogramGame(): Game {
 
   function openGallery() {
     const m = text();
-    modal(m.gallery);
-    let filterMode: Nonogram.Mode = game.puzzle.mode;
+    const modePuzzles = puzzlesOf(currentMode);
+    const modeSolvedCount = modePuzzles.filter(p => solvedIds.has(p.id)).length;
+    modal(m.gallery + ' · ' + (currentMode === 'color' ? m.colorTitle : m.title));
     let filterSize: 0 | Nonogram.Size = 0;
 
     const wrap = document.createElement('div');
@@ -514,21 +538,6 @@ function nonogramGame(): Game {
       wrap.replaceChildren();
       const top = document.createElement('div');
       top.className = 'nono-gallery-top';
-
-      const modeFilters = document.createElement('div');
-      modeFilters.className = 'nono-filters';
-      for (const mode of ['mono', 'color'] as const) {
-        const b = document.createElement('button');
-        b.textContent = m[mode] + ' (' + Nonogram.PUZZLES.filter(p => p.mode === mode).length + ')';
-        b.setAttribute('aria-pressed', String(filterMode === mode));
-        b.onclick = () => { filterMode = mode; drawGallery(); };
-        modeFilters.append(b);
-      }
-
-      const stats = document.createElement('span');
-      stats.className = 'nono-gallery-stats';
-      stats.textContent = `${m.solved} ${solvedIds.size} / ${Nonogram.PUZZLES.length}`;
-      top.append(modeFilters, stats);
 
       const sizeFilters = document.createElement('div');
       sizeFilters.className = 'nono-filters';
@@ -541,9 +550,14 @@ function nonogramGame(): Game {
         sizeFilters.append(b);
       }
 
+      const stats = document.createElement('span');
+      stats.className = 'nono-gallery-stats';
+      stats.textContent = `${m.solved} ${modeSolvedCount} / ${modePuzzles.length}`;
+      top.append(sizeFilters, stats);
+
       const grid = document.createElement('div');
       grid.className = 'nono-gallery-grid';
-      const list = Nonogram.PUZZLES.filter(p => p.mode === filterMode && (filterSize === 0 || p.size === filterSize));
+      const list = modePuzzles.filter(p => filterSize === 0 || p.size === filterSize);
       const loc = locale();
       for (const p of list) {
         const solved = solvedIds.has(p.id);
@@ -552,7 +566,7 @@ function nonogramGame(): Game {
         card.append(buildMiniArt(p));
         const name = document.createElement('span');
         name.className = 'nono-card-name';
-        name.textContent = solved ? p.names[loc] : `${m.mystery} #${Nonogram.PUZZLES.indexOf(p) + 1}`;
+        name.textContent = solved ? p.names[loc] : `${m.mystery} #${modePuzzles.indexOf(p) + 1}`;
         const meta = document.createElement('span');
         meta.className = 'nono-card-meta';
         meta.textContent = `${p.size}×${p.size}`;
@@ -577,7 +591,7 @@ function nonogramGame(): Game {
         grid.append(card);
       }
 
-      wrap.append(top, sizeFilters, grid);
+      wrap.append(top, grid);
     }
 
     drawGallery();
@@ -612,21 +626,27 @@ function nonogramGame(): Game {
     label('nonoZoom', zoom > 1 ? mineText[locale()].fit : mineText[locale()].zoom);
   }
 
-  function startRandom(mode = game.puzzle.mode, size = randSize, colorCount = randColors, density = randDensity) {
-    randSize = size;
-    if (mode === 'color') randColors = colorCount;
-    randDensity = density;
-    const puzzle = Nonogram.generateRandomPuzzle({ mode, size, colorCount, density });
+  function startRandom(size = slot().randSize, colorCount = slot().randColors, density = slot().randDensity) {
+    const s = slot();
+    s.randSize = size;
+    if (currentMode === 'color') s.randColors = colorCount;
+    s.randDensity = density;
+    const puzzle = Nonogram.generateRandomPuzzle({
+      mode: currentMode,
+      size,
+      colorCount: currentMode === 'color' ? colorCount : 1,
+      density,
+    });
     selectPuzzle(puzzle);
   }
 
   function openRandomDialog() {
     const m = text();
+    const s = slot();
     modal(m.randomTitle);
-    let pickMode: Nonogram.Mode = game.puzzle.mode;
-    let pickSize: Nonogram.Size = randSize;
-    let pickColors = randColors;
-    let pickDensity: Nonogram.Density = randDensity;
+    let pickSize: Nonogram.Size = s.randSize;
+    let pickColors = s.randColors;
+    let pickDensity: Nonogram.Density = s.randDensity;
 
     const form = document.createElement('div');
     form.className = 'nono-rand-form';
@@ -660,16 +680,6 @@ function nonogramGame(): Game {
         form.append(group);
       };
 
-      addGroup<Nonogram.Mode>(
-        m.mono + ' / ' + m.color,
-        [
-          { value: 'mono', label: m.mono },
-          { value: 'color', label: m.color },
-        ],
-        pickMode,
-        v => { pickMode = v; }
-      );
-
       addGroup<Nonogram.Size>(
         m.randomSize,
         [
@@ -681,7 +691,7 @@ function nonogramGame(): Game {
         v => { pickSize = v; }
       );
 
-      if (pickMode === 'color') {
+      if (currentMode === 'color') {
         addGroup<number>(
           m.randomColors,
           [2, 3, 4, 5].map(n => ({ value: n, label: m.colorCountLabel.replace('{n}', String(n)) })),
@@ -705,27 +715,19 @@ function nonogramGame(): Game {
       go.type = 'button';
       go.className = 'primary';
       go.textContent = m.generateNow;
-      go.onclick = () => startRandom(pickMode, pickSize, pickColors, pickDensity);
+      go.onclick = () => startRandom(pickSize, pickColors, pickDensity);
       form.append(go);
     }
 
     drawForm();
   }
 
-  button('nonoMono').onclick = () => {
-    if (Nonogram.isRandomPuzzle(game.puzzle.id)) startRandom('mono');
-    else switchMode('mono');
-  };
-  button('nonoColor').onclick = () => {
-    if (Nonogram.isRandomPuzzle(game.puzzle.id)) startRandom('color');
-    else switchMode('color');
-  };
   button('nonoPicker').onclick = openGallery;
   button('nonoGalleryBtn').onclick = openGallery;
   button('nonoRandomBtn').onclick = openRandomDialog;
   button('nonoNext').onclick = () => {
-    if (Nonogram.isRandomPuzzle(game.puzzle.id)) startRandom(game.puzzle.mode);
-    else selectPuzzle(nextPuzzleInMode(game.puzzle.mode));
+    if (Nonogram.isRandomPuzzle(game.puzzle.id)) startRandom();
+    else selectPuzzle(nextPuzzleInMode(currentMode));
   };
   button('nonoFill').onclick = () => { tool = 'fill'; render(); };
   button('nonoCross').onclick = () => { tool = 'cross'; render(); };
@@ -756,23 +758,20 @@ function nonogramGame(): Game {
     if (renderedPuzzleId !== game.puzzle.id) buildBoardDom();
 
     const p = game.puzzle;
-    const isColor = p.mode === 'color';
+    const isColor = currentMode === 'color';
     const isRandom = Nonogram.isRandomPuzzle(p.id);
-    const puzzleIndex = Nonogram.PUZZLES.indexOf(p) + 1;
+    const modePuzzles = puzzlesOf(currentMode);
+    const modeSolvedCount = modePuzzles.filter(item => solvedIds.has(item.id)).length;
+    const puzzleIndex = modePuzzles.indexOf(p) + 1;
     const isSolved = game.won || solvedIds.has(p.id);
 
     board.classList.toggle('won', game.won);
     get('#nonoCornerSize').textContent = `${p.size}×${p.size}`;
     get('#nonoCornerMode').textContent = isColor ? m.color : m.mono;
 
-    button('nonoMono').textContent = m.mono;
-    button('nonoColor').textContent = m.color;
-    button('nonoMono').setAttribute('aria-pressed', String(!isColor));
-    button('nonoColor').setAttribute('aria-pressed', String(isColor));
-
-    get('#nonoPicker span').textContent = `${m.gallery} · ${solvedIds.size}/${Nonogram.PUZZLES.length}`;
+    get('#nonoPicker span').textContent = `${m.gallery} · ${modeSolvedCount}/${modePuzzles.length}`;
     get('#nonoPuzzleTitle').textContent = (isRandom || isSolved) ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
-    label('nonoBoard', m.title);
+    label('nonoBoard', isColor ? m.colorTitle : m.title);
     label('nonoPause', t.pause);
     label('nonoOptions', m.settings);
     button('nonoPause').disabled = !game.hasProgress() || game.won;
@@ -809,7 +808,6 @@ function nonogramGame(): Game {
 
     renderPalette();
 
-    // Sync row clue states
     for (let r = 0; r < game.height; r++) {
       const status = game.rowStatus(r);
       const rowEl = rowClueEls[r]!;
@@ -819,7 +817,6 @@ function nonogramGame(): Game {
         status.flags.forEach((ok, idx) => spans[idx]?.classList.toggle('matched', ok));
       }
     }
-    // Sync col clue states
     for (let c = 0; c < game.width; c++) {
       const status = game.colStatus(c);
       const colEl = colClueEls[c]!;
@@ -830,7 +827,6 @@ function nonogramGame(): Game {
       }
     }
 
-    // Sync cells
     for (let i = 0; i < cellEls.length; i++) {
       paintSingleCell(i);
       const el = cellEls[i]!;
@@ -845,40 +841,74 @@ function nonogramGame(): Game {
     updateHighlights();
   }
 
-  function preview() {
+  function preview(mode: Nonogram.Mode) {
     const sample = document.createElement('div');
     sample.className = 'preview nono-preview';
     sample.setAttribute('aria-hidden', 'true');
-    const art = [
-      '.R.R.',
-      'RRRRR',
-      'YYYYY',
-      '.BBB.',
-      '..P..',
-    ].join('');
-    const colors: Record<string, string> = { R: '#e5484d', Y: '#f5c418', B: '#2b7de9', P: '#8e4ec6' };
-    for (const ch of art) {
-      const cell = document.createElement('span');
-      if (colors[ch]) cell.style.background = colors[ch];
-      sample.append(cell);
+    if (mode === 'mono') {
+      const art = [
+        '.#.#.',
+        '#####',
+        '#####',
+        '.###.',
+        '..#..',
+      ].join('');
+      for (const ch of art) {
+        const cell = document.createElement('span');
+        if (ch === '#') cell.className = 'mono-px';
+        sample.append(cell);
+      }
+    } else {
+      const art = [
+        '.R.R.',
+        'RRRRR',
+        'YYYYY',
+        '.BBB.',
+        '..P..',
+      ].join('');
+      const colors: Record<string, string> = { R: '#e5484d', Y: '#f5c418', B: '#2b7de9', P: '#8e4ec6' };
+      for (const ch of art) {
+        const cell = document.createElement('span');
+        if (colors[ch]) cell.style.background = colors[ch];
+        sample.append(cell);
+      }
     }
     return sample;
   }
 
-  return {
-    id: 'nonogram',
-    title: () => text().title,
+  const variants: readonly { id: string; mode: Nonogram.Mode }[] = [
+    { id: 'nonogram', mode: 'mono' },
+    { id: 'nonogram-color', mode: 'color' },
+  ];
+
+  return variants.map(({ id, mode }) => ({
+    id,
+    view: 'nonogram',
+    title: () => mode === 'color' ? text().colorTitle : text().title,
     category: () => t.category,
-    description: () => text().intro,
-    preview,
-    resumable,
-    render: () => { last = performance.now(); render(); },
-    leave: () => { tick(); persist(); },
+    description: () => mode === 'color' ? text().colorIntro : text().intro,
+    preview: () => preview(mode),
+    resumable: () => !slots[mode].game.won && slots[mode].game.hasProgress(),
+    render: () => {
+      currentMode = mode;
+      game = slots[mode].game;
+      activeColor = 1;
+      tool = 'fill';
+      focus = 0;
+      hoverRow = hoverCol = -1;
+      zoom = 1;
+      board.classList.remove('zoomed');
+      board.style.removeProperty('--zoom');
+      viewport.scrollTo(0, 0);
+      last = performance.now();
+      render();
+    },
+    leave: () => { tick(); persist(mode); },
     help: () => {
       modal(t.help);
       const m = text();
       [m.helpRules, m.helpColor, m.helpControls].forEach(paragraph);
     },
     settings: renderSettings,
-  };
+  }));
 }

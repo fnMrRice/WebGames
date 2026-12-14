@@ -1,7 +1,9 @@
 const nonogramText = {
   'zh-CN': {
-    title: '数织画板',
-    intro: '根据行列数字线索还原隐藏的像素画，支持经典单色与多色模式，内置 54 幅精美图案。',
+    title: '单色数织',
+    intro: '根据行列数字线索涂黑方格，还原经典单色像素画。内置 30 幅精选图案并支持随机生成。',
+    colorTitle: '多色数织',
+    colorIntro: '运用多种画笔颜色破解行列数字线索，还原绚丽彩色像素画。内置 24 幅图案并支持随机生成。',
     mono: '单色',
     color: '多色',
     gallery: '图案库',
@@ -46,8 +48,10 @@ const nonogramText = {
     confirmReset: '清空当前画板并重新开始这幅图案吗？',
   },
   'zh-TW': {
-    title: '數織畫板',
-    intro: '根據行列數字線索還原隱藏的像素畫，支援經典單色與多色模式，內建 54 幅精美圖案。',
+    title: '單色數織',
+    intro: '根據行列數字線索塗黑方格，還原經典單色像素畫。內建 30 幅精選圖案並支援隨機生成。',
+    colorTitle: '多色數織',
+    colorIntro: '運用多種畫筆顏色破解行列數字線索，還原絢麗彩色像素畫。內建 24 幅圖案並支援隨機生成。',
     mono: '單色',
     color: '多色',
     gallery: '圖案庫',
@@ -93,7 +97,9 @@ const nonogramText = {
   },
   en: {
     title: 'Nonogram',
-    intro: 'Reveal hidden pixel art from row and column number clues. Play 54 built-in monochrome and multicolor puzzles.',
+    intro: 'Fill squares using row and column clues to reveal classic monochrome pixel art. Includes 30 built-in puzzles and random generation.',
+    colorTitle: 'Color Nonogram',
+    colorIntro: 'Paint with multiple colors to solve row and column clues and reveal vibrant pixel art. Includes 24 puzzles and random generation.',
     mono: 'Mono',
     color: 'Color',
     gallery: 'Puzzles',
@@ -138,8 +144,10 @@ const nonogramText = {
     confirmReset: 'Clear the board and restart this puzzle?',
   },
   ja: {
-    title: 'お絵かきロジック',
-    intro: '縦と横の数字を手がかりにドット絵を完成させよう。モノクロ・カラーの全 54 問を収録。',
+    title: 'モノクロ数織',
+    intro: '縦横の数字を手がかりにマスを塗りつぶしてドット絵を完成させよう。30 問の収録パズルとランダム生成に対応。',
+    colorTitle: 'カラー数織',
+    colorIntro: '複数の色を使い分けて数字のヒントからカラフルなドット絵を復元しよう。24 問の収録パズルとランダム生成に対応。',
     mono: 'モノクロ',
     color: 'カラー',
     gallery: 'パズル一覧',
