@@ -7207,7 +7207,7 @@ function minesGame() {
             winStart = 0;
         let highlightAlpha = 0;
         if (highlightStart > 0 && highlightCells.length) {
-            const dur = animate ? 360 : 180;
+            const dur = animate ? 160 : 100;
             const p = (now - highlightStart) / dur;
             if (p < 1) {
                 highlightAlpha = animate ? Math.sin(p * Math.PI) : 0.7;
