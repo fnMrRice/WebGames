@@ -21,10 +21,12 @@
     "src/mines.ts", "src/hexcells.ts", "src/nonogram.ts", "src/nonogram-bank.ts",
     "src/puzzle-core.ts", "src/lightup.ts", "src/tents.ts", "src/loopy.ts", "src/bridges.ts",
     "src/towers.ts", "src/unequal.ts", "src/calcudoku.ts", "src/unruly.ts",
+    "src/mosaic.ts", "src/rectangles.ts", "src/pearl.ts", "src/islands.ts",
     "src/hints.ts", "src/mines-i18n.ts", "src/hexcells-i18n.ts", "src/nonogram-i18n.ts", "src/puzzles-i18n.ts",
     "src/shell.ts",
     "src/puzzle-shell.ts", "src/lightup-ui.ts", "src/tents-ui.ts", "src/loopy-ui.ts", "src/bridges-ui.ts",
     "src/towers-ui.ts", "src/unequal-ui.ts", "src/calcudoku-ui.ts", "src/unruly-ui.ts",
+    "src/mosaic-ui.ts", "src/rectangles-ui.ts", "src/pearl-ui.ts", "src/islands-ui.ts",
     "src/mines-ui.ts", "src/hexcells-ui.ts", "src/nonogram-ui.ts", "src/records-ui.ts", "src/game.ts",
     "src/main.ts"
   ]

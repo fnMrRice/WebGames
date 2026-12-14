@@ -1371,6 +1371,46 @@ class Session {
         if (previous)
             this.step = previous;
     }
+    advanceToMidgame(progress = 0.5, fillNotes = false) {
+        const blanks = [];
+        for (let i = 0; i < 81; i++) {
+            if (!this.step.values[i])
+                blanks.push(i);
+        }
+        if (blanks.length <= 1)
+            return false;
+        const clamped = Math.max(0.05, Math.min(0.95, progress));
+        const count = Math.max(1, Math.min(blanks.length - 1, Math.round(blanks.length * clamped)));
+        let hash = 2166136261;
+        for (const byte of new TextEncoder().encode(this.seed)) {
+            hash = Math.imul(hash ^ byte, 16777619);
+        }
+        let state = (hash >>> 0) || 1;
+        const nextRand = () => {
+            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+            return state / 0x100000000;
+        };
+        for (let k = blanks.length - 1; k > 0; k--) {
+            const j = Math.floor(nextRand() * (k + 1));
+            [blanks[k], blanks[j]] = [blanks[j], blanks[k]];
+        }
+        for (let k = 0; k < count; k++) {
+            const idx = blanks[k];
+            this.step.values[idx] = this.solution[idx];
+            this.step.notes[idx] = 0;
+        }
+        const remaining = blanks[count];
+        if (remaining !== undefined)
+            this.step.selected = remaining;
+        if (fillNotes) {
+            for (let i = 0; i < 81; i++) {
+                this.step.notes[i] = this.step.values[i] ? 0 : this.candidateMask(i);
+            }
+        }
+        this.history = [];
+        this.started = true;
+        return true;
+    }
 }
 
 // --- src/records.ts ---
@@ -2284,6 +2324,32 @@ function sudokuGames() {
         description: () => id === 'jigsaw' ? t.jigsawIntro : t.intro,
         resumable: () => sessions[id].started && !sessions[id].won,
         preview: () => preview(sessions[id]),
+        launch: (opts) => {
+            const diffMap = { easy: 0, medium: 1, hard: 2 };
+            const diff = opts.difficulty ? diffMap[opts.difficulty] : difficultyOf(sessions[id].entry);
+            const shouldReset = opts.seed !== undefined || opts.difficulty !== undefined || opts.fresh || opts.mid !== undefined;
+            const next = opts.seed
+                ? (Session.fromSeed(opts.seed, id) ?? Session.fresh(diff, undefined, id))
+                : shouldReset
+                    ? Session.fresh(diff, undefined, id)
+                    : sessions[id];
+            if (opts.mid !== undefined) {
+                next.advanceToMidgame(opts.mid, !!opts.notes);
+            }
+            else if (opts.notes) {
+                for (let i = 0; i < 81; i++) {
+                    next.step.notes[i] = next.step.values[i] ? 0 : next.candidateMask(i);
+                }
+                next.started = true;
+            }
+            sessions[id] = next;
+            if (variant === id)
+                game = next;
+            suggestion = null;
+            highlightedNote = 0;
+            lastNoteClick = null;
+            save(id + '.v1', next);
+        },
         render: () => {
             variant = id;
             game = sessions[id];

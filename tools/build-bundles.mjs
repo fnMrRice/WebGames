@@ -121,6 +121,34 @@ const BUNDLES = [
       'src/unruly-ui.ts',
     ],
   },
+  {
+    out: 'dist/games/mosaic.js',
+    files: [
+      'src/mosaic.ts',
+      'src/mosaic-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/rectangles.js',
+    files: [
+      'src/rectangles.ts',
+      'src/rectangles-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/pearl.js',
+    files: [
+      'src/pearl.ts',
+      'src/pearl-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/islands.js',
+    files: [
+      'src/islands.ts',
+      'src/islands-ui.ts',
+    ],
+  },
 ];
 
 const compilerOptions = {

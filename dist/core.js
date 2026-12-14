@@ -897,6 +897,93 @@ function createCatalog() {
         <circle cx="77" cy="47" r="3" fill="rgba(37,50,61,0.5)"/>
       `),
         },
+        {
+            id: 'mosaic',
+            view: 'puzzleView',
+            category: 'mines',
+            bundle: 'mosaic',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/mosaic.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '马赛克', 'zh-TW': '馬賽克', en: 'Mosaic', ja: 'モザイク' },
+            resumable: puzzleResumable('puzzle.mosaic.v1', 'marks'),
+            preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="30" height="30" fill="#25323d"/><rect x="30" y="0" width="30" height="30" fill="#25323d"/>
+        <rect x="0" y="30" width="30" height="30" fill="#25323d"/><rect x="60" y="30" width="30" height="30" fill="#25323d"/>
+        <rect x="30" y="60" width="30" height="30" fill="#25323d"/><rect x="60" y="60" width="30" height="30" fill="#25323d"/>
+        <rect x="90" y="60" width="30" height="30" fill="#25323d"/><rect x="60" y="90" width="30" height="30" fill="#25323d"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1.2"/>
+        <g font-size="16" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">
+          <text x="15" y="21" fill="#f8fafc">3</text><text x="45" y="51" fill="var(--ink)">5</text>
+          <text x="75" y="81" fill="#f8fafc">5</text><text x="105" y="21" fill="var(--ink)">1</text>
+          <text x="15" y="111" fill="var(--ink)">1</text>
+        </g>
+      `),
+        },
+        {
+            id: 'rectangles',
+            view: 'puzzleView',
+            category: 'shading',
+            bundle: 'rectangles',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/rectangles.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '数方', 'zh-TW': '數方', en: 'Rectangles', ja: '四角に切れ' },
+            resumable: () => hasSavedProgress('puzzle.rectangles.v1', raw => {
+                const g = raw.game;
+                return isObject(g) && Array.isArray(g.rects) && g.rects.length > 0;
+            }),
+            preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="60" height="40" fill="rgba(59,130,246,0.22)"/>
+        <rect x="60" y="0" width="60" height="80" fill="rgba(16,185,129,0.22)"/>
+        <rect x="0" y="40" width="60" height="80" fill="rgba(245,158,11,0.24)"/>
+        <rect x="60" y="80" width="60" height="40" fill="rgba(168,85,247,0.22)"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1"/>
+        <path d="M60 0v120M0 40h60M60 80h60" stroke="var(--ink)" stroke-width="2.6"/>
+        <g font-size="16" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="15" y="26">2</text><text x="105" y="66">4</text><text x="45" y="106">4</text><text x="75" y="106">2</text>
+        </g>
+      `),
+        },
+        {
+            id: 'pearl',
+            view: 'puzzleView',
+            category: 'loops',
+            bundle: 'pearl',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/pearl.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '珍珠', 'zh-TW': '珍珠', en: 'Pearl', ja: 'パール' },
+            resumable: puzzleResumable('puzzle.pearl.v1', 'edges'),
+            preview: () => catalogSvgPreview(`
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1"/>
+        <path d="M15 15 L105 15 L105 105 L45 105 L45 75 L15 75 Z" fill="none" stroke="var(--accent)" stroke-width="4.5" stroke-linejoin="round"/>
+        <circle cx="15" cy="15" r="8.5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+        <circle cx="105" cy="105" r="8.5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+        <circle cx="60" cy="15" r="8.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.2"/>
+        <circle cx="105" cy="60" r="8.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.2"/>
+        <circle cx="15" cy="45" r="8.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.2"/>
+      `),
+        },
+        {
+            id: 'islands',
+            view: 'puzzleView',
+            category: 'shading',
+            bundle: 'islands',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/islands.js'],
+            styles: ['puzzles.css'],
+            titles: { 'zh-CN': '数墙', 'zh-TW': '數牆', en: 'Islands', ja: 'ぬりかべ' },
+            resumable: puzzleResumable('puzzle.islands.v1', 'marks'),
+            preview: () => catalogSvgPreview(`
+        <rect x="30" y="0" width="30" height="30" fill="#25323d"/>
+        <rect x="0" y="30" width="30" height="30" fill="#25323d"/><rect x="30" y="30" width="30" height="30" fill="#25323d"/><rect x="60" y="30" width="30" height="30" fill="#25323d"/>
+        <rect x="60" y="60" width="30" height="30" fill="#25323d"/><rect x="90" y="60" width="30" height="30" fill="#25323d"/>
+        <rect x="30" y="90" width="30" height="30" fill="#25323d"/><rect x="60" y="90" width="30" height="30" fill="#25323d"/>
+        <path d="M30 0v120M60 0v120M90 0v120M0 30h120M0 60h120M0 90h120" stroke="var(--line)" stroke-width="1.2"/>
+        <g font-size="16" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="15" y="21">1</text><text x="75" y="21">3</text><text x="15" y="81">3</text><text x="105" y="111">1</text>
+        </g>
+        <circle cx="105" cy="15" r="3.5" fill="var(--accent)"/><circle cx="105" cy="45" r="3.5" fill="var(--accent)"/>
+        <circle cx="45" cy="75" r="3.5" fill="var(--accent)"/><circle cx="15" cy="105" r="3.5" fill="var(--accent)"/>
+      `),
+        },
     ];
 }
 
@@ -925,6 +1012,77 @@ function save(key, value) {
         get('#notice').hidden = false;
         get('#notice').textContent = t.storage;
     }
+}
+const LAUNCH_PARAM_KEYS = [
+    'game', 'g', 'category', 'cat', 'difficulty', 'level', 'd',
+    'seed', 's', 'mode', 'size', 'mid', 'half', 'progress', 'fresh', 'new', 'notes',
+];
+function parseMidValue(raw) {
+    if (raw === null)
+        return undefined;
+    const text = raw.trim().toLowerCase();
+    if (text === '' || text === '1' || text === 'true' || text === 'yes')
+        return 0.5;
+    if (text === '0' || text === 'false' || text === 'no')
+        return undefined;
+    const num = Number(text);
+    if (!Number.isFinite(num) || num <= 0)
+        return undefined;
+    const frac = num > 1 ? num / 100 : num;
+    return Math.max(0.05, Math.min(0.95, frac));
+}
+function parseBoolParam(raw) {
+    if (raw === null)
+        return false;
+    const text = raw.trim().toLowerCase();
+    return text === '' || text === '1' || text === 'true' || text === 'yes';
+}
+function parseDifficultyParam(raw) {
+    if (!raw)
+        return undefined;
+    const text = raw.trim().toLowerCase();
+    if (text === 'easy' || text === '0')
+        return 'easy';
+    if (text === 'medium' || text === '1')
+        return 'medium';
+    if (text === 'hard' || text === '2')
+        return 'hard';
+    return undefined;
+}
+function parseLaunchQuery(search, hash) {
+    const searchParams = new URLSearchParams(search);
+    const rawHash = hash.replace(/^#/, '');
+    const qIndex = rawHash.indexOf('?');
+    const hashId = (qIndex >= 0 ? rawHash.slice(0, qIndex) : rawHash).trim().toLowerCase();
+    const hashParams = qIndex >= 0 ? new URLSearchParams(rawHash.slice(qIndex + 1)) : new URLSearchParams();
+    const param = (key) => hashParams.has(key) ? hashParams.get(key) : searchParams.get(key);
+    const rawGame = (param('game') ?? param('g') ?? hashId).trim().toLowerCase();
+    const rawCat = (param('category') ?? param('cat') ?? '').trim().toLowerCase();
+    const category = GAME_CATEGORIES.find(c => c === rawCat);
+    const difficulty = parseDifficultyParam(param('difficulty') ?? param('level') ?? param('d'));
+    const rawSeed = (param('seed') ?? param('s') ?? '').trim();
+    const rawMode = (param('mode') ?? '').trim().toLowerCase();
+    const rawSize = param('size');
+    const parsedSize = rawSize !== null ? Number(rawSize) : NaN;
+    const size = Number.isInteger(parsedSize) && parsedSize > 0 ? parsedSize : undefined;
+    const mid = parseMidValue(param('mid') ?? param('half') ?? param('progress'));
+    const fresh = parseBoolParam(param('fresh') ?? param('new'));
+    const notes = parseBoolParam(param('notes'));
+    return {
+        ...(rawGame ? { game: rawGame } : {}),
+        ...(category ? { category } : {}),
+        ...(difficulty ? { difficulty } : {}),
+        ...(rawSeed ? { seed: rawSeed } : {}),
+        ...(rawMode ? { mode: rawMode } : {}),
+        ...(size !== undefined ? { size } : {}),
+        ...(mid !== undefined ? { mid } : {}),
+        ...(fresh ? { fresh: true } : {}),
+        ...(notes ? { notes: true } : {}),
+    };
+}
+function hasLaunchSetup(options) {
+    return options.difficulty !== undefined || options.seed !== undefined || options.mode !== undefined ||
+        options.size !== undefined || options.mid !== undefined || !!options.fresh || !!options.notes;
 }
 const prefs = read('settings');
 let language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';
@@ -1110,6 +1268,7 @@ function launch(entries) {
     let currentEntry;
     let routeToken = 0;
     let activeCategory = 'all';
+    let lastLaunchKey = '';
     const loadedGames = new Map();
     const bundlePromises = new Map();
     const lobby = get('#lobby');
@@ -1259,16 +1418,40 @@ function launch(entries) {
         for (const id of allViews)
             get('#' + id).hidden = true;
     }
+    function clearLaunchSearch() {
+        const url = new URL(location.href);
+        let changed = false;
+        for (const k of LAUNCH_PARAM_KEYS) {
+            if (url.searchParams.has(k)) {
+                url.searchParams.delete(k);
+                changed = true;
+            }
+        }
+        if (changed || url.hash) {
+            history.pushState(null, '', url.pathname + url.search);
+        }
+    }
+    function applyLaunchIfNeeded(game, options, launchKey) {
+        if (!hasLaunchSetup(options) || launchKey === lastLaunchKey)
+            return;
+        lastLaunchKey = launchKey;
+        game.launch?.(options);
+    }
     function route() {
         const token = ++routeToken;
         closeModal();
         current?.leave();
         current = undefined;
-        const hashId = location.hash.slice(1);
-        const entry = entries.find(e => e.id === hashId);
+        const launchOptions = parseLaunchQuery(location.search, location.hash);
+        const launchKey = location.search + '|' + location.hash;
+        if (launchOptions.category && !launchOptions.game) {
+            activeCategory = launchOptions.category;
+        }
+        const entry = entries.find(e => e.id === launchOptions.game);
         currentEntry = entry;
         const notice = get('#notice');
         if (!entry) {
+            lastLaunchKey = '';
             notice.hidden = true;
             hideAllViews();
             render();
@@ -1279,6 +1462,7 @@ function launch(entries) {
         if (cached) {
             notice.hidden = true;
             current = cached;
+            applyLaunchIfNeeded(cached, launchOptions, launchKey);
             const view = cached.view ?? cached.id;
             for (const id of allViews)
                 get('#' + id).hidden = id !== view;
@@ -1295,6 +1479,7 @@ function launch(entries) {
                 return;
             notice.hidden = true;
             current = game;
+            applyLaunchIfNeeded(game, launchOptions, launchKey);
             const view = game.view ?? game.id;
             for (const id of allViews)
                 get('#' + id).hidden = id !== view;
@@ -1690,6 +1875,13 @@ function launch(entries) {
     button('theme').onclick = openTheme;
     button('settings').onclick = openSettings;
     button('help').onclick = () => current?.help();
+    get('#back').onclick = event => {
+        if (location.search) {
+            event.preventDefault();
+            clearLaunchSearch();
+            route();
+        }
+    };
     window.addEventListener('languagechange', () => { if (language === 'auto') {
         closeModal();
         render();
@@ -1697,6 +1889,7 @@ function launch(entries) {
     colorScheme?.addEventListener?.('change', () => { if (themePrefs.mode === 'auto')
         syncTheme(); });
     window.addEventListener('hashchange', route);
+    window.addEventListener('popstate', route);
     setupVersionCheck();
     route();
 }
