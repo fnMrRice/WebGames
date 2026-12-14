@@ -6892,6 +6892,10 @@ function minesGame() {
             heldDirs.delete(dir);
     });
     window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
+    function centerViewport() {
+        viewport.scrollLeft = Math.max(0, (board.offsetWidth - viewport.clientWidth) / 2);
+        viewport.scrollTop = Math.max(0, (board.offsetHeight - viewport.clientHeight) / 2);
+    }
     function reset(mode, side = game.board.side, level = game.board.level) {
         closeModal();
         game = Mines.create(mode, side, level);
@@ -6907,9 +6911,10 @@ function minesGame() {
         zoom = targetZoom = 1;
         board.classList.remove('zoomed');
         board.style.removeProperty('--zoom');
-        viewport.scrollTo(0, 0);
         persist();
         render();
+        centerViewport();
+        scheduleCanvas();
     }
     function start(mode) {
         if (!resumable())
@@ -7606,7 +7611,13 @@ function minesGame() {
     return {
         id: 'mines', title: () => text().title, category: () => t.category, description: () => text().intro,
         preview, resumable,
-        render: () => { last = performance.now(); render(); },
+        render: () => {
+            last = performance.now();
+            render();
+            if (!viewport.scrollLeft && !viewport.scrollTop) {
+                requestAnimationFrame(() => { centerViewport(); scheduleCanvas(); });
+            }
+        },
         leave: () => { stopPan(); stopZoom(); resetMouseState(); tick(); persist(); if (game.over)
             start(game.mode); },
         help: () => {
