@@ -13,6 +13,7 @@ interface Elimination {
   digits: Digit[];
   primary: number[];
   secondary: number[];
+  candidates: readonly number[];
   removals: Removal[];
 }
 type Deduction = Hint | Elimination;
@@ -38,7 +39,9 @@ function findEliminations(rules: typeof Sudoku, masks: readonly number[]): Elimi
                targets: readonly number[], remove: number) {
     if (results.has(method)) return;
     const removals = targets.flatMap(i => bits[masks[i]! & remove]!.map(n => ({ i, n })));
-    if (removals.length) results.set(method, { type: 'elimination', method, digits, primary, secondary, removals });
+    if (removals.length) results.set(method, {
+      type: 'elimination', method, digits, primary, secondary, candidates: masks, removals
+    });
   }
 
   for (const n of digits) {

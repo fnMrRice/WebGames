@@ -111,6 +111,76 @@ test('skyscraper eliminations preserve digits, survive auto notes and reload, an
   }
 });
 
+function screenshotPosition() {
+  const game = Session.fromSeed('S-269');
+  for (const [i,n] of [[13,6],[28,1],[32,2],[35,3],[39,5],[45,2],[55,9],[74,1]]) {
+    game.step.selected = i;
+    assert.equal(game.solution[i],n);
+    assert.ok(game.input(n));
+  }
+  game.autoNotes();
+  game.pencil = true;
+  return game;
+}
+
+function toggleNote(game,i,n) {
+  game.step.selected = i;
+  assert.ok(game.input(n));
+}
+
+test('S-269 skips completed eliminations and shows only the remaining digit of a pair', () => {
+  const game = screenshotPosition();
+  const fives = s => s.hints().find(h => h.method === 'claiming' && h.digits[0] === 5)
+    ?.removals.map(r => r.i).join(',');
+  assert.equal(fives(game),'16,25');
+  toggleNote(game,16,5);
+  assert.equal(fives(game),'25');
+  toggleNote(game,25,5);
+  assert.equal(fives(game),undefined);
+  game.undo();
+  assert.equal(fives(game),'25');
+  toggleNote(game,25,5);
+  toggleNote(game,42,6);
+  toggleNote(game,44,6);
+  game.step.selected = 33;
+  const restored = Session.restore(JSON.parse(JSON.stringify(game)));
+  const shared = Session.fromSeed('S-269');
+  assert.ok(shared.applyProgress(game.encodeProgress()));
+  for (const s of [game,restored,shared]) {
+    const before = JSON.stringify(s.step);
+    const choices = s.requestHints();
+    assert.ok(!choices.some(h => h.method === 'claiming' || h.method === 'pointing'));
+    const pair = choices.find(h => h.method === 'nakedPair');
+    assert.ok(pair);
+    assert.equal(pair.removals.map(r => r.i + '-' + r.n).join(','),'16-3,25-3');
+    const frame = hintFrame(pair,3,messages.en,String);
+    assert.equal(frame.explanation,'R2C8 − 3 · R3C8 − 3');
+    for (const i of [16,25]) assert.equal(frame.pattern.candidates[i] & (1 << 5),0);
+    assert.equal(JSON.stringify(s.step),before);
+    assert.ok(s.applyElimination(pair));
+    for (const i of [16,25]) assert.equal(s.step.notes[i] & ((1 << 5) | (1 << 3)),0);
+    s.undo();
+    assert.equal(JSON.stringify(s.step),before);
+  }
+});
+
+test('incomplete notes cannot manufacture a single or remove a valid solution', () => {
+  const game = screenshotPosition();
+  const i = 16;
+  const wrong = game.rules.bits[game.candidateMask(i)].find(n => n !== game.solution[i] && n !== 5);
+  game.step.notes[i] = 1 << wrong;
+  game.step.notes[25] = 0;
+  const choices = game.hints();
+  for (const hint of choices) {
+    if (hint.type !== 'elimination') assert.equal(hint.n,game.solution[hint.i]);
+    else for (const {i,n} of hint.removals) {
+      assert.notEqual(n,game.solution[i]);
+      assert.ok(!game.step.notes[i] || game.step.notes[i] & (1 << n));
+    }
+  }
+  assert.ok(choices.some(h => h.removals?.some(r => r.i === 25 && r.n === 5)));
+});
+
 test('each method reveals only the requested step in all four languages', () => {
   const examples = new Map();
   for (const entry of bank.slice(0,20)) {

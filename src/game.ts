@@ -244,7 +244,7 @@ function sudokuGames(): Game[] {
       cell.tabIndex = i === selected ? 0 : -1;
       cell.setAttribute('aria-pressed',String(i === selected));
       let description = n ? String(n) + (fixed ? ' ' + t.fixed : n === game.solution[i] ? '' : ' ' + t.error) : t.blank;
-      const display = main || other || removed.length ? game.candidateMask(i) : notes[i]!;
+      const display = pattern && (main || other || removed.length) ? pattern.candidates[i]! : notes[i]!;
       if (display) {
         const marked = Sudoku.bits[display]!;
         cell.innerHTML = '<span class="pencil">' + marked.map(num => {
