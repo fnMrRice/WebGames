@@ -2,6 +2,7 @@
 const games: readonly Game[] = [
   ...sudokuGames(),
   minesGame(),
+  nonogramGame(),
 ];
 
 launch(games);

@@ -1737,6 +1737,1504 @@ var Mines;
     }
     Mines.Game = Game;
 })(Mines || (Mines = {}));
+var Nonogram;
+(function (Nonogram) {
+    // Cell states: -1 = crossed (empty mark), 0 = blank, 1..K = color index
+    Nonogram.CROSS = -1;
+    Nonogram.EMPTY = 0;
+    function decodeGrid(puzzle) {
+        const map = new Map();
+        puzzle.palette.forEach((c, idx) => map.set(c.code, idx + 1));
+        const grid = [];
+        for (const row of puzzle.rows) {
+            for (const ch of row) {
+                if (ch === '.' || ch === ' ')
+                    grid.push(0);
+                else {
+                    const color = map.get(ch);
+                    if (color === undefined)
+                        throw new Error(`Unknown color code "${ch}" in puzzle ${puzzle.id}`);
+                    grid.push(color);
+                }
+            }
+        }
+        return grid;
+    }
+    Nonogram.decodeGrid = decodeGrid;
+    function computeLineClues(line) {
+        const clues = [];
+        let currentColor = 0;
+        let count = 0;
+        for (const cell of line) {
+            const color = cell > 0 ? cell : 0;
+            if (color > 0) {
+                if (color === currentColor) {
+                    count++;
+                }
+                else {
+                    if (count > 0)
+                        clues.push({ count, color: currentColor });
+                    currentColor = color;
+                    count = 1;
+                }
+            }
+            else if (count > 0) {
+                clues.push({ count, color: currentColor });
+                currentColor = 0;
+                count = 0;
+            }
+        }
+        if (count > 0)
+            clues.push({ count, color: currentColor });
+        return clues;
+    }
+    Nonogram.computeLineClues = computeLineClues;
+    function cluesEqual(a, b) {
+        if (a.length !== b.length)
+            return false;
+        for (let i = 0; i < a.length; i++) {
+            if (a[i].count !== b[i].count || a[i].color !== b[i].color)
+                return false;
+        }
+        return true;
+    }
+    Nonogram.cluesEqual = cluesEqual;
+    function computeAllClues(grid, width, height) {
+        const rowClues = [];
+        const colClues = [];
+        for (let r = 0; r < height; r++) {
+            const line = [];
+            for (let c = 0; c < width; c++)
+                line.push(grid[r * width + c]);
+            rowClues.push(computeLineClues(line));
+        }
+        for (let c = 0; c < width; c++) {
+            const line = [];
+            for (let r = 0; r < height; r++)
+                line.push(grid[r * width + c]);
+            colClues.push(computeLineClues(line));
+        }
+        return { rowClues, colClues };
+    }
+    Nonogram.computeAllClues = computeAllClues;
+    /**
+     * Determine which individual clues in a line are satisfied from left/right ends
+     * or when the whole line matches.
+     */
+    function matchLineClueFlags(line, clues) {
+        const current = computeLineClues(line);
+        if (cluesEqual(current, clues)) {
+            return { complete: true, flags: clues.map(() => true) };
+        }
+        const flags = clues.map(() => false);
+        if (clues.length === 0)
+            return { complete: false, flags };
+        // Prefix scan: mark clues confirmed from the start up to the first blank (0) cell
+        const n = line.length;
+        let clueIdx = 0;
+        let i = 0;
+        while (i < n && clueIdx < clues.length) {
+            while (i < n && line[i] === Nonogram.CROSS)
+                i++;
+            if (i >= n || line[i] === Nonogram.EMPTY)
+                break;
+            const color = line[i];
+            let run = 0;
+            while (i < n && line[i] === color) {
+                run++;
+                i++;
+            }
+            // A run is sealed on the right if at edge, followed by CROSS, or followed by a different color
+            const sealed = i >= n || line[i] === Nonogram.CROSS || (line[i] > 0 && line[i] !== color);
+            if (sealed && color === clues[clueIdx].color && run === clues[clueIdx].count) {
+                flags[clueIdx] = true;
+                clueIdx++;
+            }
+            else {
+                break;
+            }
+        }
+        // Suffix scan: mark clues confirmed from the end backwards
+        let rClueIdx = clues.length - 1;
+        let j = n - 1;
+        while (j >= 0 && rClueIdx >= clueIdx) {
+            while (j >= 0 && line[j] === Nonogram.CROSS)
+                j--;
+            if (j < 0 || line[j] === Nonogram.EMPTY)
+                break;
+            const color = line[j];
+            let run = 0;
+            while (j >= 0 && line[j] === color) {
+                run++;
+                j--;
+            }
+            const sealed = j < 0 || line[j] === Nonogram.CROSS || (line[j] > 0 && line[j] !== color);
+            if (sealed && color === clues[rClueIdx].color && run === clues[rClueIdx].count) {
+                flags[rClueIdx] = true;
+                rClueIdx--;
+            }
+            else {
+                break;
+            }
+        }
+        return { complete: false, flags };
+    }
+    Nonogram.matchLineClueFlags = matchLineClueFlags;
+    class Game {
+        puzzle;
+        width;
+        height;
+        solution;
+        rowClues;
+        colClues;
+        totalColored;
+        cells;
+        history;
+        mistakes;
+        won;
+        constructor(puzzle) {
+            this.puzzle = puzzle;
+            this.height = puzzle.rows.length;
+            this.width = puzzle.rows[0]?.length ?? puzzle.size;
+            this.solution = decodeGrid(puzzle);
+            const { rowClues, colClues } = computeAllClues(this.solution, this.width, this.height);
+            this.rowClues = rowClues;
+            this.colClues = colClues;
+            this.totalColored = this.solution.filter(v => v > 0).length;
+            this.cells = new Array(this.width * this.height).fill(Nonogram.EMPTY);
+            this.history = [];
+            this.mistakes = 0;
+            this.won = false;
+        }
+        index(r, c) {
+            return r * this.width + c;
+        }
+        rowValues(r) {
+            const start = r * this.width;
+            return this.cells.slice(start, start + this.width);
+        }
+        colValues(c) {
+            const out = [];
+            for (let r = 0; r < this.height; r++)
+                out.push(this.cells[r * this.width + c]);
+            return out;
+        }
+        rowStatus(r) {
+            return matchLineClueFlags(this.rowValues(r), this.rowClues[r]);
+        }
+        colStatus(c) {
+            return matchLineClueFlags(this.colValues(c), this.colClues[c]);
+        }
+        filledCount() {
+            let count = 0;
+            for (const v of this.cells)
+                if (v > 0)
+                    count++;
+            return count;
+        }
+        hasProgress() {
+            return this.cells.some(v => v !== Nonogram.EMPTY);
+        }
+        checkWin() {
+            for (let r = 0; r < this.height; r++) {
+                if (!cluesEqual(computeLineClues(this.rowValues(r)), this.rowClues[r]))
+                    return false;
+            }
+            for (let c = 0; c < this.width; c++) {
+                if (!cluesEqual(computeLineClues(this.colValues(c)), this.colClues[c]))
+                    return false;
+            }
+            return true;
+        }
+        /**
+         * Apply a batch of cell edits as one undoable step.
+         * Optionally auto-crosses remaining blank cells in newly completed rows/cols.
+         */
+        applyBatch(edits, autoCross) {
+            if (this.won || edits.length === 0)
+                return [];
+            const changes = [];
+            const touchedRows = new Set();
+            const touchedCols = new Set();
+            const maxColor = this.puzzle.palette.length;
+            for (const { index, value } of edits) {
+                if (index < 0 || index >= this.cells.length)
+                    continue;
+                if (value < Nonogram.CROSS || value > maxColor)
+                    continue;
+                const prev = this.cells[index];
+                if (prev === value)
+                    continue;
+                this.cells[index] = value;
+                changes.push({ index, prev, next: value });
+                touchedRows.add(Math.floor(index / this.width));
+                touchedCols.add(index % this.width);
+            }
+            if (changes.length === 0)
+                return [];
+            if (autoCross) {
+                for (const r of touchedRows) {
+                    if (this.rowStatus(r).complete) {
+                        for (let c = 0; c < this.width; c++) {
+                            const idx = this.index(r, c);
+                            if (this.cells[idx] === Nonogram.EMPTY) {
+                                this.cells[idx] = Nonogram.CROSS;
+                                changes.push({ index: idx, prev: Nonogram.EMPTY, next: Nonogram.CROSS });
+                            }
+                        }
+                    }
+                }
+                for (const c of touchedCols) {
+                    if (this.colStatus(c).complete) {
+                        for (let r = 0; r < this.height; r++) {
+                            const idx = this.index(r, c);
+                            if (this.cells[idx] === Nonogram.EMPTY) {
+                                this.cells[idx] = Nonogram.CROSS;
+                                changes.push({ index: idx, prev: Nonogram.EMPTY, next: Nonogram.CROSS });
+                            }
+                        }
+                    }
+                }
+            }
+            this.history.push(changes);
+            if (this.history.length > 300)
+                this.history.shift();
+            this.won = this.checkWin();
+            return changes;
+        }
+        setCell(index, value, autoCross) {
+            return this.applyBatch([{ index, value }], autoCross);
+        }
+        undo() {
+            const step = this.history.pop();
+            if (!step)
+                return false;
+            for (let i = step.length - 1; i >= 0; i--) {
+                const { index, prev } = step[i];
+                this.cells[index] = prev;
+            }
+            this.won = this.checkWin();
+            return true;
+        }
+        reset() {
+            this.cells.fill(Nonogram.EMPTY);
+            this.history = [];
+            this.mistakes = 0;
+            this.won = false;
+        }
+        /**
+         * Reveal a helpful cell: first fix any wrong cell, otherwise reveal an uncolored target cell,
+         * otherwise cross an empty non-target cell.
+         */
+        hint(autoCross) {
+            if (this.won)
+                return null;
+            // 1. Wrongly colored cell or wrongly crossed cell
+            for (let i = 0; i < this.cells.length; i++) {
+                const cur = this.cells[i];
+                const sol = this.solution[i];
+                if (cur > 0 && cur !== sol) {
+                    const next = sol > 0 ? sol : Nonogram.CROSS;
+                    this.applyBatch([{ index: i, value: next }], autoCross);
+                    return { index: i, value: next, fixed: true };
+                }
+                if (cur === Nonogram.CROSS && sol > 0) {
+                    this.applyBatch([{ index: i, value: sol }], autoCross);
+                    return { index: i, value: sol, fixed: true };
+                }
+            }
+            // 2. Unfilled colored cell (pick one from a row/col that is closest to completion)
+            let bestIdx = -1;
+            let bestScore = Infinity;
+            for (let i = 0; i < this.cells.length; i++) {
+                if (this.cells[i] === Nonogram.EMPTY && this.solution[i] > 0) {
+                    const r = Math.floor(i / this.width);
+                    const c = i % this.width;
+                    let remRow = 0;
+                    for (let cc = 0; cc < this.width; cc++) {
+                        const idx = this.index(r, cc);
+                        if (this.cells[idx] !== this.solution[idx] && this.solution[idx] > 0)
+                            remRow++;
+                    }
+                    let remCol = 0;
+                    for (let rr = 0; rr < this.height; rr++) {
+                        const idx = this.index(rr, c);
+                        if (this.cells[idx] !== this.solution[idx] && this.solution[idx] > 0)
+                            remCol++;
+                    }
+                    const score = Math.min(remRow, remCol);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestIdx = i;
+                    }
+                }
+            }
+            if (bestIdx >= 0) {
+                const val = this.solution[bestIdx];
+                this.applyBatch([{ index: bestIdx, value: val }], autoCross);
+                return { index: bestIdx, value: val, fixed: false };
+            }
+            return null;
+        }
+        toJSON() {
+            return {
+                puzzleId: this.puzzle.id,
+                cells: [...this.cells],
+                history: this.history.map(step => step.map(c => ({ ...c }))),
+                mistakes: this.mistakes,
+            };
+        }
+        static restore(raw, lookup) {
+            if (!raw || typeof raw !== 'object')
+                return null;
+            const data = raw;
+            if (typeof data.puzzleId !== 'string')
+                return null;
+            const puzzle = lookup(data.puzzleId);
+            if (!puzzle)
+                return null;
+            const game = new Game(puzzle);
+            const len = game.width * game.height;
+            const maxColor = puzzle.palette.length;
+            if (!Array.isArray(data.cells) || data.cells.length !== len)
+                return null;
+            for (let i = 0; i < len; i++) {
+                const v = data.cells[i];
+                if (typeof v !== 'number' || !Number.isInteger(v) || v < Nonogram.CROSS || v > maxColor)
+                    return null;
+                game.cells[i] = v;
+            }
+            if (Array.isArray(data.history)) {
+                const restoredHistory = [];
+                for (const step of data.history) {
+                    if (!Array.isArray(step))
+                        continue;
+                    const cleanStep = [];
+                    for (const ch of step) {
+                        if (ch && typeof ch === 'object' &&
+                            typeof ch.index === 'number' && Number.isInteger(ch.index) && ch.index >= 0 && ch.index < len &&
+                            typeof ch.prev === 'number' && Number.isInteger(ch.prev) && ch.prev >= Nonogram.CROSS && ch.prev <= maxColor &&
+                            typeof ch.next === 'number' && Number.isInteger(ch.next) && ch.next >= Nonogram.CROSS && ch.next <= maxColor) {
+                            cleanStep.push({ index: ch.index, prev: ch.prev, next: ch.next });
+                        }
+                    }
+                    if (cleanStep.length > 0)
+                        restoredHistory.push(cleanStep);
+                }
+                game.history = restoredHistory.slice(-300);
+            }
+            if (typeof data.mistakes === 'number' && Number.isInteger(data.mistakes) && data.mistakes >= 0) {
+                game.mistakes = data.mistakes;
+            }
+            game.won = game.checkWin();
+            return game;
+        }
+    }
+    Nonogram.Game = Game;
+})(Nonogram || (Nonogram = {}));
+var Nonogram;
+(function (Nonogram) {
+    const MONO = [{ code: '#', hex: '#2c3e50' }];
+    const C = {
+        R: { code: 'R', hex: '#e5484d' }, // Red
+        O: { code: 'O', hex: '#f76b15' }, // Orange
+        Y: { code: 'Y', hex: '#f5c418' }, // Yellow
+        G: { code: 'G', hex: '#2da44e' }, // Green
+        T: { code: 'T', hex: '#12a594' }, // Teal
+        B: { code: 'B', hex: '#2b7de9' }, // Blue
+        P: { code: 'P', hex: '#8e4ec6' }, // Purple
+        M: { code: 'M', hex: '#e93d82' }, // Magenta / Pink
+        N: { code: 'N', hex: '#8c5a3c' }, // Brown
+        K: { code: 'K', hex: '#272b33' }, // Charcoal / Black
+        S: { code: 'S', hex: '#7e8896' }, // Silver / Gray
+        W: { code: 'W', hex: '#d7e3ee' }, // Ice / Light Blue-White
+        C: { code: 'C', hex: '#f2b880' }, // Cream / Tan
+    };
+    Nonogram.PUZZLES = [
+        // =========================================================================
+        // MONOCHROME 5x5 (10 puzzles)
+        // =========================================================================
+        {
+            id: 'mono-5-heart',
+            mode: 'mono',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '爱心', 'zh-TW': '愛心', en: 'Heart', ja: 'ハート' },
+            palette: MONO,
+            rows: [
+                '.#.#.',
+                '#####',
+                '#####',
+                '.###.',
+                '..#..',
+            ],
+        },
+        {
+            id: 'mono-5-smile',
+            mode: 'mono',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '笑脸', 'zh-TW': '笑臉', en: 'Smile', ja: 'スマイル' },
+            palette: MONO,
+            rows: [
+                '.#.#.',
+                '.#.#.',
+                '.....',
+                '#...#',
+                '.###.',
+            ],
+        },
+        {
+            id: 'mono-5-note',
+            mode: 'mono',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '音符', 'zh-TW': '音符', en: 'Music Note', ja: '音符' },
+            palette: MONO,
+            rows: [
+                '..###',
+                '..#..',
+                '..#..',
+                '###..',
+                '###..',
+            ],
+        },
+        {
+            id: 'mono-5-house',
+            mode: 'mono',
+            size: 5,
+            category: 'object',
+            names: { 'zh-CN': '小屋', 'zh-TW': '小屋', en: 'House', ja: 'おうち' },
+            palette: MONO,
+            rows: [
+                '..#..',
+                '.###.',
+                '#####',
+                '.#.#.',
+                '.###.',
+            ],
+        },
+        {
+            id: 'mono-5-hourglass',
+            mode: 'mono',
+            size: 5,
+            category: 'object',
+            names: { 'zh-CN': '沙漏', 'zh-TW': '沙漏', en: 'Hourglass', ja: '砂時計' },
+            palette: MONO,
+            rows: [
+                '#####',
+                '.###.',
+                '..#..',
+                '.#.#.',
+                '#####',
+            ],
+        },
+        {
+            id: 'mono-5-anchor',
+            mode: 'mono',
+            size: 5,
+            category: 'object',
+            names: { 'zh-CN': '船锚', 'zh-TW': '船錨', en: 'Anchor', ja: 'いかり' },
+            palette: MONO,
+            rows: [
+                '..#..',
+                '.###.',
+                '..#..',
+                '#.#.#',
+                '.###.',
+            ],
+        },
+        {
+            id: 'mono-5-paw',
+            mode: 'mono',
+            size: 5,
+            category: 'animal',
+            names: { 'zh-CN': '猫爪', 'zh-TW': '貓爪', en: 'Paw', ja: '肉球' },
+            palette: MONO,
+            rows: [
+                '.#.#.',
+                '#...#',
+                '..#..',
+                '.###.',
+                '.#.#.',
+            ],
+        },
+        {
+            id: 'mono-5-cup',
+            mode: 'mono',
+            size: 5,
+            category: 'food',
+            names: { 'zh-CN': '茶杯', 'zh-TW': '茶杯', en: 'Teacup', ja: 'ティーカップ' },
+            palette: MONO,
+            rows: [
+                '####.',
+                '####.',
+                '#####',
+                '####.',
+                '.##..',
+            ],
+        },
+        {
+            id: 'mono-5-trophy',
+            mode: 'mono',
+            size: 5,
+            category: 'object',
+            names: { 'zh-CN': '奖杯', 'zh-TW': '獎盃', en: 'Trophy', ja: 'トロフィー' },
+            palette: MONO,
+            rows: [
+                '#####',
+                '#####',
+                '.###.',
+                '..#..',
+                '.###.',
+            ],
+        },
+        {
+            id: 'mono-5-gem',
+            mode: 'mono',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '钻石', 'zh-TW': '鑽石', en: 'Diamond', ja: 'ダイヤ' },
+            palette: MONO,
+            rows: [
+                '.###.',
+                '#####',
+                '#.###',
+                '.###.',
+                '..#..',
+            ],
+        },
+        // =========================================================================
+        // MONOCHROME 10x10 (12 puzzles)
+        // =========================================================================
+        {
+            id: 'mono-10-cat',
+            mode: 'mono',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '小猫', 'zh-TW': '小貓', en: 'Cat', ja: 'ネコ' },
+            palette: MONO,
+            rows: [
+                '.#......#.',
+                '.##....##.',
+                '.########.',
+                '##########',
+                '##.#..#.##',
+                '##########',
+                '.###..###.',
+                '..######..',
+                '.########.',
+                '.##.##.##.',
+            ],
+        },
+        {
+            id: 'mono-10-dog',
+            mode: 'mono',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '小狗', 'zh-TW': '小狗', en: 'Puppy', ja: '子犬' },
+            palette: MONO,
+            rows: [
+                '..##..##..',
+                '.########.',
+                '##.####.##',
+                '##.#..#.##',
+                '##.####.##',
+                '.###..###.',
+                '..######..',
+                '..##..##..',
+                '.###..###.',
+                '.##....##.',
+            ],
+        },
+        {
+            id: 'mono-10-penguin',
+            mode: 'mono',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '企鹅', 'zh-TW': '企鵝', en: 'Penguin', ja: 'ペンギン' },
+            palette: MONO,
+            rows: [
+                '...####...',
+                '..######..',
+                '..#.##.#..',
+                '..######..',
+                '.##....##.',
+                '###....###',
+                '###....###',
+                '.##....##.',
+                '..######..',
+                '.###..###.',
+            ],
+        },
+        {
+            id: 'mono-10-sailboat',
+            mode: 'mono',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '帆船', 'zh-TW': '帆船', en: 'Sailboat', ja: 'ヨット' },
+            palette: MONO,
+            rows: [
+                '....#.....',
+                '....##....',
+                '...###....',
+                '..#####...',
+                '.######...',
+                '########..',
+                '....#.....',
+                '##########',
+                '.########.',
+                '..######..',
+            ],
+        },
+        {
+            id: 'mono-10-umbrella',
+            mode: 'mono',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '雨伞', 'zh-TW': '雨傘', en: 'Umbrella', ja: '傘' },
+            palette: MONO,
+            rows: [
+                '....##....',
+                '..######..',
+                '.########.',
+                '##########',
+                '##..##..##',
+                '....##....',
+                '....##....',
+                '....##....',
+                '..#.##....',
+                '...###....',
+            ],
+        },
+        {
+            id: 'mono-10-coffee',
+            mode: 'mono',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '咖啡杯', 'zh-TW': '咖啡杯', en: 'Coffee Cup', ja: 'コーヒー' },
+            palette: MONO,
+            rows: [
+                '..#..#....',
+                '...#..#...',
+                '..........',
+                '.#######..',
+                '.#########',
+                '.#######.#',
+                '.#########',
+                '.#######..',
+                '..#####...',
+                '.#######..',
+            ],
+        },
+        {
+            id: 'mono-10-crown',
+            mode: 'mono',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '皇冠', 'zh-TW': '皇冠', en: 'Crown', ja: '王冠' },
+            palette: MONO,
+            rows: [
+                '..........',
+                '#...##...#',
+                '##..##..##',
+                '###.##.###',
+                '##########',
+                '##########',
+                '.##.##.##.',
+                '.########.',
+                '.########.',
+                '..........',
+            ],
+        },
+        {
+            id: 'mono-10-alien',
+            mode: 'mono',
+            size: 10,
+            category: 'symbol',
+            names: { 'zh-CN': '外星人', 'zh-TW': '外星人', en: 'Space Invader', ja: 'インベーダー' },
+            palette: MONO,
+            rows: [
+                '..#....#..',
+                '...#..#...',
+                '..######..',
+                '.##.##.##.',
+                '##########',
+                '#.######.#',
+                '#.#....#.#',
+                '...##.##..',
+                '..#....#..',
+                '.#......#.',
+            ],
+        },
+        {
+            id: 'mono-10-butterfly',
+            mode: 'mono',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '蝴蝶', 'zh-TW': '蝴蝶', en: 'Butterfly', ja: 'ちょうちょ' },
+            palette: MONO,
+            rows: [
+                '..#....#..',
+                '.###..###.',
+                '####..####',
+                '####..####',
+                '.########.',
+                '..######..',
+                '.########.',
+                '####..####',
+                '.###..###.',
+                '..#....#..',
+            ],
+        },
+        {
+            id: 'mono-10-mushroom',
+            mode: 'mono',
+            size: 10,
+            category: 'nature',
+            names: { 'zh-CN': '蘑菇', 'zh-TW': '蘑菇', en: 'Mushroom', ja: 'キノコ' },
+            palette: MONO,
+            rows: [
+                '..######..',
+                '.###..###.',
+                '###....###',
+                '#.######.#',
+                '##########',
+                '##########',
+                '...####...',
+                '...####...',
+                '...####...',
+                '..######..',
+            ],
+        },
+        {
+            id: 'mono-10-rocket',
+            mode: 'mono',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '火箭', 'zh-TW': '火箭', en: 'Rocket', ja: 'ロケット' },
+            palette: MONO,
+            rows: [
+                '....##....',
+                '...####...',
+                '..######..',
+                '..##..##..',
+                '..##..##..',
+                '..######..',
+                '.########.',
+                '###.##.###',
+                '#..####..#',
+                '...#..#...',
+            ],
+        },
+        {
+            id: 'mono-10-lantern',
+            mode: 'mono',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '灯笼', 'zh-TW': '燈籠', en: 'Lantern', ja: 'ちょうちん' },
+            palette: MONO,
+            rows: [
+                '....##....',
+                '..######..',
+                '.##.##.##.',
+                '##..##..##',
+                '##.####.##',
+                '##..##..##',
+                '.##.##.##.',
+                '..######..',
+                '....##....',
+                '...#..#...',
+            ],
+        },
+        // =========================================================================
+        // MONOCHROME 15x15 (8 puzzles)
+        // =========================================================================
+        {
+            id: 'mono-15-owl',
+            mode: 'mono',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '猫头鹰', 'zh-TW': '貓頭鷹', en: 'Owl', ja: 'フクロウ' },
+            palette: MONO,
+            rows: [
+                '..##.......##..',
+                '..###.....###..',
+                '..###########..',
+                '.#############.',
+                '.##...###...##.',
+                '.##.#.###.#.##.',
+                '.##...###...##.',
+                '.######.######.',
+                '..####...####..',
+                '.###.#####.###.',
+                '.##.##.#.##.##.',
+                '.##..#####..##.',
+                '..###.....###..',
+                '....##...##....',
+                '...###...###...',
+            ],
+        },
+        {
+            id: 'mono-15-whale',
+            mode: 'mono',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '鲸鱼', 'zh-TW': '鯨魚', en: 'Whale', ja: 'クジラ' },
+            palette: MONO,
+            rows: [
+                '....#...#......',
+                '...#..#..#.....',
+                '......#........',
+                '...............',
+                '....######.....',
+                '..##########...',
+                '.###########..#',
+                '###.########.##',
+                '############.##',
+                '##############.',
+                '.############..',
+                '..###...####...',
+                '...............',
+                '##.##.##.##.##.',
+                '.##.##.##.##.##',
+            ],
+        },
+        {
+            id: 'mono-15-castle',
+            mode: 'mono',
+            size: 15,
+            category: 'object',
+            names: { 'zh-CN': '城堡', 'zh-TW': '城堡', en: 'Castle', ja: 'お城' },
+            palette: MONO,
+            rows: [
+                '#.#...#.#...#.#',
+                '###...###...###',
+                '###..#####..###',
+                '###..#####..###',
+                '###############',
+                '###############',
+                '##.#########.##',
+                '##.#########.##',
+                '###############',
+                '#####.....#####',
+                '####.......####',
+                '####.......####',
+                '####.......####',
+                '####.......####',
+                '###############',
+            ],
+        },
+        {
+            id: 'mono-15-fuji',
+            mode: 'mono',
+            size: 15,
+            category: 'nature',
+            names: { 'zh-CN': '富士山', 'zh-TW': '富士山', en: 'Mt. Fuji', ja: '富士山' },
+            palette: MONO,
+            rows: [
+                '..........###..',
+                '.........#####.',
+                '.........#####.',
+                '..........###..',
+                '......###......',
+                '.....##.##.....',
+                '....#..#..#....',
+                '...###.#.###...',
+                '..###########..',
+                '.#############.',
+                '###############',
+                '...............',
+                '.####.....####.',
+                '....#######....',
+                '##.....###...##',
+            ],
+        },
+        {
+            id: 'mono-15-lighthouse',
+            mode: 'mono',
+            size: 15,
+            category: 'object',
+            names: { 'zh-CN': '灯塔', 'zh-TW': '燈塔', en: 'Lighthouse', ja: '灯台' },
+            palette: MONO,
+            rows: [
+                '.......#.......',
+                '......###......',
+                '#....#####....#',
+                '..#..#...#..#..',
+                '.....#####.....',
+                '.....#####.....',
+                '....##...##....',
+                '....#######....',
+                '....#######....',
+                '...###...###...',
+                '...#########...',
+                '...#########...',
+                '..###########..',
+                '.#############.',
+                '###############',
+            ],
+        },
+        {
+            id: 'mono-15-fox',
+            mode: 'mono',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '小狐狸', 'zh-TW': '小狐狸', en: 'Fox', ja: 'キツネ' },
+            palette: MONO,
+            rows: [
+                '.##.........##.',
+                '.###.......###.',
+                '.####.....####.',
+                '.#############.',
+                '###############',
+                '###..#####..###',
+                '###.#.###.#.###',
+                '.#############.',
+                '..###.###.###..',
+                '...###...###...',
+                '....#######....',
+                '.....#####.....',
+                '......###......',
+                '.......#.......',
+                '...............',
+            ],
+        },
+        {
+            id: 'mono-15-piano',
+            mode: 'mono',
+            size: 15,
+            category: 'object',
+            names: { 'zh-CN': '钢琴键', 'zh-TW': '鋼琴鍵', en: 'Piano Keys', ja: 'ピアノ' },
+            palette: MONO,
+            rows: [
+                '###############',
+                '###############',
+                '#..##.##..##.##',
+                '#..##.##..##.##',
+                '#..##.##..##.##',
+                '#..##.##..##.##',
+                '#..##.##..##.##',
+                '#..##.##..##.##',
+                '#..##.##..##.##',
+                '#...#..#...#..#',
+                '#...#..#...#..#',
+                '#...#..#...#..#',
+                '#...#..#...#..#',
+                '#...#..#...#..#',
+                '###############',
+            ],
+        },
+        {
+            id: 'mono-15-tree',
+            mode: 'mono',
+            size: 15,
+            category: 'nature',
+            names: { 'zh-CN': '松树', 'zh-TW': '松樹', en: 'Pine Tree', ja: 'もみの木' },
+            palette: MONO,
+            rows: [
+                '.......#.......',
+                '......###......',
+                '.....#####.....',
+                '....#######....',
+                '.....#####.....',
+                '....#######....',
+                '...#########...',
+                '..###########..',
+                '....#######....',
+                '...#########...',
+                '..###########..',
+                '.#############.',
+                '......###......',
+                '......###......',
+                '....#######....',
+            ],
+        },
+        // =========================================================================
+        // MULTICOLOR 5x5 (8 puzzles)
+        // =========================================================================
+        {
+            id: 'color-5-strawberry',
+            mode: 'color',
+            size: 5,
+            category: 'food',
+            names: { 'zh-CN': '草莓', 'zh-TW': '草莓', en: 'Strawberry', ja: 'いちご' },
+            palette: [C.G, C.R, C.Y],
+            rows: [
+                '.GGG.',
+                'RRYRR',
+                'RYRRY',
+                '.RRR.',
+                '..R..',
+            ],
+        },
+        {
+            id: 'color-5-pokeball',
+            mode: 'color',
+            size: 5,
+            category: 'object',
+            names: { 'zh-CN': '精灵球', 'zh-TW': '精靈球', en: 'Capsule Ball', ja: 'モンスターボール' },
+            palette: [C.R, C.K, C.W],
+            rows: [
+                '.RRR.',
+                'RRRRR',
+                'KKWKK',
+                'WWWWW',
+                '.WWW.',
+            ],
+        },
+        {
+            id: 'color-5-duck',
+            mode: 'color',
+            size: 5,
+            category: 'animal',
+            names: { 'zh-CN': '小黄鸭', 'zh-TW': '小黃鴨', en: 'Rubber Duck', ja: 'アヒル' },
+            palette: [C.Y, C.O, C.K],
+            rows: [
+                '.YY..',
+                'YKYY.',
+                'OYYY.',
+                '.YYYY',
+                '..OO.',
+            ],
+        },
+        {
+            id: 'color-5-carrot',
+            mode: 'color',
+            size: 5,
+            category: 'food',
+            names: { 'zh-CN': '胡萝卜', 'zh-TW': '胡蘿蔔', en: 'Carrot', ja: 'にんじん' },
+            palette: [C.G, C.O],
+            rows: [
+                '...GG',
+                '..OOG',
+                '.OOO.',
+                'OOO..',
+                'OO...',
+            ],
+        },
+        {
+            id: 'color-5-cherry',
+            mode: 'color',
+            size: 5,
+            category: 'food',
+            names: { 'zh-CN': '樱桃', 'zh-TW': '櫻桃', en: 'Cherries', ja: 'さくらんぼ' },
+            palette: [C.G, C.R],
+            rows: [
+                '..GG.',
+                '.G..G',
+                '.G..G',
+                'RR.RR',
+                'RR.RR',
+            ],
+        },
+        {
+            id: 'color-5-cactus',
+            mode: 'color',
+            size: 5,
+            category: 'nature',
+            names: { 'zh-CN': '仙人掌', 'zh-TW': '仙人掌', en: 'Cactus', ja: 'サボテン' },
+            palette: [C.G, C.M, C.N],
+            rows: [
+                '..M..',
+                'G.G.G',
+                'GGGGG',
+                '..G..',
+                '.NNN.',
+            ],
+        },
+        {
+            id: 'color-5-rainbow-heart',
+            mode: 'color',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '彩虹心', 'zh-TW': '彩虹心', en: 'Rainbow Heart', ja: '虹ハート' },
+            palette: [C.R, C.Y, C.B, C.P],
+            rows: [
+                '.R.R.',
+                'RRRRR',
+                'YYYYY',
+                '.BBB.',
+                '..P..',
+            ],
+        },
+        {
+            id: 'color-5-gem',
+            mode: 'color',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '蓝宝石', 'zh-TW': '藍寶石', en: 'Sapphire', ja: 'サファイア' },
+            palette: [C.W, C.T, C.B],
+            rows: [
+                '.WTB.',
+                'WTTBB',
+                'TTBBB',
+                '.TBB.',
+                '..B..',
+            ],
+        },
+        // =========================================================================
+        // MULTICOLOR 10x10 (10 puzzles)
+        // =========================================================================
+        {
+            id: 'color-10-watermelon',
+            mode: 'color',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '西瓜', 'zh-TW': '西瓜', en: 'Watermelon', ja: 'スイカ' },
+            palette: [C.R, C.K, C.W, C.G],
+            rows: [
+                '..........',
+                '....RR....',
+                '...RRRR...',
+                '..RKRRKR..',
+                '.RRRRRRRR.',
+                'RRKRRRRKRR',
+                'RRRRKRRRRR',
+                'WWWWWWWWWW',
+                '.GGGGGGGG.',
+                '..GGGGGG..',
+            ],
+        },
+        {
+            id: 'color-10-burger',
+            mode: 'color',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '汉堡', 'zh-TW': '漢堡', en: 'Burger', ja: 'ハンバーガー' },
+            palette: [C.O, C.Y, C.G, C.R, C.N],
+            rows: [
+                '..OOOOOO..',
+                '.OOYOOYOO.',
+                'OOOOOOOOOO',
+                'GGGGGGGGGG',
+                'RRRRRRRRRR',
+                'YYYYYYYYYY',
+                'NNNNNNNNNN',
+                'OOOOOOOOOO',
+                '.OOOOOOOO.',
+                '..........',
+            ],
+        },
+        {
+            id: 'color-10-sunflower',
+            mode: 'color',
+            size: 10,
+            category: 'nature',
+            names: { 'zh-CN': '向日葵', 'zh-TW': '向日葵', en: 'Sunflower', ja: 'ひまわり' },
+            palette: [C.Y, C.N, C.G],
+            rows: [
+                '..YY..YY..',
+                '.YYYYYYYY.',
+                'YYNNNNNNYY',
+                'YNNNNNNNNY',
+                'YYNNNNNNYY',
+                '.YYYYYYYY.',
+                '..YYGGYY..',
+                '....GG.GG.',
+                '..GGGGGG..',
+                '....GG....',
+            ],
+        },
+        {
+            id: 'color-10-clownfish',
+            mode: 'color',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '小丑鱼', 'zh-TW': '小丑魚', en: 'Clownfish', ja: 'カクレクマノミ' },
+            palette: [C.O, C.W, C.K],
+            rows: [
+                '..........',
+                '...OOO....',
+                '..OOWOO..O',
+                '.OKOWOOWOO',
+                'OOOWOOOWOO',
+                'OOOWOOOWOO',
+                '.OOOWOOWOO',
+                '..OOWOO..O',
+                '...OOO....',
+                '..........',
+            ],
+        },
+        {
+            id: 'color-10-mushroom',
+            mode: 'color',
+            size: 10,
+            category: 'nature',
+            names: { 'zh-CN': '红蘑菇', 'zh-TW': '紅蘑菇', en: 'Red Mushroom', ja: '赤キノコ' },
+            palette: [C.R, C.W, C.C, C.K],
+            rows: [
+                '..RRRRRR..',
+                '.RRWWRWRR.',
+                'RRWWWRRRRR',
+                'RRRWRRRWWR',
+                'RRRRRRWWWR',
+                '.KKKKKKKK.',
+                '..CKCCKC..',
+                '..CCCCCC..',
+                '..CCCCCC..',
+                '...CCCC...',
+            ],
+        },
+        {
+            id: 'color-10-balloon',
+            mode: 'color',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '热气球', 'zh-TW': '熱氣球', en: 'Hot Air Balloon', ja: '熱気球' },
+            palette: [C.R, C.Y, C.B, C.N],
+            rows: [
+                '..RRRRRR..',
+                '.RYYBBYYR.',
+                'RYYBBBBYYR',
+                'RYYBBBBYYR',
+                'RYYBBBBYYR',
+                '.RYYBBYYR.',
+                '..RRYYRR..',
+                '...N..N...',
+                '...NNNN...',
+                '...NNNN...',
+            ],
+        },
+        {
+            id: 'color-10-sushi',
+            mode: 'color',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '三文鱼寿司', 'zh-TW': '鮭魚壽司', en: 'Salmon Sushi', ja: 'サーモン寿司' },
+            palette: [C.O, C.W, C.K, C.G],
+            rows: [
+                '..........',
+                '..OOOOOO..',
+                '.OOWOOWOO.',
+                'OOOWOOWOOO',
+                'OOWOOWOOWO',
+                '.WWKKKKWW.',
+                '.WWKKKKWW.',
+                '.WWKKKKWW.',
+                'GGGGGGGGGG',
+                '..........',
+            ],
+        },
+        {
+            id: 'color-10-apple',
+            mode: 'color',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '红苹果', 'zh-TW': '紅蘋果', en: 'Red Apple', ja: 'リンゴ' },
+            palette: [C.N, C.G, C.R, C.W],
+            rows: [
+                '....N.GG..',
+                '....NGGG..',
+                '..RRNRRR..',
+                '.RRWRRRRR.',
+                'RRWRRRRRRR',
+                'RRRRRRRRRR',
+                'RRRRRRRRRR',
+                '.RRRRRRRR.',
+                '..RRRRRR..',
+                '...R..R...',
+            ],
+        },
+        {
+            id: 'color-10-rainbow',
+            mode: 'color',
+            size: 10,
+            category: 'nature',
+            names: { 'zh-CN': '彩虹云', 'zh-TW': '彩虹雲', en: 'Rainbow Cloud', ja: '虹と雲' },
+            palette: [C.R, C.Y, C.G, C.B, C.W],
+            rows: [
+                '..RRRRRR..',
+                '.RYYYYYYR.',
+                'RYGGGGGGYR',
+                'RYGBBBGBYR',
+                'RYGB..BGYR',
+                'RYGB..BGYR',
+                'WWGB..BGWW',
+                'WWWW..WWWW',
+                'WWWW..WWWW',
+                '.WW....WW.',
+            ],
+        },
+        {
+            id: 'color-10-penguin',
+            mode: 'color',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '彩色企鹅', 'zh-TW': '彩色企鵝', en: 'Color Penguin', ja: 'ペンギン(彩)' },
+            palette: [C.K, C.W, C.O, C.B],
+            rows: [
+                '...KKKK...',
+                '..KKKKKK..',
+                '..KWKKWK..',
+                '..KKOOKK..',
+                '.KKBBBBKK.',
+                'KKKWWWWKKK',
+                'KKKWWWWKKK',
+                '.KKWWWWKK.',
+                '..KKKKKK..',
+                '..OO..OO..',
+            ],
+        },
+        // =========================================================================
+        // MULTICOLOR 15x15 (6 puzzles)
+        // =========================================================================
+        {
+            id: 'color-15-shiba',
+            mode: 'color',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '柴犬', 'zh-TW': '柴犬', en: 'Shiba Inu', ja: '柴犬' },
+            palette: [C.O, C.C, C.K, C.M],
+            rows: [
+                '..OO.......OO..',
+                '.OOCO.....OCOO.',
+                '.OOCOO...OOCOO.',
+                '.OOOOOOOOOOOOO.',
+                'OOOOOOOOOOOOOOO',
+                'OOOOCCOOOCCOOOO',
+                'OOOKCOOOOCKOOOO',
+                'OOOCCCCCCCCCOOO',
+                '.OOCCCCKCCCCOO.',
+                '..OCCC.K.CCCO..',
+                '..OCCCCMCCCCO..',
+                '...OCCCCCCCO...',
+                '....OOOOOOO....',
+                '...OCCCCCCCO...',
+                '...OCCCCCCCO...',
+            ],
+        },
+        {
+            id: 'color-15-xmas',
+            mode: 'color',
+            size: 15,
+            category: 'nature',
+            names: { 'zh-CN': '圣诞树', 'zh-TW': '聖誕樹', en: 'Christmas Tree', ja: 'クリスマスツリー' },
+            palette: [C.Y, C.G, C.R, C.B, C.N],
+            rows: [
+                '.......Y.......',
+                '......YYY......',
+                '.......Y.......',
+                '......GGG......',
+                '.....GRGGG.....',
+                '....GGGGGGG....',
+                '.....GGGBG.....',
+                '....GGGGGGG....',
+                '...GGRGGGGGG...',
+                '..GGGGGGGYGGG..',
+                '....GGGGGGG....',
+                '...GGGBGGGRG...',
+                '..GGGGGGGGGGG..',
+                '......NNN......',
+                '.....NNNNN.....',
+            ],
+        },
+        {
+            id: 'color-15-rocket',
+            mode: 'color',
+            size: 15,
+            category: 'object',
+            names: { 'zh-CN': '火箭升空', 'zh-TW': '火箭升空', en: 'Rocket Launch', ja: 'ロケット発射' },
+            palette: [C.R, C.W, C.B, C.O, C.Y],
+            rows: [
+                '.......R.......',
+                '......RRR......',
+                '.....RRRRR.....',
+                '....WWWWWWW....',
+                '....WWBBBWW....',
+                '....WBBBBBWW...',
+                '....WWBBBWW....',
+                '....WWWWWWW....',
+                '...RWWWWWWWR...',
+                '..RRWWWWWWWRR..',
+                '.RRRWWWWWWWRRR.',
+                '.RR..RRRRR..RR.',
+                '.....OOYOO.....',
+                '......OYY......',
+                '.......Y.......',
+            ],
+        },
+        {
+            id: 'color-15-fuji-sunrise',
+            mode: 'color',
+            size: 15,
+            category: 'nature',
+            names: { 'zh-CN': '日出富士', 'zh-TW': '日出富士', en: 'Fuji Sunrise', ja: '赤富士と朝日' },
+            palette: [C.R, C.O, C.W, C.B, C.T],
+            rows: [
+                '..........RRR..',
+                '.........RRRRR.',
+                '.........RROOR.',
+                '..........RRR..',
+                '......WWW......',
+                '.....WWWWW.....',
+                '....WWBWBWW....',
+                '...BBBBBBBBB...',
+                '..BBBBBBBBBBB..',
+                '.BBBBBBBBBBBBB.',
+                'BBBBBBBBBBBBBBB',
+                'TTTTTTTTTTTTTTT',
+                'TTWWTTTTTTWWTTT',
+                'TTTTTTWWTTTTTTT',
+                'TTWWTTTTTTWWTTT',
+            ],
+        },
+        {
+            id: 'color-15-koi',
+            mode: 'color',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '锦鲤', 'zh-TW': '錦鯉', en: 'Koi Fish', ja: '錦鯉' },
+            palette: [C.R, C.W, C.O, C.K, C.B],
+            rows: [
+                'BBBBBBBBBBBBBBB',
+                'BBBB..RRR..BBBB',
+                'BBB..RRRRR..BBB',
+                'BB..RRWKWWR..BB',
+                'BB..RWWWWWWR.BB',
+                'B..OOOWWWWOO..B',
+                'B..OOORRRROO..B',
+                'BB..WWWRRRWW.BB',
+                'BB...WWWWW...BB',
+                'BBB...RRR...BBB',
+                'BBBB..WWW..BBBB',
+                'BBB..WWRWW..BBB',
+                'BB..WW...WW..BB',
+                'BBBB.......BBBB',
+                'BBBBBBBBBBBBBBB',
+            ],
+        },
+        {
+            id: 'color-15-neon-butterfly',
+            mode: 'color',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '霓虹蝶', 'zh-TW': '霓虹蝶', en: 'Neon Butterfly', ja: 'ネオン蝶' },
+            palette: [C.M, C.T, C.P, C.Y, C.K],
+            rows: [
+                '...M.......M...',
+                '..MMM.....MMM..',
+                '.MMYMM...MMYMM.',
+                'MMYYYMM.MMYYYMM',
+                'MMYTTMMKMMTTYMM',
+                '.MMTTMPKPMTTMM.',
+                '..MMMPPKPPMMM..',
+                '....PPPKPPP....',
+                '..PPTTPKPTTPP..',
+                '.PPTTMPKPMTTPP.',
+                'PPTTMMM.MMMTTPP',
+                '.PPPPM...MPPPP.',
+                '..PPM.....MPP..',
+                '...............',
+                '...............',
+            ],
+        },
+    ];
+    function findPuzzle(id) {
+        return Nonogram.PUZZLES.find(p => p.id === id);
+    }
+    Nonogram.findPuzzle = findPuzzle;
+})(Nonogram || (Nonogram = {}));
 const locales = ['zh-CN', 'zh-TW', 'en', 'ja'];
 const languages = {
     'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English', ja: '日本語'
@@ -2184,6 +3682,148 @@ const mineText = {
         controls: 'クリックで開き、右クリックか旗ボタンで旗を付け外しします。周囲の旗の数が数字と一致したら、数字をクリックして残りの隣接マスを開けます。矢印キーで移動、Enter で操作、F で旗を切り替えます。',
         modes: '通常モードでは地雷の位置は固定です。上級では最初の一手の後、数字と地雷の総数から地雷の可能性が残るマスを開くと地雷になります。旗はメモです。まとめて開く場合も同じルールです。'
     }
+};
+const nonogramText = {
+    'zh-CN': {
+        title: '数织画板',
+        intro: '根据行列数字线索还原隐藏的像素画，支持经典单色与多色模式，内置 54 幅精美图案。',
+        mono: '单色',
+        color: '多色',
+        gallery: '图案库',
+        nextPuzzle: '下一幅',
+        allSizes: '全部尺寸',
+        solved: '已解开',
+        mystery: '未揭晓',
+        fill: '涂色',
+        cross: '标叉',
+        undo: '撤销',
+        hint: '提示',
+        reset: '重置',
+        progress: '填色进度',
+        palette: '当前画笔颜色',
+        winTitle: '图案完成！',
+        winDesc: '你成功还原了「{name}」！',
+        monoRule: '同色连续段之间至少留 1 个空格。点击或拖拽涂色，右键标叉。',
+        colorRule: '同色段之间至少留 1 格空白，不同颜色的段可以直接相邻。',
+        settings: '数织设置',
+        autoCross: '完成行列自动补叉',
+        autoCrossHelp: '当某一行或列的线索全部满足时，自动将其余空格标为叉号。',
+        dragLock: '拖拽锁定行或列',
+        dragLockHelp: '按住拖动时自动锁定到同一行或同一列，防止涂偏。',
+        helpRules: '每行左侧和每列顶部的数字，按顺序表示该行或该列中每段连续色块的长度。',
+        helpColor: '单色模式下，相邻两段之间至少有 1 个空格；多色模式下，相同颜色的两段之间至少有 1 个空格，不同颜色的色块可以直接紧挨在一起。',
+        helpControls: '左键点击或拖拽填色，再次点击同色格擦除；右键或切换到「标叉」标记空白格。支持键盘方向键移动、空格/回车涂色、X 标叉、数字键 1-5 切换颜色、Z 撤销。',
+        colorN: '颜色 {n}',
+        filled: '已填色',
+        crossed: '已标叉',
+        blank: '空白',
+        confirmReset: '清空当前画板并重新开始这幅图案吗？',
+    },
+    'zh-TW': {
+        title: '數織畫板',
+        intro: '根據行列數字線索還原隱藏的像素畫，支援經典單色與多色模式，內建 54 幅精美圖案。',
+        mono: '單色',
+        color: '多色',
+        gallery: '圖案庫',
+        nextPuzzle: '下一幅',
+        allSizes: '全部尺寸',
+        solved: '已解開',
+        mystery: '未揭曉',
+        fill: '塗色',
+        cross: '標叉',
+        undo: '復原',
+        hint: '提示',
+        reset: '重設',
+        progress: '填色進度',
+        palette: '目前畫筆顏色',
+        winTitle: '圖案完成！',
+        winDesc: '你成功還原了「{name}」！',
+        monoRule: '同色連續段之間至少留 1 個空格。點擊或拖曳塗色，右鍵標叉。',
+        colorRule: '同色段之間至少留 1 格空白，不同顏色的段可以直接相鄰。',
+        settings: '數織設定',
+        autoCross: '完成行列自動補叉',
+        autoCrossHelp: '當某一行或列的線索全部滿足時，自動將其餘空格標為叉號。',
+        dragLock: '拖曳鎖定行或列',
+        dragLockHelp: '按住拖動時自動鎖定到同一行或同一列，避免塗偏。',
+        helpRules: '每行左側和每列頂部的數字，按順序表示該行或該列中每段連續色塊的長度。',
+        helpColor: '單色模式下，相鄰兩段之間至少有 1 個空格；多色模式下，相同顏色的兩段之間至少有 1 個空格，不同顏色的色塊可以直接緊挨在一起。',
+        helpControls: '左鍵點擊或拖曳填色，再次點擊同色格擦除；右鍵或切換到「標叉」標記空白格。支援方向鍵移動、空白/Enter 塗色、X 標叉、數字鍵 1-5 切換顏色、Z 復原。',
+        colorN: '顏色 {n}',
+        filled: '已填色',
+        crossed: '已標叉',
+        blank: '空白',
+        confirmReset: '清空目前畫板並重新開始這幅圖案嗎？',
+    },
+    en: {
+        title: 'Nonogram',
+        intro: 'Reveal hidden pixel art from row and column number clues. Play 54 built-in monochrome and multicolor puzzles.',
+        mono: 'Mono',
+        color: 'Color',
+        gallery: 'Puzzles',
+        nextPuzzle: 'Next',
+        allSizes: 'All sizes',
+        solved: 'Solved',
+        mystery: 'Unsolved',
+        fill: 'Fill',
+        cross: 'Cross',
+        undo: 'Undo',
+        hint: 'Hint',
+        reset: 'Reset',
+        progress: 'Progress',
+        palette: 'Brush color',
+        winTitle: 'Picture complete!',
+        winDesc: 'You revealed "{name}"!',
+        monoRule: 'Leave at least 1 empty cell between runs. Click or drag to fill, right-click to cross.',
+        colorRule: 'Same-color runs need at least 1 gap; different colors can touch directly.',
+        settings: 'Nonogram settings',
+        autoCross: 'Auto-cross finished lines',
+        autoCrossHelp: 'Automatically mark remaining blank cells with crosses once a row or column matches its clues.',
+        dragLock: 'Lock drag to row or column',
+        dragLockHelp: 'Keep drag strokes aligned to a single row or column to prevent accidental slips.',
+        helpRules: 'Numbers along each row and column list the lengths of consecutive filled blocks in order.',
+        helpColor: 'In Monochrome mode, consecutive groups have at least one blank cell between them. In Color mode, same-color groups need at least one gap, while different colors may touch directly.',
+        helpControls: 'Left-click or drag to fill (click again to erase). Right-click or switch to Cross to mark empty cells. Use arrow keys to move, Space/Enter to fill, X to cross, 1–5 to pick colors, and Z to undo.',
+        colorN: 'Color {n}',
+        filled: 'Filled',
+        crossed: 'Crossed',
+        blank: 'Blank',
+        confirmReset: 'Clear the board and restart this puzzle?',
+    },
+    ja: {
+        title: 'お絵かきロジック',
+        intro: '縦と横の数字を手がかりにドット絵を完成させよう。モノクロ・カラーの全 54 問を収録。',
+        mono: 'モノクロ',
+        color: 'カラー',
+        gallery: 'パズル一覧',
+        nextPuzzle: '次の問題',
+        allSizes: 'すべて',
+        solved: 'クリア済み',
+        mystery: '未クリア',
+        fill: '塗る',
+        cross: '×印',
+        undo: '戻す',
+        hint: 'ヒント',
+        reset: 'リセット',
+        progress: '進行度',
+        palette: 'ペンの色',
+        winTitle: '完成！',
+        winDesc: '「{name}」が完成しました！',
+        monoRule: '同じ色の連続するマスの間には 1 マス以上の空白が必要です。ドラッグで連続塗り、右クリックで×。',
+        colorRule: '同じ色同士は 1 マス以上空けますが、異なる色同士は隣り合って塗れます。',
+        settings: 'お絵かきロジック設定',
+        autoCross: '完成した行・列に自動で×を付ける',
+        autoCrossHelp: '数字の条件を満たした行や列の空きマスに自動で×印を付けます。',
+        dragLock: 'ドラッグを縦・横に固定',
+        dragLockHelp: 'ドラッグ操作を同じ行または同じ列にロックしてズレを防ぎます。',
+        helpRules: '行の左と列の上にある数字は、その列に並ぶ塗りつぶしマスの連続数を順番に表しています。',
+        helpColor: 'モノクロでは数字と数字の間に 1 マス以上の空白が必要です。カラーでは同じ色同士は 1 マス以上空け、違う色同士は隙間なく並べられます。',
+        helpControls: '左クリック・ドラッグで塗りつぶし（同色クリックで消去）、右クリックまたは「×印」で空白マーク。矢印キーで移動、Space/Enter で塗る、X で×、1〜5 で色変更、Z で元に戻す。',
+        colorN: '色 {n}',
+        filled: '塗り済み',
+        crossed: '×印',
+        blank: '空白',
+        confirmReset: '盤面をクリアして最初からやり直しますか？',
+    },
 };
 const themeModes = ['auto', 'light', 'dark', 'custom'];
 const paletteIds = ['sage', 'teal', 'ocean', 'indigo', 'rose', 'amber', 'slate'];
@@ -3427,6 +5067,755 @@ function minesGame() {
         settings: renderSettings
     };
 }
+function nonogramGame() {
+    const key = 'nonogram.v1';
+    const prefsKey = 'nonogram.prefs.v1';
+    const solvedKey = 'nonogram.solved.v1';
+    const root = get('#nonogram');
+    const board = get('#nonoBoard');
+    const viewport = get('#nonoWindow');
+    const colCluesEl = get('#nonoColClues');
+    const rowCluesEl = get('#nonoRowClues');
+    const gridEl = get('#nonoGrid');
+    const timer = get('#nonogram time');
+    const progress = get('#nonogram progress');
+    const paletteWrap = get('#nonoPaletteWrap');
+    const paletteEl = get('#nonoPalette');
+    const locale = () => document.documentElement.lang;
+    const text = () => nonogramText[locale()];
+    const savedPrefs = read(prefsKey);
+    let autoCross = !isObject(savedPrefs) || savedPrefs.autoCross !== false;
+    let dragLock = !isObject(savedPrefs) || savedPrefs.dragLock !== false;
+    const savePrefs = () => save(prefsKey, { autoCross, dragLock });
+    const savedSolved = read(solvedKey);
+    const solvedIds = new Set(Array.isArray(savedSolved) ? savedSolved.filter((x) => typeof x === 'string') : []);
+    const saveSolved = () => save(solvedKey, [...solvedIds]);
+    const saved = read(key);
+    const restored = isObject(saved) ? Nonogram.Game.restore(saved.game, Nonogram.findPuzzle) : null;
+    let game = restored ?? new Nonogram.Game(Nonogram.PUZZLES[0]);
+    let elapsed = restored && isObject(saved) && typeof saved.elapsed === 'number' && Number.isFinite(saved.elapsed)
+        ? Math.max(0, saved.elapsed) : 0;
+    let last = performance.now();
+    let tool = 'fill';
+    let activeColor = 1;
+    let zoom = 1;
+    let focus = 0;
+    let hoverRow = -1;
+    let hoverCol = -1;
+    // DOM caches rebuilt when puzzle changes
+    let renderedPuzzleId = '';
+    const cellEls = [];
+    const rowClueEls = [];
+    const colClueEls = [];
+    // Drag painting state
+    let dragging = false;
+    let dragPointerId = -1;
+    let dragValue = 0;
+    let dragStartR = -1;
+    let dragStartC = -1;
+    let dragAxis = 'none';
+    let dragEdits = new Map();
+    let dragOriginCells = [];
+    const resumable = () => !game.won && game.hasProgress();
+    function contrastInk(hex) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.slice(0, 2), 16) || 0;
+        const g = parseInt(clean.slice(2, 4), 16) || 0;
+        const b = parseInt(clean.slice(4, 6), 16) || 0;
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        return lum > 0.62 ? '#16201d' : '#ffffff';
+    }
+    function persist() {
+        save(key, { game: game.toJSON(), elapsed });
+    }
+    function showTime() {
+        const seconds = Math.floor(elapsed / 1000);
+        timer.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+    }
+    function tick() {
+        const now = performance.now();
+        if (game.hasProgress() && !game.won && !root.hidden && !document.hidden && !dialog.open) {
+            elapsed += now - last;
+            showTime();
+        }
+        last = now;
+    }
+    window.setInterval(tick, 500);
+    document.addEventListener('visibilitychange', () => {
+        last = performance.now();
+        if (!root.hidden)
+            persist();
+    });
+    window.addEventListener('pagehide', () => { if (!root.hidden)
+        persist(); });
+    function selectPuzzle(puzzle) {
+        closeModal();
+        game = new Nonogram.Game(puzzle);
+        elapsed = 0;
+        activeColor = 1;
+        tool = 'fill';
+        focus = 0;
+        hoverRow = hoverCol = -1;
+        zoom = 1;
+        board.classList.remove('zoomed');
+        board.style.removeProperty('--zoom');
+        viewport.scrollTo(0, 0);
+        persist();
+        render();
+    }
+    function nextPuzzleInMode(mode) {
+        const list = Nonogram.PUZZLES.filter(p => p.mode === mode);
+        const curIdx = list.findIndex(p => p.id === game.puzzle.id);
+        // Prefer next unsolved puzzle in this mode
+        for (let offset = 1; offset <= list.length; offset++) {
+            const candidate = list[(curIdx + offset) % list.length];
+            if (!solvedIds.has(candidate.id))
+                return candidate;
+        }
+        return list[(curIdx + 1) % list.length];
+    }
+    function switchMode(mode) {
+        if (game.puzzle.mode === mode)
+            return;
+        selectPuzzle(nextPuzzleInMode(mode));
+    }
+    function setHighlight(r, c) {
+        if (hoverRow === r && hoverCol === c)
+            return;
+        hoverRow = r;
+        hoverCol = c;
+        updateHighlights();
+    }
+    function updateHighlights() {
+        const w = game.width;
+        const h = game.height;
+        for (let r = 0; r < h; r++)
+            rowClueEls[r]?.classList.toggle('active', r === hoverRow && !game.won);
+        for (let c = 0; c < w; c++)
+            colClueEls[c]?.classList.toggle('active', c === hoverCol && !game.won);
+        for (let i = 0; i < cellEls.length; i++) {
+            const r = Math.floor(i / w);
+            const c = i % w;
+            cellEls[i].classList.toggle('active', !game.won && (r === hoverRow || c === hoverCol));
+        }
+    }
+    function commitDrag() {
+        if (!dragging)
+            return;
+        dragging = false;
+        dragPointerId = -1;
+        if (dragEdits.size === 0)
+            return;
+        // Restore pre-drag cells so applyBatch records one clean undo step + autoCross
+        for (let i = 0; i < dragOriginCells.length; i++)
+            game.cells[i] = dragOriginCells[i];
+        const batch = [...dragEdits.entries()].map(([index, value]) => ({ index, value }));
+        dragEdits.clear();
+        const wasWon = game.won;
+        const changes = game.applyBatch(batch, autoCross);
+        if (changes.length > 0) {
+            if (game.won && !wasWon)
+                onWin();
+            else
+                tone(dragValue === Nonogram.CROSS ? 340 : dragValue === Nonogram.EMPTY ? 280 : 520);
+            persist();
+        }
+        render();
+    }
+    function onWin() {
+        solvedIds.add(game.puzzle.id);
+        saveSolved();
+        tone(523.25, 0);
+        tone(659.25, 0.1);
+        tone(783.99, 0.2);
+        tone(1046.5, 0.32);
+    }
+    function paintCellDuringDrag(r, c) {
+        if (dragLock && dragAxis === 'none' && (r !== dragStartR || c !== dragStartC)) {
+            dragAxis = Math.abs(r - dragStartR) >= Math.abs(c - dragStartC) ? 'col' : 'row';
+        }
+        const targetR = dragAxis === 'row' ? dragStartR : r;
+        const targetC = dragAxis === 'col' ? dragStartC : c;
+        const idx = game.index(targetR, targetC);
+        if (dragEdits.get(idx) === dragValue)
+            return;
+        dragEdits.set(idx, dragValue);
+        game.cells[idx] = dragValue;
+        paintSingleCell(idx);
+        setHighlight(targetR, targetC);
+    }
+    function startDrag(r, c, isCrossAction, pointerId) {
+        if (game.won || dialog.open)
+            return;
+        tick();
+        const idx = game.index(r, c);
+        focus = idx;
+        const cur = game.cells[idx];
+        if (isCrossAction) {
+            dragValue = cur === Nonogram.CROSS ? Nonogram.EMPTY : Nonogram.CROSS;
+        }
+        else {
+            const targetColor = game.puzzle.mode === 'mono' ? 1 : activeColor;
+            dragValue = cur === targetColor ? Nonogram.EMPTY : targetColor;
+        }
+        dragging = true;
+        dragPointerId = pointerId;
+        dragStartR = r;
+        dragStartC = c;
+        dragAxis = 'none';
+        dragOriginCells = [...game.cells];
+        dragEdits.clear();
+        paintCellDuringDrag(r, c);
+    }
+    function paintSingleCell(idx) {
+        const el = cellEls[idx];
+        if (!el)
+            return;
+        const val = game.cells[idx];
+        el.classList.toggle('filled', val > 0);
+        el.classList.toggle('mono-filled', val > 0 && game.puzzle.mode === 'mono');
+        el.classList.toggle('crossed', val === Nonogram.CROSS);
+        if (val > 0 && game.puzzle.mode === 'color') {
+            const hex = game.puzzle.palette[val - 1]?.hex ?? '#2c3e50';
+            el.style.setProperty('--cell-color', hex);
+        }
+        else {
+            el.style.removeProperty('--cell-color');
+        }
+    }
+    function buildBoardDom() {
+        renderedPuzzleId = game.puzzle.id;
+        const size = game.width;
+        board.style.setProperty('--nono-size', String(size));
+        const maxRowClues = Math.max(1, ...game.rowClues.map(c => c.length));
+        const maxColClues = Math.max(1, ...game.colClues.map(c => c.length));
+        const rowW = size === 5 ? 26 : Math.min(36, Math.max(22, maxRowClues * (size === 15 ? 5.2 : 6.4) + 6));
+        const colH = size === 5 ? 26 : Math.min(36, Math.max(22, maxColClues * (size === 15 ? 5.2 : 6.4) + 6));
+        board.style.setProperty('--nono-row-w', rowW + '%');
+        board.style.setProperty('--nono-col-h', colH + '%');
+        // Column clues
+        colClueEls.length = 0;
+        colCluesEl.replaceChildren();
+        for (let c = 0; c < game.width; c++) {
+            const col = document.createElement('div');
+            col.className = 'nono-clue-col' + ((c + 1) % 5 === 0 && c + 1 < game.width ? ' major' : '');
+            const clues = game.colClues[c];
+            if (clues.length === 0) {
+                const span = document.createElement('span');
+                span.className = 'nono-num zero';
+                span.textContent = '0';
+                col.append(span);
+            }
+            else {
+                for (const clue of clues) {
+                    const span = document.createElement('span');
+                    span.className = 'nono-num' + (game.puzzle.mode === 'color' ? ' colored' : '');
+                    span.textContent = String(clue.count);
+                    if (game.puzzle.mode === 'color') {
+                        const hex = game.puzzle.palette[clue.color - 1].hex;
+                        span.style.background = hex;
+                        span.style.color = contrastInk(hex);
+                    }
+                    col.append(span);
+                }
+            }
+            colClueEls.push(col);
+            colCluesEl.append(col);
+        }
+        // Row clues
+        rowClueEls.length = 0;
+        rowCluesEl.replaceChildren();
+        for (let r = 0; r < game.height; r++) {
+            const row = document.createElement('div');
+            row.className = 'nono-clue-row' + ((r + 1) % 5 === 0 && r + 1 < game.height ? ' major' : '');
+            const clues = game.rowClues[r];
+            if (clues.length === 0) {
+                const span = document.createElement('span');
+                span.className = 'nono-num zero';
+                span.textContent = '0';
+                row.append(span);
+            }
+            else {
+                for (const clue of clues) {
+                    const span = document.createElement('span');
+                    span.className = 'nono-num' + (game.puzzle.mode === 'color' ? ' colored' : '');
+                    span.textContent = String(clue.count);
+                    if (game.puzzle.mode === 'color') {
+                        const hex = game.puzzle.palette[clue.color - 1].hex;
+                        span.style.background = hex;
+                        span.style.color = contrastInk(hex);
+                    }
+                    row.append(span);
+                }
+            }
+            rowClueEls.push(row);
+            rowCluesEl.append(row);
+        }
+        // Cells
+        cellEls.length = 0;
+        gridEl.replaceChildren();
+        for (let r = 0; r < game.height; r++) {
+            for (let c = 0; c < game.width; c++) {
+                const idx = game.index(r, c);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'nono-cell'
+                    + ((c + 1) % 5 === 0 && c + 1 < game.width ? ' major-c' : '')
+                    + ((r + 1) % 5 === 0 && r + 1 < game.height ? ' major-r' : '')
+                    + (c + 1 === game.width ? ' last-c' : '')
+                    + (r + 1 === game.height ? ' last-r' : '');
+                btn.dataset.r = String(r);
+                btn.dataset.c = String(c);
+                btn.oncontextmenu = e => e.preventDefault();
+                btn.onpointerdown = e => {
+                    if (e.button === 2) {
+                        e.preventDefault();
+                        startDrag(r, c, true, e.pointerId);
+                    }
+                    else if (e.button === 0) {
+                        e.preventDefault();
+                        startDrag(r, c, tool === 'cross', e.pointerId);
+                    }
+                };
+                btn.onpointerenter = () => setHighlight(r, c);
+                btn.onfocus = () => { focus = idx; setHighlight(r, c); };
+                btn.onkeydown = e => handleCellKeydown(e, r, c);
+                cellEls.push(btn);
+                gridEl.append(btn);
+            }
+        }
+    }
+    function handleCellKeydown(e, r, c) {
+        if (e.altKey || e.metaKey || e.ctrlKey)
+            return;
+        const key = e.key.toLowerCase();
+        const w = game.width;
+        const h = game.height;
+        let nr = r, nc = c;
+        if (key === 'arrowleft')
+            nc = (c - 1 + w) % w;
+        else if (key === 'arrowright')
+            nc = (c + 1) % w;
+        else if (key === 'arrowup')
+            nr = (r - 1 + h) % h;
+        else if (key === 'arrowdown')
+            nr = (r + 1) % h;
+        else if (key === ' ' || key === 'enter') {
+            e.preventDefault();
+            if (game.won)
+                return;
+            const idx = game.index(r, c);
+            const target = tool === 'cross' ? Nonogram.CROSS : (game.puzzle.mode === 'mono' ? 1 : activeColor);
+            const next = game.cells[idx] === target ? Nonogram.EMPTY : target;
+            const wasWon = game.won;
+            if (game.setCell(idx, next, autoCross).length > 0) {
+                if (game.won && !wasWon)
+                    onWin();
+                else
+                    tone(next === Nonogram.CROSS ? 340 : 520);
+                persist();
+                render();
+            }
+            return;
+        }
+        else if (key === 'x') {
+            e.preventDefault();
+            if (game.won)
+                return;
+            const idx = game.index(r, c);
+            const next = game.cells[idx] === Nonogram.CROSS ? Nonogram.EMPTY : Nonogram.CROSS;
+            if (game.setCell(idx, next, autoCross).length > 0) {
+                tone(340);
+                persist();
+                render();
+            }
+            return;
+        }
+        else if (key === 'z') {
+            e.preventDefault();
+            doUndo();
+            return;
+        }
+        else if (key >= '1' && key <= '9') {
+            const colorIdx = Number(key);
+            if (game.puzzle.mode === 'color' && colorIdx <= game.puzzle.palette.length) {
+                e.preventDefault();
+                activeColor = colorIdx;
+                tool = 'fill';
+                render();
+            }
+            return;
+        }
+        else {
+            return;
+        }
+        e.preventDefault();
+        const nextIdx = game.index(nr, nc);
+        cellEls[focus].tabIndex = -1;
+        focus = nextIdx;
+        cellEls[nextIdx].tabIndex = 0;
+        cellEls[nextIdx].focus();
+    }
+    window.addEventListener('pointermove', e => {
+        if (!dragging || e.pointerId !== dragPointerId)
+            return;
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        if (el instanceof HTMLElement && el.classList.contains('nono-cell')) {
+            const r = Number(el.dataset.r);
+            const c = Number(el.dataset.c);
+            if (Number.isInteger(r) && Number.isInteger(c))
+                paintCellDuringDrag(r, c);
+        }
+    });
+    window.addEventListener('pointerup', e => {
+        if (dragging && e.pointerId === dragPointerId)
+            commitDrag();
+    });
+    window.addEventListener('pointercancel', e => {
+        if (dragging && e.pointerId === dragPointerId)
+            commitDrag();
+    });
+    gridEl.addEventListener('pointerleave', () => {
+        if (!dragging)
+            setHighlight(-1, -1);
+    });
+    function doUndo() {
+        if (game.undo()) {
+            tone(300);
+            persist();
+            render();
+        }
+    }
+    function doHint() {
+        if (game.won)
+            return;
+        tick();
+        const wasWon = game.won;
+        const res = game.hint(autoCross);
+        if (!res)
+            return;
+        if (game.won && !wasWon)
+            onWin();
+        else
+            tone(680);
+        persist();
+        render();
+        const el = cellEls[res.index];
+        if (el) {
+            el.classList.remove('hint-flash');
+            void el.offsetWidth;
+            el.classList.add('hint-flash');
+        }
+    }
+    function doReset() {
+        if (!game.hasProgress())
+            return;
+        modal(text().reset);
+        paragraph(text().confirmReset);
+        action(text().reset, () => {
+            closeModal();
+            game.reset();
+            elapsed = 0;
+            persist();
+            render();
+        });
+        action(t.cancel, closeModal, false);
+    }
+    function renderPalette() {
+        const isColor = game.puzzle.mode === 'color';
+        paletteWrap.hidden = !isColor;
+        if (!isColor)
+            return;
+        get('#nonoPaletteLabel').textContent = text().palette;
+        paletteEl.replaceChildren();
+        game.puzzle.palette.forEach((c, idx) => {
+            const colorNum = idx + 1;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'nono-swatch';
+            btn.style.background = c.hex;
+            btn.style.color = contrastInk(c.hex);
+            btn.textContent = String(colorNum);
+            btn.setAttribute('aria-pressed', String(tool === 'fill' && activeColor === colorNum));
+            btn.setAttribute('aria-label', text().colorN.replace('{n}', String(colorNum)));
+            btn.onclick = () => {
+                activeColor = colorNum;
+                tool = 'fill';
+                render();
+            };
+            paletteEl.append(btn);
+        });
+    }
+    function buildMiniArt(puzzle) {
+        const box = document.createElement('div');
+        box.className = 'nono-thumb';
+        if (!solvedIds.has(puzzle.id)) {
+            const q = document.createElement('span');
+            q.className = 'nono-thumb-q';
+            q.textContent = '?';
+            box.append(q);
+            return box;
+        }
+        const grid = document.createElement('div');
+        grid.className = 'nono-thumb-grid';
+        grid.style.setProperty('--n', String(puzzle.size));
+        const decoded = Nonogram.decodeGrid(puzzle);
+        for (const v of decoded) {
+            const px = document.createElement('span');
+            if (v > 0) {
+                px.style.background = puzzle.mode === 'mono' ? 'var(--deep)' : puzzle.palette[v - 1].hex;
+            }
+            grid.append(px);
+        }
+        box.append(grid);
+        return box;
+    }
+    function openGallery() {
+        const m = text();
+        modal(m.gallery);
+        let filterMode = game.puzzle.mode;
+        let filterSize = 0;
+        const wrap = document.createElement('div');
+        wrap.className = 'nono-gallery';
+        content.append(wrap);
+        function drawGallery() {
+            wrap.replaceChildren();
+            const top = document.createElement('div');
+            top.className = 'nono-gallery-top';
+            const modeFilters = document.createElement('div');
+            modeFilters.className = 'nono-filters';
+            for (const mode of ['mono', 'color']) {
+                const b = document.createElement('button');
+                b.textContent = m[mode] + ' (' + Nonogram.PUZZLES.filter(p => p.mode === mode).length + ')';
+                b.setAttribute('aria-pressed', String(filterMode === mode));
+                b.onclick = () => { filterMode = mode; drawGallery(); };
+                modeFilters.append(b);
+            }
+            const stats = document.createElement('span');
+            stats.className = 'nono-gallery-stats';
+            stats.textContent = `${m.solved} ${solvedIds.size} / ${Nonogram.PUZZLES.length}`;
+            top.append(modeFilters, stats);
+            const sizeFilters = document.createElement('div');
+            sizeFilters.className = 'nono-filters';
+            const sizes = [0, 5, 10, 15];
+            for (const sz of sizes) {
+                const b = document.createElement('button');
+                b.textContent = sz === 0 ? m.allSizes : `${sz}×${sz}`;
+                b.setAttribute('aria-pressed', String(filterSize === sz));
+                b.onclick = () => { filterSize = sz; drawGallery(); };
+                sizeFilters.append(b);
+            }
+            const grid = document.createElement('div');
+            grid.className = 'nono-gallery-grid';
+            const list = Nonogram.PUZZLES.filter(p => p.mode === filterMode && (filterSize === 0 || p.size === filterSize));
+            const loc = locale();
+            for (const p of list) {
+                const solved = solvedIds.has(p.id);
+                const card = document.createElement('button');
+                card.className = 'nono-card' + (p.id === game.puzzle.id ? ' current' : '') + (solved ? ' solved' : '');
+                card.append(buildMiniArt(p));
+                const name = document.createElement('span');
+                name.className = 'nono-card-name';
+                name.textContent = solved ? p.names[loc] : `${m.mystery} #${Nonogram.PUZZLES.indexOf(p) + 1}`;
+                const meta = document.createElement('span');
+                meta.className = 'nono-card-meta';
+                meta.textContent = `${p.size}×${p.size}`;
+                if (p.mode === 'color') {
+                    const dots = document.createElement('span');
+                    dots.className = 'nono-dots';
+                    for (const col of p.palette) {
+                        const dot = document.createElement('i');
+                        dot.style.background = col.hex;
+                        dots.append(dot);
+                    }
+                    meta.append(dots);
+                }
+                card.append(name, meta);
+                if (solved) {
+                    const badge = document.createElement('span');
+                    badge.className = 'nono-solved-badge';
+                    badge.innerHTML = '<svg><use href="#check"/></svg>';
+                    card.append(badge);
+                }
+                card.onclick = () => selectPuzzle(p);
+                grid.append(card);
+            }
+            wrap.append(top, sizeFilters, grid);
+        }
+        drawGallery();
+    }
+    function renderSettings(container) {
+        const m = text();
+        const box = document.createElement('div');
+        box.className = 'mine-pref';
+        const makeToggle = (labelText, helpText, checked, onChange) => {
+            const row = document.createElement('label');
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.checked = checked;
+            input.onchange = () => { onChange(input.checked); savePrefs(); };
+            row.append(labelText, input);
+            const help = document.createElement('small');
+            help.textContent = helpText;
+            box.append(row, help);
+        };
+        makeToggle(m.autoCross, m.autoCrossHelp, autoCross, v => { autoCross = v; });
+        makeToggle(m.dragLock, m.dragLockHelp, dragLock, v => { dragLock = v; });
+        container.append(box);
+    }
+    function renderZoom() {
+        const canZoom = game.width >= 15;
+        button('nonoZoom').hidden = !canZoom;
+        button('nonoZoom').setAttribute('aria-pressed', String(zoom > 1));
+        label('nonoZoom', zoom > 1 ? mineText[locale()].fit : mineText[locale()].zoom);
+    }
+    button('nonoMono').onclick = () => switchMode('mono');
+    button('nonoColor').onclick = () => switchMode('color');
+    button('nonoPicker').onclick = openGallery;
+    button('nonoGalleryBtn').onclick = openGallery;
+    button('nonoNext').onclick = () => selectPuzzle(nextPuzzleInMode(game.puzzle.mode));
+    button('nonoFill').onclick = () => { tool = 'fill'; render(); };
+    button('nonoCross').onclick = () => { tool = 'cross'; render(); };
+    button('nonoUndo').onclick = doUndo;
+    button('nonoHint').onclick = doHint;
+    button('nonoReset').onclick = doReset;
+    button('nonoOptions').onclick = () => {
+        modal(text().settings);
+        renderSettings(content);
+    };
+    button('nonoZoom').onclick = () => {
+        zoom = zoom > 1 ? 1 : 1.45;
+        board.classList.toggle('zoomed', zoom > 1);
+        if (zoom > 1)
+            board.style.setProperty('--zoom', String(zoom));
+        else
+            board.style.removeProperty('--zoom');
+        renderZoom();
+    };
+    button('nonoPause').onclick = () => {
+        tick();
+        modal(t.paused, true);
+        paragraph(t.time + '  ' + timer.textContent);
+        action(t.resume, closeModal);
+    };
+    function render() {
+        const m = text();
+        const loc = locale();
+        if (renderedPuzzleId !== game.puzzle.id)
+            buildBoardDom();
+        const p = game.puzzle;
+        const isColor = p.mode === 'color';
+        const puzzleIndex = Nonogram.PUZZLES.indexOf(p) + 1;
+        const isSolved = game.won || solvedIds.has(p.id);
+        board.classList.toggle('won', game.won);
+        get('#nonoCornerSize').textContent = `${p.size}×${p.size}`;
+        get('#nonoCornerMode').textContent = isColor ? m.color : m.mono;
+        button('nonoMono').textContent = m.mono;
+        button('nonoColor').textContent = m.color;
+        button('nonoMono').setAttribute('aria-pressed', String(!isColor));
+        button('nonoColor').setAttribute('aria-pressed', String(isColor));
+        get('#nonoPicker span').textContent = `${m.gallery} · ${solvedIds.size}/${Nonogram.PUZZLES.length}`;
+        get('#nonoPuzzleTitle').textContent = isSolved ? p.names[loc] : `${m.mystery} #${puzzleIndex}`;
+        label('nonoBoard', m.title);
+        label('nonoPause', t.pause);
+        label('nonoOptions', m.settings);
+        button('nonoPause').disabled = !game.hasProgress() || game.won;
+        renderZoom();
+        showTime();
+        get('.nono-message h2').textContent = game.won ? m.winTitle : (isColor ? m.color : m.mono) + ` · ${p.size}×${p.size}`;
+        get('.nono-message p').textContent = game.won
+            ? m.winDesc.replace('{name}', p.names[loc])
+            : (isColor ? m.colorRule : m.monoRule);
+        const filled = game.filledCount();
+        progress.max = Math.max(1, game.totalColored);
+        progress.value = Math.min(game.totalColored, filled);
+        get('.nono-progress span').textContent = m.progress;
+        get('.nono-progress b').textContent = `${filled} / ${game.totalColored}`;
+        get('#nonoFill span').textContent = m.fill;
+        get('#nonoCross span').textContent = m.cross;
+        button('nonoFill').setAttribute('aria-pressed', String(tool === 'fill'));
+        button('nonoCross').setAttribute('aria-pressed', String(tool === 'cross'));
+        button('nonoFill').disabled = button('nonoCross').disabled = game.won;
+        get('#nonoUndo span').textContent = m.undo;
+        get('#nonoHint span').textContent = m.hint;
+        get('#nonoReset span').textContent = m.reset;
+        button('nonoUndo').disabled = game.history.length === 0;
+        button('nonoHint').disabled = game.won;
+        button('nonoReset').disabled = !game.hasProgress();
+        get('#nonoGalleryBtn span').textContent = m.gallery;
+        get('#nonoNext span').textContent = m.nextPuzzle;
+        renderPalette();
+        // Sync row clue states
+        for (let r = 0; r < game.height; r++) {
+            const status = game.rowStatus(r);
+            const rowEl = rowClueEls[r];
+            rowEl.classList.toggle('done', status.complete);
+            const spans = rowEl.querySelectorAll('.nono-num');
+            if (game.rowClues[r].length > 0) {
+                status.flags.forEach((ok, idx) => spans[idx]?.classList.toggle('matched', ok));
+            }
+        }
+        // Sync col clue states
+        for (let c = 0; c < game.width; c++) {
+            const status = game.colStatus(c);
+            const colEl = colClueEls[c];
+            colEl.classList.toggle('done', status.complete);
+            const spans = colEl.querySelectorAll('.nono-num');
+            if (game.colClues[c].length > 0) {
+                status.flags.forEach((ok, idx) => spans[idx]?.classList.toggle('matched', ok));
+            }
+        }
+        // Sync cells
+        for (let i = 0; i < cellEls.length; i++) {
+            paintSingleCell(i);
+            const el = cellEls[i];
+            el.tabIndex = i === focus ? 0 : -1;
+            const r = Math.floor(i / game.width) + 1;
+            const c = (i % game.width) + 1;
+            const at = t.at.replace('{r}', String(r)).replace('{c}', String(c));
+            const v = game.cells[i];
+            const st = v === Nonogram.CROSS ? m.crossed : v > 0 ? m.filled : m.blank;
+            el.setAttribute('aria-label', `${at} · ${st}`);
+        }
+        updateHighlights();
+    }
+    function preview() {
+        const sample = document.createElement('div');
+        sample.className = 'preview nono-preview';
+        sample.setAttribute('aria-hidden', 'true');
+        const art = [
+            '.R.R.',
+            'RRRRR',
+            'YYYYY',
+            '.BBB.',
+            '..P..',
+        ].join('');
+        const colors = { R: '#e5484d', Y: '#f5c418', B: '#2b7de9', P: '#8e4ec6' };
+        for (const ch of art) {
+            const cell = document.createElement('span');
+            if (colors[ch])
+                cell.style.background = colors[ch];
+            sample.append(cell);
+        }
+        return sample;
+    }
+    return {
+        id: 'nonogram',
+        title: () => text().title,
+        category: () => t.category,
+        description: () => text().intro,
+        preview,
+        resumable,
+        render: () => { last = performance.now(); render(); },
+        leave: () => { tick(); persist(); },
+        help: () => {
+            modal(t.help);
+            const m = text();
+            [m.helpRules, m.helpColor, m.helpControls].forEach(paragraph);
+        },
+        settings: renderSettings,
+    };
+}
 function sudokuStandings() {
     const storageKey = 'sudoku.records.v1';
     let records = SudokuRecords.restore(read(storageKey));
@@ -4112,5 +6501,6 @@ function sudokuGames() {
 const games = [
     ...sudokuGames(),
     minesGame(),
+    nonogramGame(),
 ];
 launch(games);
