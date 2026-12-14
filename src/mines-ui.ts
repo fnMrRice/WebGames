@@ -26,6 +26,14 @@ function minesGame(): Game {
   let marking = defaultMarking();
   let zoom = 1;
   let suppressClickUntil = 0;
+  let suppressMouseUntil = 0;
+  let downTile = -1;
+  let downButton = -1;
+  let leftDown = false;
+  let rightDown = false;
+  let bothDragging = false;
+  let dragX = 0;
+  let dragY = 0;
   let focus = restored && typeof saved.focus === 'number' && game.board.cells.includes(saved.focus)
     ? saved.focus : game.open.values().next().value ?? 0;
   const resumable = () => !game.over && !!(game.open.size || game.flags.size);
@@ -66,13 +74,78 @@ function minesGame(): Game {
     persist();
   }
 
+  function tileIndex(target: EventTarget | null) {
+    const el = target instanceof Element ? target.closest<HTMLElement>('.mine-tile') : null;
+    return el && el.dataset.i !== undefined ? Number(el.dataset.i) : -1;
+  }
+  function resetMouseState() {
+    leftDown = rightDown = bothDragging = false;
+    downTile = downButton = -1;
+    viewport.classList.remove('dragging');
+  }
+  viewport.oncontextmenu = event => event.preventDefault();
+  viewport.addEventListener('mousedown', event => {
+    if (performance.now() < suppressMouseUntil) return;
+    if (event.button === 0) leftDown = true;
+    else if (event.button === 2) rightDown = true;
+    else return;
+    if (leftDown && rightDown) {
+      bothDragging = true;
+      downTile = downButton = -1;
+      dragX = event.clientX;
+      dragY = event.clientY;
+      viewport.classList.add('dragging');
+      event.preventDefault();
+      return;
+    }
+    if (!bothDragging) {
+      downTile = tileIndex(event.target);
+      downButton = event.button;
+    }
+  });
+  window.addEventListener('mousemove', event => {
+    if (!bothDragging) return;
+    if ((event.buttons & 3) !== 3) {
+      viewport.classList.remove('dragging');
+      return;
+    }
+    viewport.scrollLeft -= event.clientX - dragX;
+    viewport.scrollTop -= event.clientY - dragY;
+    dragX = event.clientX;
+    dragY = event.clientY;
+  });
+  window.addEventListener('mouseup', event => {
+    if (performance.now() < suppressMouseUntil) return;
+    if (event.button !== 0 && event.button !== 2) return;
+    const wasDragging = bothDragging;
+    const pressedTile = downTile;
+    const pressedButton = downButton;
+    if (event.button === 0) leftDown = false;
+    else rightDown = false;
+    downTile = downButton = -1;
+    viewport.classList.remove('dragging');
+    if (wasDragging) {
+      suppressClickUntil = performance.now() + 120;
+      if (!leftDown && !rightDown) bothDragging = false;
+      return;
+    }
+    if (pressedTile >= 0 && pressedButton === event.button) {
+      suppressClickUntil = performance.now() + 120;
+      if (tileIndex(event.target) === pressedTile) {
+        move(pressedTile, pressedButton === 2 ? !swapButtons : marking);
+      }
+    }
+  });
+  window.addEventListener('blur', resetMouseState);
+
   function createTile(i: number) {
     const tile = document.createElement('button');
+    tile.dataset.i = String(i);
     tile.onclick = () => {
       if (performance.now() < suppressClickUntil) return;
       move(i, marking);
     };
-    tile.oncontextmenu = event => { event.preventDefault(); move(i, !swapButtons); };
+    tile.oncontextmenu = event => event.preventDefault();
     tile.onkeydown = event => {
       if (event.altKey || event.metaKey || event.ctrlKey) return;
       const key = event.key.toLowerCase();
@@ -242,6 +315,7 @@ function minesGame(): Game {
   let pinchZoom = 1;
   const touchDist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   viewport.addEventListener('touchstart', event => {
+    suppressMouseUntil = performance.now() + 600;
     if (event.touches.length === 2) {
       pinchDist = touchDist(event.touches[0]!, event.touches[1]!);
       pinchZoom = zoom;
