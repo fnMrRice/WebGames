@@ -1,5 +1,5 @@
 namespace Mines {
-  export const sizes = [10, 16, 20, 24, 32] as const;
+  export const sizes = [10, 25, 50, 200, 500] as const;
   export const minSide = 5;
   export const maxSide = 1000;
   export const maxNoGuessSide = 32;

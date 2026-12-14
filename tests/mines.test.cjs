@@ -179,6 +179,12 @@ test('restore preserves play and rejects corrupted saves', () => {
 });
 
 test('custom large boards up to 1000x1000 generate safely and support reveal and flag', () => {
+  assert.deepEqual([...M.sizes], [10, 25, 50, 200, 500]);
+  for (const side of M.sizes) {
+    const g = M.create('normal', side, 'medium');
+    g.reveal(Math.floor(side / 2) * side + Math.floor(side / 2));
+    assert.equal(g.hit, -1);
+  }
   const game = M.create('normal', 1000, 'medium');
   assert.equal(game.board.side, 1000);
   assert.equal(game.cellCount, 1_000_000);

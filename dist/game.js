@@ -1428,7 +1428,7 @@ class SudokuRecords {
 }
 var Mines;
 (function (Mines) {
-    Mines.sizes = [10, 16, 20, 24, 32];
+    Mines.sizes = [10, 25, 50, 200, 500];
     Mines.minSide = 5;
     Mines.maxSide = 1000;
     Mines.maxNoGuessSide = 32;
