@@ -136,7 +136,73 @@ function minesGame(): Game {
       }
     }
   });
-  window.addEventListener('blur', resetMouseState);
+  const heldDirs = new Set<string>();
+  let panFrame = 0;
+  let panLast = 0;
+  function stopPan() {
+    heldDirs.clear();
+    if (panFrame) { cancelAnimationFrame(panFrame); panFrame = 0; }
+  }
+  function stepPan(now: number) {
+    if (!heldDirs.size || root.hidden || dialog.open) { stopPan(); return; }
+    const dt = Math.min(0.05, (now - panLast) / 1000);
+    panLast = now;
+    const dx = (heldDirs.has('right') ? 1 : 0) - (heldDirs.has('left') ? 1 : 0);
+    const dy = (heldDirs.has('down') ? 1 : 0) - (heldDirs.has('up') ? 1 : 0);
+    const speed = 560;
+    if (dx) viewport.scrollLeft += dx * speed * dt;
+    if (dy) viewport.scrollTop += dy * speed * dt;
+    panFrame = requestAnimationFrame(stepPan);
+  }
+  function moveFocus(dir: 'left' | 'right' | 'up' | 'down') {
+    const delta = { left: -1, right: 1, up: -game.board.side, down: game.board.side }[dir];
+    const next = (focus + delta + game.board.cells.length) % game.board.cells.length;
+    if (tiles[focus]) tiles[focus]!.tabIndex = -1;
+    focus = next;
+    if (tiles[next]) {
+      tiles[next]!.tabIndex = 0;
+      tiles[next]!.focus();
+    }
+  }
+  const keyToDir: Record<string, 'left' | 'right' | 'up' | 'down'> = {
+    w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down',
+    a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right'
+  };
+  document.addEventListener('keydown', event => {
+    if (root.hidden || dialog.open || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+    if (event.target instanceof HTMLElement &&
+        (event.target.isContentEditable || event.target.matches('input, textarea, select'))) return;
+    const key = event.key.toLowerCase();
+    if (key === 'q') {
+      event.preventDefault();
+      applyZoom(zoom / 1.2);
+      return;
+    }
+    if (key === 'e') {
+      event.preventDefault();
+      applyZoom(zoom * 1.2);
+      return;
+    }
+    const dir = keyToDir[key];
+    if (!dir) return;
+    event.preventDefault();
+    const canScroll = viewport.scrollWidth > viewport.clientWidth + 1 ||
+      viewport.scrollHeight > viewport.clientHeight + 1;
+    if (canScroll) {
+      heldDirs.add(dir);
+      if (!panFrame) {
+        panLast = performance.now();
+        panFrame = requestAnimationFrame(stepPan);
+      }
+    } else {
+      moveFocus(dir);
+    }
+  });
+  document.addEventListener('keyup', event => {
+    const dir = keyToDir[event.key.toLowerCase()];
+    if (dir) heldDirs.delete(dir);
+  });
+  window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
 
   function createTile(i: number) {
     const tile = document.createElement('button');
@@ -148,18 +214,10 @@ function minesGame(): Game {
     tile.oncontextmenu = event => event.preventDefault();
     tile.onkeydown = event => {
       if (event.altKey || event.metaKey || event.ctrlKey) return;
-      const key = event.key.toLowerCase();
-      if (key === 'f') move(i, true);
-      else {
-        const delta = { arrowleft: -1, arrowright: 1, arrowup: -game.board.side, arrowdown: game.board.side };
-        if (!Object.hasOwn(delta, key)) return;
-        const next = (i + delta[key as keyof typeof delta] + game.board.cells.length) % game.board.cells.length;
-        tiles[focus]!.tabIndex = -1;
-        focus = next;
-        tiles[next]!.tabIndex = 0;
-        tiles[next]!.focus();
+      if (event.key.toLowerCase() === 'f') {
+        move(i, true);
+        event.preventDefault();
       }
-      event.preventDefault();
     };
     return tile;
   }
@@ -347,6 +405,26 @@ function minesGame(): Game {
     const m = text();
     const box = document.createElement('div');
     box.className = 'mine-pref';
+    const modeHeading = document.createElement('div');
+    modeHeading.className = 'mine-pref-title';
+    modeHeading.textContent = m.modeTitle;
+    const modeGroup = document.createElement('div');
+    modeGroup.className = 'record-filter';
+    const normalBtn = document.createElement('button');
+    const expertBtn = document.createElement('button');
+    normalBtn.textContent = m.normal;
+    expertBtn.textContent = m.expert;
+    function syncMode() {
+      normalBtn.setAttribute('aria-pressed', String(game.mode === 'normal'));
+      expertBtn.setAttribute('aria-pressed', String(game.mode === 'expert'));
+    }
+    normalBtn.onclick = () => { if (game.mode !== 'normal') start('normal'); };
+    expertBtn.onclick = () => { if (game.mode !== 'expert') start('expert'); };
+    syncMode();
+    modeGroup.append(normalBtn, expertBtn);
+    const modeDivider = document.createElement('hr');
+    modeDivider.className = 'settings-divider';
+    box.append(modeHeading, modeGroup, modeDivider);
     const heading = document.createElement('div');
     heading.className = 'mine-pref-title';
     heading.textContent = m.tapAction;
@@ -425,6 +503,7 @@ function minesGame(): Game {
     button('mineSetup').title = m.setup;
     get('#mineRating b').textContent = String(game.benchmark || '—');
     button('mineRating').title = m.rating;
+    get('#mineOptions span').textContent = t.settings;
     label('mineOptions', m.settings);
     renderZoom();
     const lost = game.hit >= 0;
@@ -489,11 +568,25 @@ function minesGame(): Game {
     id: 'mines', title: () => text().title, category: () => t.category, description: () => text().intro,
     preview, resumable,
     render: () => { last = performance.now(); render(); },
-    leave: () => { tick(); persist(); if (game.over) start(game.mode); },
+    leave: () => { stopPan(); resetMouseState(); tick(); persist(); if (game.over) start(game.mode); },
     help: () => {
       modal(t.help);
       const m = text();
-      [m.rules, m.controls, m.modes].forEach(paragraph);
+      function section(title: string, items: string[]) {
+        const wrap = document.createElement('div');
+        wrap.className = 'mine-help-section';
+        const h3 = document.createElement('h3');
+        h3.textContent = title;
+        wrap.append(h3);
+        for (const line of items) {
+          const p = document.createElement('p');
+          p.textContent = line;
+          wrap.append(p);
+        }
+        content.append(wrap);
+      }
+      section(m.gameplayTitle, [m.rules, m.modes]);
+      section(m.controlsTitle, [m.controls, m.keyControls]);
     },
     settings: renderSettings
   };

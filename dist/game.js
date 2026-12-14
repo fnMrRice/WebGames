@@ -3976,14 +3976,16 @@ const mineText = {
         result: '已翻开所有安全格。', exploded: '红色格子是踩到的雷，叉号表示插错的旗。',
         changed: '根据当时的数字和总雷数，这一格可能有雷。专家模式已将它变为雷。',
         sizes: ['小', '中', '大', '特大', '巨无霸'], size: '棋盘大小', setup: '棋盘与难度', zoom: '放大棋盘', fit: '显示全盘',
-        settings: '扫雷设置', swapButtons: '交换左右键',
+        settings: '扫雷设置', modeTitle: '游戏模式', swapButtons: '交换左右键',
         swapHelp: '默认左键翻开、右键插旗；开启后改为左键插旗、右键翻开。',
-        tapAction: '点击行为', tapHelp: '设置轻点格子时的默认操作，可选择翻开或标记。',
+        tapAction: '点击行为', tapHelp: '设置点击格子时的默认操作，可选择翻开或标记。',
         rating: '棋盘指标', density: '雷密度', mines: '{n} 颗雷',
         benchmark: '3BV 是不用插旗和连开时，理论上翻开所有安全格的最少点击数。每片相连的空白区计 1 次，无法随空白区展开的数字格各计 1 次。首点后显示原始棋盘的数值。',
         scale: '简单、中等、困难的雷密度约为 12%、16%、20%。3BV 反映操作量，推理难度还取决于数字间的关系。',
-        rules: '数字表示相邻八格中的雷数。每局都能靠推理翻开全部安全格，无需猜测。点放大镜可放大棋盘，滑动查看其他区域。',
-        controls: '点击翻开，右键或切换到插旗来标记或撤旗。数字旁的旗数与数字相等时，点击数字可翻开其余邻格。方向键移动，回车操作，F 插旗。',
+        gameplayTitle: '玩法', controlsTitle: '按键操作',
+        rules: '首点安全。数字表示相邻八格中的雷数，每局都能靠推理翻开全部安全格，无需猜测。数字旁的旗数与数字相等时，点击数字可连开其余邻格。',
+        controls: '鼠标左键翻开、右键插旗（可在设置中修改点击行为或交换左右键）；按下后移出格子松开可取消操作。滚轮缩放棋盘，同时按住左右键可拖动棋盘；移动端支持双指捏合缩放。',
+        keyControls: 'WASD 或方向键移动棋盘视图/格子，E 放大、Q 缩小，回车操作，F 插旗，M 静音。',
         modes: '普通模式按原雷区判定。专家模式首点后，只要存在符合已知数字和总雷数的排法能让目标格有雷，翻开它就会触雷。插旗只是标记，连开也遵守同一规则。'
     },
     'zh-TW': {
@@ -3996,14 +3998,16 @@ const mineText = {
         result: '已翻開所有安全格。', exploded: '紅色格子是踩到的地雷，叉號代表插錯的旗。',
         changed: '根據當時的數字和地雷總數，這一格可能有雷。專家模式已將它變成地雷。',
         sizes: ['小', '中', '大', '特大', '巨無霸'], size: '棋盤大小', setup: '棋盤與難度', zoom: '放大棋盤', fit: '顯示全盤',
-        settings: '踩地雷設定', swapButtons: '交換左右鍵',
+        settings: '踩地雷設定', modeTitle: '遊戲模式', swapButtons: '交換左右鍵',
         swapHelp: '預設左鍵翻開、右鍵插旗；開啟後改為左鍵插旗、右鍵翻開。',
-        tapAction: '點擊行為', tapHelp: '設定輕點格子時的預設操作，可選擇翻開或標記。',
+        tapAction: '點擊行為', tapHelp: '設定點擊格子時的預設操作，可選擇翻開或標記。',
         rating: '棋盤指標', density: '地雷密度', mines: '{n} 顆地雷',
         benchmark: '3BV 是不用插旗和連開時，理論上翻開所有安全格的最少點擊數。每片相連的空白區計 1 次，無法隨空白區展開的數字格各計 1 次。首格翻開後顯示原始棋盤的數值。',
         scale: '簡單、中等、困難的地雷密度約為 12%、16%、20%。3BV 反映操作量，推理難度還取決於數字間的關係。',
-        rules: '數字代表相鄰八格中的地雷數。每局都能靠推理翻開全部安全格，無需猜測。點放大鏡可放大棋盤，滑動查看其他區域。',
-        controls: '點擊翻開，按右鍵或切換到插旗來標記或撤旗。數字旁的旗數與數字相等時，點擊數字可翻開其餘鄰格。方向鍵移動，Enter 操作，F 插旗。',
+        gameplayTitle: '玩法', controlsTitle: '按鍵操作',
+        rules: '首格安全。數字代表相鄰八格中的地雷數，每局都能靠推理翻開全部安全格，無需猜測。數字旁的旗數與數字相等時，點擊數字可連開其餘鄰格。',
+        controls: '滑鼠左鍵翻開、右鍵插旗（可在設定中修改點擊行為或交換左右鍵）；按下後移出格子放開可取消操作。滾輪縮放棋盤，同時按住左右鍵可拖動棋盤；行動裝置支援雙指捏合縮放。',
+        keyControls: 'WASD 或方向鍵移動棋盤視圖/格子，E 放大、Q 縮小，Enter 操作，F 插旗，M 靜音。',
         modes: '普通模式按原雷區判定。專家模式首格後，只要存在符合已知數字與地雷總數的排法能讓目標格有雷，翻開它就會觸雷。插旗只是標記，連開也遵守同一規則。'
     },
     en: {
@@ -4016,14 +4020,16 @@ const mineText = {
         result: 'You uncovered every safe tile.', exploded: 'Red marks the mine you hit. Crosses show incorrect flags.',
         changed: 'The clues and mine total allowed a mine here, so Expert mode placed one on this tile.',
         sizes: ['Small', 'Medium', 'Large', 'XL', 'Giant'], size: 'Board size', setup: 'Board & difficulty', zoom: 'Zoom in', fit: 'Fit board',
-        settings: 'Minesweeper settings', swapButtons: 'Swap mouse buttons',
+        settings: 'Minesweeper settings', modeTitle: 'Game mode', swapButtons: 'Swap mouse buttons',
         swapHelp: 'Default: left-click reveals, right-click flags. When enabled, left-click flags and right-click reveals.',
-        tapAction: 'Tap action', tapHelp: 'Choose what tapping a tile does by default: reveal or flag.',
+        tapAction: 'Click / tap action', tapHelp: 'Choose what clicking or tapping a tile does by default: reveal or flag.',
         rating: 'Board stats', density: 'Mine density', mines: '{n} mines',
         benchmark: '3BV is the minimum number of clicks to clear a board without flags or chords. Count each connected opening once, then add each number no opening reveals. The value refers to the original layout and appears after the first move.',
         scale: 'Easy, Medium and Hard have about 12%, 16% and 20% mines. 3BV measures the work of clearing tiles. The reasoning needed depends on how clues interact.',
-        rules: 'Each number counts mines in the eight surrounding tiles. Every board can be solved without guessing. Use the magnifier to zoom in and scroll around the board.',
-        controls: 'Click to reveal. Right-click or use Flag to toggle a flag. Click a number with enough flags around it to reveal its remaining neighbors. Use arrows to move, Enter to act and F to flag.',
+        gameplayTitle: 'Gameplay', controlsTitle: 'Controls',
+        rules: 'Your first move is safe. Each number counts mines in the eight surrounding tiles, and every board can be solved without guessing. Click a number with enough flags around it to reveal its remaining neighbors.',
+        controls: 'Left-click to reveal, right-click to flag (customizable in Settings). Moving off a tile before releasing cancels the click. Scroll wheel zooms, hold left + right buttons to drag the board; pinch to zoom on touch screens.',
+        keyControls: 'WASD or arrow keys pan the board / move focus, E zooms in, Q zooms out, Enter acts, F flags, M mutes.',
         modes: 'Normal keeps the original layout. In Expert, after the first move, any tile that could contain a mine given the visible numbers and mine total will become one when you reveal it. Flags are only notes. The same rule applies to groups of tiles.'
     },
     ja: {
@@ -4036,14 +4042,16 @@ const mineText = {
         result: '安全なマスをすべて開きました。', exploded: '赤は踏んだ地雷、× は間違った旗です。',
         changed: '数字と地雷の総数からこのマスに地雷がある可能性が残っていたため、地雷に変わりました。',
         sizes: ['小', '中', '大', '特大', '超特大'], size: '盤面サイズ', setup: '盤面と難易度', zoom: '拡大する', fit: '全体を表示',
-        settings: 'マインスイーパー設定', swapButtons: '左右ボタンを入れ替える',
+        settings: 'マインスイーパー設定', modeTitle: 'ゲームモード', swapButtons: '左右ボタンを入れ替える',
         swapHelp: '初期設定は左クリックで開き、右クリックで旗を立てます。オンにすると左で旗、右で開きます。',
-        tapAction: 'タップ操作', tapHelp: 'マスをタップしたときの初期動作を「開く」または「旗」から選びます。',
+        tapAction: 'クリック・タップ操作', tapHelp: 'マスをクリックまたはタップしたときの初期動作を「開く」または「旗」から選びます。',
         rating: '盤面の指標', density: '地雷の密度', mines: '地雷 {n} 個',
         benchmark: '3BV は旗や一括開きを使わずに全ての安全なマスを開くための理論上の最少クリック数です。つながった空白の領域を 1 回ずつ数え、自動で開かない数字のマスを加算します。最初の一手の後に元の盤面の値を表示します。',
         scale: '初級・中級・上級の地雷密度は約 12%、16%、20% です。3BV は操作量の目安で、推理の難しさは数字の組み合わせによって変わります。',
-        rules: '数字は周囲 8 マスの地雷の数です。どの盤面も推理だけでクリアできます。虫眼鏡で拡大し、スクロールで移動できます。',
-        controls: 'クリックで開き、右クリックか旗ボタンで旗を付け外しします。周囲の旗の数が数字と一致したら、数字をクリックして残りの隣接マスを開けます。矢印キーで移動、Enter で操作、F で旗を切り替えます。',
+        gameplayTitle: '遊び方', controlsTitle: '操作方法',
+        rules: '最初のマスは安全です。数字は周囲 8 マスの地雷の数で、どの盤面も推理だけでクリアできます。周囲の旗の数が数字と一致したら、数字をクリックして残りの隣接マスを開けます。',
+        controls: '左クリックで開き、右クリックで旗を立てます（設定で変更可能）。押したまま別のマスへ動かして離すとキャンセルされます。ホイールで拡大・縮小、左右同時押しドラッグで盤面を移動、モバイルはピンチで拡大・縮小できます。',
+        keyControls: 'WASD または矢印キーで移動、E で拡大、Q で縮小、Enter で操作、F で旗、M で消音します。',
         modes: '通常モードでは地雷の位置は固定です。上級では最初の一手の後、数字と地雷の総数から地雷の可能性が残るマスを開くと地雷になります。旗はメモです。まとめて開く場合も同じルールです。'
     }
 };
@@ -5204,7 +5212,87 @@ function minesGame() {
             }
         }
     });
-    window.addEventListener('blur', resetMouseState);
+    const heldDirs = new Set();
+    let panFrame = 0;
+    let panLast = 0;
+    function stopPan() {
+        heldDirs.clear();
+        if (panFrame) {
+            cancelAnimationFrame(panFrame);
+            panFrame = 0;
+        }
+    }
+    function stepPan(now) {
+        if (!heldDirs.size || root.hidden || dialog.open) {
+            stopPan();
+            return;
+        }
+        const dt = Math.min(0.05, (now - panLast) / 1000);
+        panLast = now;
+        const dx = (heldDirs.has('right') ? 1 : 0) - (heldDirs.has('left') ? 1 : 0);
+        const dy = (heldDirs.has('down') ? 1 : 0) - (heldDirs.has('up') ? 1 : 0);
+        const speed = 560;
+        if (dx)
+            viewport.scrollLeft += dx * speed * dt;
+        if (dy)
+            viewport.scrollTop += dy * speed * dt;
+        panFrame = requestAnimationFrame(stepPan);
+    }
+    function moveFocus(dir) {
+        const delta = { left: -1, right: 1, up: -game.board.side, down: game.board.side }[dir];
+        const next = (focus + delta + game.board.cells.length) % game.board.cells.length;
+        if (tiles[focus])
+            tiles[focus].tabIndex = -1;
+        focus = next;
+        if (tiles[next]) {
+            tiles[next].tabIndex = 0;
+            tiles[next].focus();
+        }
+    }
+    const keyToDir = {
+        w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down',
+        a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right'
+    };
+    document.addEventListener('keydown', event => {
+        if (root.hidden || dialog.open || event.altKey || event.metaKey || event.ctrlKey || event.isComposing)
+            return;
+        if (event.target instanceof HTMLElement &&
+            (event.target.isContentEditable || event.target.matches('input, textarea, select')))
+            return;
+        const key = event.key.toLowerCase();
+        if (key === 'q') {
+            event.preventDefault();
+            applyZoom(zoom / 1.2);
+            return;
+        }
+        if (key === 'e') {
+            event.preventDefault();
+            applyZoom(zoom * 1.2);
+            return;
+        }
+        const dir = keyToDir[key];
+        if (!dir)
+            return;
+        event.preventDefault();
+        const canScroll = viewport.scrollWidth > viewport.clientWidth + 1 ||
+            viewport.scrollHeight > viewport.clientHeight + 1;
+        if (canScroll) {
+            heldDirs.add(dir);
+            if (!panFrame) {
+                panLast = performance.now();
+                panFrame = requestAnimationFrame(stepPan);
+            }
+        }
+        else {
+            moveFocus(dir);
+        }
+    });
+    document.addEventListener('keyup', event => {
+        const dir = keyToDir[event.key.toLowerCase()];
+        if (dir)
+            heldDirs.delete(dir);
+    });
+    window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
     function createTile(i) {
         const tile = document.createElement('button');
         tile.dataset.i = String(i);
@@ -5217,20 +5305,10 @@ function minesGame() {
         tile.onkeydown = event => {
             if (event.altKey || event.metaKey || event.ctrlKey)
                 return;
-            const key = event.key.toLowerCase();
-            if (key === 'f')
+            if (event.key.toLowerCase() === 'f') {
                 move(i, true);
-            else {
-                const delta = { arrowleft: -1, arrowright: 1, arrowup: -game.board.side, arrowdown: game.board.side };
-                if (!Object.hasOwn(delta, key))
-                    return;
-                const next = (i + delta[key] + game.board.cells.length) % game.board.cells.length;
-                tiles[focus].tabIndex = -1;
-                focus = next;
-                tiles[next].tabIndex = 0;
-                tiles[next].focus();
+                event.preventDefault();
             }
-            event.preventDefault();
         };
         return tile;
     }
@@ -5429,6 +5507,28 @@ function minesGame() {
         const m = text();
         const box = document.createElement('div');
         box.className = 'mine-pref';
+        const modeHeading = document.createElement('div');
+        modeHeading.className = 'mine-pref-title';
+        modeHeading.textContent = m.modeTitle;
+        const modeGroup = document.createElement('div');
+        modeGroup.className = 'record-filter';
+        const normalBtn = document.createElement('button');
+        const expertBtn = document.createElement('button');
+        normalBtn.textContent = m.normal;
+        expertBtn.textContent = m.expert;
+        function syncMode() {
+            normalBtn.setAttribute('aria-pressed', String(game.mode === 'normal'));
+            expertBtn.setAttribute('aria-pressed', String(game.mode === 'expert'));
+        }
+        normalBtn.onclick = () => { if (game.mode !== 'normal')
+            start('normal'); };
+        expertBtn.onclick = () => { if (game.mode !== 'expert')
+            start('expert'); };
+        syncMode();
+        modeGroup.append(normalBtn, expertBtn);
+        const modeDivider = document.createElement('hr');
+        modeDivider.className = 'settings-divider';
+        box.append(modeHeading, modeGroup, modeDivider);
         const heading = document.createElement('div');
         heading.className = 'mine-pref-title';
         heading.textContent = m.tapAction;
@@ -5511,6 +5611,7 @@ function minesGame() {
         button('mineSetup').title = m.setup;
         get('#mineRating b').textContent = String(game.benchmark || '—');
         button('mineRating').title = m.rating;
+        get('#mineOptions span').textContent = t.settings;
         label('mineOptions', m.settings);
         renderZoom();
         const lost = game.hit >= 0;
@@ -5577,12 +5678,26 @@ function minesGame() {
         id: 'mines', title: () => text().title, category: () => t.category, description: () => text().intro,
         preview, resumable,
         render: () => { last = performance.now(); render(); },
-        leave: () => { tick(); persist(); if (game.over)
+        leave: () => { stopPan(); resetMouseState(); tick(); persist(); if (game.over)
             start(game.mode); },
         help: () => {
             modal(t.help);
             const m = text();
-            [m.rules, m.controls, m.modes].forEach(paragraph);
+            function section(title, items) {
+                const wrap = document.createElement('div');
+                wrap.className = 'mine-help-section';
+                const h3 = document.createElement('h3');
+                h3.textContent = title;
+                wrap.append(h3);
+                for (const line of items) {
+                    const p = document.createElement('p');
+                    p.textContent = line;
+                    wrap.append(p);
+                }
+                content.append(wrap);
+            }
+            section(m.gameplayTitle, [m.rules, m.modes]);
+            section(m.controlsTitle, [m.controls, m.keyControls]);
         },
         settings: renderSettings
     };
