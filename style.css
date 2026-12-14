@@ -93,8 +93,8 @@ nav button, #home { background:color-mix(in srgb,var(--surface) 72%,transparent)
 #reset svg { width:18px }
 #reset:hover,.cancel-reset:hover { background:var(--match) }
 :lang(ja) .sudoku-actions button { font-size:14px;gap:3px }
-.tools { display:grid; grid-template-columns:repeat(4,1fr); margin:0 -8px }
-.tools button { position:relative; flex-direction:column; gap:6px; font-size:14px; font-weight:500; color:var(--ink) }
+.tools { display:grid; grid-template-columns:repeat(5,1fr); margin:0 -8px }
+.tools button { position:relative; flex-direction:column; gap:6px; font-size:13px; font-weight:500; color:var(--ink) }
 .tools svg { width:calc(var(--size)*.079); height:calc(var(--size)*.079); padding:calc(var(--size)*.019); border-radius:50%; background:var(--key);color:var(--accent);transition:background .15s }
 #hint svg { background:#fff2d5; color:#aa6a10; fill:#ffdd89 }
 #notes[aria-pressed=true] svg,#hint[aria-pressed=true] svg { background:var(--deep); color:white;fill:none }
@@ -206,7 +206,7 @@ dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px
   .brand svg,#difficulty svg:first-child {display:none}
   .stats { gap:7px }
   header { padding:9px 0 }
-  .tools button {flex-direction:row}
+  .tools button {font-size:12px;gap:2px}
   #pad {gap:2px}
   .tools svg {width:24px;height:24px;padding:4px}
 }

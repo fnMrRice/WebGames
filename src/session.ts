@@ -96,13 +96,27 @@ class Session {
     return new Session(this.entry, this.seed);
   }
 
+  private remember() {
+    const { selected, values, notes } = this.step;
+    this.history.push({ selected, values: values.slice(), notes: notes.slice() });
+    this.started = true;
+  }
+
+  autoNotes(): boolean {
+    const { values, notes } = this.step;
+    const computed = values.map((_, i) => Sudoku.candidateMask(values, i));
+    if (computed.every((mask, i) => mask === notes[i])) return false;
+    this.remember();
+    this.step.notes = computed;
+    return true;
+  }
+
   input(n: Cell, applyHint = false): boolean {
     const { selected: i, values, notes } = this.step;
     if (this.clues[i] || this.won) return false;
     const draft = !applyHint && this.pencil && n !== 0;
     if (draft ? !!values[i] : n === values[i] && !notes[i]) return false;
-    this.history.push({ selected: i, values: values.slice(), notes: notes.slice() });
-    this.started = true;
+    this.remember();
     if (draft) {
       notes[i]! ^= 1 << n;
     } else {

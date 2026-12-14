@@ -95,7 +95,9 @@ function sudokuGame(): Game {
     get('#se').textContent = game.entry[1].toFixed(1);
     get('#hd').textContent = String(game.entry[2]);
     get('#rp').textContent = game.entry[3].toFixed(2);
-    for (const id of ['notes','undo','erase','hint','newGame','reset'] as const) get('#'+id+' span').textContent = t[id];
+    for (const id of ['notes','autoNotes','undo','erase','hint','newGame','reset'] as const) get('#'+id+' span').textContent = t[id];
+    button('autoNotes').title = t.autoHelp;
+    button('autoNotes').disabled = notes.every((mask,i) => mask === Sudoku.candidateMask(values,i));
     for (const [i, cell] of cells.entries()) {
       const n = values[i];
       const fixed = game.clues[i];
@@ -256,6 +258,14 @@ function sudokuGame(): Game {
     game.pencil = !game.pencil;
     render(); persist();
   };
+  button('autoNotes').onclick = () => {
+    tick();
+    if (!game.autoNotes()) return;
+    suggestion = null;
+    tone(540);
+    render();
+    persist();
+  };
   button('hint').onclick = () => {
     suggestion = suggestion ? null : Sudoku.hint(game.step.values, game.solution, game.step.selected);
     if (suggestion) {
@@ -321,7 +331,7 @@ function sudokuGame(): Game {
     leave: () => { tick(); active = false; persist(); },
     help: () => {
       modal(t.help);
-      [t.rules,t.pencil,t.scoring,t.keys].forEach(paragraph);
+      [t.rules,t.pencil,t.autoHelp,t.scoring,t.keys].forEach(paragraph);
     }
   };
 }

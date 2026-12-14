@@ -81,10 +81,15 @@ const Sudoku = (() => {
     return { count, solution };
   }
 
-  function candidates(grid: Grid, i: number) {
+  function candidateMask(grid: Grid, i: number): number {
+    if (grid[i]) return 0;
     let mask = 1022;
     for (const j of peers[i]!) mask &= ~(1 << grid[j]!);
-    return bits[mask]!;
+    return mask;
+  }
+
+  function candidates(grid: Grid, i: number) {
+    return bits[candidateMask(grid, i)]!;
   }
 
   function hint(grid: Grid, solution: readonly Digit[], selected: number): Hint | null {
@@ -116,5 +121,5 @@ const Sudoku = (() => {
     return { i, type: 'trial', n: solution[i]!, rejected };
   }
 
-  return { shuffle, search, hint, candidates, peers, row, col, box, digits, bits };
+  return { shuffle, search, hint, candidates, candidateMask, peers, row, col, box, digits, bits };
 })();

@@ -101,6 +101,31 @@ test('hints finish the entire bank one justified cell at a time', () => {
   console.log('Verified',steps,'steps on',bank.length,'puzzles');
 });
 
+test('one-click notes use only visible digits, undo in one step and skip redundant writes', () => {
+  const s = Session.fromSeed('S-012');
+  const {values,selected} = s.step;
+  const wrong = s.solution[selected] % 9 + 1;
+  s.input(wrong);
+  s.step.selected = values.indexOf(0);
+  s.pencil = true;
+  s.input(7);
+  const before = JSON.stringify(s);
+  assert.ok(s.autoNotes());
+  assert.equal(s.autoNotes(), false);
+  assert.equal(s.pencil,true);
+  assert.equal(values[selected],wrong);
+  for (const [i, v] of values.entries()) {
+    const forbidden = new Set(values.filter((_,j) => Math.floor(i/9) === Math.floor(j/9) ||
+      i%9 === j%9 || (Math.floor(i/27) === Math.floor(j/27) && Math.floor(i%9/3) === Math.floor(j%9/3))));
+    for (let n = 1; n <= 9; n++) {
+      assert.equal(Boolean(s.step.notes[i] & (1 << n)), !v && !forbidden.has(n));
+    }
+  }
+  const restored = Session.restore(JSON.parse(JSON.stringify(s)));
+  restored.undo();
+  assert.deepEqual(JSON.parse(JSON.stringify(restored)),JSON.parse(before));
+});
+
 test('notes, peer cleanup, full undo and persisted history', () => {
   const s = new Session(bank[0]);
   const i = s.step.selected, n = s.solution[i];
