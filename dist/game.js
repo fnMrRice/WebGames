@@ -1920,4 +1920,9 @@ function sudokuGame() {
         }
     };
 }
-launch([sudokuGame(), minesGame()]);
+// The order here is also the order of the cards in the lobby.
+const games = [
+    sudokuGame(),
+    minesGame(),
+];
+launch(games);
