@@ -107,14 +107,15 @@ body[data-mode=dark] .mark-6 { --mark:#633519; --swatch:#fb923c }
 #board .cell.bad { background:var(--pink); color:var(--red) }
 .cell:focus-visible { outline-offset:-3px }
 .pencil { position:absolute; inset:3%; grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
-  color:var(--muted);font:600 2.65cqw/1 Arial }
+  color:var(--muted);font:500 2.65cqw/1 Arial }
 .pencil span { width:100%;height:100%;display:grid;place-items:center;border-radius:50%;transition:background .1s,color .1s }
 #board .cell.hint-main { background:var(--match);box-shadow:inset 0 0 0 2px var(--accent) }
 #board .cell.hint-other { background:color-mix(in srgb,#ffc357 36%,var(--surface));box-shadow:inset 0 0 0 2px #d69625 }
 #board .cell.hint-remove { box-shadow:inset 0 0 0 2px var(--red) }
 #board .hint-remove:not(.hint-main,.hint-other) { background:var(--pink) }
-.pencil .focus-digit,.pencil .match-digit,.pencil .strike { font-weight:800;color:white;background:var(--deep) }
-body[data-mode=dark] .pencil .match-digit { background:var(--accent);color:var(--surface) }
+.pencil .focus-digit,.pencil .strike { font-weight:800;color:white;background:var(--deep) }
+.pencil .match-digit { font-weight:800;font-size:1.12em;color:var(--deep) }
+body[data-mode=dark] .pencil .match-digit { color:var(--accent) }
 .hint-other .pencil .focus-digit { background:#92550a }
 .pencil .strike { background:var(--pink);color:var(--red);text-decoration:line-through 2px }
 .row { justify-content:space-between; gap:8px }
@@ -327,7 +328,7 @@ dialog:has(.puzzle-options) { width:min(94vw,448px); padding:clamp(14px,4vw,24px
   button.primary:hover,#apply:hover { filter:brightness(1.1) }
   #pad button:hover:not(:disabled),.choice:hover,#dismiss:hover,#close:hover,#board .cell:hover:not(.selected,.bad,.cell-marked),.color-clear:hover:not(:disabled),.color-clear-all:hover:not(:disabled) { background:var(--match) }
   .color-swatch:hover:not(:disabled) { transform:scale(1.12) }
-  .pencil span[data-note]:hover:not(.match-digit,.focus-digit,.strike) { background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink) }
+  .pencil span[data-note]:hover:not(.match-digit,.focus-digit,.strike) { color:var(--ink);font-weight:700 }
   #content .palette-item:hover,.custom-color-item:hover,#content .theme-reset:hover { background:var(--match) }
 }
 @media(min-width:861px) {
