@@ -979,6 +979,19 @@ function nonogramGames(): Game[] {
     const modeSolvedCount = modePuzzles.filter(p => solvedIds.has(p.id)).length;
     modal(m.gallery + ' · ' + (currentMode === 'color' ? m.colorTitle : m.title));
     let filterSize: 0 | Nonogram.Size = 0;
+    type FilterCat = 'all' | 'animal' | 'food' | 'nature' | 'object' | 'symbol';
+    let filterCat: FilterCat = 'all';
+
+    const catOrder: readonly ('animal' | 'food' | 'nature' | 'object' | 'symbol')[] = [
+      'animal', 'food', 'nature', 'object', 'symbol',
+    ];
+    const catLabels: Record<'animal' | 'food' | 'nature' | 'object' | 'symbol', string> = {
+      animal: m.catAnimal,
+      food: m.catFood,
+      nature: m.catNature,
+      object: m.catObject,
+      symbol: m.catSymbol,
+    };
 
     const wrap = document.createElement('div');
     wrap.className = 'nono-gallery';
@@ -1005,43 +1018,75 @@ function nonogramGames(): Game[] {
       stats.textContent = `${m.solved} ${modeSolvedCount} / ${modePuzzles.length}`;
       top.append(sizeFilters, stats);
 
-      const grid = document.createElement('div');
-      grid.className = 'nono-gallery-grid';
-      const list = modePuzzles.filter(p => filterSize === 0 || p.size === filterSize);
-      const loc = locale();
-      for (const p of list) {
-        const solved = solvedIds.has(p.id);
-        const card = document.createElement('button');
-        card.className = 'nono-card' + (p.id === game.puzzle.id ? ' current' : '') + (solved ? ' solved' : '');
-        card.append(buildMiniArt(p));
-        const name = document.createElement('span');
-        name.className = 'nono-card-name';
-        name.textContent = solved ? p.names[loc] : `${m.mystery} #${modePuzzles.indexOf(p) + 1}`;
-        const meta = document.createElement('span');
-        meta.className = 'nono-card-meta';
-        meta.textContent = `${p.size}×${p.size}`;
-        if (p.mode === 'color') {
-          const dots = document.createElement('span');
-          dots.className = 'nono-dots';
-          for (const col of p.palette) {
-            const dot = document.createElement('i');
-            dot.style.background = col.hex;
-            dots.append(dot);
-          }
-          meta.append(dots);
-        }
-        card.append(name, meta);
-        if (solved) {
-          const badge = document.createElement('span');
-          badge.className = 'nono-solved-badge';
-          badge.innerHTML = '<svg><use href="#check"/></svg>';
-          card.append(badge);
-        }
-        card.onclick = () => selectPuzzle(p);
-        grid.append(card);
+      const catFilters = document.createElement('div');
+      catFilters.className = 'nono-filters';
+      for (const cat of ['all', ...catOrder] as const) {
+        const b = document.createElement('button');
+        b.textContent = cat === 'all' ? m.allCategories : catLabels[cat];
+        b.setAttribute('aria-pressed', String(filterCat === cat));
+        b.onclick = () => { filterCat = cat; drawGallery(); };
+        catFilters.append(b);
       }
 
-      wrap.append(top, grid);
+      const scroll = document.createElement('div');
+      scroll.className = 'nono-gallery-scroll';
+      const loc = locale();
+      const visibleCats = filterCat === 'all' ? catOrder : [filterCat];
+
+      for (const cat of visibleCats) {
+        const groupList = modePuzzles.filter(p => p.category === cat && (filterSize === 0 || p.size === filterSize));
+        if (groupList.length === 0) continue;
+
+        const section = document.createElement('div');
+        section.className = 'nono-group';
+        const header = document.createElement('div');
+        header.className = 'nono-group-header';
+        const title = document.createElement('b');
+        title.textContent = catLabels[cat];
+        const groupSolved = groupList.filter(p => solvedIds.has(p.id)).length;
+        const countEl = document.createElement('small');
+        countEl.textContent = `${groupSolved} / ${groupList.length}`;
+        header.append(title, countEl);
+
+        const grid = document.createElement('div');
+        grid.className = 'nono-gallery-grid';
+        for (const p of groupList) {
+          const solved = solvedIds.has(p.id);
+          const card = document.createElement('button');
+          card.className = 'nono-card' + (p.id === game.puzzle.id ? ' current' : '') + (solved ? ' solved' : '');
+          card.append(buildMiniArt(p));
+          const name = document.createElement('span');
+          name.className = 'nono-card-name';
+          name.textContent = solved ? p.names[loc] : `${m.mystery} #${modePuzzles.indexOf(p) + 1}`;
+          const meta = document.createElement('span');
+          meta.className = 'nono-card-meta';
+          meta.textContent = `${p.size}×${p.size}`;
+          if (p.mode === 'color') {
+            const dots = document.createElement('span');
+            dots.className = 'nono-dots';
+            for (const col of p.palette) {
+              const dot = document.createElement('i');
+              dot.style.background = col.hex;
+              dots.append(dot);
+            }
+            meta.append(dots);
+          }
+          card.append(name, meta);
+          if (solved) {
+            const badge = document.createElement('span');
+            badge.className = 'nono-solved-badge';
+            badge.innerHTML = '<svg><use href="#check"/></svg>';
+            card.append(badge);
+          }
+          card.onclick = () => selectPuzzle(p);
+          grid.append(card);
+        }
+
+        section.append(header, grid);
+        scroll.append(section);
+      }
+
+      wrap.append(top, catFilters, scroll);
     }
 
     drawGallery();

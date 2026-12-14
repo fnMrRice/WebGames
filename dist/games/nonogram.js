@@ -1856,6 +1856,934 @@ var Nonogram;
                 '...............',
             ],
         },
+        // =========================================================================
+        // EXTRA MONOCHROME 5x5 (8 puzzles)
+        // =========================================================================
+        {
+            id: 'mono-5-star',
+            mode: 'mono',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '星星', 'zh-TW': '星星', en: 'Star', ja: '星' },
+            palette: MONO,
+            rows: [
+                '..#..',
+                '#####',
+                '.###.',
+                '.#.#.',
+                '#...#',
+            ],
+        },
+        {
+            id: 'mono-5-bolt',
+            mode: 'mono',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '闪电', 'zh-TW': '閃電', en: 'Lightning', ja: 'いなずま' },
+            palette: MONO,
+            rows: [
+                '..##.',
+                '.##..',
+                '#####',
+                '..##.',
+                '.##..',
+            ],
+        },
+        {
+            id: 'mono-5-moon',
+            mode: 'mono',
+            size: 5,
+            category: 'nature',
+            names: { 'zh-CN': '弯月', 'zh-TW': '彎月', en: 'Crescent', ja: '三日月' },
+            palette: MONO,
+            rows: [
+                '..###',
+                '.##..',
+                '##...',
+                '.##..',
+                '..###',
+            ],
+        },
+        {
+            id: 'mono-5-clover',
+            mode: 'mono',
+            size: 5,
+            category: 'nature',
+            names: { 'zh-CN': '四叶草', 'zh-TW': '四葉草', en: 'Clover', ja: '四つ葉' },
+            palette: MONO,
+            rows: [
+                '.#.#.',
+                '#####',
+                '.###.',
+                '##.##',
+                '..#..',
+            ],
+        },
+        {
+            id: 'mono-5-key',
+            mode: 'mono',
+            size: 5,
+            category: 'object',
+            names: { 'zh-CN': '钥匙', 'zh-TW': '鑰匙', en: 'Key', ja: 'カギ' },
+            palette: MONO,
+            rows: [
+                '.##..',
+                '#..#.',
+                '.####',
+                '...#.',
+                '...#.',
+            ],
+        },
+        {
+            id: 'mono-5-sword',
+            mode: 'mono',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '像素剑', 'zh-TW': '像素劍', en: 'Pixel Sword', ja: 'ドット剣' },
+            palette: MONO,
+            rows: [
+                '...##',
+                '..###',
+                '#.##.',
+                '.##..',
+                '#..#.',
+            ],
+        },
+        {
+            id: 'mono-5-candy',
+            mode: 'mono',
+            size: 5,
+            category: 'food',
+            names: { 'zh-CN': '糖果', 'zh-TW': '糖果', en: 'Candy', ja: 'キャンディ' },
+            palette: MONO,
+            rows: [
+                '#...#',
+                '#####',
+                '.###.',
+                '#####',
+                '#...#',
+            ],
+        },
+        {
+            id: 'mono-5-fish',
+            mode: 'mono',
+            size: 5,
+            category: 'animal',
+            names: { 'zh-CN': '小鱼', 'zh-TW': '小魚', en: 'Little Fish', ja: 'さかな' },
+            palette: MONO,
+            rows: [
+                '..##.',
+                '#.###',
+                '###.#',
+                '#.###',
+                '..##.',
+            ],
+        },
+        // =========================================================================
+        // EXTRA MONOCHROME 10x10 (10 puzzles)
+        // =========================================================================
+        {
+            id: 'mono-10-rabbit',
+            mode: 'mono',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '小兔子', 'zh-TW': '小兔子', en: 'Rabbit', ja: 'ウサギ' },
+            palette: MONO,
+            rows: [
+                '..##..##..',
+                '..##..##..',
+                '..##..##..',
+                '..######..',
+                '.########.',
+                '.##.##.##.',
+                '.########.',
+                '..##..##..',
+                '..######..',
+                '.###..###.',
+            ],
+        },
+        {
+            id: 'mono-10-bear',
+            mode: 'mono',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '小熊', 'zh-TW': '小熊', en: 'Bear', ja: 'クマ' },
+            palette: MONO,
+            rows: [
+                '.##....##.',
+                '###.##.###',
+                '##########',
+                '.########.',
+                '.##.##.##.',
+                '.###..###.',
+                '.##.##.##.',
+                '..######..',
+                '..######..',
+                '..##..##..',
+            ],
+        },
+        {
+            id: 'mono-10-ghost',
+            mode: 'mono',
+            size: 10,
+            category: 'symbol',
+            names: { 'zh-CN': '小幽灵', 'zh-TW': '小幽靈', en: 'Ghost', ja: 'おばけ' },
+            palette: MONO,
+            rows: [
+                '..######..',
+                '.########.',
+                '##########',
+                '##..##..##',
+                '##.#..#.##',
+                '##########',
+                '##########',
+                '##########',
+                '##.####.##',
+                '#..#..#..#',
+            ],
+        },
+        {
+            id: 'mono-10-camera',
+            mode: 'mono',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '相机', 'zh-TW': '相機', en: 'Camera', ja: 'カメラ' },
+            palette: MONO,
+            rows: [
+                '..........',
+                '...####...',
+                '##########',
+                '##.####.##',
+                '##.#..#.##',
+                '##.#..#.##',
+                '##.####.##',
+                '##########',
+                '##########',
+                '..........',
+            ],
+        },
+        {
+            id: 'mono-10-gamepad',
+            mode: 'mono',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '游戏手柄', 'zh-TW': '遊戲手把', en: 'Gamepad', ja: 'コントローラー' },
+            palette: MONO,
+            rows: [
+                '....##....',
+                '....##....',
+                '.########.',
+                '##########',
+                '##.####.##',
+                '#..###.#.#',
+                '##.####.##',
+                '####..####',
+                '###....###',
+                '.#......#.',
+            ],
+        },
+        {
+            id: 'mono-10-icecream',
+            mode: 'mono',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '冰淇淋', 'zh-TW': '冰淇淋', en: 'Ice Cream', ja: 'アイスクリーム' },
+            palette: MONO,
+            rows: [
+                '...####...',
+                '..######..',
+                '.########.',
+                '.########.',
+                '..######..',
+                '..######..',
+                '...####...',
+                '...####...',
+                '....##....',
+                '....##....',
+            ],
+        },
+        {
+            id: 'mono-10-onigiri',
+            mode: 'mono',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '饭团', 'zh-TW': '飯糰', en: 'Onigiri', ja: 'おにぎり' },
+            palette: MONO,
+            rows: [
+                '....##....',
+                '...####...',
+                '..##..##..',
+                '.##....##.',
+                '.#......#.',
+                '##......##',
+                '##.####.##',
+                '##.####.##',
+                '.########.',
+                '..######..',
+            ],
+        },
+        {
+            id: 'mono-10-snowflake',
+            mode: 'mono',
+            size: 10,
+            category: 'nature',
+            names: { 'zh-CN': '雪花', 'zh-TW': '雪花', en: 'Snowflake', ja: '雪の結晶' },
+            palette: MONO,
+            rows: [
+                '....##....',
+                '#..####..#',
+                '.#..##..#.',
+                '..######..',
+                '####..####',
+                '####..####',
+                '..######..',
+                '.#..##..#.',
+                '#..####..#',
+                '....##....',
+            ],
+        },
+        {
+            id: 'mono-10-tulip',
+            mode: 'mono',
+            size: 10,
+            category: 'nature',
+            names: { 'zh-CN': '郁金香', 'zh-TW': '鬱金香', en: 'Tulip', ja: 'チューリップ' },
+            palette: MONO,
+            rows: [
+                '.#..##..#.',
+                '###.##.###',
+                '##########',
+                '.########.',
+                '..######..',
+                '....##....',
+                '.#..##..#.',
+                '..#.###.#.',
+                '...####...',
+                '....##....',
+            ],
+        },
+        {
+            id: 'mono-10-shield',
+            mode: 'mono',
+            size: 10,
+            category: 'symbol',
+            names: { 'zh-CN': '盾牌', 'zh-TW': '盾牌', en: 'Shield', ja: '盾' },
+            palette: MONO,
+            rows: [
+                '.########.',
+                '##########',
+                '##..##..##',
+                '##..##..##',
+                '##########',
+                '.########.',
+                '.##.##.##.',
+                '..######..',
+                '...####...',
+                '....##....',
+            ],
+        },
+        // =========================================================================
+        // EXTRA MONOCHROME 15x15 (6 puzzles)
+        // =========================================================================
+        {
+            id: 'mono-15-panda',
+            mode: 'mono',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '大熊猫', 'zh-TW': '大熊貓', en: 'Panda', ja: 'パンダ' },
+            palette: MONO,
+            rows: [
+                '.###.......###.',
+                '####.#####.####',
+                '####.......####',
+                '.##.........##.',
+                '.#...........#.',
+                '.#..###.###..#.',
+                '.#.##.#.#.##.#.',
+                '.#..###.###..#.',
+                '.#.....#.....#.',
+                '..#...###...#..',
+                '...#########...',
+                '..####...####..',
+                '.####.....####.',
+                '.###.......###.',
+                '..##.......##..',
+            ],
+        },
+        {
+            id: 'mono-15-ramen',
+            mode: 'mono',
+            size: 15,
+            category: 'food',
+            names: { 'zh-CN': '拉面碗', 'zh-TW': '拉麵碗', en: 'Ramen Bowl', ja: 'ラーメン' },
+            palette: MONO,
+            rows: [
+                '.....#...#.....',
+                '....#...#......',
+                '.....#...#.....',
+                '..###########..',
+                '....#..#..#....',
+                '...............',
+                '###############',
+                '###############',
+                '.##.##.#.##.##.',
+                '.#############.',
+                '..###########..',
+                '...#########...',
+                '....#######....',
+                '....#######....',
+                '...#########...',
+            ],
+        },
+        {
+            id: 'mono-15-cake',
+            mode: 'mono',
+            size: 15,
+            category: 'food',
+            names: { 'zh-CN': '生日蛋糕', 'zh-TW': '生日蛋糕', en: 'Birthday Cake', ja: 'ケーキ' },
+            palette: MONO,
+            rows: [
+                '....#..#..#....',
+                '....#..#..#....',
+                '....#..#..#....',
+                '....#..#..#....',
+                '..###########..',
+                '.#############.',
+                '.##.##.#.##.##.',
+                '.#############.',
+                '###############',
+                '###############',
+                '###.##.#.##.###',
+                '###############',
+                '###############',
+                '.#############.',
+                '...............',
+            ],
+        },
+        {
+            id: 'mono-15-sakura',
+            mode: 'mono',
+            size: 15,
+            category: 'nature',
+            names: { 'zh-CN': '樱花', 'zh-TW': '櫻花', en: 'Sakura', ja: '桜' },
+            palette: MONO,
+            rows: [
+                '.....##.##.....',
+                '....#######....',
+                '....#######....',
+                '.....#####.....',
+                '.###..###..###.',
+                '######.#.######',
+                '#####..#..#####',
+                '.####.###.####.',
+                '..###.###.###..',
+                '...##..#..##...',
+                '..####...####..',
+                '..#####.#####..',
+                '..####...####..',
+                '...##.....##...',
+                '...............',
+            ],
+        },
+        {
+            id: 'mono-15-robot',
+            mode: 'mono',
+            size: 15,
+            category: 'symbol',
+            names: { 'zh-CN': '机器人', 'zh-TW': '機器人', en: 'Robot', ja: 'ロボット' },
+            palette: MONO,
+            rows: [
+                '.......#.......',
+                '......###......',
+                '.......#.......',
+                '...#########...',
+                '..###########..',
+                '..##..###..##..',
+                '..##.#.#.#.##..',
+                '..###########..',
+                '..###.###.###..',
+                '...#########...',
+                '.#############.',
+                '.##.#######.##.',
+                '.##.#######.##.',
+                '....###.###....',
+                '...####.####...',
+            ],
+        },
+        {
+            id: 'mono-15-ufo',
+            mode: 'mono',
+            size: 15,
+            category: 'symbol',
+            names: { 'zh-CN': '飞碟', 'zh-TW': '飛碟', en: 'UFO', ja: 'UFO' },
+            palette: MONO,
+            rows: [
+                '.....#####.....',
+                '...#########...',
+                '..###.....###..',
+                '..##.......##..',
+                '.#############.',
+                '###############',
+                '##.##.###.##.##',
+                '###############',
+                '.#############.',
+                '...###...###...',
+                '.....#...#.....',
+                '....#..#..#....',
+                '...#...#...#...',
+                '..#....#....#..',
+                '...............',
+            ],
+        },
+        // =========================================================================
+        // EXTRA MULTICOLOR 5x5 (6 puzzles)
+        // =========================================================================
+        {
+            id: 'color-5-chick',
+            mode: 'color',
+            size: 5,
+            category: 'animal',
+            names: { 'zh-CN': '小鸡', 'zh-TW': '小雞', en: 'Chick', ja: 'ひよこ' },
+            palette: [C.Y, C.K, C.O],
+            rows: [
+                '.YYY.',
+                'YKYKY',
+                'YYOYY',
+                '.YYY.',
+                '.O.O.',
+            ],
+        },
+        {
+            id: 'color-5-bee',
+            mode: 'color',
+            size: 5,
+            category: 'animal',
+            names: { 'zh-CN': '小蜜蜂', 'zh-TW': '小蜜蜂', en: 'Bee', ja: 'ミツバチ' },
+            palette: [C.W, C.Y, C.K],
+            rows: [
+                '.W.W.',
+                '.YKY.',
+                'KYKYK',
+                '.YKY.',
+                '.....',
+            ],
+        },
+        {
+            id: 'color-5-potion',
+            mode: 'color',
+            size: 5,
+            category: 'object',
+            names: { 'zh-CN': '魔法药水', 'zh-TW': '魔法藥水', en: 'Potion', ja: 'ポーション' },
+            palette: [C.N, C.W, C.M],
+            rows: [
+                '..N..',
+                '.WWW.',
+                'WMMMW',
+                'MMMMM',
+                '.MMM.',
+            ],
+        },
+        {
+            id: 'color-5-flower',
+            mode: 'color',
+            size: 5,
+            category: 'nature',
+            names: { 'zh-CN': '小花', 'zh-TW': '小花', en: 'Blossom', ja: 'お花' },
+            palette: [C.M, C.Y, C.G],
+            rows: [
+                '.M.M.',
+                'MMYMM',
+                '.M.M.',
+                '..G..',
+                '.GGG.',
+            ],
+        },
+        {
+            id: 'color-5-crown',
+            mode: 'color',
+            size: 5,
+            category: 'symbol',
+            names: { 'zh-CN': '金皇冠', 'zh-TW': '金皇冠', en: 'Gold Crown', ja: '金の王冠' },
+            palette: [C.Y, C.R, C.B],
+            rows: [
+                'Y.Y.Y',
+                'YYYYY',
+                'YRYBY',
+                'YYYYY',
+                '.....',
+            ],
+        },
+        {
+            id: 'color-5-donut',
+            mode: 'color',
+            size: 5,
+            category: 'food',
+            names: { 'zh-CN': '甜甜圈', 'zh-TW': '甜甜圈', en: 'Donut', ja: 'ドーナツ' },
+            palette: [C.M, C.C, C.Y],
+            rows: [
+                '.MYM.',
+                'MM.MM',
+                'CC.CC',
+                '.CCC.',
+                '.....',
+            ],
+        },
+        // =========================================================================
+        // EXTRA MULTICOLOR 10x10 (10 puzzles)
+        // =========================================================================
+        {
+            id: 'color-10-frog',
+            mode: 'color',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '小青蛙', 'zh-TW': '小青蛙', en: 'Frog', ja: 'カエル' },
+            palette: [C.G, C.W, C.K, C.M],
+            rows: [
+                '.GG....GG.',
+                'GWG....GWG',
+                'GKG....GKG',
+                'GGGGGGGGGG',
+                'GGGGGGGGGG',
+                'GMGGGGGGMG',
+                '.GGKKKKGG.',
+                '..GGGGGG..',
+                '.GG.GG.GG.',
+                '.G......G.',
+            ],
+        },
+        {
+            id: 'color-10-ladybug',
+            mode: 'color',
+            size: 10,
+            category: 'animal',
+            names: { 'zh-CN': '瓢虫', 'zh-TW': '瓢蟲', en: 'Ladybug', ja: 'てんとう虫' },
+            palette: [C.K, C.R, C.W],
+            rows: [
+                '..K....K..',
+                '...KKKK...',
+                '..KWKKWK..',
+                '.RRKKKKRR.',
+                'RRKRKKRKRR',
+                'RRRRKKRRRR',
+                'RRKRKKRKRR',
+                '.RRRKKRRR.',
+                '..RRKKRR..',
+                '...KKKK...',
+            ],
+        },
+        {
+            id: 'color-10-cupcake',
+            mode: 'color',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '纸杯蛋糕', 'zh-TW': '杯子蛋糕', en: 'Cupcake', ja: 'カップケーキ' },
+            palette: [C.R, C.M, C.W, C.C, C.N],
+            rows: [
+                '....RR....',
+                '...MMMM...',
+                '..MMWMMM..',
+                '.MMMWMMMM.',
+                'MMMMMMMMMM',
+                '.CCCCCCCC.',
+                '.CNCCNCNC.',
+                '..CNCNCN..',
+                '..CNCCNC..',
+                '...CCCC...',
+            ],
+        },
+        {
+            id: 'color-10-pizza',
+            mode: 'color',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '披萨', 'zh-TW': '披薩', en: 'Pizza Slice', ja: 'ピザ' },
+            palette: [C.O, C.Y, C.R, C.G],
+            rows: [
+                '.OOOOOOOO.',
+                'OOOOOOOOOO',
+                '.YYYYYYYY.',
+                '.YYRYYGYY.',
+                '..YYYYYY..',
+                '..YRYYRY..',
+                '...YYYY...',
+                '...YGY....',
+                '....YY....',
+                '....Y.....',
+            ],
+        },
+        {
+            id: 'color-10-pineapple',
+            mode: 'color',
+            size: 10,
+            category: 'food',
+            names: { 'zh-CN': '菠萝', 'zh-TW': '鳳梨', en: 'Pineapple', ja: 'パイナップル' },
+            palette: [C.G, C.Y, C.O],
+            rows: [
+                '..G.GG.G..',
+                '...GGGG...',
+                '..GGGGGG..',
+                '..YOYOYO..',
+                '.OYOYOYOY.',
+                '.YOYOYOYO.',
+                '.OYOYOYOY.',
+                '.YOYOYOYO.',
+                '..OYOYOY..',
+                '...YYYY...',
+            ],
+        },
+        {
+            id: 'color-10-car',
+            mode: 'color',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '小汽车', 'zh-TW': '小汽車', en: 'Little Car', ja: 'くるま' },
+            palette: [C.R, C.W, C.Y, C.K],
+            rows: [
+                '..........',
+                '..........',
+                '..RRRRRR..',
+                '.RRWWRWRR.',
+                'RRRRRRRRRR',
+                'YRRRRRRRRY',
+                'RRRRRRRRRR',
+                '.KKRRRRKK.',
+                '.KK....KK.',
+                '..........',
+            ],
+        },
+        {
+            id: 'color-10-sailboat',
+            mode: 'color',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '彩帆船', 'zh-TW': '彩帆船', en: 'Color Sailboat', ja: 'ヨット(彩)' },
+            palette: [C.R, C.W, C.N, C.B],
+            rows: [
+                '....R.....',
+                '....RR....',
+                '...WWWR...',
+                '..WWWWWR..',
+                '.WWWWWWWR.',
+                '....N.....',
+                'NNNNNNNNNN',
+                '.NNNNNNNN.',
+                'BBBBBBBBBB',
+                'BWWBBBBWWB',
+            ],
+        },
+        {
+            id: 'color-10-treasure',
+            mode: 'color',
+            size: 10,
+            category: 'object',
+            names: { 'zh-CN': '宝箱', 'zh-TW': '寶箱', en: 'Treasure Chest', ja: '宝箱' },
+            palette: [C.N, C.Y, C.K],
+            rows: [
+                '..........',
+                '.NNNNNNNN.',
+                'NYYNNNNYYN',
+                'NNNNNNNNNN',
+                'YYYYYYYYYY',
+                'NNNYYYYNNN',
+                'NNNYKKYNNN',
+                'NNNNYYNNNN',
+                'NYYNNNNYYN',
+                '.NNNNNNNN.',
+            ],
+        },
+        {
+            id: 'color-10-palm',
+            mode: 'color',
+            size: 10,
+            category: 'nature',
+            names: { 'zh-CN': '椰子树', 'zh-TW': '椰子樹', en: 'Palm Tree', ja: 'ヤシの木' },
+            palette: [C.G, C.N, C.Y, C.B],
+            rows: [
+                '..GG..GG..',
+                '.GGGGGGGG.',
+                'GG..GG..GG',
+                '....NN....',
+                '....NN....',
+                '...NN.....',
+                '...NN.....',
+                '..YYYYYY..',
+                'YYYYYYYYYY',
+                'BBBBBBBBBB',
+            ],
+        },
+        {
+            id: 'color-10-starwand',
+            mode: 'color',
+            size: 10,
+            category: 'symbol',
+            names: { 'zh-CN': '星星魔杖', 'zh-TW': '星星魔杖', en: 'Star Wand', ja: '魔法のステッキ' },
+            palette: [C.Y, C.M, C.P, C.W],
+            rows: [
+                '......Y...',
+                '.....YYY..',
+                '...YYYYYYY',
+                '....YYWYY.',
+                '....YYMYY.',
+                '...P.Y.Y..',
+                '..PP......',
+                '.PP.......',
+                'PP........',
+                'M.........',
+            ],
+        },
+        // =========================================================================
+        // EXTRA MULTICOLOR 15x15 (6 puzzles)
+        // =========================================================================
+        {
+            id: 'color-15-parrot',
+            mode: 'color',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '热带鹦鹉', 'zh-TW': '熱帶鸚鵡', en: 'Tropical Parrot', ja: 'オウム' },
+            palette: [C.R, C.Y, C.B, C.K, C.W],
+            rows: [
+                '.....RRRR......',
+                '....RRRRRR.....',
+                '...RRWWKRRR....',
+                '...RRWWWKKY....',
+                '...RRRRRYY.....',
+                '....RRRRR......',
+                '...RRRRYYR.....',
+                '...RRRYYYB.....',
+                '...RRRYYBB.....',
+                '....RRBBBB.....',
+                '....RBBBBB.....',
+                '.....BBBB......',
+                '.....B..B......',
+                '....YY..YY.....',
+                '.....B.........',
+            ],
+        },
+        {
+            id: 'color-15-octopus',
+            mode: 'color',
+            size: 15,
+            category: 'animal',
+            names: { 'zh-CN': '章鱼君', 'zh-TW': '章魚君', en: 'Octopus', ja: 'タコさん' },
+            palette: [C.M, C.R, C.W, C.K],
+            rows: [
+                '....MMMMMMM....',
+                '...MMMMMMMMM...',
+                '..MMMMMMMMMMM..',
+                '..MMMMMMMMMMM..',
+                '..MMWWMMMWWMM..',
+                '..MMWKMMMWKMM..',
+                '..MMMMMMMMMMM..',
+                '...MMMRRRMMM...',
+                '....MMMMMMM....',
+                '..MM.MM.MM.MM..',
+                '.MM..MM.MM..MM.',
+                'MM..MM...MM..MM',
+                'M...M.....M...M',
+                '...............',
+                '...............',
+            ],
+        },
+        {
+            id: 'color-15-volcano',
+            mode: 'color',
+            size: 15,
+            category: 'nature',
+            names: { 'zh-CN': '火山爆发', 'zh-TW': '火山爆發', en: 'Volcano', ja: '火山' },
+            palette: [C.R, C.O, C.Y, C.N, C.S],
+            rows: [
+                '....SS...SS....',
+                '...SSSS.SSSS...',
+                '.....O.Y.O.....',
+                '....R.OYO.R....',
+                '.....ROOOR.....',
+                '.....RRORR.....',
+                '....NNNRNNN....',
+                '...NNNNRNNNN...',
+                '...NNNNORNNN...',
+                '..NNNNNNRNNNN..',
+                '..NNNNNNNNNNN..',
+                '.NNNNNNNNNNNNN.',
+                '.NNNNNNNNNNNNN.',
+                'NNNNNNNNNNNNNNN',
+                'NNNNNNNNNNNNNNN',
+            ],
+        },
+        {
+            id: 'color-15-lotus',
+            mode: 'color',
+            size: 15,
+            category: 'nature',
+            names: { 'zh-CN': '荷花', 'zh-TW': '荷花', en: 'Lotus', ja: '蓮の花' },
+            palette: [C.M, C.W, C.Y, C.G, C.B],
+            rows: [
+                '.......M.......',
+                '......MMM......',
+                '.....MMWMM.....',
+                '..M..MMWMM..M..',
+                '.MMM.MMYMM.MMM.',
+                '.MMWMMMYMMMWMM.',
+                '..MMWMMYMMWMM..',
+                '...MMMMMMMMM...',
+                '....MMMMMMM....',
+                '.GGGGGGGGGGGGG.',
+                'GGGGGGGGGGGGGGG',
+                '.GGGGGGGGGGGGG.',
+                'BBBBBBBBBBBBBBB',
+                'BBWWBBBBBBBWWBB',
+                'BBBBBBBBBBBBBBB',
+            ],
+        },
+        {
+            id: 'color-15-wizardhat',
+            mode: 'color',
+            size: 15,
+            category: 'object',
+            names: { 'zh-CN': '魔法帽', 'zh-TW': '魔法帽', en: 'Wizard Hat', ja: '魔法使いの帽子' },
+            palette: [C.P, C.Y, C.B, C.M],
+            rows: [
+                '.........PP....',
+                '........PPP....',
+                '.......PPPP....',
+                '......PPPPP....',
+                '......PPYPP....',
+                '.....PPPPPP....',
+                '.....PPPPP.....',
+                '....PPBPPPP....',
+                '....PPPPPPP....',
+                '...PPYPPPPPP...',
+                '...MMMMMMMMM...',
+                '..MMYYYYYYYMM..',
+                '.PPPPPPPPPPPPP.',
+                'PPPPPPPPPPPPPPP',
+                '...............',
+            ],
+        },
+        {
+            id: 'color-15-crystal',
+            mode: 'color',
+            size: 15,
+            category: 'symbol',
+            names: { 'zh-CN': '水晶球', 'zh-TW': '水晶球', en: 'Crystal Ball', ja: '水晶玉' },
+            palette: [C.P, C.T, C.W, C.Y, C.N],
+            rows: [
+                '....TTTTTTT....',
+                '...TTWWTTTTT...',
+                '..TTWWTTTTTTT..',
+                '.TTWTTTPPPTTTT.',
+                '.TTTTPPYPPPTTT.',
+                '.TTTTPPPPPTTTT.',
+                '.TTTTTPPPTTTTT.',
+                '.TTTTTTTTTTTTT.',
+                '..TTTTTTTTTTT..',
+                '...TTTTTTTTT...',
+                '....YYYYYYY....',
+                '...NNNNNNNNN...',
+                '..NNNNNNNNNNN..',
+                '..NNNNNNNNNNN..',
+                '...............',
+            ],
+        },
     ];
     function findPuzzle(id) {
         const builtIn = Nonogram.PUZZLES.find(p => p.id === id);
@@ -1872,9 +2800,9 @@ var Nonogram;
 const nonogramText = {
     'zh-CN': {
         title: '单色数织',
-        intro: '根据行列数字线索涂黑方格，还原经典单色像素画。内置 30 幅精选图案并支持随机生成。',
+        intro: '根据行列数字线索涂黑方格，还原经典单色像素画。内置 54 幅分组图案并支持随机生成。',
         colorTitle: '多色数织',
-        colorIntro: '运用多种画笔颜色破解行列数字线索，还原绚丽彩色像素画。内置 24 幅图案并支持随机生成。',
+        colorIntro: '运用多种画笔颜色破解行列数字线索，还原绚丽彩色像素画。内置 46 幅分组图案并支持随机生成。',
         mono: '单色',
         color: '多色',
         gallery: '图案库',
@@ -1891,6 +2819,12 @@ const nonogramText = {
         colorCountLabel: '{n} 色',
         nextPuzzle: '下一幅',
         allSizes: '全部尺寸',
+        allCategories: '全部分组',
+        catAnimal: '动物萌宠',
+        catFood: '美食甜点',
+        catNature: '自然风景',
+        catObject: '生活物品',
+        catSymbol: '奇幻徽章',
         solved: '已解开',
         mystery: '未揭晓',
         fill: '涂色',
@@ -1920,9 +2854,9 @@ const nonogramText = {
     },
     'zh-TW': {
         title: '單色數織',
-        intro: '根據行列數字線索塗黑方格，還原經典單色像素畫。內建 30 幅精選圖案並支援隨機生成。',
+        intro: '根據行列數字線索塗黑方格，還原經典單色像素畫。內建 54 幅分組圖案並支援隨機生成。',
         colorTitle: '多色數織',
-        colorIntro: '運用多種畫筆顏色破解行列數字線索，還原絢麗彩色像素畫。內建 24 幅圖案並支援隨機生成。',
+        colorIntro: '運用多種畫筆顏色破解行列數字線索，還原絢麗彩色像素畫。內建 46 幅分組圖案並支援隨機生成。',
         mono: '單色',
         color: '多色',
         gallery: '圖案庫',
@@ -1939,6 +2873,12 @@ const nonogramText = {
         colorCountLabel: '{n} 色',
         nextPuzzle: '下一幅',
         allSizes: '全部尺寸',
+        allCategories: '全部分組',
+        catAnimal: '動物萌寵',
+        catFood: '美食甜點',
+        catNature: '自然風景',
+        catObject: '生活物品',
+        catSymbol: '奇幻徽章',
         solved: '已解開',
         mystery: '未揭曉',
         fill: '塗色',
@@ -1968,9 +2908,9 @@ const nonogramText = {
     },
     en: {
         title: 'Nonogram',
-        intro: 'Fill squares using row and column clues to reveal classic monochrome pixel art. Includes 30 built-in puzzles and random generation.',
+        intro: 'Fill squares using row and column clues to reveal classic monochrome pixel art. Includes 54 grouped puzzles and random generation.',
         colorTitle: 'Color Nonogram',
-        colorIntro: 'Paint with multiple colors to solve row and column clues and reveal vibrant pixel art. Includes 24 puzzles and random generation.',
+        colorIntro: 'Paint with multiple colors to solve row and column clues and reveal vibrant pixel art. Includes 46 grouped puzzles and random generation.',
         mono: 'Mono',
         color: 'Color',
         gallery: 'Puzzles',
@@ -1987,6 +2927,12 @@ const nonogramText = {
         colorCountLabel: '{n} colors',
         nextPuzzle: 'Next',
         allSizes: 'All sizes',
+        allCategories: 'All groups',
+        catAnimal: 'Animals',
+        catFood: 'Food',
+        catNature: 'Nature',
+        catObject: 'Objects',
+        catSymbol: 'Fantasy & Icons',
         solved: 'Solved',
         mystery: 'Unsolved',
         fill: 'Fill',
@@ -2016,9 +2962,9 @@ const nonogramText = {
     },
     ja: {
         title: 'モノクロ数織',
-        intro: '縦横の数字を手がかりにマスを塗りつぶしてドット絵を完成させよう。30 問の収録パズルとランダム生成に対応。',
+        intro: '縦横の数字を手がかりにマスを塗りつぶしてドット絵を完成させよう。54 問のテーマ別パズルとランダム生成に対応。',
         colorTitle: 'カラー数織',
-        colorIntro: '複数の色を使い分けて数字のヒントからカラフルなドット絵を復元しよう。24 問の収録パズルとランダム生成に対応。',
+        colorIntro: '複数の色を使い分けて数字のヒントからカラフルなドット絵を復元しよう。46 問のテーマ別パズルとランダム生成に対応。',
         mono: 'モノクロ',
         color: 'カラー',
         gallery: 'パズル一覧',
@@ -2035,6 +2981,12 @@ const nonogramText = {
         colorCountLabel: '{n} 色',
         nextPuzzle: '次の問題',
         allSizes: 'すべて',
+        allCategories: '全グループ',
+        catAnimal: 'どうぶつ',
+        catFood: 'たべもの',
+        catNature: 'しぜん',
+        catObject: 'アイテム',
+        catSymbol: 'シンボル・幻想',
         solved: 'クリア済み',
         mystery: '未クリア',
         fill: '塗る',
@@ -3018,6 +3970,17 @@ function nonogramGames() {
         const modeSolvedCount = modePuzzles.filter(p => solvedIds.has(p.id)).length;
         modal(m.gallery + ' · ' + (currentMode === 'color' ? m.colorTitle : m.title));
         let filterSize = 0;
+        let filterCat = 'all';
+        const catOrder = [
+            'animal', 'food', 'nature', 'object', 'symbol',
+        ];
+        const catLabels = {
+            animal: m.catAnimal,
+            food: m.catFood,
+            nature: m.catNature,
+            object: m.catObject,
+            symbol: m.catSymbol,
+        };
         const wrap = document.createElement('div');
         wrap.className = 'nono-gallery';
         content.append(wrap);
@@ -3039,42 +4002,70 @@ function nonogramGames() {
             stats.className = 'nono-gallery-stats';
             stats.textContent = `${m.solved} ${modeSolvedCount} / ${modePuzzles.length}`;
             top.append(sizeFilters, stats);
-            const grid = document.createElement('div');
-            grid.className = 'nono-gallery-grid';
-            const list = modePuzzles.filter(p => filterSize === 0 || p.size === filterSize);
-            const loc = locale();
-            for (const p of list) {
-                const solved = solvedIds.has(p.id);
-                const card = document.createElement('button');
-                card.className = 'nono-card' + (p.id === game.puzzle.id ? ' current' : '') + (solved ? ' solved' : '');
-                card.append(buildMiniArt(p));
-                const name = document.createElement('span');
-                name.className = 'nono-card-name';
-                name.textContent = solved ? p.names[loc] : `${m.mystery} #${modePuzzles.indexOf(p) + 1}`;
-                const meta = document.createElement('span');
-                meta.className = 'nono-card-meta';
-                meta.textContent = `${p.size}×${p.size}`;
-                if (p.mode === 'color') {
-                    const dots = document.createElement('span');
-                    dots.className = 'nono-dots';
-                    for (const col of p.palette) {
-                        const dot = document.createElement('i');
-                        dot.style.background = col.hex;
-                        dots.append(dot);
-                    }
-                    meta.append(dots);
-                }
-                card.append(name, meta);
-                if (solved) {
-                    const badge = document.createElement('span');
-                    badge.className = 'nono-solved-badge';
-                    badge.innerHTML = '<svg><use href="#check"/></svg>';
-                    card.append(badge);
-                }
-                card.onclick = () => selectPuzzle(p);
-                grid.append(card);
+            const catFilters = document.createElement('div');
+            catFilters.className = 'nono-filters';
+            for (const cat of ['all', ...catOrder]) {
+                const b = document.createElement('button');
+                b.textContent = cat === 'all' ? m.allCategories : catLabels[cat];
+                b.setAttribute('aria-pressed', String(filterCat === cat));
+                b.onclick = () => { filterCat = cat; drawGallery(); };
+                catFilters.append(b);
             }
-            wrap.append(top, grid);
+            const scroll = document.createElement('div');
+            scroll.className = 'nono-gallery-scroll';
+            const loc = locale();
+            const visibleCats = filterCat === 'all' ? catOrder : [filterCat];
+            for (const cat of visibleCats) {
+                const groupList = modePuzzles.filter(p => p.category === cat && (filterSize === 0 || p.size === filterSize));
+                if (groupList.length === 0)
+                    continue;
+                const section = document.createElement('div');
+                section.className = 'nono-group';
+                const header = document.createElement('div');
+                header.className = 'nono-group-header';
+                const title = document.createElement('b');
+                title.textContent = catLabels[cat];
+                const groupSolved = groupList.filter(p => solvedIds.has(p.id)).length;
+                const countEl = document.createElement('small');
+                countEl.textContent = `${groupSolved} / ${groupList.length}`;
+                header.append(title, countEl);
+                const grid = document.createElement('div');
+                grid.className = 'nono-gallery-grid';
+                for (const p of groupList) {
+                    const solved = solvedIds.has(p.id);
+                    const card = document.createElement('button');
+                    card.className = 'nono-card' + (p.id === game.puzzle.id ? ' current' : '') + (solved ? ' solved' : '');
+                    card.append(buildMiniArt(p));
+                    const name = document.createElement('span');
+                    name.className = 'nono-card-name';
+                    name.textContent = solved ? p.names[loc] : `${m.mystery} #${modePuzzles.indexOf(p) + 1}`;
+                    const meta = document.createElement('span');
+                    meta.className = 'nono-card-meta';
+                    meta.textContent = `${p.size}×${p.size}`;
+                    if (p.mode === 'color') {
+                        const dots = document.createElement('span');
+                        dots.className = 'nono-dots';
+                        for (const col of p.palette) {
+                            const dot = document.createElement('i');
+                            dot.style.background = col.hex;
+                            dots.append(dot);
+                        }
+                        meta.append(dots);
+                    }
+                    card.append(name, meta);
+                    if (solved) {
+                        const badge = document.createElement('span');
+                        badge.className = 'nono-solved-badge';
+                        badge.innerHTML = '<svg><use href="#check"/></svg>';
+                        card.append(badge);
+                    }
+                    card.onclick = () => selectPuzzle(p);
+                    grid.append(card);
+                }
+                section.append(header, grid);
+                scroll.append(section);
+            }
+            wrap.append(top, catFilters, scroll);
         }
         drawGallery();
     }

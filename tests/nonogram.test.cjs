@@ -6,12 +6,18 @@ const vm = require('node:vm');
 const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const N = vm.runInNewContext(js.split('const prefs =')[0] + '\nNonogram');
 
-test('all built-in puzzles have valid dimensions, unique IDs, valid palettes, and four locales', () => {
-  assert.ok(N.PUZZLES.length >= 50, `expected at least 50 puzzles, got ${N.PUZZLES.length}`);
+test('all built-in puzzles have valid dimensions, unique IDs, valid palettes, categories, and four locales', () => {
+  assert.ok(N.PUZZLES.length >= 100, `expected at least 100 puzzles, got ${N.PUZZLES.length}`);
   const monoCount = N.PUZZLES.filter(p => p.mode === 'mono').length;
   const colorCount = N.PUZZLES.filter(p => p.mode === 'color').length;
-  assert.ok(monoCount >= 25, `expected at least 25 mono puzzles, got ${monoCount}`);
-  assert.ok(colorCount >= 20, `expected at least 20 color puzzles, got ${colorCount}`);
+  assert.ok(monoCount >= 50, `expected at least 50 mono puzzles, got ${monoCount}`);
+  assert.ok(colorCount >= 40, `expected at least 40 color puzzles, got ${colorCount}`);
+  for (const mode of ['mono', 'color']) {
+    for (const cat of ['animal', 'food', 'nature', 'object', 'symbol']) {
+      const count = N.PUZZLES.filter(p => p.mode === mode && p.category === cat).length;
+      assert.ok(count >= 4, `expected at least 4 ${mode} puzzles in category ${cat}, got ${count}`);
+    }
+  }
 
   const ids = new Set();
   for (const puzzle of N.PUZZLES) {
