@@ -68,18 +68,19 @@ const puzzleShell = (() => {
     ? (document.documentElement.lang as Locale) : 'en'];
 
   function readColors(): PuzzleThemeColors {
-    const cs = getComputedStyle(document.documentElement);
+    const cs = getComputedStyle(document.body);
+    const dark = document.body.dataset.mode === 'dark';
     const val = (name: string, fb: string) => cs.getPropertyValue(name).trim() || fb;
     return {
-      dark: document.body.dataset.mode === 'dark',
-      bg: val('--bg', '#f4f6f8'),
-      surface: val('--surface', '#ffffff'),
-      ink: val('--ink', '#1e293b'),
-      muted: val('--muted', '#64748b'),
-      line: val('--line', '#cbd5e1'),
-      accent: val('--accent', '#2563eb'),
-      wash: val('--wash', '#dbeafe'),
-      key: val('--key', '#e2e8f0'),
+      dark,
+      bg: val('--bg', dark ? '#111619' : '#f4f6f8'),
+      surface: val('--surface', dark ? '#1b2228' : '#ffffff'),
+      ink: val('--ink', dark ? '#e6edf3' : '#1e293b'),
+      muted: val('--muted', dark ? '#8b99a8' : '#64748b'),
+      line: val('--line', dark ? '#34414e' : '#cbd5e1'),
+      accent: val('--accent', dark ? '#60a5fa' : '#2563eb'),
+      wash: val('--wash', dark ? '#1e3248' : '#dbeafe'),
+      key: val('--key', dark ? '#25303a' : '#e2e8f0'),
     };
   }
 

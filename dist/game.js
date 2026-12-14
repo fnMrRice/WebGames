@@ -15091,18 +15091,19 @@ const puzzleShell = (() => {
     const tx = () => puzzlesText[document.documentElement.lang in puzzlesText
         ? document.documentElement.lang : 'en'];
     function readColors() {
-        const cs = getComputedStyle(document.documentElement);
+        const cs = getComputedStyle(document.body);
+        const dark = document.body.dataset.mode === 'dark';
         const val = (name, fb) => cs.getPropertyValue(name).trim() || fb;
         return {
-            dark: document.body.dataset.mode === 'dark',
-            bg: val('--bg', '#f4f6f8'),
-            surface: val('--surface', '#ffffff'),
-            ink: val('--ink', '#1e293b'),
-            muted: val('--muted', '#64748b'),
-            line: val('--line', '#cbd5e1'),
-            accent: val('--accent', '#2563eb'),
-            wash: val('--wash', '#dbeafe'),
-            key: val('--key', '#e2e8f0'),
+            dark,
+            bg: val('--bg', dark ? '#111619' : '#f4f6f8'),
+            surface: val('--surface', dark ? '#1b2228' : '#ffffff'),
+            ink: val('--ink', dark ? '#e6edf3' : '#1e293b'),
+            muted: val('--muted', dark ? '#8b99a8' : '#64748b'),
+            line: val('--line', dark ? '#34414e' : '#cbd5e1'),
+            accent: val('--accent', dark ? '#60a5fa' : '#2563eb'),
+            wash: val('--wash', dark ? '#1e3248' : '#dbeafe'),
+            key: val('--key', dark ? '#25303a' : '#e2e8f0'),
         };
     }
     function formatTime(ms) {
@@ -15739,14 +15740,14 @@ function lightupGame() {
             const st = game.status;
             const { width: w, height: h, cells } = game.puzzle;
             // Board background
-            ctx.fillStyle = colors.surface;
+            ctx.fillStyle = colors.dark ? colors.key : colors.surface;
             ctx.beginPath();
             ctx.roundRect(ox, oy, bw, bh, 8);
             ctx.fill();
-            const litFill = colors.dark ? 'rgba(250, 204, 21, 0.22)' : 'rgba(251, 191, 36, 0.28)';
-            const wallFill = colors.dark ? '#1e293b' : '#26323d';
+            const litFill = colors.dark ? 'rgba(250, 204, 21, 0.26)' : 'rgba(251, 191, 36, 0.30)';
+            const wallFill = colors.dark ? '#0d131a' : '#26323d';
             const wallTextDefault = '#f8fafc';
-            const wallTextOk = '#4ade80';
+            const wallTextOk = colors.dark ? 'rgba(134, 239, 172, 0.52)' : '#4ade80';
             const wallTextErr = '#f87171';
             for (let r = 0; r < h; r++) {
                 for (let c = 0; c < w; c++) {
@@ -15995,22 +15996,22 @@ function tentsGame() {
             for (let r = 0; r < h; r++) {
                 const rs = st.rowState[r];
                 ctx.fillStyle = rs === 2 ? '#ef4444' : rs === 1 ? colors.muted : colors.ink;
-                ctx.globalAlpha = rs === 1 ? 0.5 : 1;
+                ctx.globalAlpha = rs === 1 ? 0.4 : 1;
                 ctx.fillText(String(rowClues[r]), ox + cell * 0.5, gy + (r + 0.5) * cell);
             }
             for (let c = 0; c < w; c++) {
                 const cs = st.colState[c];
                 ctx.fillStyle = cs === 2 ? '#ef4444' : cs === 1 ? colors.muted : colors.ink;
-                ctx.globalAlpha = cs === 1 ? 0.5 : 1;
+                ctx.globalAlpha = cs === 1 ? 0.4 : 1;
                 ctx.fillText(String(colClues[c]), gx + (c + 0.5) * cell, oy + cell * 0.5);
             }
             ctx.globalAlpha = 1;
             // Grid background
-            ctx.fillStyle = colors.surface;
+            ctx.fillStyle = colors.dark ? colors.key : colors.surface;
             ctx.beginPath();
             ctx.roundRect(gx, gy, gw, gh, 8);
             ctx.fill();
-            const grassFill = colors.dark ? 'rgba(52, 211, 153, 0.16)' : 'rgba(16, 185, 129, 0.18)';
+            const grassFill = colors.dark ? 'rgba(52, 211, 153, 0.22)' : 'rgba(16, 185, 129, 0.20)';
             for (let r = 0; r < h; r++) {
                 for (let c = 0; c < w; c++) {
                     const idx = r * w + c;
@@ -16311,7 +16312,7 @@ function loopyGame() {
                 ctx.stroke();
                 ctx.restore();
             }
-            // Cell clues
+            // Cell clues: bright by default, dimmed once satisfied, red on error
             ctx.font = `700 ${Math.round(cell * 0.48)}px system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -16323,7 +16324,7 @@ function loopyGame() {
                         continue;
                     const cs = st.clueState[ci];
                     ctx.fillStyle = cs === 2 ? '#ef4444' : cs === 1 ? colors.muted : colors.ink;
-                    ctx.globalAlpha = cs === 1 ? 0.45 : 1;
+                    ctx.globalAlpha = cs === 1 ? 0.36 : 1;
                     ctx.fillText(String(clue), ox + (c + 0.5) * cell, oy + (r + 0.5) * cell + 1);
                 }
             }

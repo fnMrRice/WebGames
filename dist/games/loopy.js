@@ -999,7 +999,7 @@ function loopyGame() {
                 ctx.stroke();
                 ctx.restore();
             }
-            // Cell clues
+            // Cell clues: bright by default, dimmed once satisfied, red on error
             ctx.font = `700 ${Math.round(cell * 0.48)}px system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -1011,7 +1011,7 @@ function loopyGame() {
                         continue;
                     const cs = st.clueState[ci];
                     ctx.fillStyle = cs === 2 ? '#ef4444' : cs === 1 ? colors.muted : colors.ink;
-                    ctx.globalAlpha = cs === 1 ? 0.45 : 1;
+                    ctx.globalAlpha = cs === 1 ? 0.36 : 1;
                     ctx.fillText(String(clue), ox + (c + 0.5) * cell, oy + (r + 0.5) * cell + 1);
                 }
             }

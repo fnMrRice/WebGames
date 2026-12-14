@@ -162,24 +162,24 @@ function tentsGame(): Game {
       for (let r = 0; r < h; r++) {
         const rs = st.rowState[r]!;
         ctx.fillStyle = rs === 2 ? '#ef4444' : rs === 1 ? colors.muted : colors.ink;
-        ctx.globalAlpha = rs === 1 ? 0.5 : 1;
+        ctx.globalAlpha = rs === 1 ? 0.4 : 1;
         ctx.fillText(String(rowClues[r]!), ox + cell * 0.5, gy + (r + 0.5) * cell);
       }
       for (let c = 0; c < w; c++) {
         const cs = st.colState[c]!;
         ctx.fillStyle = cs === 2 ? '#ef4444' : cs === 1 ? colors.muted : colors.ink;
-        ctx.globalAlpha = cs === 1 ? 0.5 : 1;
+        ctx.globalAlpha = cs === 1 ? 0.4 : 1;
         ctx.fillText(String(colClues[c]!), gx + (c + 0.5) * cell, oy + cell * 0.5);
       }
       ctx.globalAlpha = 1;
 
       // Grid background
-      ctx.fillStyle = colors.surface;
+      ctx.fillStyle = colors.dark ? colors.key : colors.surface;
       ctx.beginPath();
       ctx.roundRect(gx, gy, gw, gh, 8);
       ctx.fill();
 
-      const grassFill = colors.dark ? 'rgba(52, 211, 153, 0.16)' : 'rgba(16, 185, 129, 0.18)';
+      const grassFill = colors.dark ? 'rgba(52, 211, 153, 0.22)' : 'rgba(16, 185, 129, 0.20)';
 
       for (let r = 0; r < h; r++) {
         for (let c = 0; c < w; c++) {

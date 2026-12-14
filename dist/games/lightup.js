@@ -774,14 +774,14 @@ function lightupGame() {
             const st = game.status;
             const { width: w, height: h, cells } = game.puzzle;
             // Board background
-            ctx.fillStyle = colors.surface;
+            ctx.fillStyle = colors.dark ? colors.key : colors.surface;
             ctx.beginPath();
             ctx.roundRect(ox, oy, bw, bh, 8);
             ctx.fill();
-            const litFill = colors.dark ? 'rgba(250, 204, 21, 0.22)' : 'rgba(251, 191, 36, 0.28)';
-            const wallFill = colors.dark ? '#1e293b' : '#26323d';
+            const litFill = colors.dark ? 'rgba(250, 204, 21, 0.26)' : 'rgba(251, 191, 36, 0.30)';
+            const wallFill = colors.dark ? '#0d131a' : '#26323d';
             const wallTextDefault = '#f8fafc';
-            const wallTextOk = '#4ade80';
+            const wallTextOk = colors.dark ? 'rgba(134, 239, 172, 0.52)' : '#4ade80';
             const wallTextErr = '#f87171';
             for (let r = 0; r < h; r++) {
                 for (let c = 0; c < w; c++) {
