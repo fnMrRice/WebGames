@@ -807,10 +807,19 @@ function minesGame(): Game {
         fillRounded(ctx, x, y, size, size, isCovered ? radius : 0);
         if (flag && !wrong && detailVis < 0.999) {
           ctx.save();
-          ctx.globalAlpha = tileAlpha * (1 - detailVis) * 0.75;
+          ctx.globalAlpha = tileAlpha * (1 - detailVis) * 0.42;
           ctx.fillStyle = '#f76145';
           fillRounded(ctx, x, y, size, size, radius);
           ctx.restore();
+        } else if (open && !mine && detailVis < 0.999) {
+          const n = game.clue(i);
+          if (n > 0) {
+            ctx.save();
+            ctx.globalAlpha = tileAlpha * (1 - detailVis) * 0.45;
+            ctx.fillStyle = numColors[n] || cInk;
+            ctx.fillRect(x, y, size, size);
+            ctx.restore();
+          }
         }
         if (detailVis > 0.01) {
           const dScale = iconScale * (0.68 + 0.32 * detailVis);
