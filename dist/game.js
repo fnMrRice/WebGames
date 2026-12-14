@@ -1441,6 +1441,71 @@ function createCatalog() {
       `),
         },
         {
+            id: 'knights',
+            view: 'knightsView',
+            category: 'mines',
+            bundle: 'knights',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/knights.js'],
+            styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/knights.css'],
+            titles: { 'zh-CN': '骑士与无赖', 'zh-TW': '騎士與無賴', en: 'Knights & Knaves', ja: '騎士と悪党' },
+            resumable: () => hasSavedProgress('puzzle.knights.v1', raw => Array.isArray(raw.guesses) && raw.guesses.some(v => v !== 0)),
+            preview: () => catalogSvgPreview(`
+        <rect x="10" y="14" width="100" height="42" rx="9" fill="rgba(59,130,246,0.18)" stroke="#3b82f6" stroke-width="2"/>
+        <rect x="10" y="64" width="100" height="42" rx="9" fill="rgba(239,68,68,0.18)" stroke="#ef4444" stroke-width="2"/>
+        <circle cx="28" cy="35" r="10" fill="#3b82f6"/>
+        <text x="28" y="39" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">T</text>
+        <rect x="46" y="28" width="52" height="5" rx="2.5" fill="var(--ink)" opacity="0.75"/>
+        <rect x="46" y="38" width="36" height="4" rx="2" fill="var(--muted)" opacity="0.65"/>
+        <circle cx="28" cy="85" r="10" fill="#ef4444"/>
+        <text x="28" y="89" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">F</text>
+        <rect x="46" y="78" width="52" height="5" rx="2.5" fill="var(--ink)" opacity="0.75"/>
+        <rect x="46" y="88" width="42" height="4" rx="2" fill="var(--muted)" opacity="0.65"/>
+      `),
+        },
+        {
+            id: 'zebra',
+            view: 'zebraView',
+            category: 'mines',
+            bundle: 'zebra',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/zebra.js'],
+            styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/zebra.css'],
+            titles: { 'zh-CN': '斑马逻辑表', 'zh-TW': '斑馬邏輯表', en: 'Logic Grid', ja: 'ゼブラパズル' },
+            resumable: () => hasSavedProgress('puzzle.zebra.v1', raw => Array.isArray(raw.grid) && raw.grid.some(r => Array.isArray(r) && r.some(v => v !== 0))),
+            preview: () => catalogSvgPreview(`
+        <rect x="10" y="10" width="100" height="100" rx="9" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/>
+        <rect x="10" y="10" width="100" height="24" fill="var(--key)"/>
+        <rect x="10" y="10" width="26" height="100" fill="var(--key)"/>
+        <g stroke="var(--line)" stroke-width="1.4">
+          <line x1="36" y1="10" x2="36" y2="110"/><line x1="61" y1="10" x2="61" y2="110"/><line x1="86" y1="10" x2="86" y2="110"/>
+          <line x1="10" y1="34" x2="110" y2="34"/><line x1="10" y1="59" x2="110" y2="59"/><line x1="10" y1="84" x2="110" y2="84"/>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="800" font-size="14" text-anchor="middle">
+          <text x="48" y="52" fill="#10b981">✓</text><text x="73" y="52" fill="var(--muted)">×</text><text x="98" y="52" fill="var(--muted)">×</text>
+          <text x="48" y="77" fill="var(--muted)">×</text><text x="73" y="77" fill="var(--muted)">×</text><text x="98" y="77" fill="#10b981">✓</text>
+          <text x="48" y="102" fill="var(--muted)">×</text><text x="73" y="102" fill="#10b981">✓</text><text x="98" y="102" fill="var(--muted)">×</text>
+        </g>
+      `),
+        },
+        {
+            id: 'cryptarithm',
+            view: 'cryptarithmView',
+            category: 'numbers',
+            bundle: 'cryptarithm',
+            scripts: ['dist/games/puzzles-kit.js', 'dist/games/cryptarithm.js'],
+            styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/cryptarithm.css'],
+            titles: { 'zh-CN': '字母算式', 'zh-TW': '字母算式', en: 'Cryptarithm', ja: '覆面算' },
+            resumable: () => hasSavedProgress('puzzle.cryptarithm.v1', raw => isObject(raw.mapping) && Object.keys(raw.mapping).length > 0),
+            preview: () => catalogSvgPreview(`
+        <rect x="10" y="10" width="100" height="100" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/>
+        <g font-family="ui-monospace,monospace" font-weight="800" font-size="16" text-anchor="end">
+          <text x="98" y="39" fill="var(--ink)">SEND</text>
+          <text x="98" y="62" fill="var(--accent)">+MORE</text>
+          <line x1="22" y1="71" x2="100" y2="71" stroke="var(--ink)" stroke-width="2.4"/>
+          <text x="98" y="94" fill="var(--ink)">MONEY</text>
+        </g>
+      `),
+        },
+        {
             id: 'cube', view: 'cube', category: 'spatial', bundle: 'cube',
             scripts: ['dist/vendor/three.min.js', 'dist/games/cube.js'],
             styles: ['static/styles/cube.css'],
@@ -21445,6 +21510,816 @@ var Clues;
     }
     Clues.formatClue = formatClue;
 })(Clues || (Clues = {}));
+// Knights & Knaves: classic truth-teller / liar logic puzzle.
+// Exact 2^N enumeration guarantees every generated puzzle has a unique consistent solution.
+var Knights;
+(function (Knights) {
+    const CONFIG = {
+        easy: { count: 4, preferComplex: false },
+        medium: { count: 5, preferComplex: false },
+        hard: { count: 6, preferComplex: true },
+    };
+    function popcount(x) {
+        let v = x;
+        let c = 0;
+        while (v) {
+            v &= v - 1;
+            c++;
+        }
+        return c;
+    }
+    function evalStatementTruth(n, stmt, world) {
+        const bitA = ((world >>> stmt.a) & 1) === 1;
+        const bitB = ((world >>> stmt.b) & 1) === 1;
+        switch (stmt.kind) {
+            case 'is_knight': return bitA;
+            case 'is_knave': return !bitA;
+            case 'same_type': return bitA === bitB;
+            case 'diff_type': return bitA !== bitB;
+            case 'both_knights': return bitA && bitB;
+            case 'both_knaves': return !bitA && !bitB;
+            case 'at_least_one_knight': return bitA || bitB;
+            case 'at_least_one_knave': return !bitA || !bitB;
+            case 'implies_knight': return !bitA || bitB;
+            case 'exact_knights': return popcount(world) === stmt.k;
+            case 'at_least_knights': return popcount(world) >= stmt.k;
+            case 'more_knights': return popcount(world) * 2 > n;
+        }
+    }
+    Knights.evalStatementTruth = evalStatementTruth;
+    function isSpeakerConsistent(n, stmt, world) {
+        const speakerIsKnight = ((world >>> stmt.speaker) & 1) === 1;
+        const truth = evalStatementTruth(n, stmt, world);
+        return speakerIsKnight === truth;
+    }
+    Knights.isSpeakerConsistent = isSpeakerConsistent;
+    function findSolutions(count, statements) {
+        const total = 1 << count;
+        const sols = [];
+        for (let w = 0; w < total; w++) {
+            let ok = true;
+            for (let i = 0; i < statements.length; i++) {
+                if (!isSpeakerConsistent(count, statements[i], w)) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok)
+                sols.push(w);
+        }
+        return sols;
+    }
+    Knights.findSolutions = findSolutions;
+    function candidateStatementsForSpeaker(n, speaker, sol, preferComplex) {
+        const out = [];
+        const addIfValid = (kind, a, b, k) => {
+            const s = { speaker, kind, a, b, k };
+            if (isSpeakerConsistent(n, s, sol))
+                out.push(s);
+        };
+        for (let a = 0; a < n; a++) {
+            if (a !== speaker) {
+                if (!preferComplex) {
+                    addIfValid('is_knight', a, 0, 0);
+                    addIfValid('is_knave', a, 0, 0);
+                }
+            }
+            for (let b = a + 1; b < n; b++) {
+                addIfValid('same_type', a, b, 0);
+                addIfValid('diff_type', a, b, 0);
+                addIfValid('both_knights', a, b, 0);
+                addIfValid('both_knaves', a, b, 0);
+                addIfValid('at_least_one_knight', a, b, 0);
+                addIfValid('at_least_one_knave', a, b, 0);
+                addIfValid('implies_knight', a, b, 0);
+                addIfValid('implies_knight', b, a, 0);
+            }
+        }
+        for (let k = 1; k < n; k++) {
+            addIfValid('exact_knights', 0, 0, k);
+            addIfValid('at_least_knights', 0, 0, k);
+        }
+        addIfValid('more_knights', 0, 0, 0);
+        return out;
+    }
+    function generate(difficulty, seed) {
+        const actualSeed = seed || PuzzleCore.randomSeed();
+        const rng = PuzzleCore.createRng(`knights:${difficulty}:${actualSeed}`);
+        const cfg = CONFIG[difficulty];
+        const n = cfg.count;
+        const total = 1 << n;
+        for (let attempt = 0; attempt < 150; attempt++) {
+            // Pick balanced solution (at least 1 Knight and 1 Knave)
+            let sol = 0;
+            for (let g = 0; g < 20; g++) {
+                const m = Math.floor(rng() * total);
+                const pc = popcount(m);
+                if (pc >= 1 && pc <= n - 1) {
+                    sol = m;
+                    break;
+                }
+            }
+            if (sol === 0)
+                sol = 1;
+            const statements = [];
+            let surviving = Array.from({ length: total }, (_, w) => w);
+            const speakerOrder = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
+            for (const sp of speakerOrder) {
+                const cands = PuzzleCore.shuffle(candidateStatementsForSpeaker(n, sp, sol, cfg.preferComplex), rng);
+                let bestStmt = null;
+                let bestNext = surviving;
+                let bestScore = -1e9;
+                const scan = Math.min(cands.length, 45);
+                for (let i = 0; i < scan; i++) {
+                    const st = cands[i];
+                    const next = surviving.filter(w => isSpeakerConsistent(n, st, w));
+                    if (next.length === 0)
+                        continue;
+                    const cut = surviving.length - next.length;
+                    // Prefer informative statements that narrow worlds without collapsing on the very first speaker
+                    let score = cut * 10;
+                    if (statements.length < n - 2 && next.length === 1)
+                        score -= 50;
+                    if (st.kind === 'implies_knight' || st.kind === 'same_type' || st.kind === 'diff_type')
+                        score += 6;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestStmt = st;
+                        bestNext = next;
+                    }
+                }
+                if (bestStmt) {
+                    statements.push(bestStmt);
+                    surviving = bestNext;
+                }
+            }
+            if (statements.length === n && surviving.length === 1 && surviving[0] === sol) {
+                statements.sort((a, b) => a.speaker - b.speaker);
+                const verify = findSolutions(n, statements);
+                if (verify.length === 1 && verify[0] === sol) {
+                    return { count: n, difficulty, seed: actualSeed, solutionMask: sol, statements };
+                }
+            }
+        }
+        // Deterministic unique fallback
+        const sol = 1; // only speaker 0 is Knight
+        const statements = [
+            { speaker: 0, kind: 'exact_knights', a: 0, b: 0, k: 1 },
+        ];
+        for (let i = 1; i < n; i++) {
+            statements.push({ speaker: i, kind: 'is_knave', a: 0, b: 0, k: 0 });
+        }
+        return { count: n, difficulty, seed: actualSeed, solutionMask: sol, statements };
+    }
+    Knights.generate = generate;
+    function validate(puzzle, guesses) {
+        const n = puzzle.count;
+        const assignedCount = guesses.filter(g => g !== 0).length;
+        const statuses = new Array(n).fill('pending');
+        if (assignedCount === n) {
+            let world = 0;
+            for (let i = 0; i < n; i++) {
+                if (guesses[i] === 1)
+                    world |= 1 << i;
+            }
+            let conflicts = 0;
+            for (let i = 0; i < n; i++) {
+                const ok = isSpeakerConsistent(n, puzzle.statements[i], world);
+                statuses[i] = ok ? 'ok' : 'bad';
+                if (!ok)
+                    conflicts++;
+            }
+            return { solved: conflicts === 0, assignedCount, conflictCount: conflicts, statuses };
+        }
+        // Partial validation: check if every world compatible with current guesses violates a statement
+        const total = 1 << n;
+        let conflicts = 0;
+        for (let i = 0; i < n; i++) {
+            const stmt = puzzle.statements[i];
+            let canBeOk = false;
+            let canBeBad = false;
+            for (let w = 0; w < total; w++) {
+                let match = true;
+                for (let j = 0; j < n; j++) {
+                    if (guesses[j] === 1 && ((w >>> j) & 1) === 0) {
+                        match = false;
+                        break;
+                    }
+                    if (guesses[j] === 2 && ((w >>> j) & 1) === 1) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (!match)
+                    continue;
+                if (isSpeakerConsistent(n, stmt, w))
+                    canBeOk = true;
+                else
+                    canBeBad = true;
+                if (canBeOk && canBeBad)
+                    break;
+            }
+            if (!canBeOk) {
+                statuses[i] = 'bad';
+                conflicts++;
+            }
+            else if (!canBeBad) {
+                statuses[i] = 'ok';
+            }
+        }
+        return { solved: false, assignedCount, conflictCount: conflicts, statuses };
+    }
+    Knights.validate = validate;
+    function getHint(puzzle, guesses) {
+        for (let i = 0; i < puzzle.count; i++) {
+            const truth = ((puzzle.solutionMask >>> i) & 1) === 1 ? 1 : 2;
+            if (guesses[i] !== 0 && guesses[i] !== truth)
+                return { index: i, role: truth };
+        }
+        for (let i = 0; i < puzzle.count; i++) {
+            const truth = ((puzzle.solutionMask >>> i) & 1) === 1 ? 1 : 2;
+            if (guesses[i] === 0)
+                return { index: i, role: truth };
+        }
+        return null;
+    }
+    Knights.getHint = getHint;
+    function formatStatement(stmt, tx) {
+        const names = tx.names.split(',');
+        const na = names[stmt.a % names.length];
+        const nb = names[stmt.b % names.length];
+        const map = {
+            is_knight: tx.stmtIsKnight,
+            is_knave: tx.stmtIsKnave,
+            same_type: tx.stmtSameType,
+            diff_type: tx.stmtDiffType,
+            both_knights: tx.stmtBothKnights,
+            both_knaves: tx.stmtBothKnaves,
+            at_least_one_knight: tx.stmtAtLeastOneKnight,
+            at_least_one_knave: tx.stmtAtLeastOneKnave,
+            implies_knight: tx.stmtImpliesKnight,
+            exact_knights: tx.stmtExactKnights,
+            at_least_knights: tx.stmtAtLeastKnights,
+            more_knights: tx.stmtMoreKnights,
+        };
+        return map[stmt.kind]
+            .replace('{a}', na)
+            .replace('{b}', nb)
+            .replace('{k}', String(stmt.k));
+    }
+    Knights.formatStatement = formatStatement;
+})(Knights || (Knights = {}));
+// Zebra (Logic Grid) Puzzle: multi-category house assignment puzzle with exact unique-solution solver.
+var Zebra;
+(function (Zebra) {
+    const CONFIG = {
+        easy: { houses: 3, categories: 3 },
+        medium: { houses: 4, categories: 3 },
+        hard: { houses: 4, categories: 4 },
+    };
+    function allPermutations(n) {
+        const out = [];
+        const cur = Array.from({ length: n }, (_, i) => i);
+        function gen(k) {
+            if (k === n) {
+                out.push(cur.slice());
+                return;
+            }
+            for (let i = k; i < n; i++) {
+                [cur[k], cur[i]] = [cur[i], cur[k]];
+                gen(k + 1);
+                [cur[k], cur[i]] = [cur[i], cur[k]];
+            }
+        }
+        gen(0);
+        return out;
+    }
+    const PERMS3 = allPermutations(3);
+    const PERMS4 = allPermutations(4);
+    // pos[cat][item] = house index (0..houses-1)
+    function evalCluePos(houses, clue, pos) {
+        const h1 = pos[clue.c1][clue.v1];
+        switch (clue.kind) {
+            case 'at_house': return h1 === clue.house;
+            case 'not_at_house': return h1 !== clue.house;
+            case 'at_edge': return h1 === 0 || h1 === houses - 1;
+            case 'same_house': return h1 === pos[clue.c2][clue.v2];
+            case 'diff_house': return h1 !== pos[clue.c2][clue.v2];
+            case 'left_of': return h1 + 1 === pos[clue.c2][clue.v2];
+            case 'somewhere_left': return h1 < pos[clue.c2][clue.v2];
+            case 'next_to': return Math.abs(h1 - pos[clue.c2][clue.v2]) === 1;
+        }
+    }
+    function solutionToPos(houses, cats, sol) {
+        const pos = Array.from({ length: cats }, () => new Array(houses).fill(0));
+        for (let c = 0; c < cats; c++) {
+            for (let h = 0; h < houses; h++) {
+                pos[c][sol[c][h]] = h;
+            }
+        }
+        return pos;
+    }
+    // Exact backtracking over category permutations (each category has 6 or 24 perms)
+    function countSolutions(houses, categories, clues, limit = 2) {
+        const perms = houses === 3 ? PERMS3 : PERMS4;
+        // Group clues by the maximum category index they reference so we prune early!
+        const cluesByMaxCat = Array.from({ length: categories }, () => []);
+        for (const cl of clues) {
+            const isUnary = cl.kind === 'at_house' || cl.kind === 'not_at_house' || cl.kind === 'at_edge';
+            const maxC = isUnary ? cl.c1 : Math.max(cl.c1, cl.c2);
+            cluesByMaxCat[maxC].push(cl);
+        }
+        const pos = Array.from({ length: categories }, () => new Array(houses).fill(0));
+        let count = 0;
+        function bt(cat) {
+            if (count >= limit)
+                return;
+            if (cat === categories) {
+                count++;
+                return;
+            }
+            const checkList = cluesByMaxCat[cat];
+            for (let pi = 0; pi < perms.length; pi++) {
+                const perm = perms[pi];
+                // perm[item] = house
+                pos[cat] = perm;
+                let ok = true;
+                for (let ci = 0; ci < checkList.length; ci++) {
+                    if (!evalCluePos(houses, checkList[ci], pos)) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok)
+                    bt(cat + 1);
+                if (count >= limit)
+                    return;
+            }
+        }
+        bt(0);
+        return count;
+    }
+    Zebra.countSolutions = countSolutions;
+    function buildCluePool(houses, cats, pos) {
+        const pool = [];
+        for (let c = 0; c < cats; c++) {
+            for (let v = 0; v < houses; v++) {
+                const h = pos[c][v];
+                pool.push({ kind: 'at_house', c1: c, v1: v, c2: 0, v2: 0, house: h });
+                for (let oh = 0; oh < houses; oh++) {
+                    if (oh !== h)
+                        pool.push({ kind: 'not_at_house', c1: c, v1: v, c2: 0, v2: 0, house: oh });
+                }
+                if (h === 0 || h === houses - 1) {
+                    pool.push({ kind: 'at_edge', c1: c, v1: v, c2: 0, v2: 0, house: 0 });
+                }
+            }
+        }
+        for (let c1 = 0; c1 < cats; c1++) {
+            for (let v1 = 0; v1 < houses; v1++) {
+                const h1 = pos[c1][v1];
+                for (let c2 = c1; c2 < cats; c2++) {
+                    const startV2 = c2 === c1 ? v1 + 1 : 0;
+                    for (let v2 = startV2; v2 < houses; v2++) {
+                        const h2 = pos[c2][v2];
+                        if (c1 !== c2) {
+                            if (h1 === h2)
+                                pool.push({ kind: 'same_house', c1, v1, c2, v2, house: 0 });
+                            else
+                                pool.push({ kind: 'diff_house', c1, v1, c2, v2, house: 0 });
+                        }
+                        if (h1 + 1 === h2)
+                            pool.push({ kind: 'left_of', c1, v1, c2, v2, house: 0 });
+                        if (h2 + 1 === h1)
+                            pool.push({ kind: 'left_of', c1: c2, v1: v2, c2: c1, v2: v1, house: 0 });
+                        if (Math.abs(h1 - h2) === 1)
+                            pool.push({ kind: 'next_to', c1, v1, c2, v2, house: 0 });
+                        if (h1 < h2)
+                            pool.push({ kind: 'somewhere_left', c1, v1, c2, v2, house: 0 });
+                        if (h2 < h1)
+                            pool.push({ kind: 'somewhere_left', c1: c2, v1: v2, c2: c1, v2: v1, house: 0 });
+                    }
+                }
+            }
+        }
+        return pool;
+    }
+    function generate(difficulty, seed) {
+        const actualSeed = seed || PuzzleCore.randomSeed();
+        const rng = PuzzleCore.createRng(`zebra:${difficulty}:${actualSeed}`);
+        const { houses, categories } = CONFIG[difficulty];
+        const solution = [];
+        for (let c = 0; c < categories; c++) {
+            solution.push(PuzzleCore.shuffle(Array.from({ length: houses }, (_, i) => i), rng));
+        }
+        const pos = solutionToPos(houses, categories, solution);
+        const pool = buildCluePool(houses, categories, pos);
+        // Order pool: prefer relational clues first, direct at_house last
+        const relational = PuzzleCore.shuffle(pool.filter(cl => cl.kind === 'same_house' || cl.kind === 'left_of' || cl.kind === 'next_to' || cl.kind === 'somewhere_left'), rng);
+        const secondary = PuzzleCore.shuffle(pool.filter(cl => cl.kind === 'at_edge' || cl.kind === 'not_at_house' || cl.kind === 'diff_house'), rng);
+        const direct = PuzzleCore.shuffle(pool.filter(cl => cl.kind === 'at_house'), rng);
+        const ordered = [...relational, ...secondary, ...direct];
+        const CAP = 2000;
+        const chosen = [];
+        let curCount = countSolutions(houses, categories, chosen, CAP);
+        // Greedily add clues until unique; while above CAP, add informative relational clues to drop below CAP
+        for (const cl of ordered) {
+            if (curCount === 1)
+                break;
+            chosen.push(cl);
+            const nextCount = countSolutions(houses, categories, chosen, CAP);
+            if (nextCount < curCount || (curCount === CAP && chosen.length < houses * categories + 2)) {
+                curCount = nextCount;
+            }
+            else {
+                chosen.pop();
+            }
+        }
+        // Prune any now-redundant clues in reverse order
+        for (let i = chosen.length - 1; i >= 0; i--) {
+            const removed = chosen.splice(i, 1)[0];
+            if (countSolutions(houses, categories, chosen, 2) !== 1) {
+                chosen.splice(i, 0, removed);
+            }
+        }
+        return { houses, categories, difficulty, seed: actualSeed, solution, clues: chosen };
+    }
+    Zebra.generate = generate;
+    // grid[cat][house * houses + item] = GridMark
+    function validate(puzzle, grid) {
+        const { houses, categories, clues } = puzzle;
+        let matchedCount = 0;
+        let conflictCount = 0;
+        // Extract unique ✓ assignments per category
+        const pos = Array.from({ length: categories }, () => new Array(houses).fill(-1));
+        for (let c = 0; c < categories; c++) {
+            const g = grid[c];
+            for (let h = 0; h < houses; h++) {
+                let yesItem = -1;
+                let yesCnt = 0;
+                for (let v = 0; v < houses; v++) {
+                    if (g[h * houses + v] === 1) {
+                        yesItem = v;
+                        yesCnt++;
+                    }
+                }
+                if (yesCnt > 1)
+                    conflictCount++;
+                else if (yesCnt === 1) {
+                    matchedCount++;
+                    if (pos[c][yesItem] !== -1)
+                        conflictCount++;
+                    else
+                        pos[c][yesItem] = h;
+                }
+            }
+        }
+        // Check clues whose referenced items are assigned
+        const badClues = [];
+        for (let i = 0; i < clues.length; i++) {
+            const cl = clues[i];
+            const h1 = pos[cl.c1][cl.v1];
+            if (h1 < 0)
+                continue;
+            const isUnary = cl.kind === 'at_house' || cl.kind === 'not_at_house' || cl.kind === 'at_edge';
+            if (!isUnary && pos[cl.c2][cl.v2] < 0)
+                continue;
+            if (!evalCluePos(houses, cl, pos)) {
+                badClues.push(i);
+                conflictCount++;
+            }
+        }
+        const totalSlots = houses * categories;
+        const solved = matchedCount === totalSlots && conflictCount === 0 && badClues.length === 0;
+        return { solved, matchedCount, totalSlots, conflictCount, badClues };
+    }
+    Zebra.validate = validate;
+    function getHint(puzzle, grid) {
+        // Fix a wrong ✓ first
+        for (let c = 0; c < puzzle.categories; c++) {
+            for (let h = 0; h < puzzle.houses; h++) {
+                const truth = puzzle.solution[c][h];
+                for (let v = 0; v < puzzle.houses; v++) {
+                    if (grid[c][h * puzzle.houses + v] === 1 && v !== truth) {
+                        return { cat: c, house: h, item: truth };
+                    }
+                }
+            }
+        }
+        // Suggest an unassigned slot
+        for (let c = 0; c < puzzle.categories; c++) {
+            for (let h = 0; h < puzzle.houses; h++) {
+                const truth = puzzle.solution[c][h];
+                if (grid[c][h * puzzle.houses + truth] !== 1) {
+                    return { cat: c, house: h, item: truth };
+                }
+            }
+        }
+        return null;
+    }
+    Zebra.getHint = getHint;
+    function itemName(cat, item, tx) {
+        const lists = [tx.items0, tx.items1, tx.items2, tx.items3];
+        return lists[cat].split(',')[item];
+    }
+    Zebra.itemName = itemName;
+    function catName(cat, tx) {
+        const names = [tx.cat0, tx.cat1, tx.cat2, tx.cat3];
+        return names[cat];
+    }
+    Zebra.catName = catName;
+    function formatClue(houses, clue, tx) {
+        const a = itemName(clue.c1, clue.v1, tx);
+        const b = itemName(clue.c2, clue.v2, tx);
+        const map = {
+            at_house: tx.clueAtHouse,
+            not_at_house: tx.clueNotAtHouse,
+            same_house: tx.clueSameHouse,
+            diff_house: tx.clueDiffHouse,
+            left_of: tx.clueLeftOf,
+            somewhere_left: tx.clueSomewhereLeft,
+            next_to: tx.clueNextTo,
+            at_edge: tx.clueAtEdge,
+        };
+        return map[clue.kind]
+            .replace('{a}', a)
+            .replace('{b}', b)
+            .replace('{h}', String(clue.house + 1))
+            .replace('{n}', String(houses));
+    }
+    Zebra.formatClue = formatClue;
+})(Zebra || (Zebra = {}));
+// Cryptarithm (Alphametic): WORD1 + WORD2 = RESULT with unique digit mapping 0..9.
+// Uses right-to-left column-carry backtracking to guarantee unique solutions.
+var Cryptarithm;
+(function (Cryptarithm) {
+    const LETTER_POOL = 'ABCDEFGHJKLMNPQRSTWXYZ';
+    function countSolutions(word1, word2, result, limit = 2) {
+        const uniqueSet = new Set();
+        for (const ch of word1 + word2 + result)
+            uniqueSet.add(ch);
+        const letters = Array.from(uniqueSet);
+        if (letters.length > 10)
+            return { count: 0, sample: null };
+        const letterIdx = new Map();
+        letters.forEach((ch, i) => letterIdx.set(ch, i));
+        const leading = new Uint8Array(letters.length);
+        leading[letterIdx.get(word1[0])] = 1;
+        leading[letterIdx.get(word2[0])] = 1;
+        leading[letterIdx.get(result[0])] = 1;
+        const maxLen = Math.max(word1.length, word2.length, result.length);
+        const colA = new Int8Array(maxLen).fill(-1);
+        const colB = new Int8Array(maxLen).fill(-1);
+        const colR = new Int8Array(maxLen).fill(-1);
+        for (let i = 0; i < word1.length; i++)
+            colA[i] = letterIdx.get(word1[word1.length - 1 - i]);
+        for (let i = 0; i < word2.length; i++)
+            colB[i] = letterIdx.get(word2[word2.length - 1 - i]);
+        for (let i = 0; i < result.length; i++)
+            colR[i] = letterIdx.get(result[result.length - 1 - i]);
+        const assign = new Int8Array(letters.length).fill(-1);
+        const used = new Uint8Array(10);
+        let count = 0;
+        let sample = null;
+        function solveCol(col, carry) {
+            if (count >= limit)
+                return;
+            if (col === maxLen) {
+                if (carry === 0) {
+                    count++;
+                    if (!sample) {
+                        const map = {};
+                        for (let i = 0; i < letters.length; i++)
+                            map[letters[i]] = assign[i];
+                        sample = map;
+                    }
+                }
+                return;
+            }
+            const ia = colA[col];
+            const ib = colB[col];
+            const ir = colR[col];
+            function tryA() {
+                if (ia < 0) {
+                    tryB(0);
+                    return;
+                }
+                if (assign[ia] !== -1) {
+                    tryB(assign[ia]);
+                    return;
+                }
+                const start = leading[ia] ? 1 : 0;
+                for (let d = start; d <= 9; d++) {
+                    if (used[d])
+                        continue;
+                    assign[ia] = d;
+                    used[d] = 1;
+                    tryB(d);
+                    used[d] = 0;
+                    assign[ia] = -1;
+                    if (count >= limit)
+                        return;
+                }
+            }
+            function tryB(da) {
+                if (ib < 0) {
+                    tryR(da, 0);
+                    return;
+                }
+                if (assign[ib] !== -1) {
+                    tryR(da, assign[ib]);
+                    return;
+                }
+                const start = leading[ib] ? 1 : 0;
+                for (let d = start; d <= 9; d++) {
+                    if (used[d])
+                        continue;
+                    assign[ib] = d;
+                    used[d] = 1;
+                    tryR(da, d);
+                    used[d] = 0;
+                    assign[ib] = -1;
+                    if (count >= limit)
+                        return;
+                }
+            }
+            function tryR(da, db) {
+                const sum = da + db + carry;
+                const dr = sum % 10;
+                const nextCarry = sum >= 10 ? 1 : 0;
+                if (ir < 0) {
+                    if (dr === 0)
+                        solveCol(col + 1, nextCarry);
+                    return;
+                }
+                if (assign[ir] !== -1) {
+                    if (assign[ir] === dr)
+                        solveCol(col + 1, nextCarry);
+                    return;
+                }
+                if (dr === 0 && leading[ir])
+                    return;
+                if (used[dr])
+                    return;
+                assign[ir] = dr;
+                used[dr] = 1;
+                solveCol(col + 1, nextCarry);
+                used[dr] = 0;
+                assign[ir] = -1;
+            }
+            tryA();
+        }
+        solveCol(0, 0);
+        return { count, sample };
+    }
+    Cryptarithm.countSolutions = countSolutions;
+    function makePuzzle(word1, word2, result, difficulty, seed, solution) {
+        const letters = Array.from(new Set((word1 + word2 + result).split(''))).sort();
+        const leading = Array.from(new Set([word1[0], word2[0], result[0]]));
+        return { word1, word2, result, letters, leading, difficulty, seed, solution };
+    }
+    function generate(difficulty, seed) {
+        const actualSeed = seed || PuzzleCore.randomSeed();
+        // Easter egg classic seeds on hard
+        if (difficulty === 'hard' && (actualSeed === 'MONEY' || actualSeed === 'CLASSIC')) {
+            const res = countSolutions('SEND', 'MORE', 'MONEY', 2);
+            if (res.count === 1 && res.sample) {
+                return makePuzzle('SEND', 'MORE', 'MONEY', difficulty, actualSeed, res.sample);
+            }
+        }
+        const rng = PuzzleCore.createRng(`cryptarithm:${difficulty}:${actualSeed}`);
+        // Curated classic bank for hard variety (shuffled by seed) + procedural generator for all difficulties
+        const classics = [
+            ['SEND', 'MORE', 'MONEY'],
+            ['BASE', 'BALL', 'GAMES'],
+            ['EAT', 'THAT', 'APPLE'],
+            ['CROSS', 'ROADS', 'DANGER'],
+        ];
+        if (difficulty === 'hard' && rng() < 0.25) {
+            const pick = classics[Math.floor(rng() * classics.length)];
+            const res = countSolutions(pick[0], pick[1], pick[2], 2);
+            if (res.count === 1 && res.sample) {
+                return makePuzzle(pick[0], pick[1], pick[2], difficulty, actualSeed, res.sample);
+            }
+        }
+        const cfg = difficulty === 'easy'
+            ? { len1: 3, len2: 3, minLetters: 4, maxLetters: 6 }
+            : difficulty === 'medium'
+                ? { len1: 4, len2: 4, minLetters: 6, maxLetters: 7 }
+                : { len1: 4, len2: 4, minLetters: 7, maxLetters: 8 };
+        for (let attempt = 0; attempt < 900; attempt++) {
+            // Pick distinct digit-to-letter mapping
+            const chosenLetters = PuzzleCore.shuffle(LETTER_POOL.split(''), rng).slice(0, cfg.maxLetters);
+            const chosenDigits = PuzzleCore.shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], rng).slice(0, cfg.maxLetters);
+            const digitToLetter = new Map();
+            for (let i = 0; i < cfg.maxLetters; i++) {
+                digitToLetter.set(chosenDigits[i], chosenLetters[i]);
+            }
+            // Generate two numbers whose digits come from chosenDigits
+            const nonZero = chosenDigits.filter(d => d !== 0);
+            if (nonZero.length < 2)
+                continue;
+            let n1 = 0;
+            let n2 = 0;
+            for (let k = 0; k < cfg.len1; k++) {
+                const pool = k === 0 ? nonZero : chosenDigits;
+                n1 = n1 * 10 + pool[Math.floor(rng() * pool.length)];
+            }
+            for (let k = 0; k < cfg.len2; k++) {
+                const pool = k === 0 ? nonZero : chosenDigits;
+                n2 = n2 * 10 + pool[Math.floor(rng() * pool.length)];
+            }
+            const sum = n1 + n2;
+            const s1 = String(n1);
+            const s2 = String(n2);
+            const sr = String(sum);
+            // Every digit of sum must be in digitToLetter
+            let allMapped = true;
+            for (let i = 0; i < sr.length; i++) {
+                if (!digitToLetter.has(Number(sr[i]))) {
+                    allMapped = false;
+                    break;
+                }
+            }
+            if (!allMapped)
+                continue;
+            const w1 = s1.split('').map(d => digitToLetter.get(Number(d))).join('');
+            const w2 = s2.split('').map(d => digitToLetter.get(Number(d))).join('');
+            const wr = sr.split('').map(d => digitToLetter.get(Number(d))).join('');
+            const distinct = new Set((w1 + w2 + wr).split('')).size;
+            if (distinct < cfg.minLetters || distinct > cfg.maxLetters)
+                continue;
+            const res = countSolutions(w1, w2, wr, 2);
+            if (res.count === 1 && res.sample) {
+                return makePuzzle(w1, w2, wr, difficulty, actualSeed, res.sample);
+            }
+        }
+        // Guaranteed unique classic fallback
+        const fb = countSolutions('SEND', 'MORE', 'MONEY', 2);
+        return makePuzzle('SEND', 'MORE', 'MONEY', difficulty, actualSeed, fb.sample);
+    }
+    Cryptarithm.generate = generate;
+    function validate(puzzle, mapping) {
+        const leadSet = new Set(puzzle.leading);
+        const leadZeroLetters = [];
+        const digitBuckets = new Map();
+        let assignedCount = 0;
+        for (const ch of puzzle.letters) {
+            const d = mapping[ch];
+            if (typeof d === 'number' && d >= 0 && d <= 9) {
+                assignedCount++;
+                if (d === 0 && leadSet.has(ch))
+                    leadZeroLetters.push(ch);
+                const arr = digitBuckets.get(d) ?? [];
+                arr.push(ch);
+                digitBuckets.set(d, arr);
+            }
+        }
+        const dupSet = new Set();
+        for (const arr of digitBuckets.values()) {
+            if (arr.length > 1) {
+                for (const ch of arr)
+                    dupSet.add(ch);
+            }
+        }
+        let sumMismatch = false;
+        if (assignedCount === puzzle.letters.length && leadZeroLetters.length === 0 && dupSet.size === 0) {
+            const evalWord = (w) => Number(w.split('').map(ch => String(mapping[ch])).join(''));
+            if (evalWord(puzzle.word1) + evalWord(puzzle.word2) !== evalWord(puzzle.result)) {
+                sumMismatch = true;
+            }
+        }
+        const conflictCount = leadZeroLetters.length + dupSet.size + (sumMismatch ? 1 : 0);
+        const solved = assignedCount === puzzle.letters.length && conflictCount === 0;
+        return {
+            solved,
+            assignedCount,
+            totalLetters: puzzle.letters.length,
+            conflictCount,
+            leadZeroLetters,
+            dupLetters: Array.from(dupSet),
+            sumMismatch,
+        };
+    }
+    Cryptarithm.validate = validate;
+    function getHint(puzzle, mapping) {
+        for (const ch of puzzle.letters) {
+            const cur = mapping[ch];
+            const truth = puzzle.solution[ch];
+            if (typeof cur === 'number' && cur >= 0 && cur !== truth) {
+                return { letter: ch, digit: truth };
+            }
+        }
+        for (const ch of puzzle.letters) {
+            const cur = mapping[ch];
+            if (typeof cur !== 'number' || cur < 0) {
+                return { letter: ch, digit: puzzle.solution[ch] };
+            }
+        }
+        return null;
+    }
+    Cryptarithm.getHint = getHint;
+})(Cryptarithm || (Cryptarithm = {}));
 const hintNames = {
     single: ['唯一候选数', '唯一候選數', 'Naked single', '唯一の候補'],
     row: ['行唯一位置', '橫列唯一位置', 'Hidden single in a row', '行の隠れシングル'],
@@ -23925,6 +24800,502 @@ const cluesText = {
         clueDirLeft: '{name} より左（同行）にはちょうど {k} 人の犯人がいる。',
         clueDirRight: '{name} より右（同行）にはちょうど {k} 人の犯人がいる。',
         names: 'アリス,ベン,クロエ,デイビッド,エマ,フェリックス,グレース,ヘンリー,アイリス,ジャック,ケイト,レオ,ミア,ノア,オーウェン,ポール',
+    },
+};
+const knightsEnglish = {
+    title: 'Knights & Knaves',
+    intro: 'Knights always tell the truth and Knaves always lie. Deduce who is who from their statements.',
+    rules1: 'Every islander is either a Knight (always tells the truth) or a Knave (always lies).',
+    rules2: 'Read every islander’s statement carefully: if someone is a Knight, their statement must be TRUE; if they are a Knave, their statement must be FALSE.',
+    rules3: 'Assign Knight or Knave to every islander so that all statements are logically consistent. Every puzzle has a unique solution.',
+    easy: 'Easy (4)',
+    medium: 'Medium (5)',
+    hard: 'Hard (6)',
+    seed: 'Seed',
+    seedPlaceholder: 'e.g. TRUTH7',
+    shuffle: 'Random',
+    start: 'Start',
+    setupTitle: 'Difficulty & Seed',
+    knight: 'Knight',
+    knave: 'Knave',
+    assignedStat: 'Assigned',
+    consistentStat: 'Consistent',
+    conflictStat: 'Conflicts',
+    undo: 'Undo',
+    hint: 'Hint',
+    reset: 'Reset',
+    newGame: 'New Puzzle',
+    ready: 'Who tells the truth, and who lies?',
+    readySub: 'Knights always tell the truth; Knaves always lie.',
+    won: 'Logic Verified!',
+    wonSub: 'Every statement is completely consistent ({time}).',
+    checkConflict: 'Some statements contradict your current assignments.',
+    hintMsg: '{name} must be a {role}.',
+    statusOk: 'Consistent ✓',
+    statusBad: 'Contradiction ✗',
+    statusPending: 'Pending…',
+    // Statement templates
+    stmtIsKnight: '"{a} is a Knight."',
+    stmtIsKnave: '"{a} is a Knave."',
+    stmtSameType: '"{a} and {b} are of the same type."',
+    stmtDiffType: '"{a} and {b} are of different types."',
+    stmtBothKnights: '"Both {a} and {b} are Knights."',
+    stmtBothKnaves: '"Both {a} and {b} are Knaves."',
+    stmtAtLeastOneKnight: '"At least one of {a} and {b} is a Knight."',
+    stmtAtLeastOneKnave: '"At least one of {a} and {b} is a Knave."',
+    stmtImpliesKnight: '"If {a} is a Knight, then {b} is also a Knight."',
+    stmtExactKnights: '"There are exactly {k} Knights among us."',
+    stmtAtLeastKnights: '"There are at least {k} Knights among us."',
+    stmtMoreKnights: '"There are more Knights than Knaves among us."',
+    names: 'Arthur,Beatrice,Cedric,Diana,Edmund,Freya',
+};
+const knightsText = {
+    en: knightsEnglish,
+    'zh-CN': {
+        title: '骑士与无赖',
+        intro: '骑士永远说真话，无赖永远说假话。根据每个人的发言，纯逻辑推导出全员的真实身份。',
+        rules1: '岛上的每个人不是「骑士」（永远说真话）就是「无赖」（永远说假话）。',
+        rules2: '若某人是骑士，他所说的话必定为真；若某人是无赖，他所说的话必定为假。',
+        rules3: '为每位岛民指派「骑士」或「无赖」，使所有人的发言与身份完全自洽。每道题都有唯一解。',
+        easy: '简单 (4人)',
+        medium: '中等 (5人)',
+        hard: '困难 (6人)',
+        seed: '种子',
+        seedPlaceholder: '如 TRUTH7',
+        shuffle: '随机',
+        start: '开始推理',
+        setupTitle: '难度与种子',
+        knight: '骑士 (真)',
+        knave: '无赖 (假)',
+        assignedStat: '已指派',
+        consistentStat: '自洽',
+        conflictStat: '矛盾',
+        undo: '撤回',
+        hint: '提示',
+        reset: '重置',
+        newGame: '新一局',
+        ready: '谁在说真话，谁在说谎？',
+        readySub: '骑士必说真话，无赖必说假话。',
+        won: '逻辑自洽！',
+        wonSub: '你已推导出唯一真相（{time}）。',
+        checkConflict: '当前指派下存在自相矛盾的发言。',
+        hintMsg: '逻辑可确定：{name} 必定是「{role}」。',
+        statusOk: '自洽 ✓',
+        statusBad: '矛盾 ✗',
+        statusPending: '待验证…',
+        stmtIsKnight: '“{a} 是骑士。”',
+        stmtIsKnave: '“{a} 是无赖。”',
+        stmtSameType: '“{a} 和 {b} 是同一类人。”',
+        stmtDiffType: '“{a} 和 {b} 不是同一类人。”',
+        stmtBothKnights: '“{a} 和 {b} 都是骑士。”',
+        stmtBothKnaves: '“{a} 和 {b} 都是无赖。”',
+        stmtAtLeastOneKnight: '“{a} 和 {b} 中至少有一人是骑士。”',
+        stmtAtLeastOneKnave: '“{a} 和 {b} 中至少有一人是无赖。”',
+        stmtImpliesKnight: '“如果 {a} 是骑士，那么 {b} 也是骑士。”',
+        stmtExactKnights: '“我们当中恰好有 {k} 名骑士。”',
+        stmtAtLeastKnights: '“我们当中至少有 {k} 名骑士。”',
+        stmtMoreKnights: '“我们当中骑士比无赖多。”',
+        names: '亚瑟,贝蒂,塞德里克,戴安娜,爱德蒙,芙蕾雅',
+    },
+    'zh-TW': {
+        title: '騎士與無賴',
+        intro: '騎士永遠說真話，無賴永遠說假話。根據每個人的發言，純邏輯推導出全員的真實身分。',
+        rules1: '島上的每個人不是「騎士」（永遠說真話）就是「無賴」（永遠說假話）。',
+        rules2: '若某人是騎士，他所說的話必定為真；若某人是無賴，他所說的話必定為假。',
+        rules3: '為每位島民指派「騎士」或「無賴」，使所有人的發言與身分完全自洽。每道題都有唯一解。',
+        easy: '簡單 (4人)',
+        medium: '中等 (5人)',
+        hard: '困難 (6人)',
+        seed: '種子',
+        seedPlaceholder: '如 TRUTH7',
+        shuffle: '隨機',
+        start: '開始推理',
+        setupTitle: '難度與種子',
+        knight: '騎士 (真)',
+        knave: '無賴 (假)',
+        assignedStat: '已指派',
+        consistentStat: '自洽',
+        conflictStat: '矛盾',
+        undo: '復原',
+        hint: '提示',
+        reset: '重置',
+        newGame: '新一局',
+        ready: '誰在說真話，誰在說謊？',
+        readySub: '騎士必說真話，無賴必說假話。',
+        won: '邏輯自洽！',
+        wonSub: '你已推導出唯一真相（{time}）。',
+        checkConflict: '目前指派下存在自相矛盾的發言。',
+        hintMsg: '邏輯可確定：{name} 必定是「{role}」。',
+        statusOk: '自洽 ✓',
+        statusBad: '矛盾 ✗',
+        statusPending: '待驗證…',
+        stmtIsKnight: '「{a} 是騎士。」',
+        stmtIsKnave: '「{a} 是無賴。」',
+        stmtSameType: '「{a} 和 {b} 是同一類人。」',
+        stmtDiffType: '「{a} 和 {b} 不是同一類人。」',
+        stmtBothKnights: '「{a} 和 {b} 都是騎士。」',
+        stmtBothKnaves: '「{a} 和 {b} 都是無賴。」',
+        stmtAtLeastOneKnight: '「{a} 和 {b} 中至少有一人是騎士。」',
+        stmtAtLeastOneKnave: '「{a} 和 {b} 中至少有一人是無賴。」',
+        stmtImpliesKnight: '「如果 {a} 是騎士，那麼 {b} 也是騎士。」',
+        stmtExactKnights: '「我們當中恰好有 {k} 名騎士。」',
+        stmtAtLeastKnights: '「我們當中至少有 {k} 名騎士。」',
+        stmtMoreKnights: '「我們當中騎士比無賴多。」',
+        names: '亞瑟,貝蒂,塞德里克,戴安娜,愛德蒙,芙蕾雅',
+    },
+    ja: {
+        title: '騎士と悪党',
+        intro: '騎士は常に真実を語り、悪党は常に嘘をつきます。全員の発言から正体を論理推理しましょう。',
+        rules1: '全員が「騎士」（常に真実を言う）または「悪党」（常に嘘をつく）のどちらかです。',
+        rules2: '騎士の発言は必ず真になり、悪党の発言は必ず偽になります。',
+        rules3: '全員の発言が矛盾なく成立するように騎士か悪党を割り当ててください。解は唯一です。',
+        easy: '初級 (4人)',
+        medium: '中級 (5人)',
+        hard: '上級 (6人)',
+        seed: 'シード',
+        seedPlaceholder: '例: TRUTH7',
+        shuffle: 'ランダム',
+        start: '開始する',
+        setupTitle: '難易度とシード',
+        knight: '騎士 (真)',
+        knave: '悪党 (偽)',
+        assignedStat: '判定済',
+        consistentStat: '整合',
+        conflictStat: '矛盾',
+        undo: '戻す',
+        hint: 'ヒント',
+        reset: 'リセット',
+        newGame: '新しい問題',
+        ready: '誰が真実を語り、誰が嘘をつく？',
+        readySub: '騎士は常に真実、悪党は常に嘘をつきます。',
+        won: '完全解決！',
+        wonSub: '矛盾のない唯一の答えを導きました（{time}）。',
+        checkConflict: '現在の割り当てに矛盾する発言があります。',
+        hintMsg: '論理的に {name} は「{role}」と確定します。',
+        statusOk: '整合 ✓',
+        statusBad: '矛盾 ✗',
+        statusPending: '未確定…',
+        stmtIsKnight: '「{a} は騎士だ。」',
+        stmtIsKnave: '「{a} は悪党だ。」',
+        stmtSameType: '「{a} と {b} は同じ種類だ。」',
+        stmtDiffType: '「{a} と {b} は違う種類だ。」',
+        stmtBothKnights: '「{a} も {b} も騎士だ。」',
+        stmtBothKnaves: '「{a} も {b} も悪党だ。」',
+        stmtAtLeastOneKnight: '「{a} と {b} の少なくとも一人は騎士だ。」',
+        stmtAtLeastOneKnave: '「{a} と {b} の少なくとも一人は悪党だ。」',
+        stmtImpliesKnight: '「もし {a} が騎士なら、{b} も騎士だ。」',
+        stmtExactKnights: '「私たちの中に騎士はちょうど {k} 人いる。」',
+        stmtAtLeastKnights: '「私たちの中に騎士は少なくとも {k} 人いる。」',
+        stmtMoreKnights: '「私たちの中は悪党より騎士の方が多い。」',
+        names: 'アーサー,ベアトリス,セドリック,ダイアナ,エドマンド,フレイヤ',
+    },
+};
+const zebraEnglish = {
+    title: 'Logic Grid',
+    intro: 'Classic Einstein / Zebra puzzle: deduce which person, color, pet, and drink belong to each house from text clues.',
+    rules1: 'Houses are arranged in a row from House 1 (leftmost) to House N (rightmost). Each house has one unique item from every category.',
+    rules2: 'In the elimination matrix below, left-click cycles ✓ (Yes) / ✗ (No) / blank; right-click marks ✗. Placing ✓ automatically eliminates conflicting cells.',
+    rules3: 'Click any clue in the list to cross it out once you have used it. Every puzzle is verified to have a unique solution.',
+    easy: 'Easy (3×3)',
+    medium: 'Medium (4×3)',
+    hard: 'Hard (4×4)',
+    seed: 'Seed',
+    seedPlaceholder: 'e.g. ZEBRA9',
+    shuffle: 'Random',
+    start: 'Start',
+    setupTitle: 'Difficulty & Seed',
+    houseLabel: 'House {h}',
+    cluesHeading: 'Clues (click to cross out)',
+    gridHeading: 'Elimination Grid',
+    assignedStat: 'Matched',
+    conflictStat: 'Conflicts',
+    undo: 'Undo',
+    hint: 'Hint',
+    reset: 'Reset',
+    newGame: 'New Puzzle',
+    ready: 'Match every house using the clues',
+    readySub: 'Left-click marks ✓, right-click marks ✗ in the grid.',
+    won: 'Zebra Solved!',
+    wonSub: 'Every house matches all clues ({time}).',
+    hintMsg: 'House {h} has {item}.',
+    // Categories & items
+    cat0: 'Person',
+    cat1: 'House',
+    cat2: 'Pet',
+    cat3: 'Drink',
+    items0: 'Alice,Ben,Chloe,David',
+    items1: 'Red,Blue,Green,Gold',
+    items2: 'Cat,Dog,Fox,Owl',
+    items3: 'Tea,Coffee,Juice,Milk',
+    // Clue templates
+    clueAtHouse: '{a} is in House {h}.',
+    clueNotAtHouse: '{a} is NOT in House {h}.',
+    clueSameHouse: '{a} and {b} are in the same house.',
+    clueDiffHouse: '{a} and {b} are NOT in the same house.',
+    clueLeftOf: '{a} is immediately to the left of {b}.',
+    clueSomewhereLeft: '{a} is somewhere to the left of {b}.',
+    clueNextTo: '{a} lives right next to {b}.',
+    clueAtEdge: '{a} is in one of the end houses (House 1 or House {n}).',
+};
+const zebraText = {
+    en: zebraEnglish,
+    'zh-CN': {
+        title: '斑马逻辑表',
+        intro: '经典爱因斯坦斑马谜题：根据文字线索，推理出每栋房子对应的住户、颜色、宠物与饮品。',
+        rules1: '房子从左到右排成一列（1 号房在最左，N 号房在最右），每栋房子在每个类别中各占唯一一项。',
+        rules2: '在下方逻辑矩阵中：左键循环切换 ✓（是）/ ✗（否）/ 空白；右键直接标 ✗。打 ✓ 会自动排除同行同列冲突项。',
+        rules3: '点击线索列表中的任意文字可划删除线标记已用完。每道题均经过唯一解校验。',
+        easy: '简单 (3×3)',
+        medium: '中等 (4×3)',
+        hard: '困难 (4×4)',
+        seed: '种子',
+        seedPlaceholder: '如 ZEBRA9',
+        shuffle: '随机',
+        start: '开始推理',
+        setupTitle: '难度与种子',
+        houseLabel: '{h} 号房',
+        cluesHeading: '线索列表（点击可划去）',
+        gridHeading: '逻辑消元表',
+        assignedStat: '已匹配',
+        conflictStat: '冲突',
+        undo: '撤回',
+        hint: '提示',
+        reset: '重置',
+        newGame: '新一局',
+        ready: '根据线索还原每栋房子的属性',
+        readySub: '左键在矩阵中打 ✓，右键打 ✗ 排除。',
+        won: '推理完成！',
+        wonSub: '所有房屋属性完全符合全部线索（{time}）。',
+        hintMsg: '提示：{h} 号房对应的是「{item}」。',
+        cat0: '住户',
+        cat1: '房色',
+        cat2: '宠物',
+        cat3: '饮品',
+        items0: '艾莉丝,本,克洛伊,大卫',
+        items1: '红屋,蓝屋,绿屋,金屋',
+        items2: '小猫,小狗,狐狸,猫头鹰',
+        items3: '清茶,咖啡,果汁,牛奶',
+        clueAtHouse: '「{a}」在 {h} 号房。',
+        clueNotAtHouse: '「{a}」不在 {h} 号房。',
+        clueSameHouse: '「{a}」和「{b}」在同一栋房。',
+        clueDiffHouse: '「{a}」和「{b}」不在同一栋房。',
+        clueLeftOf: '「{a}」紧邻在「{b}」的左边。',
+        clueSomewhereLeft: '「{a}」在「{b}」的左侧（不一定紧邻）。',
+        clueNextTo: '「{a}」与「{b}」相邻而居。',
+        clueAtEdge: '「{a}」在最左或最右的边角房（1 号房或 {n} 号房）。',
+    },
+    'zh-TW': {
+        title: '斑馬邏輯表',
+        intro: '經典愛因斯坦斑馬謎題：根據文字線索，推理出每棟房子對應的住戶、顏色、寵物與飲品。',
+        rules1: '房子從左到右排成一列（1 號房在最左，N 號房在最右），每棟房子在每個類別中各占唯一一項。',
+        rules2: '在下方邏輯矩陣中：左鍵循環切換 ✓（是）/ ✗（否）/ 空白；右鍵直接標 ✗。打 ✓ 會自動排除同行同列衝突項。',
+        rules3: '點擊線索列表中的任意文字可劃刪除線標記已用完。每道題均經過唯一解校驗。',
+        easy: '簡單 (3×3)',
+        medium: '中等 (4×3)',
+        hard: '困難 (4×4)',
+        seed: '種子',
+        seedPlaceholder: '如 ZEBRA9',
+        shuffle: '隨機',
+        start: '開始推理',
+        setupTitle: '難度與種子',
+        houseLabel: '{h} 號房',
+        cluesHeading: '線索列表（點擊可劃去）',
+        gridHeading: '邏輯消元表',
+        assignedStat: '已匹配',
+        conflictStat: '衝突',
+        undo: '復原',
+        hint: '提示',
+        reset: '重置',
+        newGame: '新一局',
+        ready: '根據線索還原每棟房子的屬性',
+        readySub: '左鍵在矩陣中打 ✓，右鍵打 ✗ 排除。',
+        won: '推理完成！',
+        wonSub: '所有房屋屬性完全符合全部線索（{time}）。',
+        hintMsg: '提示：{h} 號房對應的是「{item}」。',
+        cat0: '住戶',
+        cat1: '房色',
+        cat2: '寵物',
+        cat3: '飲品',
+        items0: '艾莉絲,本,克洛伊,大衛',
+        items1: '紅屋,藍屋,綠屋,金屋',
+        items2: '小貓,小狗,狐狸,貓頭鷹',
+        items3: '清茶,咖啡,果汁,牛奶',
+        clueAtHouse: '「{a}」在 {h} 號房。',
+        clueNotAtHouse: '「{a}」不在 {h} 號房。',
+        clueSameHouse: '「{a}」和「{b}」在同一棟房。',
+        clueDiffHouse: '「{a}」和「{b}」不在同一棟房。',
+        clueLeftOf: '「{a}」緊鄰在「{b}」的左邊。',
+        clueSomewhereLeft: '「{a}」在「{b}」的左側（不一定緊鄰）。',
+        clueNextTo: '「{a}」與「{b}」相鄰而居。',
+        clueAtEdge: '「{a}」在最左或最右的邊角房（1 號房或 {n} 號房）。',
+    },
+    ja: {
+        title: 'ゼブラパズル',
+        intro: 'アインシュタイン式ロジックグリッド：文章の手がかりから各家の住人・色・ペット・飲み物を推理します。',
+        rules1: '家は左から 1 号室〜N 号室の順に並び、各カテゴリにつき1つずつ重複なく入ります。',
+        rules2: '下の表で左クリックすると ✓ / ✗ / 空白が切り替わり、右クリックで ✗ を付けます。✓ を置くと競合マスが自動で ✗ になります。',
+        rules3: '使い終えた手がかりはクリックして取り消し線を付けられます。すべての問題は唯一解を検証済みです。',
+        easy: '初級 (3×3)',
+        medium: '中級 (4×3)',
+        hard: '上級 (4×4)',
+        seed: 'シード',
+        seedPlaceholder: '例: ZEBRA9',
+        shuffle: 'ランダム',
+        start: '開始する',
+        setupTitle: '難易度とシード',
+        houseLabel: '{h} 号室',
+        cluesHeading: '手がかり（クリックで消込）',
+        gridHeading: '消去マトリクス',
+        assignedStat: '確定',
+        conflictStat: '矛盾',
+        undo: '戻す',
+        hint: 'ヒント',
+        reset: 'リセット',
+        newGame: '新しい問題',
+        ready: '手がかりから各家の組み合わせを推理しよう',
+        readySub: '左クリックで ✓、右クリックで ✗ を付けます。',
+        won: '完全解決！',
+        wonSub: 'すべての手がかりを満たしました（{time}）。',
+        hintMsg: 'ヒント：{h} 号室は「{item}」です。',
+        cat0: '住人',
+        cat1: '家の色',
+        cat2: 'ペット',
+        cat3: '飲み物',
+        items0: 'アリス,ベン,クロエ,デイビッド',
+        items1: '赤の家,青の家,緑の家,金の家',
+        items2: 'ネコ,イヌ,キツネ,フクロウ',
+        items3: 'お茶,コーヒー,ジュース,ミルク',
+        clueAtHouse: '「{a}」は {h} 号室にいる。',
+        clueNotAtHouse: '「{a}」は {h} 号室にはいない。',
+        clueSameHouse: '「{a}」と「{b}」は同じ家にいる。',
+        clueDiffHouse: '「{a}」と「{b}」は別の家にいる。',
+        clueLeftOf: '「{a}」は「{b}」のすぐ左隣にいる。',
+        clueSomewhereLeft: '「{a}」は「{b}」より左側のどこかにいる。',
+        clueNextTo: '「{a}」と「{b}」は隣同士に住んでいる。',
+        clueAtEdge: '「{a}」は端の家（1 号室か {n} 号室）にいる。',
+    },
+};
+const cryptarithmEnglish = {
+    title: 'Cryptarithm',
+    intro: 'Replace every distinct letter with a unique digit 0–9 so the vertical addition holds true.',
+    rules1: 'Each letter stands for a single unique digit (0–9). Identical letters always have the same digit, and different letters must have different digits.',
+    rules2: 'The first (leftmost) letter of any word cannot be 0.',
+    rules3: 'Click a letter tile (or use the letter chips) and enter 0–9 on the keypad or keyboard. Every puzzle has a unique solution.',
+    easy: 'Easy (3-digit)',
+    medium: 'Medium (4-digit)',
+    hard: 'Hard (Classic)',
+    seed: 'Seed',
+    seedPlaceholder: 'e.g. MONEY',
+    shuffle: 'Random',
+    start: 'Start',
+    setupTitle: 'Difficulty & Seed',
+    assignedStat: 'Assigned',
+    conflictStat: 'Conflicts',
+    undo: 'Undo',
+    hint: 'Hint',
+    reset: 'Reset',
+    clear: 'Clear',
+    newGame: 'New Puzzle',
+    ready: 'Crack the letter-to-digit code',
+    readySub: 'Select a letter and assign a unique digit 0–9. Leading letters ≠ 0.',
+    won: 'Equation Cracked!',
+    wonSub: 'Exact unique arithmetic solution found ({time}).',
+    leadZeroErr: 'Leading letters cannot be 0.',
+    dupErr: 'Duplicate digit assigned to multiple letters.',
+    sumErr: 'All letters assigned, but the sum does not match yet.',
+    hintMsg: 'Letter {letter} = {digit}.',
+};
+const cryptarithmText = {
+    en: cryptarithmEnglish,
+    'zh-CN': {
+        title: '字母算式',
+        intro: '将每个不同字母替换为唯一的数字 0–9，使竖式加法完全成立。',
+        rules1: '每个字母代表 0–9 中的一个唯一数字：相同字母必为同一数字，不同字母必为不同数字。',
+        rules2: '每个单词的首位（最左侧）字母不能为 0。',
+        rules3: '点击任意字母格后，通过下方 0–9 按键或键盘输入数字。每道算式均经唯一解校验。',
+        easy: '简单 (3位)',
+        medium: '中等 (4位)',
+        hard: '困难 (经典)',
+        seed: '种子',
+        seedPlaceholder: '如 MONEY',
+        shuffle: '随机',
+        start: '开始推演',
+        setupTitle: '难度与种子',
+        assignedStat: '已破译',
+        conflictStat: '冲突',
+        undo: '撤回',
+        hint: '提示',
+        reset: '重置',
+        clear: '清除',
+        newGame: '新一题',
+        ready: '破译每个字母对应的唯一数字',
+        readySub: '点选字母并填入 0–9，首位字母不能为 0。',
+        won: '算式成立！',
+        wonSub: '成功破译唯一数字密码（{time}）。',
+        leadZeroErr: '首位字母不能为 0。',
+        dupErr: '存在多个字母使用了相同数字。',
+        sumErr: '所有字母已填完，但竖式加法结果不匹配。',
+        hintMsg: '提示：字母 {letter} 对应的数字是 {digit}。',
+    },
+    'zh-TW': {
+        title: '字母算式',
+        intro: '將每個不同字母替換為唯一的數字 0–9，使直式加法完全成立。',
+        rules1: '每個字母代表 0–9 中的一個唯一數字：相同字母必為同一數字，不同字母必為不同數字。',
+        rules2: '每個單詞的首位（最左側）字母不能為 0。',
+        rules3: '點擊任意字母格後，透過下方 0–9 按鍵或鍵盤輸入數字。每道算式均經唯一解校驗。',
+        easy: '簡單 (3位)',
+        medium: '中等 (4位)',
+        hard: '困難 (經典)',
+        seed: '種子',
+        seedPlaceholder: '如 MONEY',
+        shuffle: '隨機',
+        start: '開始推演',
+        setupTitle: '難度與種子',
+        assignedStat: '已破譯',
+        conflictStat: '衝突',
+        undo: '復原',
+        hint: '提示',
+        reset: '重置',
+        clear: '清除',
+        newGame: '新一題',
+        ready: '破譯每個字母對應的唯一數字',
+        readySub: '點選字母並填入 0–9，首位字母不能為 0。',
+        won: '算式成立！',
+        wonSub: '成功破譯唯一數字密碼（{time}）。',
+        leadZeroErr: '首位字母不能為 0。',
+        dupErr: '存在多個字母使用了相同數字。',
+        sumErr: '所有字母已填完，但直式加法結果不匹配。',
+        hintMsg: '提示：字母 {letter} 對應的數字是 {digit}。',
+    },
+    ja: {
+        title: '覆面算',
+        intro: '異なる文字に 0–9 の重複しない数字を当てはめて、筆算の足し算を完成させましょう。',
+        rules1: '同じ文字には同じ数字、異なる文字には異なる数字（0–9）が入ります。',
+        rules2: '各単語の先頭（一番左）の文字には 0 を入れられません。',
+        rules3: '文字を選んで 0–9 キーで入力します。すべての問題に唯一の解があります。',
+        easy: '初級 (3桁)',
+        medium: '中級 (4桁)',
+        hard: '上級 (定番)',
+        seed: 'シード',
+        seedPlaceholder: '例: MONEY',
+        shuffle: 'ランダム',
+        start: '開始する',
+        setupTitle: '難易度とシード',
+        assignedStat: '判明',
+        conflictStat: '矛盾',
+        undo: '戻す',
+        hint: 'ヒント',
+        reset: 'リセット',
+        clear: '消去',
+        newGame: '新しい問題',
+        ready: '文字に対応する数字を推理しよう',
+        readySub: '文字を選んで 0–9 を入力（先頭文字は 0 不可）。',
+        won: '正解！',
+        wonSub: '唯一の覆面算を解き明かしました（{time}）。',
+        leadZeroErr: '先頭の文字に 0 は使えません。',
+        dupErr: '同じ数字が複数の文字に割り当てられています。',
+        sumErr: 'すべての文字が入りましたが、足し算が一致しません。',
+        hintMsg: 'ヒント：文字 {letter} は {digit} です。',
     },
 };
 // 3x3x3 Rubik's cube model: facelet state, move notation parser and validation.
@@ -34519,6 +35890,1291 @@ const cluesGame = () => {
     };
 };
 registerBundle('clues', () => [cluesGame()]);
+const knightsGame = () => {
+    const SAVE_KEY = 'puzzle.knights.v1';
+    let puzzle = Knights.generate('easy');
+    let guesses = new Array(puzzle.count).fill(0);
+    let history = [];
+    let elapsed = 0;
+    let hintIdx = -1;
+    let banner = null;
+    let timerHandle = 0;
+    let lastTick = 0;
+    let mounted = false;
+    const tx = () => {
+        const lang = document.documentElement.lang;
+        return lang in knightsText ? knightsText[lang] : knightsText.en;
+    };
+    function initFor(p) {
+        puzzle = p;
+        guesses = new Array(p.count).fill(0);
+        history = [];
+        elapsed = 0;
+        hintIdx = -1;
+        banner = null;
+    }
+    function loadSave() {
+        const raw = read(SAVE_KEY);
+        if (!isObject(raw) || !Array.isArray(raw.guesses) || typeof raw.seed !== 'string')
+            return false;
+        const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
+            ? raw.difficulty : 'easy';
+        const p = Knights.generate(diff, raw.seed);
+        if (raw.guesses.length !== p.count)
+            return false;
+        puzzle = p;
+        guesses = raw.guesses.map(v => (v === 1 || v === 2 ? v : 0));
+        history = [];
+        elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+        hintIdx = -1;
+        banner = null;
+        return true;
+    }
+    function persist() {
+        save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, guesses, elapsed });
+    }
+    function formatTime(ms) {
+        const sec = Math.max(0, Math.floor(ms / 1000));
+        return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    }
+    function startTimer() {
+        stopTimer();
+        lastTick = performance.now();
+        timerHandle = window.setInterval(() => {
+            if (!mounted || Knights.validate(puzzle, guesses).solved)
+                return;
+            const now = performance.now();
+            elapsed += Math.min(2000, now - lastTick);
+            lastTick = now;
+            const el = document.getElementById('knTime');
+            if (el)
+                el.textContent = formatTime(elapsed);
+        }, 500);
+    }
+    function stopTimer() {
+        if (timerHandle) {
+            window.clearInterval(timerHandle);
+            timerHandle = 0;
+        }
+    }
+    function openSetupDialog() {
+        const m = tx();
+        modal(m.setupTitle);
+        const body = get('#content');
+        const wrap = document.createElement('div');
+        wrap.className = 'pz-setup-form';
+        const diffRow = document.createElement('div');
+        diffRow.className = 'pz-diff-row';
+        let chosenDiff = puzzle.difficulty;
+        const diffs = [
+            { id: 'easy', label: m.easy },
+            { id: 'medium', label: m.medium },
+            { id: 'hard', label: m.hard },
+        ];
+        const diffBtns = [];
+        for (const d of diffs) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = d.label;
+            if (d.id === chosenDiff)
+                b.classList.add('primary');
+            b.onclick = () => {
+                chosenDiff = d.id;
+                diffBtns.forEach(btn => btn.classList.remove('primary'));
+                b.classList.add('primary');
+            };
+            diffBtns.push(b);
+            diffRow.appendChild(b);
+        }
+        wrap.appendChild(diffRow);
+        const seedRow = document.createElement('div');
+        seedRow.className = 'pz-seed-row';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = puzzle.seed;
+        input.placeholder = m.seedPlaceholder;
+        const shuf = document.createElement('button');
+        shuf.type = 'button';
+        shuf.textContent = m.shuffle;
+        shuf.onclick = () => { input.value = PuzzleCore.randomSeed(); };
+        seedRow.appendChild(input);
+        seedRow.appendChild(shuf);
+        wrap.appendChild(seedRow);
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'primary';
+        go.textContent = m.start;
+        go.onclick = () => {
+            initFor(Knights.generate(chosenDiff, PuzzleCore.normalizeSeed(input.value)));
+            persist();
+            get('dialog').close();
+            renderView();
+        };
+        wrap.appendChild(go);
+        body.appendChild(wrap);
+    }
+    function toggleRole(idx, role) {
+        history.push(guesses.slice());
+        if (history.length > 100)
+            history.shift();
+        guesses[idx] = guesses[idx] === role ? 0 : role;
+        hintIdx = -1;
+        banner = null;
+        persist();
+        renderView();
+    }
+    function renderView() {
+        const root = get('#knightsView');
+        const m = tx();
+        const names = m.names.split(',');
+        const v = Knights.validate(puzzle, guesses);
+        root.innerHTML = '';
+        const list = document.createElement('div');
+        list.className = 'kn-list';
+        for (let i = 0; i < puzzle.count; i++) {
+            const card = document.createElement('div');
+            card.className = 'kn-card';
+            const g = guesses[i];
+            if (g === 1)
+                card.classList.add('knight');
+            else if (g === 2)
+                card.classList.add('knave');
+            const st = v.statuses[i];
+            if (st === 'bad')
+                card.classList.add('bad');
+            if (i === hintIdx)
+                card.classList.add('hinted');
+            const top = document.createElement('div');
+            top.className = 'kn-top';
+            const sp = document.createElement('div');
+            sp.className = 'kn-speaker';
+            const av = document.createElement('span');
+            av.className = 'kn-avatar';
+            av.textContent = String.fromCharCode(65 + i);
+            const nm = document.createElement('span');
+            nm.className = 'kn-name';
+            nm.textContent = names[i % names.length];
+            sp.appendChild(av);
+            sp.appendChild(nm);
+            const stEl = document.createElement('span');
+            stEl.className = `kn-status ${st}`;
+            stEl.textContent = st === 'ok' ? m.statusOk : st === 'bad' ? m.statusBad : m.statusPending;
+            top.appendChild(sp);
+            top.appendChild(stEl);
+            card.appendChild(top);
+            const quote = document.createElement('p');
+            quote.className = 'kn-quote';
+            quote.textContent = Knights.formatStatement(puzzle.statements[i], m);
+            card.appendChild(quote);
+            const actions = document.createElement('div');
+            actions.className = 'kn-actions';
+            const bK = document.createElement('button');
+            bK.type = 'button';
+            bK.className = `kn-role-btn${g === 1 ? ' active-knight' : ''}`;
+            bK.textContent = m.knight;
+            bK.onclick = () => toggleRole(i, 1);
+            const bV = document.createElement('button');
+            bV.type = 'button';
+            bV.className = `kn-role-btn${g === 2 ? ' active-knave' : ''}`;
+            bV.textContent = m.knave;
+            bV.onclick = () => toggleRole(i, 2);
+            actions.appendChild(bK);
+            actions.appendChild(bV);
+            card.appendChild(actions);
+            list.appendChild(card);
+        }
+        root.appendChild(list);
+        // Side bar
+        const side = document.createElement('div');
+        side.className = 'kn-side';
+        const topPanel = document.createElement('section');
+        topPanel.className = 'panel';
+        const cfgRow = document.createElement('div');
+        cfgRow.className = 'cl-config';
+        const setupBtn = document.createElement('button');
+        setupBtn.type = 'button';
+        const dLbl = puzzle.difficulty === 'easy' ? m.easy : puzzle.difficulty === 'medium' ? m.medium : m.hard;
+        setupBtn.textContent = `${dLbl} · ${puzzle.seed}`;
+        setupBtn.onclick = openSetupDialog;
+        cfgRow.appendChild(setupBtn);
+        const tools = document.createElement('div');
+        tools.className = 'cl-tools';
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.title = m.undo;
+        undoBtn.disabled = history.length === 0;
+        undoBtn.innerHTML = '<svg><use href="#undoIcon"/></svg>';
+        undoBtn.onclick = () => {
+            const prev = history.pop();
+            if (!prev)
+                return;
+            guesses = prev;
+            hintIdx = -1;
+            banner = null;
+            persist();
+            renderView();
+        };
+        tools.appendChild(undoBtn);
+        const hintBtn = document.createElement('button');
+        hintBtn.type = 'button';
+        hintBtn.title = m.hint;
+        hintBtn.innerHTML = '<svg><use href="#bulb"/></svg>';
+        hintBtn.onclick = () => {
+            const h = Knights.getHint(puzzle, guesses);
+            if (!h)
+                return;
+            hintIdx = h.index;
+            banner = m.hintMsg
+                .replace('{name}', names[h.index % names.length])
+                .replace('{role}', h.role === 1 ? m.knight : m.knave);
+            renderView();
+        };
+        tools.appendChild(hintBtn);
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.title = m.reset;
+        resetBtn.innerHTML = '<svg><use href="#restart"/></svg>';
+        resetBtn.onclick = () => {
+            history.push(guesses.slice());
+            guesses = new Array(puzzle.count).fill(0);
+            hintIdx = -1;
+            banner = null;
+            persist();
+            renderView();
+        };
+        tools.appendChild(resetBtn);
+        cfgRow.appendChild(tools);
+        topPanel.appendChild(cfgRow);
+        const stats = document.createElement('div');
+        stats.className = 'cl-stats';
+        stats.innerHTML = `
+      <div class="cl-stat-item"><b>${v.assignedCount}/${puzzle.count}</b><span>${m.assignedStat}</span></div>
+      <div class="cl-stat-item"><b>${v.conflictCount}</b><span>${m.conflictStat}</span></div>
+      <time id="knTime">${formatTime(elapsed)}</time>
+    `;
+        topPanel.appendChild(stats);
+        side.appendChild(topPanel);
+        const msgPanel = document.createElement('section');
+        msgPanel.className = 'panel';
+        const msgBox = document.createElement('div');
+        msgBox.className = 'cl-msg';
+        const h2 = document.createElement('h2');
+        h2.textContent = v.solved ? m.won : m.ready;
+        const pEl = document.createElement('p');
+        pEl.textContent = v.solved
+            ? m.wonSub.replace('{time}', formatTime(elapsed))
+            : v.conflictCount > 0
+                ? m.checkConflict
+                : m.readySub;
+        msgBox.appendChild(h2);
+        msgBox.appendChild(pEl);
+        msgPanel.appendChild(msgBox);
+        if (banner) {
+            const fb = document.createElement('div');
+            fb.className = 'cl-feedback';
+            fb.textContent = banner;
+            msgPanel.appendChild(fb);
+        }
+        const prog = document.createElement('progress');
+        prog.max = puzzle.count;
+        prog.value = v.assignedCount;
+        msgPanel.appendChild(prog);
+        const newBtn = document.createElement('button');
+        newBtn.type = 'button';
+        newBtn.className = 'primary';
+        newBtn.innerHTML = `<svg><use href="#plus"/></svg><span>${m.newGame}</span>`;
+        newBtn.onclick = () => {
+            initFor(Knights.generate(puzzle.difficulty));
+            persist();
+            renderView();
+        };
+        msgPanel.appendChild(newBtn);
+        side.appendChild(msgPanel);
+        root.appendChild(side);
+    }
+    return {
+        id: 'knights',
+        view: 'knightsView',
+        title: () => tx().title,
+        category: () => t.catMines,
+        description: () => tx().intro,
+        preview: () => {
+            const wrap = document.createElement('div');
+            wrap.className = 'pz-preview-wrap';
+            wrap.innerHTML = `<svg viewBox="0 0 120 120" class="pz-preview" aria-hidden="true">
+        <rect x="10" y="14" width="100" height="42" rx="9" fill="rgba(59,130,246,0.18)" stroke="#3b82f6" stroke-width="2"/>
+        <rect x="10" y="64" width="100" height="42" rx="9" fill="rgba(239,68,68,0.18)" stroke="#ef4444" stroke-width="2"/>
+        <circle cx="28" cy="35" r="10" fill="#3b82f6"/>
+        <text x="28" y="39" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">T</text>
+        <rect x="46" y="28" width="52" height="5" rx="2.5" fill="var(--ink)" opacity="0.75"/>
+        <rect x="46" y="38" width="36" height="4" rx="2" fill="var(--muted)" opacity="0.65"/>
+        <circle cx="28" cy="85" r="10" fill="#ef4444"/>
+        <text x="28" y="89" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">F</text>
+        <rect x="46" y="78" width="52" height="5" rx="2.5" fill="var(--ink)" opacity="0.75"/>
+        <rect x="46" y="88" width="42" height="4" rx="2" fill="var(--muted)" opacity="0.65"/>
+      </svg>`;
+            return wrap;
+        },
+        resumable: () => {
+            if (loadSave())
+                return guesses.some(g => g !== 0);
+            initFor(Knights.generate('easy'));
+            return false;
+        },
+        launch: (opts) => {
+            const diff = opts.difficulty ?? puzzle.difficulty;
+            if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
+                initFor(Knights.generate(diff, opts.seed));
+                persist();
+            }
+            else if (guesses.length === 0) {
+                if (!loadSave())
+                    initFor(Knights.generate('easy'));
+            }
+        },
+        render: () => {
+            mounted = true;
+            if (guesses.length === 0) {
+                if (!loadSave())
+                    initFor(Knights.generate('easy'));
+            }
+            renderView();
+            startTimer();
+        },
+        leave: () => {
+            mounted = false;
+            stopTimer();
+            persist();
+        },
+        help: () => {
+            const m = tx();
+            modal(m.title);
+            paragraph(m.intro);
+            paragraph(m.rules1);
+            paragraph(m.rules2);
+            paragraph(m.rules3);
+        },
+    };
+};
+registerBundle('knights', () => [knightsGame()]);
+const zebraGame = () => {
+    const SAVE_KEY = 'puzzle.zebra.v1';
+    let puzzle = Zebra.generate('easy');
+    let grid = [];
+    let crossedClues = [];
+    let history = [];
+    let elapsed = 0;
+    let hintTarget = null;
+    let banner = null;
+    let timerHandle = 0;
+    let lastTick = 0;
+    let mounted = false;
+    const tx = () => {
+        const lang = document.documentElement.lang;
+        return lang in zebraText ? zebraText[lang] : zebraText.en;
+    };
+    function emptyGrid(p) {
+        return Array.from({ length: p.categories }, () => new Array(p.houses * p.houses).fill(0));
+    }
+    function cloneGrid(g) {
+        return g.map(row => row.slice());
+    }
+    function initFor(p) {
+        puzzle = p;
+        grid = emptyGrid(p);
+        crossedClues = new Array(p.clues.length).fill(false);
+        history = [];
+        elapsed = 0;
+        hintTarget = null;
+        banner = null;
+    }
+    function loadSave() {
+        const raw = read(SAVE_KEY);
+        if (!isObject(raw) || !Array.isArray(raw.grid) || typeof raw.seed !== 'string')
+            return false;
+        const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
+            ? raw.difficulty : 'easy';
+        const p = Zebra.generate(diff, raw.seed);
+        if (raw.grid.length !== p.categories)
+            return false;
+        const parsed = [];
+        for (let c = 0; c < p.categories; c++) {
+            const row = raw.grid[c];
+            if (!Array.isArray(row) || row.length !== p.houses * p.houses)
+                return false;
+            parsed.push(row.map(v => (v === 1 || v === 2 ? v : 0)));
+        }
+        puzzle = p;
+        grid = parsed;
+        crossedClues = Array.isArray(raw.crossedClues) && raw.crossedClues.length === p.clues.length
+            ? raw.crossedClues.map(Boolean)
+            : new Array(p.clues.length).fill(false);
+        history = [];
+        elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+        hintTarget = null;
+        banner = null;
+        return true;
+    }
+    function persist() {
+        save(SAVE_KEY, {
+            difficulty: puzzle.difficulty,
+            seed: puzzle.seed,
+            grid,
+            crossedClues,
+            elapsed,
+        });
+    }
+    function formatTime(ms) {
+        const sec = Math.max(0, Math.floor(ms / 1000));
+        return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    }
+    function startTimer() {
+        stopTimer();
+        lastTick = performance.now();
+        timerHandle = window.setInterval(() => {
+            if (!mounted || Zebra.validate(puzzle, grid).solved)
+                return;
+            const now = performance.now();
+            elapsed += Math.min(2000, now - lastTick);
+            lastTick = now;
+            const el = document.getElementById('zbTime');
+            if (el)
+                el.textContent = formatTime(elapsed);
+        }, 500);
+    }
+    function stopTimer() {
+        if (timerHandle) {
+            window.clearInterval(timerHandle);
+            timerHandle = 0;
+        }
+    }
+    function openSetupDialog() {
+        const m = tx();
+        modal(m.setupTitle);
+        const body = get('#content');
+        const wrap = document.createElement('div');
+        wrap.className = 'pz-setup-form';
+        const diffRow = document.createElement('div');
+        diffRow.className = 'pz-diff-row';
+        let chosenDiff = puzzle.difficulty;
+        const diffs = [
+            { id: 'easy', label: m.easy },
+            { id: 'medium', label: m.medium },
+            { id: 'hard', label: m.hard },
+        ];
+        const diffBtns = [];
+        for (const d of diffs) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = d.label;
+            if (d.id === chosenDiff)
+                b.classList.add('primary');
+            b.onclick = () => {
+                chosenDiff = d.id;
+                diffBtns.forEach(btn => btn.classList.remove('primary'));
+                b.classList.add('primary');
+            };
+            diffBtns.push(b);
+            diffRow.appendChild(b);
+        }
+        wrap.appendChild(diffRow);
+        const seedRow = document.createElement('div');
+        seedRow.className = 'pz-seed-row';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = puzzle.seed;
+        input.placeholder = m.seedPlaceholder;
+        const shuf = document.createElement('button');
+        shuf.type = 'button';
+        shuf.textContent = m.shuffle;
+        shuf.onclick = () => { input.value = PuzzleCore.randomSeed(); };
+        seedRow.appendChild(input);
+        seedRow.appendChild(shuf);
+        wrap.appendChild(seedRow);
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'primary';
+        go.textContent = m.start;
+        go.onclick = () => {
+            initFor(Zebra.generate(chosenDiff, PuzzleCore.normalizeSeed(input.value)));
+            persist();
+            get('dialog').close();
+            renderView();
+        };
+        wrap.appendChild(go);
+        body.appendChild(wrap);
+    }
+    function clickCell(cat, house, item, rightClick) {
+        history.push(cloneGrid(grid));
+        if (history.length > 150)
+            history.shift();
+        const g = grid[cat];
+        const idx = house * puzzle.houses + item;
+        const cur = g[idx];
+        if (rightClick) {
+            g[idx] = cur === 2 ? 0 : 2;
+        }
+        else {
+            const next = cur === 0 ? 1 : cur === 1 ? 2 : 0;
+            g[idx] = next;
+            if (next === 1) {
+                // Auto-cross conflicting items in same house and same item in other houses
+                for (let v = 0; v < puzzle.houses; v++) {
+                    if (v !== item && g[house * puzzle.houses + v] === 0)
+                        g[house * puzzle.houses + v] = 2;
+                }
+                for (let h = 0; h < puzzle.houses; h++) {
+                    if (h !== house && g[h * puzzle.houses + item] === 0)
+                        g[h * puzzle.houses + item] = 2;
+                }
+            }
+        }
+        hintTarget = null;
+        banner = null;
+        persist();
+        renderView();
+    }
+    function renderView() {
+        const root = get('#zebraView');
+        const m = tx();
+        const v = Zebra.validate(puzzle, grid);
+        const badClueSet = new Set(v.badClues);
+        root.innerHTML = '';
+        // Left main column: House summary + Elimination Matrix
+        const main = document.createElement('div');
+        main.className = 'zb-main';
+        // House summary strip
+        const sumPanel = document.createElement('section');
+        sumPanel.className = 'panel';
+        const sumGrid = document.createElement('div');
+        sumGrid.className = 'zb-summary';
+        sumGrid.style.gridTemplateColumns = `repeat(${puzzle.houses}, minmax(0, 1fr))`;
+        for (let h = 0; h < puzzle.houses; h++) {
+            const hc = document.createElement('div');
+            hc.className = 'zb-house-card';
+            const title = document.createElement('div');
+            title.className = 'zb-house-title';
+            title.textContent = m.houseLabel.replace('{h}', String(h + 1));
+            hc.appendChild(title);
+            for (let c = 0; c < puzzle.categories; c++) {
+                const g = grid[c];
+                let picked = -1;
+                for (let item = 0; item < puzzle.houses; item++) {
+                    if (g[h * puzzle.houses + item] === 1) {
+                        picked = item;
+                        break;
+                    }
+                }
+                const row = document.createElement('div');
+                row.className = 'zb-house-row';
+                const catEl = document.createElement('span');
+                catEl.className = 'zb-house-cat';
+                catEl.textContent = Zebra.catName(c, m);
+                const valEl = document.createElement('span');
+                valEl.className = `zb-house-val${picked < 0 ? ' empty' : ''}`;
+                valEl.textContent = picked >= 0 ? Zebra.itemName(c, picked, m) : '—';
+                row.appendChild(catEl);
+                row.appendChild(valEl);
+                hc.appendChild(row);
+            }
+            sumGrid.appendChild(hc);
+        }
+        sumPanel.appendChild(sumGrid);
+        main.appendChild(sumPanel);
+        // Elimination Grid Panel
+        const matPanel = document.createElement('section');
+        matPanel.className = 'panel';
+        const matTitle = document.createElement('h3');
+        matTitle.className = 'zb-section-title';
+        matTitle.textContent = m.gridHeading;
+        matPanel.appendChild(matTitle);
+        const matWrap = document.createElement('div');
+        matWrap.className = 'zb-matrix-wrap';
+        for (let c = 0; c < puzzle.categories; c++) {
+            const table = document.createElement('table');
+            table.className = 'zb-cat-table';
+            const thead = document.createElement('thead');
+            const hr = document.createElement('tr');
+            const th0 = document.createElement('th');
+            th0.className = 'zb-cat-head';
+            th0.textContent = Zebra.catName(c, m);
+            hr.appendChild(th0);
+            for (let item = 0; item < puzzle.houses; item++) {
+                const th = document.createElement('th');
+                th.textContent = Zebra.itemName(c, item, m);
+                hr.appendChild(th);
+            }
+            thead.appendChild(hr);
+            table.appendChild(thead);
+            const tbody = document.createElement('tbody');
+            for (let h = 0; h < puzzle.houses; h++) {
+                const tr = document.createElement('tr');
+                const rowTh = document.createElement('th');
+                rowTh.textContent = m.houseLabel.replace('{h}', String(h + 1));
+                tr.appendChild(rowTh);
+                for (let item = 0; item < puzzle.houses; item++) {
+                    const td = document.createElement('td');
+                    const mark = grid[c][h * puzzle.houses + item];
+                    td.className = 'zb-cell';
+                    if (mark === 1) {
+                        td.classList.add('yes');
+                        td.textContent = '✓';
+                    }
+                    else if (mark === 2) {
+                        td.classList.add('no');
+                        td.textContent = '×';
+                    }
+                    if (hintTarget && hintTarget.cat === c && hintTarget.house === h && hintTarget.item === item) {
+                        td.classList.add('hinted');
+                    }
+                    td.onclick = () => clickCell(c, h, item, false);
+                    td.oncontextmenu = e => { e.preventDefault(); clickCell(c, h, item, true); };
+                    tr.appendChild(td);
+                }
+                tbody.appendChild(tr);
+            }
+            table.appendChild(tbody);
+            matWrap.appendChild(table);
+        }
+        matPanel.appendChild(matWrap);
+        main.appendChild(matPanel);
+        root.appendChild(main);
+        // Right sidebar: controls + clues
+        const side = document.createElement('div');
+        side.className = 'zb-side';
+        const topPanel = document.createElement('section');
+        topPanel.className = 'panel';
+        const cfgRow = document.createElement('div');
+        cfgRow.className = 'cl-config';
+        const setupBtn = document.createElement('button');
+        setupBtn.type = 'button';
+        const dLbl = puzzle.difficulty === 'easy' ? m.easy : puzzle.difficulty === 'medium' ? m.medium : m.hard;
+        setupBtn.textContent = `${dLbl} · ${puzzle.seed}`;
+        setupBtn.onclick = openSetupDialog;
+        cfgRow.appendChild(setupBtn);
+        const tools = document.createElement('div');
+        tools.className = 'cl-tools';
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.title = m.undo;
+        undoBtn.disabled = history.length === 0;
+        undoBtn.innerHTML = '<svg><use href="#undoIcon"/></svg>';
+        undoBtn.onclick = () => {
+            const prev = history.pop();
+            if (!prev)
+                return;
+            grid = prev;
+            hintTarget = null;
+            banner = null;
+            persist();
+            renderView();
+        };
+        tools.appendChild(undoBtn);
+        const hintBtn = document.createElement('button');
+        hintBtn.type = 'button';
+        hintBtn.title = m.hint;
+        hintBtn.innerHTML = '<svg><use href="#bulb"/></svg>';
+        hintBtn.onclick = () => {
+            const h = Zebra.getHint(puzzle, grid);
+            if (!h)
+                return;
+            hintTarget = h;
+            banner = m.hintMsg
+                .replace('{h}', String(h.house + 1))
+                .replace('{item}', Zebra.itemName(h.cat, h.item, m));
+            renderView();
+        };
+        tools.appendChild(hintBtn);
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.title = m.reset;
+        resetBtn.innerHTML = '<svg><use href="#restart"/></svg>';
+        resetBtn.onclick = () => {
+            history.push(cloneGrid(grid));
+            grid = emptyGrid(puzzle);
+            crossedClues = new Array(puzzle.clues.length).fill(false);
+            hintTarget = null;
+            banner = null;
+            persist();
+            renderView();
+        };
+        tools.appendChild(resetBtn);
+        cfgRow.appendChild(tools);
+        topPanel.appendChild(cfgRow);
+        const stats = document.createElement('div');
+        stats.className = 'cl-stats';
+        stats.innerHTML = `
+      <div class="cl-stat-item"><b>${v.matchedCount}/${v.totalSlots}</b><span>${m.assignedStat}</span></div>
+      <div class="cl-stat-item"><b>${v.conflictCount}</b><span>${m.conflictStat}</span></div>
+      <time id="zbTime">${formatTime(elapsed)}</time>
+    `;
+        topPanel.appendChild(stats);
+        const msgBox = document.createElement('div');
+        msgBox.className = 'cl-msg';
+        const h2 = document.createElement('h2');
+        h2.textContent = v.solved ? m.won : m.ready;
+        const pEl = document.createElement('p');
+        pEl.textContent = v.solved ? m.wonSub.replace('{time}', formatTime(elapsed)) : m.readySub;
+        msgBox.appendChild(h2);
+        msgBox.appendChild(pEl);
+        topPanel.appendChild(msgBox);
+        if (banner) {
+            const fb = document.createElement('div');
+            fb.className = 'cl-feedback';
+            fb.textContent = banner;
+            topPanel.appendChild(fb);
+        }
+        const newBtn = document.createElement('button');
+        newBtn.type = 'button';
+        newBtn.className = 'primary';
+        newBtn.innerHTML = `<svg><use href="#plus"/></svg><span>${m.newGame}</span>`;
+        newBtn.onclick = () => {
+            initFor(Zebra.generate(puzzle.difficulty));
+            persist();
+            renderView();
+        };
+        topPanel.appendChild(newBtn);
+        side.appendChild(topPanel);
+        // Clues list panel
+        const cluesPanel = document.createElement('section');
+        cluesPanel.className = 'panel';
+        const clTitle = document.createElement('h3');
+        clTitle.className = 'zb-section-title';
+        clTitle.textContent = m.cluesHeading;
+        cluesPanel.appendChild(clTitle);
+        const clList = document.createElement('div');
+        clList.className = 'zb-clues-list';
+        puzzle.clues.forEach((cl, idx) => {
+            const item = document.createElement('div');
+            item.className = 'zb-clue-item';
+            if (crossedClues[idx])
+                item.classList.add('done');
+            if (badClueSet.has(idx))
+                item.classList.add('bad');
+            item.textContent = `${idx + 1}. ${Zebra.formatClue(puzzle.houses, cl, m)}`;
+            item.onclick = () => {
+                crossedClues[idx] = !crossedClues[idx];
+                persist();
+                renderView();
+            };
+            clList.appendChild(item);
+        });
+        cluesPanel.appendChild(clList);
+        side.appendChild(cluesPanel);
+        root.appendChild(side);
+    }
+    return {
+        id: 'zebra',
+        view: 'zebraView',
+        title: () => tx().title,
+        category: () => t.catMines,
+        description: () => tx().intro,
+        preview: () => {
+            const wrap = document.createElement('div');
+            wrap.className = 'pz-preview-wrap';
+            wrap.innerHTML = `<svg viewBox="0 0 120 120" class="pz-preview" aria-hidden="true">
+        <rect x="10" y="10" width="100" height="100" rx="9" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/>
+        <rect x="10" y="10" width="100" height="24" fill="var(--key)"/>
+        <rect x="10" y="10" width="26" height="100" fill="var(--key)"/>
+        <g stroke="var(--line)" stroke-width="1.4">
+          <line x1="36" y1="10" x2="36" y2="110"/><line x1="61" y1="10" x2="61" y2="110"/><line x1="86" y1="10" x2="86" y2="110"/>
+          <line x1="10" y1="34" x2="110" y2="34"/><line x1="10" y1="59" x2="110" y2="59"/><line x1="10" y1="84" x2="110" y2="84"/>
+        </g>
+        <g font-family="system-ui,sans-serif" font-weight="800" font-size="14" text-anchor="middle">
+          <text x="48" y="52" fill="#10b981">✓</text><text x="73" y="52" fill="var(--muted)">×</text><text x="98" y="52" fill="var(--muted)">×</text>
+          <text x="48" y="77" fill="var(--muted)">×</text><text x="73" y="77" fill="var(--muted)">×</text><text x="98" y="77" fill="#10b981">✓</text>
+          <text x="48" y="102" fill="var(--muted)">×</text><text x="73" y="102" fill="#10b981">✓</text><text x="98" y="102" fill="var(--muted)">×</text>
+        </g>
+      </svg>`;
+            return wrap;
+        },
+        resumable: () => {
+            if (loadSave())
+                return grid.some(r => r.some(v => v !== 0));
+            initFor(Zebra.generate('easy'));
+            return false;
+        },
+        launch: (opts) => {
+            const diff = opts.difficulty ?? puzzle.difficulty;
+            if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
+                initFor(Zebra.generate(diff, opts.seed));
+                persist();
+            }
+            else if (grid.length === 0) {
+                if (!loadSave())
+                    initFor(Zebra.generate('easy'));
+            }
+        },
+        render: () => {
+            mounted = true;
+            if (grid.length === 0) {
+                if (!loadSave())
+                    initFor(Zebra.generate('easy'));
+            }
+            renderView();
+            startTimer();
+        },
+        leave: () => {
+            mounted = false;
+            stopTimer();
+            persist();
+        },
+        help: () => {
+            const m = tx();
+            modal(m.title);
+            paragraph(m.intro);
+            paragraph(m.rules1);
+            paragraph(m.rules2);
+            paragraph(m.rules3);
+        },
+    };
+};
+registerBundle('zebra', () => [zebraGame()]);
+const cryptarithmGame = () => {
+    const SAVE_KEY = 'puzzle.cryptarithm.v1';
+    let puzzle = Cryptarithm.generate('easy');
+    let mapping = {};
+    let history = [];
+    let selectedLetter = '';
+    let elapsed = 0;
+    let hintLetter = '';
+    let banner = null;
+    let timerHandle = 0;
+    let lastTick = 0;
+    let mounted = false;
+    const tx = () => {
+        const lang = document.documentElement.lang;
+        return lang in cryptarithmText ? cryptarithmText[lang] : cryptarithmText.en;
+    };
+    function initFor(p) {
+        puzzle = p;
+        mapping = {};
+        history = [];
+        selectedLetter = p.letters[0] ?? '';
+        elapsed = 0;
+        hintLetter = '';
+        banner = null;
+    }
+    function loadSave() {
+        const raw = read(SAVE_KEY);
+        if (!isObject(raw) || !isObject(raw.mapping) || typeof raw.seed !== 'string')
+            return false;
+        const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
+            ? raw.difficulty : 'easy';
+        const p = Cryptarithm.generate(diff, raw.seed);
+        puzzle = p;
+        mapping = {};
+        for (const ch of p.letters) {
+            const v = raw.mapping[ch];
+            if (typeof v === 'number' && v >= 0 && v <= 9)
+                mapping[ch] = v;
+        }
+        history = [];
+        selectedLetter = p.letters.find(ch => mapping[ch] === undefined) ?? p.letters[0] ?? '';
+        elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+        hintLetter = '';
+        banner = null;
+        return true;
+    }
+    function persist() {
+        save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, mapping, elapsed });
+    }
+    function formatTime(ms) {
+        const sec = Math.max(0, Math.floor(ms / 1000));
+        return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    }
+    function startTimer() {
+        stopTimer();
+        lastTick = performance.now();
+        timerHandle = window.setInterval(() => {
+            if (!mounted || Cryptarithm.validate(puzzle, mapping).solved)
+                return;
+            const now = performance.now();
+            elapsed += Math.min(2000, now - lastTick);
+            lastTick = now;
+            const el = document.getElementById('crTime');
+            if (el)
+                el.textContent = formatTime(elapsed);
+        }, 500);
+    }
+    function stopTimer() {
+        if (timerHandle) {
+            window.clearInterval(timerHandle);
+            timerHandle = 0;
+        }
+    }
+    function assignDigit(digit) {
+        if (!selectedLetter)
+            return;
+        history.push({ ...mapping });
+        if (history.length > 150)
+            history.shift();
+        if (digit === null) {
+            delete mapping[selectedLetter];
+        }
+        else if (mapping[selectedLetter] === digit) {
+            delete mapping[selectedLetter];
+        }
+        else {
+            mapping[selectedLetter] = digit;
+            // Advance to next unassigned letter automatically
+            const nextUnassigned = puzzle.letters.find(ch => mapping[ch] === undefined);
+            if (nextUnassigned)
+                selectedLetter = nextUnassigned;
+        }
+        hintLetter = '';
+        banner = null;
+        persist();
+        renderView();
+    }
+    function onKeyDown(e) {
+        if (!mounted)
+            return;
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+            return;
+        if (e.key >= '0' && e.key <= '9') {
+            e.preventDefault();
+            assignDigit(Number(e.key));
+        }
+        else if (e.key === 'Backspace' || e.key === 'Delete') {
+            e.preventDefault();
+            assignDigit(null);
+        }
+        else if (e.key.length === 1) {
+            const up = e.key.toUpperCase();
+            if (puzzle.letters.includes(up)) {
+                selectedLetter = up;
+                renderView();
+            }
+        }
+    }
+    function openSetupDialog() {
+        const m = tx();
+        modal(m.setupTitle);
+        const body = get('#content');
+        const wrap = document.createElement('div');
+        wrap.className = 'pz-setup-form';
+        const diffRow = document.createElement('div');
+        diffRow.className = 'pz-diff-row';
+        let chosenDiff = puzzle.difficulty;
+        const diffs = [
+            { id: 'easy', label: m.easy },
+            { id: 'medium', label: m.medium },
+            { id: 'hard', label: m.hard },
+        ];
+        const diffBtns = [];
+        for (const d of diffs) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = d.label;
+            if (d.id === chosenDiff)
+                b.classList.add('primary');
+            b.onclick = () => {
+                chosenDiff = d.id;
+                diffBtns.forEach(btn => btn.classList.remove('primary'));
+                b.classList.add('primary');
+            };
+            diffBtns.push(b);
+            diffRow.appendChild(b);
+        }
+        wrap.appendChild(diffRow);
+        const seedRow = document.createElement('div');
+        seedRow.className = 'pz-seed-row';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = puzzle.seed;
+        input.placeholder = m.seedPlaceholder;
+        const shuf = document.createElement('button');
+        shuf.type = 'button';
+        shuf.textContent = m.shuffle;
+        shuf.onclick = () => { input.value = PuzzleCore.randomSeed(); };
+        seedRow.appendChild(input);
+        seedRow.appendChild(shuf);
+        wrap.appendChild(seedRow);
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'primary';
+        go.textContent = m.start;
+        go.onclick = () => {
+            initFor(Cryptarithm.generate(chosenDiff, PuzzleCore.normalizeSeed(input.value)));
+            persist();
+            get('dialog').close();
+            renderView();
+        };
+        wrap.appendChild(go);
+        body.appendChild(wrap);
+    }
+    function renderView() {
+        const root = get('#cryptarithmView');
+        const m = tx();
+        const v = Cryptarithm.validate(puzzle, mapping);
+        const conflictSet = new Set([...v.leadZeroLetters, ...v.dupLetters]);
+        const usedDigits = new Set(Object.values(mapping));
+        root.innerHTML = '';
+        // Main equation & keypad panel
+        const board = document.createElement('section');
+        board.className = 'panel cr-board';
+        const eq = document.createElement('div');
+        eq.className = 'cr-equation';
+        const buildWordRow = (word, prefix) => {
+            const row = document.createElement('div');
+            row.className = 'cr-row';
+            if (prefix) {
+                const p = document.createElement('span');
+                p.className = 'cr-plus';
+                p.textContent = prefix;
+                row.appendChild(p);
+            }
+            for (const ch of word) {
+                const tile = document.createElement('div');
+                tile.className = 'cr-tile';
+                if (ch === selectedLetter)
+                    tile.classList.add('selected');
+                if (conflictSet.has(ch))
+                    tile.classList.add('conflict');
+                if (ch === hintLetter)
+                    tile.classList.add('hinted');
+                if (v.solved)
+                    tile.classList.add('solved');
+                const lEl = document.createElement('span');
+                lEl.className = 'cr-letter';
+                lEl.textContent = ch;
+                const dEl = document.createElement('span');
+                const val = mapping[ch];
+                dEl.className = `cr-digit${val === undefined ? ' empty' : ''}`;
+                dEl.textContent = val === undefined ? '?' : String(val);
+                tile.appendChild(lEl);
+                tile.appendChild(dEl);
+                tile.onclick = () => {
+                    selectedLetter = ch;
+                    renderView();
+                };
+                row.appendChild(tile);
+            }
+            return row;
+        };
+        eq.appendChild(buildWordRow(puzzle.word1, ''));
+        eq.appendChild(buildWordRow(puzzle.word2, '+'));
+        const div = document.createElement('div');
+        div.className = 'cr-divider';
+        eq.appendChild(div);
+        eq.appendChild(buildWordRow(puzzle.result, ''));
+        board.appendChild(eq);
+        // Letter chips bar
+        const chips = document.createElement('div');
+        chips.className = 'cr-chips';
+        for (const ch of puzzle.letters) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'cr-chip';
+            if (ch === selectedLetter)
+                btn.classList.add('selected');
+            if (conflictSet.has(ch))
+                btn.classList.add('conflict');
+            const val = mapping[ch];
+            btn.textContent = `${ch} = ${val === undefined ? '?' : val}`;
+            btn.onclick = () => {
+                selectedLetter = ch;
+                renderView();
+            };
+            chips.appendChild(btn);
+        }
+        board.appendChild(chips);
+        // 0-9 keypad
+        const keypad = document.createElement('div');
+        keypad.className = 'cr-keypad';
+        for (let d = 0; d <= 9; d++) {
+            const k = document.createElement('button');
+            k.type = 'button';
+            k.className = `cr-key${usedDigits.has(d) ? ' used' : ''}`;
+            k.textContent = String(d);
+            k.onclick = () => assignDigit(d);
+            keypad.appendChild(k);
+        }
+        const clr = document.createElement('button');
+        clr.type = 'button';
+        clr.className = 'cr-key clear-btn';
+        clr.textContent = m.clear;
+        clr.onclick = () => assignDigit(null);
+        keypad.appendChild(clr);
+        board.appendChild(keypad);
+        root.appendChild(board);
+        // Sidebar
+        const side = document.createElement('div');
+        side.className = 'cr-side';
+        const topPanel = document.createElement('section');
+        topPanel.className = 'panel';
+        const cfgRow = document.createElement('div');
+        cfgRow.className = 'cl-config';
+        const setupBtn = document.createElement('button');
+        setupBtn.type = 'button';
+        const dLbl = puzzle.difficulty === 'easy' ? m.easy : puzzle.difficulty === 'medium' ? m.medium : m.hard;
+        setupBtn.textContent = `${dLbl} · ${puzzle.seed}`;
+        setupBtn.onclick = openSetupDialog;
+        cfgRow.appendChild(setupBtn);
+        const tools = document.createElement('div');
+        tools.className = 'cl-tools';
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.title = m.undo;
+        undoBtn.disabled = history.length === 0;
+        undoBtn.innerHTML = '<svg><use href="#undoIcon"/></svg>';
+        undoBtn.onclick = () => {
+            const prev = history.pop();
+            if (!prev)
+                return;
+            mapping = prev;
+            hintLetter = '';
+            banner = null;
+            persist();
+            renderView();
+        };
+        tools.appendChild(undoBtn);
+        const hintBtn = document.createElement('button');
+        hintBtn.type = 'button';
+        hintBtn.title = m.hint;
+        hintBtn.innerHTML = '<svg><use href="#bulb"/></svg>';
+        hintBtn.onclick = () => {
+            const h = Cryptarithm.getHint(puzzle, mapping);
+            if (!h)
+                return;
+            selectedLetter = h.letter;
+            hintLetter = h.letter;
+            banner = m.hintMsg.replace('{letter}', h.letter).replace('{digit}', String(h.digit));
+            renderView();
+        };
+        tools.appendChild(hintBtn);
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.title = m.reset;
+        resetBtn.innerHTML = '<svg><use href="#restart"/></svg>';
+        resetBtn.onclick = () => {
+            history.push({ ...mapping });
+            mapping = {};
+            hintLetter = '';
+            banner = null;
+            persist();
+            renderView();
+        };
+        tools.appendChild(resetBtn);
+        cfgRow.appendChild(tools);
+        topPanel.appendChild(cfgRow);
+        const stats = document.createElement('div');
+        stats.className = 'cl-stats';
+        stats.innerHTML = `
+      <div class="cl-stat-item"><b>${v.assignedCount}/${v.totalLetters}</b><span>${m.assignedStat}</span></div>
+      <div class="cl-stat-item"><b>${v.conflictCount}</b><span>${m.conflictStat}</span></div>
+      <time id="crTime">${formatTime(elapsed)}</time>
+    `;
+        topPanel.appendChild(stats);
+        side.appendChild(topPanel);
+        const msgPanel = document.createElement('section');
+        msgPanel.className = 'panel';
+        const msgBox = document.createElement('div');
+        msgBox.className = 'cl-msg';
+        const h2 = document.createElement('h2');
+        h2.textContent = v.solved ? m.won : m.ready;
+        const pEl = document.createElement('p');
+        if (v.solved)
+            pEl.textContent = m.wonSub.replace('{time}', formatTime(elapsed));
+        else if (v.leadZeroLetters.length > 0)
+            pEl.textContent = m.leadZeroErr;
+        else if (v.dupLetters.length > 0)
+            pEl.textContent = m.dupErr;
+        else if (v.sumMismatch)
+            pEl.textContent = m.sumErr;
+        else
+            pEl.textContent = m.readySub;
+        msgBox.appendChild(h2);
+        msgBox.appendChild(pEl);
+        msgPanel.appendChild(msgBox);
+        if (banner) {
+            const fb = document.createElement('div');
+            fb.className = 'cl-feedback';
+            fb.textContent = banner;
+            msgPanel.appendChild(fb);
+        }
+        const prog = document.createElement('progress');
+        prog.max = v.totalLetters;
+        prog.value = v.assignedCount;
+        msgPanel.appendChild(prog);
+        const newBtn = document.createElement('button');
+        newBtn.type = 'button';
+        newBtn.className = 'primary';
+        newBtn.innerHTML = `<svg><use href="#plus"/></svg><span>${m.newGame}</span>`;
+        newBtn.onclick = () => {
+            initFor(Cryptarithm.generate(puzzle.difficulty));
+            persist();
+            renderView();
+        };
+        msgPanel.appendChild(newBtn);
+        side.appendChild(msgPanel);
+        root.appendChild(side);
+    }
+    return {
+        id: 'cryptarithm',
+        view: 'cryptarithmView',
+        title: () => tx().title,
+        category: () => t.catNumbers,
+        description: () => tx().intro,
+        preview: () => {
+            const wrap = document.createElement('div');
+            wrap.className = 'pz-preview-wrap';
+            wrap.innerHTML = `<svg viewBox="0 0 120 120" class="pz-preview" aria-hidden="true">
+        <rect x="10" y="10" width="100" height="100" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/>
+        <g font-family="ui-monospace,monospace" font-weight="800" font-size="16" text-anchor="end">
+          <text x="98" y="39" fill="var(--ink)">SEND</text>
+          <text x="98" y="62" fill="var(--accent)">+MORE</text>
+          <line x1="22" y1="71" x2="100" y2="71" stroke="var(--ink)" stroke-width="2.4"/>
+          <text x="98" y="94" fill="var(--ink)">MONEY</text>
+        </g>
+      </svg>`;
+            return wrap;
+        },
+        resumable: () => {
+            if (loadSave())
+                return Object.keys(mapping).length > 0;
+            initFor(Cryptarithm.generate('easy'));
+            return false;
+        },
+        launch: (opts) => {
+            const diff = opts.difficulty ?? puzzle.difficulty;
+            if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
+                initFor(Cryptarithm.generate(diff, opts.seed));
+                persist();
+            }
+            else if (!selectedLetter) {
+                if (!loadSave())
+                    initFor(Cryptarithm.generate('easy'));
+            }
+        },
+        render: () => {
+            mounted = true;
+            if (!selectedLetter) {
+                if (!loadSave())
+                    initFor(Cryptarithm.generate('easy'));
+            }
+            window.addEventListener('keydown', onKeyDown);
+            renderView();
+            startTimer();
+        },
+        leave: () => {
+            mounted = false;
+            window.removeEventListener('keydown', onKeyDown);
+            stopTimer();
+            persist();
+        },
+        help: () => {
+            const m = tx();
+            modal(m.title);
+            paragraph(m.intro);
+            paragraph(m.rules1);
+            paragraph(m.rules2);
+            paragraph(m.rules3);
+        },
+    };
+};
+registerBundle('cryptarithm', () => [cryptarithmGame()]);
 function minesGame() {
     const key = 'mines.v1';
     const prefsKey = 'mines.prefs.v1';

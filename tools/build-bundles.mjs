@@ -287,6 +287,30 @@ const BUNDLES = [
       'src/clues-ui.ts',
     ],
   },
+  {
+    out: 'dist/games/knights.js',
+    files: [
+      'src/knights-i18n.ts',
+      'src/knights.ts',
+      'src/knights-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/zebra.js',
+    files: [
+      'src/zebra-i18n.ts',
+      'src/zebra.ts',
+      'src/zebra-ui.ts',
+    ],
+  },
+  {
+    out: 'dist/games/cryptarithm.js',
+    files: [
+      'src/cryptarithm-i18n.ts',
+      'src/cryptarithm.ts',
+      'src/cryptarithm-ui.ts',
+    ],
+  },
 ];
 
 const compilerOptions = {
