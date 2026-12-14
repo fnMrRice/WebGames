@@ -87,6 +87,23 @@ test('autoCross fills remaining blanks on completed lines and undo reverts the e
   assert.equal(game.undo(), false);
 });
 
+test('fillZeroLines crosses empty clue rows/cols on start without recording progress or undo history', () => {
+  const crown = N.findPuzzle('mono-10-crown'); // rows 0 and 9 are completely empty
+  assert.ok(crown);
+  const game = new N.Game(crown);
+  assert.equal(game.rowClues[0].length, 0);
+  assert.equal(game.rowClues[9].length, 0);
+
+  assert.equal(game.fillZeroLines(), true);
+  for (let c = 0; c < 10; c++) {
+    assert.equal(game.cells[c], N.CROSS);
+    assert.equal(game.cells[90 + c], N.CROSS);
+  }
+  assert.equal(game.cells[10], N.EMPTY);
+  assert.equal(game.history.length, 0);
+  assert.equal(game.hasProgress(), false);
+});
+
 test('hint fixes wrong cells first and solves a multicolor puzzle completely', () => {
   const strawberry = N.findPuzzle('color-5-strawberry');
   assert.ok(strawberry);

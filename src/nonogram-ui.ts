@@ -44,6 +44,7 @@ function nonogramGames(): Game[] {
     const restored = isObject(raw) ? Nonogram.Game.restore(raw.game, Nonogram.findPuzzle) : null;
     const valid = restored && restored.puzzle.mode === mode ? restored : null;
     const game = valid ?? new Nonogram.Game(puzzlesOf(mode)[0]!);
+    if (!valid && autoCross) game.fillZeroLines();
     return {
       game,
       randSize: game.puzzle.size,
@@ -148,6 +149,7 @@ function nonogramGames(): Game[] {
     closeModal();
     const s = slot();
     game = s.game = new Nonogram.Game(puzzle);
+    if (autoCross) game.fillZeroLines();
     activeColor = 1;
     tool = 'fill';
     focusRow = focusCol = 0;
@@ -916,6 +918,7 @@ function nonogramGames(): Game[] {
     action(text().reset, () => {
       closeModal();
       game.reset();
+      if (autoCross) game.fillZeroLines();
       hintCell = -1;
       persist();
       render();
@@ -1109,7 +1112,13 @@ function nonogramGames(): Game[] {
       box.append(row, help);
     };
 
-    makeToggle(m.autoCross, m.autoCrossHelp, autoCross, v => { autoCross = v; });
+    makeToggle(m.autoCross, m.autoCrossHelp, autoCross, v => {
+      autoCross = v;
+      if (v && game.fillZeroLines()) {
+        persist();
+        drawCanvas();
+      }
+    });
     makeToggle(m.dragLock, m.dragLockHelp, dragLock, v => { dragLock = v; });
     container.append(box);
   }

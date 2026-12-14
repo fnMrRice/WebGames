@@ -238,7 +238,48 @@ namespace Nonogram {
     }
 
     hasProgress(): boolean {
-      return this.cells.some(v => v !== EMPTY);
+      if (this.history.length > 0) return true;
+      for (let i = 0; i < this.cells.length; i++) {
+        const v = this.cells[i]!;
+        if (v === EMPTY) continue;
+        if (v > 0) return true;
+        const r = Math.floor(i / this.width);
+        const c = i % this.width;
+        if (this.rowClues[r]!.length > 0 && this.colClues[c]!.length > 0) return true;
+      }
+      return false;
+    }
+
+    /**
+     * Automatically cross all blank cells in rows/columns whose clue is 0 (empty).
+     * Does not add to undo history.
+     */
+    fillZeroLines(): boolean {
+      if (this.won) return false;
+      let changed = false;
+      for (let r = 0; r < this.height; r++) {
+        if (this.rowClues[r]!.length === 0) {
+          for (let c = 0; c < this.width; c++) {
+            const idx = this.index(r, c);
+            if (this.cells[idx] === EMPTY) {
+              this.cells[idx] = CROSS;
+              changed = true;
+            }
+          }
+        }
+      }
+      for (let c = 0; c < this.width; c++) {
+        if (this.colClues[c]!.length === 0) {
+          for (let r = 0; r < this.height; r++) {
+            const idx = this.index(r, c);
+            if (this.cells[idx] === EMPTY) {
+              this.cells[idx] = CROSS;
+              changed = true;
+            }
+          }
+        }
+      }
+      return changed;
     }
 
     checkWin(): boolean {

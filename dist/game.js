@@ -4686,7 +4686,52 @@ var Nonogram;
             return count;
         }
         hasProgress() {
-            return this.cells.some(v => v !== Nonogram.EMPTY);
+            if (this.history.length > 0)
+                return true;
+            for (let i = 0; i < this.cells.length; i++) {
+                const v = this.cells[i];
+                if (v === Nonogram.EMPTY)
+                    continue;
+                if (v > 0)
+                    return true;
+                const r = Math.floor(i / this.width);
+                const c = i % this.width;
+                if (this.rowClues[r].length > 0 && this.colClues[c].length > 0)
+                    return true;
+            }
+            return false;
+        }
+        /**
+         * Automatically cross all blank cells in rows/columns whose clue is 0 (empty).
+         * Does not add to undo history.
+         */
+        fillZeroLines() {
+            if (this.won)
+                return false;
+            let changed = false;
+            for (let r = 0; r < this.height; r++) {
+                if (this.rowClues[r].length === 0) {
+                    for (let c = 0; c < this.width; c++) {
+                        const idx = this.index(r, c);
+                        if (this.cells[idx] === Nonogram.EMPTY) {
+                            this.cells[idx] = Nonogram.CROSS;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            for (let c = 0; c < this.width; c++) {
+                if (this.colClues[c].length === 0) {
+                    for (let r = 0; r < this.height; r++) {
+                        const idx = this.index(r, c);
+                        if (this.cells[idx] === Nonogram.EMPTY) {
+                            this.cells[idx] = Nonogram.CROSS;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            return changed;
         }
         checkWin() {
             for (let r = 0; r < this.height; r++) {
@@ -17294,6 +17339,81 @@ const puzzlesEnglish = {
     signpostSub: 'Drag from a cell toward a cell along its arrow to link them.',
     signpostHintLink: 'Link the highlighted cell to its next step along its arrow.',
     signpostHintUnlink: 'Unlink the incorrect arrow leaving the highlighted cell.',
+    // Net
+    netTitle: 'Net',
+    netIntro: 'Rotate network tiles to connect every terminal into one single loop-free tree powered from the center.',
+    netRules1: 'Left-click rotates a tile clockwise; right-click rotates counter-clockwise (or switch mode).',
+    netRules2: 'Connect every pipe piece to the central power hub so every terminal lights up.',
+    netRules3: 'All endpoints must connect cleanly with no loose ends and no closed loops.',
+    netModeA: 'Rotate ↻',
+    netModeB: 'Rotate ↺',
+    netStat: 'Powered',
+    netReady: 'Power every node in the network',
+    netSub: 'Left-click rotates clockwise; right-click rotates counter-clockwise.',
+    netHintRotate: 'Rotate the highlighted tile to align its pipes.',
+    // Tracks
+    tracksTitle: 'Tracks',
+    tracksIntro: 'Lay a single continuous railway from A to B matching the track count for every row and column.',
+    tracksRules1: 'Click between adjacent cells (or drag cell to cell) to lay or remove track segments; right-click marks a barrier.',
+    tracksRules2: 'Build one single non-branching railway from entrance A to exit B.',
+    tracksRules3: 'Numbers along the edges show how many squares in each row and column contain track.',
+    tracksModeA: 'Track',
+    tracksModeB: 'Cross',
+    tracksStat: 'Segments',
+    tracksReady: 'Connect station A to station B',
+    tracksSub: 'Click or drag between cells to lay railway tracks.',
+    tracksHintAdd: 'Lay the highlighted railway segment.',
+    tracksHintRemove: 'Remove the incorrect highlighted railway segment.',
+    // Magnets
+    magnetsTitle: 'Magnets',
+    magnetsIntro: 'Fill domino slots with +/− magnets or neutral blocks so like poles never touch and row/column totals match.',
+    magnetsRules1: 'Left-click cycles a domino slot through +/−, −/+, and empty; right-click marks it neutral (×).',
+    magnetsRules2: 'Identical poles (+ next to + or − next to −) may never touch orthogonally.',
+    magnetsRules3: 'Edge numbers show the exact count of + poles (top/left) and − poles (bottom/right) in each line.',
+    magnetsModeA: 'Magnet',
+    magnetsModeB: 'Neutral',
+    magnetsStat: 'Magnets',
+    magnetsReady: 'Balance every + and − pole count',
+    magnetsSub: 'Left-click cycles magnet polarity; right-click marks neutral.',
+    magnetsHintSet: 'Adjust the highlighted slot to the correct polarity.',
+    // Range
+    rangeTitle: 'Range',
+    rangeIntro: 'Shade black walls (never touching, white connected) so each number counts all white cells visible from it.',
+    rangeRules1: 'Left-click shades a cell dark; right-click marks a confirmed white cell. Numbered cells stay white.',
+    rangeRules2: 'Each number equals the total count of white cells visible orthogonally from it (including itself) before hitting a wall.',
+    rangeRules3: 'Dark walls cannot touch orthogonally, and all white cells must form one connected group.',
+    rangeModeA: 'Wall',
+    rangeModeB: 'White',
+    rangeStat: 'Clues',
+    rangeReady: 'Match every orthogonal visibility count',
+    rangeSub: 'Left-click places a dark wall; right-click marks white.',
+    rangeHintWall: 'Shade the highlighted cell dark.',
+    rangeHintWhite: 'Keep the highlighted cell white.',
+    // Filling
+    fillingTitle: 'Filling',
+    fillingIntro: 'Fill every empty square with a number so each same-number region has area equal to that number.',
+    fillingRules1: 'Select a cell and enter a digit 1–9 using the keypad or keyboard. Bold digits are fixed clues.',
+    fillingRules2: 'Every orthogonally connected group of identical numbers must contain exactly that many squares.',
+    fillingRules3: 'Different regions of the same number may not touch orthogonally.',
+    fillingModeA: 'Number',
+    fillingModeB: 'Notes',
+    fillingStat: 'Filled',
+    fillingReady: 'Grow every polyomino to match its number',
+    fillingSub: 'Select a cell and enter 1–9, or press N for Notes.',
+    fillingHintFix: 'Fix the incorrect number in the highlighted cell.',
+    fillingHintPlace: 'Enter {n} in the highlighted cell.',
+    // Undead
+    undeadTitle: 'Undead',
+    undeadIntro: 'Place ghosts, vampires, and zombies among 45° mirrors to match every edge sightline count.',
+    undeadRules1: 'Select a cell and pick Ghost (G), Vampire (V), or Zombie (Z)—or click to cycle monsters.',
+    undeadRules2: 'Vampires are only seen directly (invisible in mirrors). Ghosts are only seen after reflecting in a mirror. Zombies are always visible.',
+    undeadRules3: 'Edge numbers count how many monsters are visible looking into the board along each reflected sightline.',
+    undeadModeA: 'Cycle',
+    undeadModeB: 'Clear',
+    undeadStat: 'Placed',
+    undeadReady: 'Match every reflected sightline count',
+    undeadSub: 'Click a cell to cycle Ghost / Vampire / Zombie, or use keypad 1–3.',
+    undeadHintPlace: 'Place the right monster in the highlighted cell.',
 };
 const puzzlesText = {
     en: puzzlesEnglish,
@@ -17541,6 +17661,75 @@ const puzzlesText = {
         signpostSub: '从一格拖向箭头方向上的目标格进行连接。',
         signpostHintLink: '将高亮格子按箭头连接到下一个目标格。',
         signpostHintUnlink: '断开高亮格子上连错的箭头。',
+        netTitle: '旋转管网',
+        netIntro: '旋转格子里的管道，把所有终端连通到中心电源且不形成闭环。',
+        netRules1: '左键顺时针旋转 90°，右键逆时针旋转 90°（或在底部切换旋转方向）。',
+        netRules2: '调整所有管段方向，使全盘节点全部通电连通到中心枢纽。',
+        netRules3: '所有接口必须完美对接，不能有悬空端口，也不能形成任何闭环。',
+        netModeA: '顺时针 ↻',
+        netModeB: '逆时针 ↺',
+        netStat: '已通电',
+        netReady: '连通整张网络且无闭环',
+        netSub: '左键顺时针旋转，右键逆时针旋转。',
+        netHintRotate: '旋转高亮格子使其管道对齐。',
+        tracksTitle: '铁轨连线',
+        tracksIntro: '从入口 A 到出口 B 铺设唯一不交叉的铁轨，满足每行每列的铁轨格总数。',
+        tracksRules1: '点击相邻两格之间（或跨格拖拽）铺设或拆除铁轨；右键打叉排除连线。',
+        tracksRules2: '铺设唯一一条不分叉、不形成孤立环路的铁轨连通起点 A 与终点 B。',
+        tracksRules3: '边缘数字表示该行和该列中经过铁轨的格子总数。',
+        tracksModeA: '铺轨',
+        tracksModeB: '排除',
+        tracksStat: '轨段',
+        tracksReady: '连通 A 站与 B 站',
+        tracksSub: '点击或拖拽相邻格铺设铁轨。',
+        tracksHintAdd: '铺设高亮显示的这段铁轨。',
+        tracksHintRemove: '拆除高亮显示的错误铁轨。',
+        magnetsTitle: '正负磁铁',
+        magnetsIntro: '在多米诺槽位放置 +/− 磁铁或留空，同极不可相邻且满足每行每列正负总数。',
+        magnetsRules1: '左键点击槽位循环切换 +/−、−/+ 与空白；右键标记为中性空块（×）。',
+        magnetsRules2: '相同磁极（+ 与 +、− 与 −）不能上下左右相邻。',
+        magnetsRules3: '顶部/左侧数字表示该列/行的 + 极总数，底部/右侧数字表示 − 极总数。',
+        magnetsModeA: '磁铁',
+        magnetsModeB: '中性',
+        magnetsStat: '磁铁',
+        magnetsReady: '平衡每行每列的正负极总数',
+        magnetsSub: '左键切换磁铁极性，右键标记中性空块。',
+        magnetsHintSet: '调整高亮槽位的磁铁极性。',
+        rangeTitle: '十字视野',
+        rangeIntro: '涂黑部分格（黑格不相邻、白格全连通），使每个数字等于其十字方向可见白格总数。',
+        rangeRules1: '左键涂黑墙格，右键标记确认留白格；带数字的格始终为白格。',
+        rangeRules2: '每个数字表示从该格向上下左右四方向看去、直到撞墙或边界所能看到的白格总数（含自身）。',
+        rangeRules3: '黑格不能上下左右相邻，且所有白格必须连成一整片。',
+        rangeModeA: '黑墙',
+        rangeModeB: '白格',
+        rangeStat: '线索',
+        rangeReady: '还原每个数字的十字视野',
+        rangeSub: '左键涂黑墙，右键标记白格。',
+        rangeHintWall: '将高亮格子涂黑。',
+        rangeHintWhite: '保留高亮格子为白格。',
+        fillingTitle: '连块填数',
+        fillingIntro: '在空格中填入数字，使每个相同数字连成的区域面积恰好等于该数字本身。',
+        fillingRules1: '点选格子后通过下方数字键或键盘 1–9 填数；粗体数字为开局固定线索。',
+        fillingRules2: '上下左右相连的相同数字组成一个区域，该区域的格数必须恰好等于这个数字。',
+        fillingRules3: '两个不同的同数字区域不能上下左右紧邻。',
+        fillingModeA: '填数',
+        fillingModeB: '草稿',
+        fillingStat: '已填',
+        fillingReady: '让每个同数字连通块面积等于其数字',
+        fillingSub: '点选格子后输入 1–9，或按 N 切换草稿。',
+        fillingHintFix: '先修正高亮格子里的错误数字。',
+        fillingHintPlace: '在高亮格子里填入 {n}。',
+        undeadTitle: '镜中幽灵',
+        undeadIntro: '在 45° 斜镜网格中放置幽灵、吸血鬼与僵尸，满足四周反射视线看到的怪物总数。',
+        undeadRules1: '点击空格循环切换 幽灵(G) / 吸血鬼(V) / 僵尸(Z)，也可用下方按键 1–3 直接填入。',
+        undeadRules2: '吸血鬼只能在直视时看见（镜中隐身）；幽灵只能在经镜子反射后看见；僵尸直视与镜中都看得见。',
+        undeadRules3: '棋盘四周的数字表示顺着该光线（遇 45° 镜面反射）一共能看到几只怪物。',
+        undeadModeA: '切换',
+        undeadModeB: '擦除',
+        undeadStat: '已放',
+        undeadReady: '还原每条反射视线的怪物计数',
+        undeadSub: '点击空格循环切换幽灵/吸血鬼/僵尸，或按 1–3 输入。',
+        undeadHintPlace: '在高亮格子里放置正确的怪物。',
     },
     'zh-TW': {
         category: '邏輯推理',
@@ -17786,6 +17975,75 @@ const puzzlesText = {
         signpostSub: '從一格拖向箭頭方向上的目標格進行連接。',
         signpostHintLink: '將高亮格子按箭頭連接到下一個目標格。',
         signpostHintUnlink: '斷開高亮格子上連錯的箭頭。',
+        netTitle: '旋轉管網',
+        netIntro: '旋轉格子裡的管道，把所有終端連通到中心電源且不形成閉環。',
+        netRules1: '左鍵順時針旋轉 90°，右鍵逆時針旋轉 90°（或在底部切換方向）。',
+        netRules2: '調整所有管段方向，使全盤節點全部通電連通到中心樞紐。',
+        netRules3: '所有接口必須完美對接，不能有懸空端口，也不可形成閉環。',
+        netModeA: '順時針 ↻',
+        netModeB: '逆時針 ↺',
+        netStat: '已通電',
+        netReady: '連通整張網路且無閉環',
+        netSub: '左鍵順時針旋轉，右鍵逆時針旋轉。',
+        netHintRotate: '旋轉高亮格子使其管道對齊。',
+        tracksTitle: '鐵軌連線',
+        tracksIntro: '從入口 A 到出口 B 鋪設唯一不交叉的鐵軌，滿足每列每行的鐵軌格總數。',
+        tracksRules1: '點擊相鄰兩格之間（或跨格拖曳）鋪設或拆除鐵軌；右鍵打叉排除。',
+        tracksRules2: '鋪設唯一一條不分岔、無孤立環路的鐵軌連通起點 A 與終點 B。',
+        tracksRules3: '邊緣數字代表該橫列與直行中經過鐵軌的格子總數。',
+        tracksModeA: '鋪軌',
+        tracksModeB: '排除',
+        tracksStat: '軌段',
+        tracksReady: '連通 A 站與 B 站',
+        tracksSub: '點擊或拖曳相鄰格鋪設鐵軌。',
+        tracksHintAdd: '鋪設高亮顯示的這段鐵軌。',
+        tracksHintRemove: '拆除高亮顯示的錯誤鐵軌。',
+        magnetsTitle: '正負磁鐵',
+        magnetsIntro: '在多米諾槽位放置 +/− 磁鐵或留空，同極不可相鄰且滿足每列每行正負總數。',
+        magnetsRules1: '左鍵點擊槽位循環切換 +/−、−/+ 與空白；右鍵標記為中性空塊（×）。',
+        magnetsRules2: '相同磁極（+ 與 +、− 與 −）不可上下左右相鄰。',
+        magnetsRules3: '頂部/左側數字表示 + 極總數，底部/右側數字表示 − 極總數。',
+        magnetsModeA: '磁鐵',
+        magnetsModeB: '中性',
+        magnetsStat: '磁鐵',
+        magnetsReady: '平衡每列每行的正負極總數',
+        magnetsSub: '左鍵切換磁鐵極性，右鍵標記中性空塊。',
+        magnetsHintSet: '調整高亮槽位的磁鐵極性。',
+        rangeTitle: '十字視野',
+        rangeIntro: '塗黑部分格（黑格不相鄰、白格全連通），使每個數字等於其十字方向可見白格總數。',
+        rangeRules1: '左鍵塗黑牆格，右鍵標記確認留白格；帶數字的格始終為白格。',
+        rangeRules2: '每個數字表示從該格向上下左右四方向看去所能看到的白格總數（含自身）。',
+        rangeRules3: '黑格不可上下左右相鄰，且所有白格必須連成一整片。',
+        rangeModeA: '黑牆',
+        rangeModeB: '白格',
+        rangeStat: '線索',
+        rangeReady: '還原每個數字的十字視野',
+        rangeSub: '左鍵塗黑牆，右鍵標記白格。',
+        rangeHintWall: '將高亮格子塗黑。',
+        rangeHintWhite: '保留高亮格子為白格。',
+        fillingTitle: '連塊填數',
+        fillingIntro: '在空格中填入數字，使每個相同數字連成的區域面積恰好等於該數字本身。',
+        fillingRules1: '點選格子後透過下方數字鍵或鍵盤 1–9 填數；粗體數字為開局固定線索。',
+        fillingRules2: '上下左右相連的相同數字組成一個區域，該區域的格數必須等於這個數字。',
+        fillingRules3: '兩個不同的同數字區域不可上下左右緊鄰。',
+        fillingModeA: '填數',
+        fillingModeB: '草稿',
+        fillingStat: '已填',
+        fillingReady: '讓每個同數字連通塊面積等於其數字',
+        fillingSub: '點選格子後輸入 1–9，或按 N 切換草稿。',
+        fillingHintFix: '先修正高亮格子中的錯誤數字。',
+        fillingHintPlace: '在高亮格子中填入 {n}。',
+        undeadTitle: '鏡中幽靈',
+        undeadIntro: '在 45° 斜鏡網格中放置幽靈、吸血鬼與殭屍，滿足四周反射視線看到的怪物總數。',
+        undeadRules1: '點擊空格循環切換 幽靈(G) / 吸血鬼(V) / 殭屍(Z)，也可用下方按鍵 1–3 直接填入。',
+        undeadRules2: '吸血鬼只能在直視時看見（鏡中隱身）；幽靈只能在經鏡子反射後看見；殭屍皆可見。',
+        undeadRules3: '棋盤四周的數字代表順著該光線反射路徑一共能看到幾隻怪物。',
+        undeadModeA: '切換',
+        undeadModeB: '擦除',
+        undeadStat: '已放',
+        undeadReady: '還原每條反射視線的怪物計數',
+        undeadSub: '點擊空格循環切換幽靈/吸血鬼/殭屍，或按 1–3 輸入。',
+        undeadHintPlace: '在高亮格子中放置正確的怪物。',
     },
     ja: {
         category: 'ロジックパズル',
@@ -18031,6 +18289,75 @@ const puzzlesText = {
         signpostSub: '矢印方向のマスへドラッグして番号をつなぎます。',
         signpostHintLink: 'ハイライトされたマスを矢印先の次マスへつなぎましょう。',
         signpostHintUnlink: 'ハイライトされた誤った連結を解除しましょう。',
+        netTitle: 'ネットワーク',
+        netIntro: 'タイルを回転させて、ループを作らず全ノードを中央の電源につなぎましょう。',
+        netRules1: '左クリックで時計回りに 90°、右クリックで反時計回りに回転します。',
+        netRules2: 'すべてのパイプを中央のハブへ接続し、全端末を通電させてください。',
+        netRules3: '未接続の端や閉じたループがあってはいけません。',
+        netModeA: '右回転 ↻',
+        netModeB: '左回転 ↺',
+        netStat: '通電',
+        netReady: '全ノードをループなしで接続しよう',
+        netSub: '左クリックで右回転、右クリックで左回転。',
+        netHintRotate: 'ハイライトされたタイルを回転して接続しましょう。',
+        tracksTitle: '線路パズル',
+        tracksIntro: 'A から B まで1本の線路を敷き、各行・各列の線路マス数を合わせましょう。',
+        tracksRules1: '隣接マスの間をクリック（またはドラッグ）で線路を敷設・撤去。右クリックで×印。',
+        tracksRules2: '入口 A から出口 B まで枝分かれのない1本の線路でつなぎます。',
+        tracksRules3: '外周の数字はその行・列を通る線路マスの合計数を示します。',
+        tracksModeA: '線路',
+        tracksModeB: '×マーク',
+        tracksStat: '区間',
+        tracksReady: 'A 駅から B 駅まで線路をつなごう',
+        tracksSub: 'マス間をクリックまたはドラッグして線路を敷きます。',
+        tracksHintAdd: 'ハイライトされた区間に線路を敷きましょう。',
+        tracksHintRemove: 'ハイライトされた誤った線路を外しましょう。',
+        magnetsTitle: 'マグネット',
+        magnetsIntro: 'ドミノ枠に +/− 磁石または空白を配置し、同極が接しないように行列の数を合わせましょう。',
+        magnetsRules1: '左クリックで +/−・−/+・空白を切替。右クリックで中立ブロック（×）にします。',
+        magnetsRules2: '同じ極（+ 同士、− 同士）は縦横に接してはいけません。',
+        magnetsRules3: '上・左の数字は + 極の数、下・右の数字は − 極の数を示します。',
+        magnetsModeA: '磁石',
+        magnetsModeB: '中立',
+        magnetsStat: '磁石',
+        magnetsReady: '各行列の + / − 極数を合わせよう',
+        magnetsSub: '左クリックで極性切替、右クリックで中立マーク。',
+        magnetsHintSet: 'ハイライトされた枠の極性を調整しましょう。',
+        rangeTitle: 'くろます',
+        rangeIntro: '黒マスが隣接せず白マスが1つにつながるように塗り、数字から縦横に見える白マス数を合わせましょう。',
+        rangeRules1: '左クリックで黒壁、右クリックで白確定マーク。数字マスは常に白マスです。',
+        rangeRules2: '数字はそのマス自身を含め、縦横の黒壁に遮られるまでに連続して見える白マスの総数です。',
+        rangeRules3: '黒マス同士は縦横に接してはならず、全白マスは1つにつながります。',
+        rangeModeA: '黒壁',
+        rangeModeB: '白マス',
+        rangeStat: '手がかり',
+        rangeReady: '各数字から見える白マス数を合わせよう',
+        rangeSub: '左クリックで黒壁、右クリックで白マーク。',
+        rangeHintWall: 'ハイライトされたマスを黒く塗りましょう。',
+        rangeHintWhite: 'ハイライトされたマスは白のまま残しましょう。',
+        fillingTitle: 'フィルオミノ',
+        fillingIntro: '同じ数字がつながるブロックのマス数が、その数字と一致するように盤面を埋めましょう。',
+        fillingRules1: 'マスを選択して 1–9 を入力。太字の数字は固定ヒントです。',
+        fillingRules2: '縦横につながる同じ数字の塊は、ちょうどその数字と同じマス数になる必要があります。',
+        fillingRules3: '同じ数字の別々のブロックが縦横に接してはいけません。',
+        fillingModeA: '入力',
+        fillingModeB: 'メモ',
+        fillingStat: '入力済',
+        fillingReady: '同じ数字の塊をその面積に合わせよう',
+        fillingSub: 'マスを選んで 1–9 を入力、N でメモ切替。',
+        fillingHintFix: 'ハイライトされたマスの誤った数字を修正しましょう。',
+        fillingHintPlace: 'ハイライトされたマスに {n} を入れましょう。',
+        undeadTitle: 'アンデッド',
+        undeadIntro: '斜め鏡の盤面にゴースト・吸血鬼・ゾンビを配置し、各視線から見える数を合わせましょう。',
+        undeadRules1: '空きマスをクリックして G / V / Z を切替（またはキー 1–3 で直接入力）。',
+        undeadRules2: '吸血鬼は直視のみ（鏡に映らない）、ゴーストは鏡越しのみ、ゾンビは常に見えます。',
+        undeadRules3: '外周の数字は鏡で反射しながら見えるモンスターの合計数を示します。',
+        undeadModeA: '切替',
+        undeadModeB: '消す',
+        undeadStat: '配置済',
+        undeadReady: 'すべての反射視線の数を合わせよう',
+        undeadSub: 'クリックで G/V/Z を切替、または 1–3 で入力。',
+        undeadHintPlace: 'ハイライトされたマスに正しいモンスターを配置しましょう。',
     },
 };
 function get(selector) {
@@ -26717,6 +27044,8 @@ function nonogramGames() {
         const restored = isObject(raw) ? Nonogram.Game.restore(raw.game, Nonogram.findPuzzle) : null;
         const valid = restored && restored.puzzle.mode === mode ? restored : null;
         const game = valid ?? new Nonogram.Game(puzzlesOf(mode)[0]);
+        if (!valid && autoCross)
+            game.fillZeroLines();
         return {
             game,
             randSize: game.puzzle.size,
@@ -26808,6 +27137,8 @@ function nonogramGames() {
         closeModal();
         const s = slot();
         game = s.game = new Nonogram.Game(puzzle);
+        if (autoCross)
+            game.fillZeroLines();
         activeColor = 1;
         tool = 'fill';
         focusRow = focusCol = 0;
@@ -27577,6 +27908,8 @@ function nonogramGames() {
         action(text().reset, () => {
             closeModal();
             game.reset();
+            if (autoCross)
+                game.fillZeroLines();
             hintCell = -1;
             persist();
             render();
@@ -27752,7 +28085,13 @@ function nonogramGames() {
             help.textContent = helpText;
             box.append(row, help);
         };
-        makeToggle(m.autoCross, m.autoCrossHelp, autoCross, v => { autoCross = v; });
+        makeToggle(m.autoCross, m.autoCrossHelp, autoCross, v => {
+            autoCross = v;
+            if (v && game.fillZeroLines()) {
+                persist();
+                drawCanvas();
+            }
+        });
         makeToggle(m.dragLock, m.dragLockHelp, dragLock, v => { dragLock = v; });
         container.append(box);
     }
