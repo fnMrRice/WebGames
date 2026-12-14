@@ -1703,7 +1703,6 @@ const locales = ['zh-CN', 'zh-TW', 'en', 'ja'];
 const languages = {
     'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English', ja: '日本語'
 };
-const themes = ['forest', 'coast', 'dusk', 'night'];
 function detectLanguage(preferences) {
     for (const value of preferences) {
         const parts = value.toLowerCase().split('-');
@@ -1720,7 +1719,11 @@ function detectLanguage(preferences) {
 const english = {
     brand: 'Mountain Games', home: 'Home', title: 'Classic Sudoku', category: 'Logic puzzle',
     intro: 'Place the digits 1 to 9 so each appears just once in every row, column and box.', play: 'Play now', language: 'Language', auto: 'Browser default', theme: 'Theme',
-    forest: 'Pine Lake', coast: 'Azure Coast', dusk: 'Sunset', night: 'Moonlight',
+    appearance: 'Appearance', modeAuto: 'System', modeLight: 'Light', modeDark: 'Dark', modeCustom: 'Custom',
+    defaultColor: 'Default color', lightDefault: 'Light palette', darkDefault: 'Dark palette', customColor: 'Custom',
+    customBg: 'Background', customSurface: 'Surface', customInk: 'Text', customAccent: 'Accent',
+    customSelected: 'Highlight', customGrid: 'Grid lines', resetColors: 'Reset',
+    sage: 'Sage', teal: 'Teal', ocean: 'Ocean', indigo: 'Indigo', rose: 'Rose', amber: 'Amber', slate: 'Slate',
     help: 'How to play', settings: 'Settings', soundOn: 'Turn sound on', soundOff: 'Mute sounds',
     difficulty: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard',
     records: 'Records', standings: 'Best times', clearWin: 'Clear', aidedWin: 'Assisted',
@@ -1761,7 +1764,11 @@ const messages = {
     'zh-CN': {
         brand: '山间游戏', home: '游戏大厅', title: '经典数独', category: '逻辑推理',
         intro: '在九宫格中填入 1 至 9，让每行、每列和每宫的数字都不重复。', play: '开始游戏', language: '语言', auto: '跟随浏览器', theme: '主题',
-        forest: '松林湖畔', coast: '蔚蓝海岸', dusk: '落日余晖', night: '静谧月夜',
+        appearance: '外观模式', modeAuto: '跟随系统', modeLight: '浅色', modeDark: '深色', modeCustom: '自定义',
+        defaultColor: '默认颜色', lightDefault: '浅色默认色', darkDefault: '深色默认色', customColor: '自定义',
+        customBg: '页面背景', customSurface: '面板表面', customInk: '文字颜色', customAccent: '强调色',
+        customSelected: '选中高亮', customGrid: '棋盘线条', resetColors: '恢复默认',
+        sage: '松绿', teal: '青碧', ocean: '海蓝', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
         help: '玩法说明', settings: '设置', soundOn: '开启音效', soundOff: '关闭音效',
         difficulty: '难度', easy: '简单', medium: '中等', hard: '困难',
         records: '记录', standings: '通关记录', clearWin: 'Clear 通关', aidedWin: '辅助通关',
@@ -1800,7 +1807,11 @@ const messages = {
     'zh-TW': {
         brand: '山間遊戲', home: '遊戲大廳', title: '經典數獨', category: '邏輯推理',
         intro: '在九宮格中填入 1 至 9，讓每一橫列、直行和宮內的數字都不重複。', play: '開始遊戲', language: '語言', auto: '跟隨瀏覽器', theme: '主題',
-        forest: '松林湖畔', coast: '蔚藍海岸', dusk: '落日餘暉', night: '靜謐月夜',
+        appearance: '外觀模式', modeAuto: '跟隨系統', modeLight: '淺色', modeDark: '深色', modeCustom: '自訂',
+        defaultColor: '預設顏色', lightDefault: '淺色預設色', darkDefault: '深色預設色', customColor: '自訂',
+        customBg: '頁面背景', customSurface: '面板表面', customInk: '文字顏色', customAccent: '強調色',
+        customSelected: '選取高亮', customGrid: '棋盤線條', resetColors: '重設預設',
+        sage: '松綠', teal: '青碧', ocean: '海藍', indigo: '靛紫', rose: '玫瑰', amber: '琥珀', slate: '石墨',
         help: '玩法說明', settings: '設定', soundOn: '開啟音效', soundOff: '關閉音效',
         difficulty: '難度', easy: '簡單', medium: '中等', hard: '困難',
         records: '紀錄', standings: '通關紀錄', clearWin: 'Clear 通關', aidedWin: '輔助通關',
@@ -1839,7 +1850,11 @@ const messages = {
     ja: {
         brand: '山のゲーム', home: 'ホーム', title: '数独', category: '論理パズル',
         intro: '各行、各列、各ブロックに 1 から 9 までの数字を一度ずつ入れましょう。', play: 'プレイする', language: '言語', auto: 'ブラウザに合わせる', theme: 'テーマ',
-        forest: '松林の湖', coast: '青い海岸', dusk: '夕暮れ', night: '月夜',
+        appearance: '外観モード', modeAuto: 'システム', modeLight: 'ライト', modeDark: 'ダーク', modeCustom: 'カスタム',
+        defaultColor: 'デフォルト色', lightDefault: 'ライトの配色', darkDefault: 'ダークの配色', customColor: 'カスタム',
+        customBg: '背景', customSurface: 'パネル', customInk: '文字', customAccent: 'アクセント',
+        customSelected: '選択ハイライト', customGrid: 'グリッド線', resetColors: 'リセット',
+        sage: 'セージ', teal: 'ティール', ocean: 'オーシャン', indigo: 'インディゴ', rose: 'ローズ', amber: 'アンバー', slate: 'スレート',
         help: '遊び方', settings: '設定', soundOn: '音をオン', soundOff: '音をオフ',
         difficulty: '難易度', easy: '初級', medium: '中級', hard: '上級',
         records: '記録', standings: 'クリア記録', clearWin: 'クリア', aidedWin: 'アシストあり',
@@ -2120,187 +2135,260 @@ const mineText = {
         modes: '通常モードでは地雷の位置は固定です。上級では最初の一手の後、数字と地雷の総数から地雷の可能性が残るマスを開くと地雷になります。旗はメモです。まとめて開く場合も同じルールです。'
     }
 };
-const landscapes = {
-    forest: ['#e0eee8', '#fff9e8', '#f7c477', '#e9f3e9', '#bed8ce', '#c4dacf', '#a1c4b9', '#72a79b', '#48877d', '#27665f', '#154e48'],
-    coast: ['#d1e9ff', '#fffbe9', '#ffd688', '#dcf6fa', '#94cde0', '#bfdbe8', '#92c4da', '#6da8ca', '#4382a8', '#285b88', '#174566'],
-    dusk: ['#efd8e4', '#ffe7ca', '#fff2ba', '#ffe4c8', '#dfa4a4', '#edbda9', '#d59390', '#b27682', '#905b72', '#6f4664', '#4f354f'],
-    night: ['#101e3d', '#556684', '#ffedbf', '#617697', '#243757', '#475e80', '#394e70', '#293e62', '#1d3150', '#142745', '#09182f']
+const themeModes = ['auto', 'light', 'dark', 'custom'];
+const paletteIds = ['sage', 'teal', 'ocean', 'indigo', 'rose', 'amber', 'slate'];
+const paletteHex = {
+    sage: '#18765f',
+    teal: '#0e7c86',
+    ocean: '#2563eb',
+    indigo: '#6d4aff',
+    rose: '#c94662',
+    amber: '#b86416',
+    slate: '#475569',
 };
-// A seeded landscape stays in the same place when changing the palette.
-function paint(canvas, theme) {
-    const context = canvas.getContext('2d');
-    if (!context)
-        return;
-    const ctx = context;
-    const w = innerWidth, h = innerHeight, scale = Math.min(devicePixelRatio, 2);
-    canvas.width = w * scale;
-    canvas.height = h * scale;
-    ctx.scale(scale, scale);
-    const [sky, mist, sun, lake, water, ...inks] = landscapes[theme];
-    let seed = 761;
-    const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-    const gradient = (y, end, a, b) => {
-        const g = ctx.createLinearGradient(0, y, 0, end);
-        g.addColorStop(0, a);
-        g.addColorStop(1, b);
-        return g;
+const customColorKeys = ['bg', 'surface', 'ink', 'accent', 'selected', 'grid'];
+const defaultCustomColors = {
+    bg: '#f4f6f8',
+    surface: '#ffffff',
+    ink: '#1e293b',
+    accent: '#2563eb',
+    selected: '#bfdbfe',
+    grid: '#334155',
+};
+const defaultTheme = {
+    mode: 'auto',
+    light: 'sage',
+    dark: 'ocean',
+    custom: { ...defaultCustomColors },
+};
+function isHexColor(value) {
+    return /^#[0-9a-f]{6}$/i.test(value);
+}
+function isPaletteId(value) {
+    return paletteIds.includes(value);
+}
+function normalizeThemeColor(value, fallback) {
+    if (typeof value !== 'string')
+        return fallback;
+    const trimmed = value.trim().toLowerCase();
+    if (isPaletteId(trimmed))
+        return trimmed;
+    if (isHexColor(trimmed))
+        return trimmed;
+    return fallback;
+}
+function resolveColorHex(color) {
+    return isPaletteId(color) ? paletteHex[color] : isHexColor(color) ? color.toLowerCase() : paletteHex.sage;
+}
+function parseCustomColors(raw) {
+    const result = { ...defaultCustomColors };
+    if (!isObject(raw))
+        return result;
+    for (const key of customColorKeys) {
+        const value = raw[key];
+        if (typeof value === 'string' && isHexColor(value.trim())) {
+            result[key] = value.trim().toLowerCase();
+        }
+    }
+    return result;
+}
+function parseThemePrefs(raw) {
+    if (!isObject(raw))
+        return { ...defaultTheme, custom: { ...defaultCustomColors } };
+    const hasNew = 'mode' in raw || 'light' in raw || 'dark' in raw || 'custom' in raw;
+    if (hasNew) {
+        const mode = themeModes.find(m => m === raw.mode) ?? defaultTheme.mode;
+        return {
+            mode,
+            light: normalizeThemeColor(raw.light, defaultTheme.light),
+            dark: normalizeThemeColor(raw.dark, defaultTheme.dark),
+            custom: parseCustomColors(raw.custom),
+        };
+    }
+    const custom = { ...defaultCustomColors };
+    switch (raw.theme) {
+        case 'coast': return { mode: 'auto', light: 'ocean', dark: 'ocean', custom };
+        case 'dusk': return { mode: 'auto', light: 'rose', dark: 'rose', custom };
+        case 'night': return { mode: 'dark', light: defaultTheme.light, dark: 'ocean', custom };
+        default: return { ...defaultTheme, custom };
+    }
+}
+function resolveThemeMode(mode, systemDark, custom) {
+    if (mode === 'custom')
+        return custom && luminance(custom.surface) < 0.28 ? 'dark' : 'light';
+    return mode === 'auto' ? (systemDark ? 'dark' : 'light') : mode;
+}
+function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToHex(r, g, b) {
+    const byte = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return '#' + byte(r) + byte(g) + byte(b);
+}
+function rgbToHsl(r, g, b) {
+    const rn = r / 255, gn = g / 255, bn = b / 255;
+    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+    const l = (max + min) / 2;
+    if (max === min)
+        return { h: 0, s: 0, l };
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h = 0;
+    if (max === rn)
+        h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn)
+        h = (bn - rn) / d + 2;
+    else
+        h = (rn - gn) / d + 4;
+    return { h: h * 60, s, l };
+}
+function hslToRgb(h, s, l) {
+    const hn = ((h % 360) + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (hn < 60)
+        [r, g, b] = [c, x, 0];
+    else if (hn < 120)
+        [r, g, b] = [x, c, 0];
+    else if (hn < 180)
+        [r, g, b] = [0, c, x];
+    else if (hn < 240)
+        [r, g, b] = [0, x, c];
+    else if (hn < 300)
+        [r, g, b] = [x, 0, c];
+    else
+        [r, g, b] = [c, 0, x];
+    return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+function hslHex(h, s, l) {
+    const [r, g, b] = hslToRgb(h, Math.max(0, Math.min(1, s)), Math.max(0, Math.min(1, l)));
+    return rgbToHex(r, g, b);
+}
+function luminance(hex) {
+    const [r, g, b] = hexToRgb(hex).map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrastRatio(a, b) {
+    const la = luminance(a), lb = luminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+function tuneLightness(h, s, startL, against, minRatio, step) {
+    let l = startL;
+    let hex = hslHex(h, s, l);
+    for (let i = 0; i < 40 && contrastRatio(hex, against) < minRatio; i++) {
+        l = Math.max(0.08, Math.min(0.94, l + step));
+        hex = hslHex(h, s, l);
+    }
+    return hex;
+}
+function paletteTokens(color, mode) {
+    const baseHex = resolveColorHex(color);
+    const { h, s } = rgbToHsl(...hexToRgb(baseHex));
+    const neutral = s < 0.08;
+    const tintS = neutral ? 0.04 : Math.min(s, 0.75);
+    if (mode === 'light') {
+        const bg = hslHex(h, neutral ? 0.03 : Math.min(s * 0.35, 0.20), 0.96);
+        const surface = '#ffffff';
+        const accentS = neutral ? 0.08 : Math.max(0.32, Math.min(s, 0.78));
+        const accent = tuneLightness(h, accentS, 0.38, surface, 4.8, -0.02);
+        const deep = tuneLightness(h, accentS, 0.34, '#ffffff', 5.0, -0.02);
+        const entry = tuneLightness(h, neutral ? 0.12 : Math.max(0.45, Math.min(s, 0.85)), 0.37, surface, 4.8, -0.02);
+        return {
+            '--bg': bg,
+            '--surface': surface,
+            '--border': hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.32, 0.18), 0.88),
+            '--ink': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.40, 0.26), 0.15),
+            '--muted': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.25, 0.17), 0.42),
+            '--accent': accent,
+            '--deep': deep,
+            '--entry': entry,
+            '--wash': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.58, 0.42), 0.935),
+            '--key': hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.42, 0.30), 0.955),
+            '--match': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.70, 0.52), 0.865),
+            '--selected': hslHex(h, neutral ? 0.08 : Math.min(tintS * 0.78, 0.62), 0.785),
+            '--grid': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.35, 0.24), 0.29),
+            '--line': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.26, 0.19), 0.78),
+            '--red': '#d14343',
+            '--pink': '#fde8e8',
+        };
+    }
+    const bg = hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.32, 0.20), 0.095);
+    const surface = hslHex(h, neutral ? 0.04 : Math.min(tintS * 0.30, 0.19), 0.14);
+    const accentS = neutral ? 0.10 : Math.max(0.45, Math.min(s, 0.80));
+    const accent = tuneLightness(h, accentS, 0.72, surface, 5.2, 0.02);
+    const deep = tuneLightness(h, neutral ? 0.10 : Math.max(0.42, Math.min(s, 0.72)), 0.40, '#ffffff', 4.6, -0.02);
+    const entry = tuneLightness(h, neutral ? 0.12 : Math.max(0.55, Math.min(s, 0.88)), 0.75, surface, 5.5, 0.02);
+    return {
+        '--bg': bg,
+        '--surface': surface,
+        '--border': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.28, 0.18), 0.23),
+        '--ink': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.25, 0.16), 0.93),
+        '--muted': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.22, 0.16), 0.67),
+        '--accent': accent,
+        '--deep': deep,
+        '--entry': entry,
+        '--wash': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.36, 0.24), 0.20),
+        '--key': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.32, 0.22), 0.205),
+        '--match': hslHex(h, neutral ? 0.08 : Math.min(tintS * 0.48, 0.34), 0.285),
+        '--selected': hslHex(h, neutral ? 0.10 : Math.min(tintS * 0.58, 0.42), 0.355),
+        '--grid': hslHex(h, neutral ? 0.06 : Math.min(tintS * 0.32, 0.24), 0.62),
+        '--line': hslHex(h, neutral ? 0.05 : Math.min(tintS * 0.26, 0.19), 0.30),
+        '--red': '#ff8b8b',
+        '--pink': '#4a252c',
     };
-    const horizon = h * .76;
-    ctx.fillStyle = gradient(0, h * .54, sky, mist);
-    ctx.fillRect(0, 0, w, h);
-    if (theme === 'night') {
-        for (let i = 0; i < 200; i++) {
-            ctx.fillStyle = random() < .4 ? '#ffffffbb' : '#ffffff55';
-            ctx.fillRect(random() * w, random() * h * .42, 1.6, 1.6);
-        }
-        seed = 761;
-    }
-    const sx = w - Math.max(65, (w - Math.min(910, w * .84)) * .24);
-    const sy = h * .235;
-    const radius = Math.min(w * .041, h * .057);
-    const glow = ctx.createRadialGradient(sx, sy, radius, sx, sy, radius * 4);
-    glow.addColorStop(0, sun + '50');
-    glow.addColorStop(1, sun + '00');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = gradient(sy - radius, sy + radius, sun, sun + '60');
-    ctx.beginPath();
-    ctx.arc(sx, sy, radius, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.fillStyle = theme === 'night' ? sun : inks[4];
-    for (const [dx, dy, size] of [[.08, .253, 1], [.104, .241, .66], [.13, .28, .48], [.112, .29, .81], [.066, .29, .48]]) {
-        ctx.save();
-        ctx.translate(dx * w, dy * h);
-        ctx.scale(size, size);
-        ctx.rotate(-.27 + random() * .5);
-        ctx.fill(new Path2D('M-13 -5 Q-3 -4 0 0 Q5 -5 14 -4 Q4 -2 0 3 Q-6 -3 -13 -5'));
-        ctx.restore();
-    }
-    // Rough, asymmetric silhouettes built from many overlapping tiers of needles.
-    function pine(x, y, height, ink) {
-        ctx.fillStyle = ink;
-        const top = y - height, width = height * (.105 + random() * .09);
-        ctx.fillRect(x - width * .045, top, width * .09, height);
-        ctx.beginPath();
-        for (let k = 0; k < 10; k++) {
-            const ratio = k / 10;
-            const base = top + height * (.16 + .073 * k);
-            for (const sign of [-1, 1]) {
-                const r = sign * width * (.12 + ratio) * (.56 + random() * .6);
-                ctx.moveTo(x, base - height * .17);
-                for (let j = 1; j <= 7; j++) {
-                    ctx.lineTo(x + j * r / 7, base - height * (.17 * (1 - j / 7) ** 1.6 + random() * .035));
-                }
-                for (let j = 7; j >= 0; j--)
-                    ctx.lineTo(x + j * r / 7, base + random() * height * .045);
-            }
-        }
-        ctx.fill();
-    }
-    const ridge = (depth, edge, center, variation, tree) => {
-        const ink = inks[depth];
-        const waves = Array.from({ length: 10 }, (_, i) => ({
-            phase: random() * Math.PI * 2, freq: (1.96 ** i) * (14 + random() * 9), weight: .58 ** i
-        }));
-        const points = [];
-        ctx.beginPath();
-        ctx.moveTo(0, horizon);
-        for (let x = 0; x <= w; x++) {
-            const t = x / w;
-            let dy = 0;
-            for (const wave of waves)
-                dy += Math.sin(t * wave.freq + wave.phase) * wave.weight;
-            const y = h * (edge + (center - edge) * Math.sin(t * Math.PI) + dy * variation);
-            points.push(y);
-            ctx.lineTo(x, Math.min(horizon, y));
-        }
-        ctx.lineTo(w, horizon);
-        ctx.closePath();
-        ctx.fillStyle = gradient(h * (edge - variation), h * (edge + .22), ink, depth < 4 ? mist : inks[2]);
-        ctx.fill();
-        if (tree) {
-            for (let x = 0; x < w; x += 2 + Math.floor(random() * tree * .22)) {
-                const y = points[x];
-                if (y < horizon)
-                    pine(x, y + 2, tree * (.25 + random()), ink);
-            }
-        }
+}
+function mixHex(a, b, weightB) {
+    const [ar, ag, ab] = hexToRgb(a);
+    const [br, bg, bb] = hexToRgb(b);
+    const w = Math.max(0, Math.min(1, weightB));
+    return rgbToHex(ar + (br - ar) * w, ag + (bg - ag) * w, ab + (bb - ab) * w);
+}
+function customTokens(custom) {
+    const isDark = luminance(custom.surface) < 0.28;
+    const { h, s, l } = rgbToHsl(...hexToRgb(custom.accent));
+    const deep = contrastRatio(custom.accent, '#ffffff') >= 4.2
+        ? custom.accent
+        : tuneLightness(h, Math.max(s, 0.2), Math.min(l, 0.42), '#ffffff', 4.5, -0.02);
+    const bgSurfaceClose = contrastRatio(custom.bg, custom.surface) < 1.08;
+    const key = bgSurfaceClose
+        ? mixHex(custom.surface, custom.ink, isDark ? 0.08 : 0.05)
+        : mixHex(custom.bg, custom.surface, isDark ? 0.35 : 0.45);
+    return {
+        '--bg': custom.bg,
+        '--surface': custom.surface,
+        '--border': mixHex(custom.grid, custom.surface, isDark ? 0.72 : 0.80),
+        '--ink': custom.ink,
+        '--muted': mixHex(custom.ink, custom.surface, 0.38),
+        '--accent': custom.accent,
+        '--deep': deep,
+        '--entry': custom.accent,
+        '--wash': mixHex(custom.selected, custom.surface, 0.66),
+        '--key': key,
+        '--match': mixHex(custom.selected, custom.surface, 0.34),
+        '--selected': custom.selected,
+        '--grid': custom.grid,
+        '--line': mixHex(custom.grid, custom.surface, isDark ? 0.58 : 0.65),
+        '--red': isDark ? '#ff8b8b' : '#d14343',
+        '--pink': isDark ? '#4a252c' : '#fde8e8',
     };
-    ridge(0, .37, .58, .041, 0);
-    ridge(1, .44, .7, .038, 0);
-    ridge(2, .52, .79, .032, 8);
-    ridge(3, .59, .87, .027, 16);
-    ridge(4, .70, .91, .019, 34);
-    ctx.fillStyle = gradient(horizon, h, lake, water);
-    ctx.fillRect(0, horizon, w, h - horizon);
-    // Reflect the mountains in horizontal strips with a rippled shoreline.
-    ctx.globalAlpha = .27;
-    for (let y = 1; y < h - horizon; y += 2) {
-        const sway = (random() - .5) * y * .34;
-        ctx.drawImage(canvas, 0, (horizon - y * 1.4) * scale, canvas.width, 2 * scale, sway, horizon + y, w, 2);
+}
+function applyTheme(prefs, systemDark) {
+    const mode = resolveThemeMode(prefs.mode, systemDark, prefs.custom);
+    const tokens = prefs.mode === 'custom'
+        ? customTokens(prefs.custom)
+        : paletteTokens(prefs[mode], mode);
+    document.body.dataset.mode = mode;
+    document.documentElement.style.colorScheme = mode;
+    for (const [key, value] of Object.entries(tokens)) {
+        document.body.style.setProperty(key, value);
     }
-    ctx.globalAlpha = 1;
-    for (let j = 0; j < w * 1.1; j++) {
-        const y = random() * (h - horizon), x = random() * w;
-        ctx.fillStyle = Math.abs(x - sx) < radius * (.4 + random()) ? sun + 'aa' : random() < .7 ? lake + 'aa' : inks[2] + '44';
-        ctx.fillRect(x, horizon + y, random() * 48, random() * 1.6);
-    }
-    // A skiff and its reflection.
-    if (w > 800) {
-        ctx.save();
-        ctx.translate(w * .864, h * .872);
-        const z = Math.min(1.15, w / 1380);
-        ctx.scale(z, z);
-        const skiff = new Path2D('M-40 -8 Q-8 -2 42 -9 Q36 -2 23 0 L-23 0 Q-32 -1 -40 -8 M-15 -5 L-14 -13 Q-6 -22 11 -16 L16 -6 Z M22 -6 L22 -17 L19 -18 L24 -22 L29 -18 L26 -17 L27 -7 Z');
-        ctx.fillStyle = inks[5];
-        ctx.fill(skiff);
-        ctx.strokeStyle = inks[5];
-        ctx.beginPath();
-        ctx.moveTo(20, -16);
-        ctx.lineTo(42, 3);
-        ctx.stroke();
-        ctx.scale(1, -.62);
-        ctx.globalAlpha = .22;
-        ctx.fill(skiff);
-        ctx.restore();
-    }
-    for (const side of [0, 1]) {
-        ctx.save();
-        if (side) {
-            ctx.translate(w, 0);
-            ctx.scale(-1, 1);
-        }
-        const width = Math.min(w * (side ? .166 : .285), h * .52);
-        for (let k = 0; k < 2; k++) {
-            const ink = inks[4 + k];
-            const shore = (x) => h * ((side ? .94 : .845) + k * .075 + (x / width) ** .78 * .16) + 4 * Math.sin(x * .06);
-            ctx.fillStyle = ink;
-            ctx.beginPath();
-            ctx.moveTo(0, h);
-            for (let x = 0; x < width; x++)
-                ctx.lineTo(x, shore(x) + random() * 3);
-            ctx.lineTo(width, h);
-            ctx.fill();
-            for (let x = 0; x < width; x += 3 + random() * 11) {
-                const height = (.05 + random() ** 2 * .23) * h * (1 - x / width) ** 1.4;
-                pine(x, shore(x) + 8, height, ink);
-            }
-        }
-        pine(width * .15, h * (side ? 1.03 : .945), h * (side ? .24 : .33), inks[5]);
-        ctx.restore();
-    }
-    // Fine paper grain.
-    const tile = document.createElement('canvas');
-    tile.width = tile.height = 160;
-    const brush = tile.getContext('2d');
-    const pixels = brush.createImageData(160, 160);
-    for (let j = 0; j < pixels.data.length; j += 4) {
-        pixels.data[j] = pixels.data[j + 1] = pixels.data[j + 2] = random() * 255;
-        pixels.data[j + 3] = 11;
-    }
-    brush.putImageData(pixels, 0, 0);
-    ctx.fillStyle = ctx.createPattern(tile, 'repeat');
-    ctx.fillRect(0, 0, w, h);
+    return mode;
 }
 function get(selector) {
     const element = document.querySelector(selector);
@@ -2328,8 +2416,18 @@ function save(key, value) {
 }
 const prefs = read('settings');
 let language = isObject(prefs) ? locales.find(x => x === prefs.language) ?? 'auto' : 'auto';
-let theme = isObject(prefs) ? themes.find(x => x === prefs.theme) ?? 'forest' : 'forest';
+const themePrefs = parseThemePrefs(prefs);
 let sound = !isObject(prefs) || prefs.sound !== false;
+function saveSettings() {
+    save('settings', {
+        mode: themePrefs.mode,
+        light: themePrefs.light,
+        dark: themePrefs.dark,
+        custom: themePrefs.custom,
+        language,
+        sound,
+    });
+}
 let t = messages.en;
 let audio;
 function tone(frequency, delay = 0) {
@@ -2364,7 +2462,7 @@ function toggleSound() {
     }
     else
         tone(660);
-    save('settings', { theme, language, sound });
+    saveSettings();
     renderSound();
 }
 button('audio').onclick = toggleSound;
@@ -2450,11 +2548,24 @@ function launch(games) {
             lobby.append(card);
         }
     }
+    const colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const systemDark = () => !!colorScheme?.matches;
+    const activeMode = () => resolveThemeMode(themePrefs.mode, systemDark(), themePrefs.custom);
+    function syncTheme() { applyTheme(themePrefs, systemDark()); }
+    function colorName(color) {
+        return isPaletteId(color) ? t[color] : color.toUpperCase();
+    }
+    function themeSummary() {
+        if (themePrefs.mode === 'custom')
+            return t.modeCustom;
+        const modeLabel = themePrefs.mode === 'auto' ? t.modeAuto : themePrefs.mode === 'light' ? t.modeLight : t.modeDark;
+        return modeLabel + ' · ' + colorName(themePrefs[activeMode()]);
+    }
     function render() {
         const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
         t = messages[locale];
         document.documentElement.lang = locale;
-        document.body.dataset.theme = theme;
+        syncTheme();
         document.title = current ? current.title() + ' · ' + t.brand : t.brand;
         get('#brand').textContent = current?.title() ?? t.brand;
         get('#language span').textContent = languages[locale];
@@ -2485,16 +2596,10 @@ function launch(games) {
         window.scrollTo(0, 0);
     }
     function preferences() {
-        save('settings', { theme, language, sound });
+        saveSettings();
         closeModal();
         render();
     }
-    function draw() { paint(get('#scene'), theme); }
-    let resizeId = 0;
-    window.addEventListener('resize', () => {
-        clearTimeout(resizeId);
-        resizeId = window.setTimeout(draw, 100);
-    });
     function openLanguage() {
         modal(t.language);
         for (const lang of ['auto', ...locales]) {
@@ -2503,14 +2608,255 @@ function launch(games) {
     }
     function openTheme() {
         modal(t.theme);
-        for (const name of themes) {
-            const el = action(t[name], () => { theme = name; preferences(); draw(); }, theme === name);
-            const swatch = document.createElement('span');
-            swatch.className = 'swatch';
-            const colors = landscapes[name];
-            swatch.style.background = 'linear-gradient(155deg,' + colors[0] + ' 25%,' + colors[2] + ' 45%,' + colors[7] + ' 46%,' + colors[10] + ')';
-            el.prepend(swatch);
+        let editing = themePrefs.mode === 'light' ? 'light'
+            : themePrefs.mode === 'dark' ? 'dark'
+                : activeMode();
+        const panel = document.createElement('div');
+        panel.className = 'theme-panel';
+        content.append(panel);
+        function createPreview(labelText, badgeText) {
+            const preview = document.createElement('div');
+            preview.className = 'theme-preview';
+            const card = document.createElement('div');
+            card.className = 'theme-preview-card';
+            const cells = document.createElement('div');
+            cells.className = 'theme-preview-cells';
+            const c1 = document.createElement('span');
+            c1.textContent = '5';
+            const c2 = document.createElement('span');
+            c2.textContent = '9';
+            const c3 = document.createElement('span');
+            c3.textContent = '3';
+            cells.append(c1, c2, c3);
+            const pvLabel = document.createElement('span');
+            pvLabel.textContent = labelText;
+            card.append(cells, pvLabel);
+            const pvBtn = document.createElement('span');
+            pvBtn.className = 'theme-preview-btn';
+            pvBtn.textContent = badgeText;
+            preview.append(card, pvBtn);
+            function applyPreview(tk, nextBadge) {
+                preview.style.setProperty('--pv-bg', tk['--bg']);
+                preview.style.setProperty('--pv-surface', tk['--surface']);
+                preview.style.setProperty('--pv-border', tk['--border']);
+                preview.style.setProperty('--pv-ink', tk['--ink']);
+                preview.style.setProperty('--pv-deep', tk['--deep']);
+                c1.style.background = tk['--wash'];
+                c1.style.color = tk['--ink'];
+                c2.style.background = tk['--selected'];
+                c2.style.color = tk['--entry'];
+                c2.style.boxShadow = 'inset 0 0 0 1.5px ' + tk['--accent'];
+                c3.style.background = tk['--match'];
+                c3.style.color = tk['--ink'];
+                if (nextBadge !== undefined)
+                    pvBtn.textContent = nextBadge;
+            }
+            return { preview, applyPreview };
         }
+        function renderThemeDialog() {
+            panel.replaceChildren();
+            // 1. Appearance mode selector
+            const modeSection = document.createElement('div');
+            modeSection.className = 'theme-section';
+            const modeTitle = document.createElement('div');
+            modeTitle.className = 'theme-label';
+            modeTitle.textContent = t.appearance;
+            const modes = document.createElement('div');
+            modes.className = 'theme-modes';
+            const modeItems = [
+                ['auto', t.modeAuto],
+                ['light', t.modeLight],
+                ['dark', t.modeDark],
+                ['custom', t.modeCustom],
+            ];
+            for (const [m, text] of modeItems) {
+                const el = document.createElement('button');
+                el.textContent = text;
+                el.setAttribute('aria-pressed', String(themePrefs.mode === m));
+                el.onclick = () => {
+                    themePrefs.mode = m;
+                    if (m === 'light' || m === 'dark')
+                        editing = m;
+                    else if (m === 'auto')
+                        editing = systemDark() ? 'dark' : 'light';
+                    saveSettings();
+                    syncTheme();
+                    renderThemeDialog();
+                };
+                modes.append(el);
+            }
+            modeSection.append(modeTitle, modes);
+            // 2a. Custom multi-color editor
+            if (themePrefs.mode === 'custom') {
+                const customSection = document.createElement('div');
+                customSection.className = 'theme-section';
+                const header = document.createElement('div');
+                header.className = 'theme-label-row';
+                const heading = document.createElement('span');
+                heading.className = 'theme-label';
+                heading.textContent = t.modeCustom;
+                const resetBtn = document.createElement('button');
+                resetBtn.className = 'theme-reset';
+                resetBtn.textContent = t.resetColors;
+                resetBtn.onclick = () => {
+                    themePrefs.custom = { ...defaultCustomColors };
+                    saveSettings();
+                    syncTheme();
+                    renderThemeDialog();
+                };
+                header.append(heading, resetBtn);
+                const { preview, applyPreview } = createPreview(t.modeCustom, t.theme);
+                const grid = document.createElement('div');
+                grid.className = 'custom-color-grid';
+                const customFields = [
+                    ['bg', t.customBg],
+                    ['surface', t.customSurface],
+                    ['ink', t.customInk],
+                    ['accent', t.customAccent],
+                    ['selected', t.customSelected],
+                    ['grid', t.customGrid],
+                ];
+                for (const [key, labelText] of customFields) {
+                    const item = document.createElement('label');
+                    item.className = 'custom-color-item';
+                    const chip = document.createElement('span');
+                    chip.className = 'custom-color-chip';
+                    chip.style.background = themePrefs.custom[key];
+                    const meta = document.createElement('span');
+                    meta.className = 'custom-color-meta';
+                    const name = document.createElement('b');
+                    name.textContent = labelText;
+                    const hex = document.createElement('small');
+                    hex.textContent = themePrefs.custom[key].toUpperCase();
+                    meta.append(name, hex);
+                    const input = document.createElement('input');
+                    input.type = 'color';
+                    input.value = themePrefs.custom[key];
+                    input.setAttribute('aria-label', labelText);
+                    input.oninput = () => {
+                        const next = input.value.toLowerCase();
+                        themePrefs.custom[key] = next;
+                        chip.style.background = next;
+                        hex.textContent = next.toUpperCase();
+                        saveSettings();
+                        syncTheme();
+                        applyPreview(customTokens(themePrefs.custom));
+                    };
+                    item.append(chip, meta, input);
+                    grid.append(item);
+                }
+                applyPreview(customTokens(themePrefs.custom));
+                customSection.append(header, grid, preview);
+                panel.append(modeSection, customSection);
+                return;
+            }
+            // 2b. Default palette picker (auto: Light/Dark tabs; light/dark: single Default color header)
+            const colorSection = document.createElement('div');
+            colorSection.className = 'theme-section';
+            let activeDot = null;
+            if (themePrefs.mode === 'auto') {
+                const tabs = document.createElement('div');
+                tabs.className = 'theme-tabs';
+                for (const target of ['light', 'dark']) {
+                    const tab = document.createElement('button');
+                    tab.setAttribute('aria-pressed', String(editing === target));
+                    const dot = document.createElement('span');
+                    dot.className = 'theme-dot';
+                    dot.style.background = resolveColorHex(themePrefs[target]);
+                    if (editing === target)
+                        activeDot = dot;
+                    tab.append(dot, target === 'light' ? t.lightDefault : t.darkDefault);
+                    tab.onclick = () => {
+                        editing = target;
+                        renderThemeDialog();
+                    };
+                    tabs.append(tab);
+                }
+                colorSection.append(tabs);
+            }
+            else {
+                editing = themePrefs.mode;
+                const header = document.createElement('div');
+                header.className = 'theme-label-row';
+                const title = document.createElement('span');
+                title.className = 'theme-label theme-label-with-dot';
+                const dot = document.createElement('span');
+                dot.className = 'theme-dot';
+                dot.style.background = resolveColorHex(themePrefs[editing]);
+                activeDot = dot;
+                title.append(dot, t.defaultColor);
+                header.append(title);
+                colorSection.append(header);
+            }
+            const grid = document.createElement('div');
+            grid.className = 'palette-grid';
+            const currentColor = themePrefs[editing];
+            for (const id of paletteIds) {
+                const selected = currentColor === id;
+                const item = document.createElement('button');
+                item.className = 'palette-item';
+                item.setAttribute('aria-pressed', String(selected));
+                const swatch = document.createElement('span');
+                swatch.className = 'palette-swatch';
+                swatch.style.background = paletteHex[id];
+                if (selected)
+                    swatch.innerHTML = '<svg><use href="#check"/></svg>';
+                const name = document.createElement('span');
+                name.textContent = t[id];
+                item.append(swatch, name);
+                item.onclick = () => {
+                    themePrefs[editing] = id;
+                    saveSettings();
+                    syncTheme();
+                    renderThemeDialog();
+                };
+                grid.append(item);
+            }
+            // Custom single-accent color picker item
+            const isCustom = !isPaletteId(currentColor);
+            const customItem = document.createElement('button');
+            customItem.className = 'palette-item palette-custom';
+            customItem.setAttribute('aria-pressed', String(isCustom));
+            const customSwatch = document.createElement('span');
+            customSwatch.className = isCustom ? 'palette-swatch' : 'palette-swatch rainbow';
+            if (isCustom) {
+                customSwatch.style.background = resolveColorHex(currentColor);
+                customSwatch.innerHTML = '<svg><use href="#check"/></svg>';
+            }
+            const customLabel = document.createElement('span');
+            customLabel.textContent = isCustom ? currentColor.toUpperCase() : t.customColor;
+            const picker = document.createElement('input');
+            picker.type = 'color';
+            picker.value = resolveColorHex(currentColor);
+            picker.setAttribute('aria-label', t.customColor);
+            const previewLabel = themePrefs.mode === 'auto'
+                ? (editing === 'light' ? t.lightDefault : t.darkDefault)
+                : t.defaultColor;
+            const { preview, applyPreview } = createPreview(previewLabel, colorName(themePrefs[editing]));
+            picker.oninput = () => {
+                themePrefs[editing] = picker.value.toLowerCase();
+                saveSettings();
+                syncTheme();
+                customItem.setAttribute('aria-pressed', 'true');
+                customSwatch.className = 'palette-swatch';
+                customSwatch.style.background = picker.value;
+                customSwatch.innerHTML = '<svg><use href="#check"/></svg>';
+                customLabel.textContent = picker.value.toUpperCase();
+                for (const el of grid.querySelectorAll('.palette-item:not(.palette-custom)')) {
+                    el.setAttribute('aria-pressed', 'false');
+                    el.querySelector('.palette-swatch')?.replaceChildren();
+                }
+                if (activeDot)
+                    activeDot.style.background = picker.value;
+                applyPreview(paletteTokens(themePrefs[editing], editing), colorName(themePrefs[editing]));
+            };
+            customItem.append(customSwatch, customLabel, picker);
+            grid.append(customItem);
+            applyPreview(paletteTokens(themePrefs[editing], editing), colorName(themePrefs[editing]));
+            colorSection.append(grid, preview);
+            panel.append(modeSection, colorSection);
+        }
+        renderThemeDialog();
     }
     function openSettings() {
         modal(t.settings);
@@ -2548,7 +2894,7 @@ function launch(games) {
         if (current)
             item('question', t.help, () => current?.help());
         const locale = language === 'auto' ? detectLanguage(navigator.languages) : language;
-        item('palette', t.theme, openTheme, t[theme]);
+        item('palette', t.theme, openTheme, themeSummary());
         item('globe', t.language, openLanguage, languages[locale]);
         content.append(menu);
     }
@@ -2560,8 +2906,9 @@ function launch(games) {
         closeModal();
         render();
     } });
+    colorScheme?.addEventListener?.('change', () => { if (themePrefs.mode === 'auto')
+        syncTheme(); });
     window.addEventListener('hashchange', route);
-    draw();
     route();
 }
 function minesGame() {
