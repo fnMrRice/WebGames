@@ -39,8 +39,11 @@ function hexcellsGame(): Game {
 
   const overlay = get('#hexOverlay');
   const outcomeEl = get('#hexOutcome');
+  const tooltip = get('#hexTooltip');
+  const paper = get('#hexcells .paper');
 
   // Interactive highlight, hover & animation state
+  let activeNeighborCell = -1;
   let activeFlowerCell = -1;
   let activeLineId = -1;
   let activeHint: Hexcells.Deduction | null = null;
@@ -284,6 +287,9 @@ function hexcellsGame(): Game {
 
     // Highlight sets
     const regionSet = new Set<number>();
+    if (activeNeighborCell >= 0) {
+      for (const nb of game.topo.neighbors[activeNeighborCell]!) regionSet.add(nb.id);
+    }
     if (activeFlowerCell >= 0) {
       for (const id of game.topo.flowers[activeFlowerCell]!) regionSet.add(id);
     }
@@ -296,7 +302,7 @@ function hexcellsGame(): Game {
 
     // Highlight fade-in factor
     let hlAlpha = 1;
-    if (useAnim && (activeFlowerCell >= 0 || activeLineId >= 0) && highlightAnimStart > 0) {
+    if (useAnim && (activeNeighborCell >= 0 || activeFlowerCell >= 0 || activeLineId >= 0) && highlightAnimStart > 0) {
       const dt = now - highlightAnimStart;
       if (dt < 180) {
         hlAlpha = dt / 180;
@@ -487,6 +493,15 @@ function hexcellsGame(): Game {
       }
 
       // Highlight overlays
+      if (isHovered && state !== 'hidden' && ((state === 'black' && c.neighborClue) || (state === 'blue' && c.flowerClue !== null))) {
+        ctx.save();
+        ctx.globalAlpha = cellAlpha * 0.65;
+        hexPath(0, 0, DRAW_R - 1);
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.restore();
+      }
       if (regionSet.has(c.id)) {
         ctx.save();
         ctx.globalAlpha = cellAlpha * hlAlpha;
@@ -496,7 +511,7 @@ function hexcellsGame(): Game {
         ctx.stroke();
         ctx.restore();
       }
-      if (activeFlowerCell === c.id) {
+      if (activeFlowerCell === c.id || activeNeighborCell === c.id) {
         hexPath(0, 0, DRAW_R - 1);
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#ffffff';
@@ -622,6 +637,77 @@ function hexcellsGame(): Game {
     if (needsMoreFrames) scheduleDraw();
   }
 
+  // ---- Hover Tooltip for Clues ----
+
+  function hideTooltip() {
+    tooltip.hidden = true;
+  }
+
+  function clueTooltipText(kind: 'cell' | 'line' | '', id: number): string {
+    if (id < 0 || !kind) return '';
+    const h = text();
+    const fill = (tpl: string, n: number, found: number) =>
+      tpl.replace(/\{n\}/g, String(n)).replace(/\{found\}/g, String(found));
+
+    if (kind === 'line') {
+      const line = game.puzzle.lines[id];
+      if (!line) return '';
+      let found = 0;
+      for (const cid of line.cells) {
+        if (game.revealed.has(cid) && game.puzzle.cells[cid]!.isBlue) found++;
+      }
+      const tpl = line.kind === 'contiguous' ? h.tipLineContig
+        : line.kind === 'separated' ? h.tipLineSep
+        : h.tipLinePlain;
+      return fill(tpl, line.count, found);
+    }
+
+    const cell = game.puzzle.cells[id];
+    if (!cell || !game.revealed.has(id)) return '';
+    if (cell.isBlue) {
+      if (cell.flowerClue === null) return '';
+      let found = 0;
+      for (const fid of game.topo.flowers[id]!) {
+        if (game.revealed.has(fid) && game.puzzle.cells[fid]!.isBlue) found++;
+      }
+      return fill(h.tipFlower, cell.flowerClue, found);
+    }
+    if (!cell.neighborClue) return h.tipNeighborBlank;
+    let found = 0;
+    for (const nb of game.topo.neighbors[id]!) {
+      if (game.revealed.has(nb.id) && game.puzzle.cells[nb.id]!.isBlue) found++;
+    }
+    const tpl = cell.neighborClue.kind === 'contiguous' ? h.tipNeighborContig
+      : cell.neighborClue.kind === 'separated' ? h.tipNeighborSep
+      : h.tipNeighborPlain;
+    return fill(tpl, cell.neighborClue.count, found);
+  }
+
+  function updateTooltip(clientX: number, clientY: number) {
+    if (root.hidden || dialog.open || paused || bothDragging || isMobileUI()) {
+      hideTooltip();
+      return;
+    }
+    const msg = clueTooltipText(hoverKind, hoverId);
+    if (!msg) {
+      hideTooltip();
+      return;
+    }
+    tooltip.textContent = msg;
+    tooltip.hidden = false;
+    const pRect = paper.getBoundingClientRect();
+    const rawX = clientX - pRect.left;
+    const rawY = clientY - pRect.top;
+    const tipW = tooltip.offsetWidth || 220;
+    const tipH = tooltip.offsetHeight || 40;
+    const pad = 12;
+    const clampedX = Math.max(tipW / 2 + pad, Math.min(pRect.width - tipW / 2 - pad, rawX));
+    const placeBelow = rawY - tipH - 18 < 6;
+    tooltip.classList.toggle('below', placeBelow);
+    tooltip.style.left = clampedX.toFixed(1) + 'px';
+    tooltip.style.top = (placeBelow ? rawY + 18 : rawY - 14).toFixed(1) + 'px';
+  }
+
   // ---- Player Actions ----
 
   function clearFeedback() {
@@ -646,8 +732,16 @@ function hexcellsGame(): Game {
           persist();
         }
       } else if (cell.isBlue && cell.flowerClue !== null) {
+        activeNeighborCell = -1;
         activeLineId = -1;
         activeFlowerCell = activeFlowerCell === id ? -1 : id;
+        highlightAnimStart = performance.now();
+        tone(440);
+        scheduleDraw();
+      } else if (!cell.isBlue && cell.neighborClue) {
+        activeFlowerCell = -1;
+        activeLineId = -1;
+        activeNeighborCell = activeNeighborCell === id ? -1 : id;
         highlightAnimStart = performance.now();
         tone(440);
         scheduleDraw();
@@ -668,6 +762,7 @@ function hexcellsGame(): Game {
         }
       }
       if (game.won) {
+        activeNeighborCell = -1;
         activeFlowerCell = -1;
         activeLineId = -1;
         tone(660);
@@ -695,6 +790,7 @@ function hexcellsGame(): Game {
       scheduleDraw();
       persist();
     } else {
+      activeNeighborCell = -1;
       activeFlowerCell = -1;
       activeLineId = activeLineId === lineId ? -1 : lineId;
       highlightAnimStart = performance.now();
@@ -744,6 +840,7 @@ function hexcellsGame(): Game {
 
   window.addEventListener('mousemove', event => {
     if (bothDragging) {
+      hideTooltip();
       if ((event.buttons & 3) !== 3) {
         viewport.classList.remove('dragging');
         return;
@@ -759,12 +856,19 @@ function hexcellsGame(): Game {
     if (hit.kind !== hoverKind || hit.id !== hoverId) {
       hoverKind = hit.kind;
       hoverId = hit.id;
-      canvas.style.cursor = hit.id >= 0 ? 'pointer' : 'default';
+      const clickable = hit.kind === 'line' || (hit.kind === 'cell' && (
+        !game.revealed.has(hit.id) ||
+        (game.puzzle.cells[hit.id]!.isBlue && game.puzzle.cells[hit.id]!.flowerClue !== null) ||
+        (!game.puzzle.cells[hit.id]!.isBlue && game.puzzle.cells[hit.id]!.neighborClue !== null)
+      ));
+      canvas.style.cursor = clickable ? 'pointer' : 'default';
       scheduleDraw();
     }
+    updateTooltip(event.clientX, event.clientY);
   });
 
   canvas.addEventListener('mouseleave', () => {
+    hideTooltip();
     if (hoverId >= 0) {
       hoverKind = '';
       hoverId = -1;
@@ -807,6 +911,11 @@ function hexcellsGame(): Game {
           actOnLine(pressedId, pressedButton === 2);
         }
       }
+    } else if (pressedId < 0 && event.target === canvas && (activeNeighborCell >= 0 || activeFlowerCell >= 0 || activeLineId >= 0)) {
+      activeNeighborCell = -1;
+      activeFlowerCell = -1;
+      activeLineId = -1;
+      scheduleDraw();
     }
   });
 
@@ -820,7 +929,8 @@ function hexcellsGame(): Game {
       else actOnCell(hit.id, modeBlack);
     } else if (hit.kind === 'line') {
       actOnLine(hit.id, false);
-    } else if (activeFlowerCell >= 0 || activeLineId >= 0) {
+    } else if (activeNeighborCell >= 0 || activeFlowerCell >= 0 || activeLineId >= 0) {
+      activeNeighborCell = -1;
       activeFlowerCell = -1;
       activeLineId = -1;
       scheduleDraw();
@@ -1023,6 +1133,7 @@ function hexcellsGame(): Game {
     const d = game.hint();
     if (!d) return;
     activeHint = d;
+    activeNeighborCell = -1;
     activeFlowerCell = -1;
     activeLineId = -1;
     focusCell = d.cellId;
@@ -1035,6 +1146,7 @@ function hexcellsGame(): Game {
     closeModal();
     setPaused(false);
     clearFeedback();
+    activeNeighborCell = -1;
     activeFlowerCell = -1;
     activeLineId = -1;
     revealAnims.clear();
@@ -1212,6 +1324,7 @@ function hexcellsGame(): Game {
     closeModal();
     setPaused(false);
     clearFeedback();
+    activeNeighborCell = -1;
     activeFlowerCell = -1;
     activeLineId = -1;
     revealAnims.clear();
@@ -1396,6 +1509,7 @@ function hexcellsGame(): Game {
     },
     leave() {
       entered = false;
+      hideTooltip();
       tick();
       resetMouseState();
       stopPan();
