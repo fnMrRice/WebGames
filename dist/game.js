@@ -1799,19 +1799,43 @@ function sudokuGame() {
     }
     function chooseGame() {
         modal(t.newGame);
-        let next = level();
-        const options = levels.map((name, i) => action(t[name], () => {
-            next = i;
-            options.forEach((el, j) => {
-                el.setAttribute('aria-pressed', String(j === i));
-                el.querySelector('svg')?.remove();
+        const candidates = [0, 1, 2].map(i => Session.fresh(i, game.entry));
+        const ratings = document.createElement('div');
+        ratings.className = 'puzzle-options';
+        const header = document.createElement('div');
+        for (const title of [t.difficulty, 'SE', 'HoDoKu', 'ratepuzzle']) {
+            const label = document.createElement('span');
+            label.textContent = title;
+            header.append(label);
+        }
+        ratings.append(header);
+        content.append(ratings);
+        let next = candidates[level()];
+        const options = candidates.map(candidate => {
+            const el = document.createElement('button');
+            el.onclick = () => selectPuzzle(candidate);
+            ratings.append(el);
+            return el;
+        });
+        function selectPuzzle(puzzle) {
+            next = puzzle;
+            options.forEach((el, i) => {
+                const choice = candidates[i];
+                const [, se, hd, rp] = choice.entry;
+                el.setAttribute('aria-pressed', String(next === choice));
+                el.replaceChildren();
+                for (const value of [t[levels[difficultyOf(choice.entry)]], se.toFixed(1), hd, rp]) {
+                    const span = document.createElement('span');
+                    span.textContent = String(value);
+                    el.append(span);
+                }
             });
-            options[i].insertAdjacentHTML('beforeend', '<svg><use href="#check"/></svg>');
-        }, i === next));
+        }
+        selectPuzzle(next);
         if (game.history.length && !game.won)
             paragraph(t.confirm);
         action(t.start, () => {
-            game = Session.fresh(next, game.entry);
+            game = next;
             suggestion = null;
             closeModal();
             render();
