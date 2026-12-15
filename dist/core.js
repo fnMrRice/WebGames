@@ -598,7 +598,7 @@ function createCatalog() {
             bundle: 'mines',
             scripts: ['dist/games/mines.js'],
             styles: ['static/styles/mines.css'],
-            titles: { 'zh-CN': '无猜扫雷', 'zh-TW': '無猜掃雷', en: 'Minesweeper', ja: 'マインスイーパー' },
+            titles: { 'zh-CN': '经典扫雷', 'zh-TW': '經典踩地雷', en: 'Classic Minesweeper', ja: 'マインスイーパー' },
             resumable: () => hasSavedProgress('mines.v1', raw => raw.state === 'playing'),
             preview: () => catalogSvgPreview(`
         <rect x="8" y="8" width="104" height="104" rx="10" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
