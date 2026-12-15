@@ -76,6 +76,7 @@ namespace Rubik {
           <div class="cube-error" role="alert" id="cubeError"></div>
           <div class="cube-row" id="cubeSolveBar">
             <select id="cubeMethod">
+              <option value="reduction"></option>
               <option value="formula"></option>
               <option value="fast"></option>
             </select>
@@ -105,7 +106,12 @@ namespace Rubik {
       types.append(el);
     }
     let viewOnly = read('cube.lock') === true;
-    let method: 'formula' | 'fast' = read('cube.method') === 'fast' ? 'fast' : 'formula';
+    // The old 'formula' preference selected the reduction solver.
+    const preferenceKey = 'cube.method.v2';
+    const savedMethod = read(preferenceKey);
+    let method: 'reduction' | 'formula' | 'fast' =
+      savedMethod === 'formula' || savedMethod === 'fast' || savedMethod === 'reduction' ? savedMethod :
+      read('cube.method') === 'fast' ? 'fast' : 'reduction';
     interface StageInfo { readonly phase: string; readonly formula: string; readonly start: number; readonly count: number }
     let initial: State = solved(), state = initial, algorithm = '';
     let history: Turn[] = [], assisted = false, active = false;
@@ -202,8 +208,11 @@ namespace Rubik {
     }
     order.onchange = () => changeMode(Number(order.value), arrows);
     methodSelect.onchange = () => {
-      method = methodSelect.value === 'fast' ? 'fast' : 'formula';
-      save('cube.method', method);
+      const value = methodSelect.value;
+      if (value === 'fast' || value === 'formula' || value === 'reduction') {
+        method = value;
+        save(preferenceKey, method);
+      }
     };
     button('cubeLock').onclick = () => {
       viewOnly = !viewOnly;
@@ -252,6 +261,8 @@ namespace Rubik {
     }
     function phaseLabel(phase: string, c: ReturnType<typeof text>): string {
       const map: Record<string, string> = {
+        directParity: c.phaseDirectParity, directCorners: c.phaseDirectCorners, directMidges: c.phaseDirectMidges,
+        directWingParity: c.phaseDirectWingParity, directWings: c.phaseDirectWings, directCenters: c.phaseDirectCenters,
         orient: c.phaseOrient, centers: c.phaseCenters, ollParity: c.phaseOllParity, edges: c.phaseEdges,
         cross: c.phaseCross, f2lCorners: c.phaseCorners1, middleEdges: c.phaseMiddle, topCross: c.phaseTopCross,
         topCornersOrient: c.phaseTopOrient, topCornersPerm: c.phaseTopCorners, pllParity: c.phasePllParity,
@@ -320,7 +331,8 @@ namespace Rubik {
         stageBox.querySelector('strong')!.textContent = c.stageProgress
           .replace('{i}', String(pos)).replace('{total}', String(stages.length))
           .replace('{phase}', phaseLabel(activeStage.phase, c));
-        stageBox.querySelector('span')!.textContent = formulaLabel(activeStage.formula, c);
+        stageBox.querySelector('span')!.textContent = method === 'formula' ?
+          activeStage.formula : formulaLabel(activeStage.formula, c);
       }
       const steps = get('#cubeSteps');
       steps.replaceChildren();
@@ -449,7 +461,7 @@ namespace Rubik {
       if (!playing() || solving || queue.length) return;
       clearSolution();
       // A verified reverse path is often much shorter than thousands of
-      // piece cycles in Fast mode. Formula mode always generates human stages.
+      // piece cycles in Fast mode. Both guided methods solve from the current state.
       if (!puzzle && method === 'fast' && (n !== 3 || arrows)) {
         const startMoves = parse(algorithm, n);
         if (startMoves.ok && (algorithm || isSolved(initial))) {
@@ -608,7 +620,8 @@ namespace Rubik {
             { name: c.algTopCross, alg: "F R U R' U' F'", desc: c.descTopCross, min: 2 },
             { name: c.algSune, alg: "R U R' U R U2 R'", desc: c.descSune, min: 2 },
             { name: c.algTPerm, alg: "R U R' U' R' F R2 U' R' U' R U R' F'", desc: c.descTPerm, min: 2 },
-            { name: c.algUPerm, alg: "R2 U R U R' U' R' U' R' U R'", desc: c.descUPerm, min: 2 },
+            { name: c.algAPerm, alg: Rubik.A_PERM, desc: c.descAPerm, min: 2 },
+            { name: c.algUPerm, alg: Rubik.U_PERM, desc: c.descUPerm, min: 3 },
           ],
         },
         {
@@ -688,8 +701,9 @@ namespace Rubik {
       button('cubeLock').title = c.viewOnlyHelp;
       get('#cubeArrows span').textContent = c.arrows;
       label('cubeMethod', c.solveMethod);
-      methodSelect.options[0]!.textContent = c.methodFormula;
-      methodSelect.options[1]!.textContent = c.methodFast;
+      methodSelect.options[0]!.textContent = c.methodReduction;
+      methodSelect.options[1]!.textContent = c.methodFormula;
+      methodSelect.options[2]!.textContent = c.methodFast;
       get('#cubeBook span').textContent = c.formulasBtn;
       get('#cubeFinish').textContent = c.finish;
       label('cubeUndo', c.undo);

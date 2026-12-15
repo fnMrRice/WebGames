@@ -1,5 +1,5 @@
-/** Runs in a worker. The 3x3 solver handles corners and central edges.
- * Other pieces are solved by independent three-cycles on 24-slot orbits. */
+/** Local worker with direct three-cycle, reduction and fast solvers.
+ * Only the fast solver needs cubejs to solve corners and central edges. */
 declare const Cube: {
   initSolver(): void;
   fromString(facelets: string): { solve(): string };
@@ -46,9 +46,16 @@ namespace NxSolver {
 
   // Locate a short setup for any ordered triple by breadth-first search.
   // The graph has 24*23*22 vertices. Each edge is a single layer turn.
-  function cyclePlanner(orbit: Orbit, n: number) {
+  function cyclePlanner(orbit: Orbit, n: number, width: number) {
     const { slots } = orbit;
-    const seed = seedCycle(orbit, n);
+    // For corners and central edges the 24 slots are individual stickers,
+    // ordered as in CORNER_FACELETS and EDGE_FACELETS. A-perm and U-perm
+    // cycle three pieces without twisting them or moving the other group.
+    const seed = width === 3
+      ? { moves: alg3(Rubik.A_PERM), first: 0, second: 6, third: 9 }
+      : width === 2
+        ? { moves: alg3(Rubik.U_PERM), first: 0, second: 2, third: 4 }
+        : seedCycle(orbit, n);
     const generators: { move: Move; dest: number[] }[] = [];
     const r = (n - 1) / 2;
     for (const offset of new Set([r, ...orbit.offsets])) {
@@ -91,34 +98,67 @@ namespace NxSolver {
     };
   }
 
-  function solveOrbit(orbit: Orbit, n: number, dest: number[]): Move[] {
-    if (parity(dest)) throw Error('Invalid permutation parity');
-    const moves: Move[] = [];
+  function pieceParity(dest: readonly number[], width: number) {
+    return parity(dest.filter((_, i) => i % width === 0).map(v => Math.floor(v / width)));
+  }
+
+  // Each move cycles three oriented stickers, carrying their other stickers
+  // in the same cyclic order. Wings and centers need just one slot per piece.
+  function* cycles(orbit: Orbit, n: number, dest: number[], width: 1 | 2 | 3 = 1) {
+    const piece = (i: number) => Math.floor(i / width);
+    const shift = (i: number, d: number) => piece(i) * width + (i + d + width) % width;
+    if (pieceParity(dest, width)) throw Error('Invalid permutation parity');
     let plan: ReturnType<typeof cyclePlanner> | undefined;
-    for (;;) {
-      const a = dest.findIndex((v, i) => v !== i);
-      if (a < 0) return moves;
-      const b = dest[a]!;
-      // A transposition must be paired with another non-trivial cycle.
-      const c = dest[b] !== a ? dest[b]! : dest.findIndex((v, i) => v !== i && i !== a && i !== b);
-      plan ??= cyclePlanner(orbit, n);
-      moves.push(...plan(a, b, c));
-      [dest[a], dest[b], dest[c]] = [dest[c]!, dest[a]!, dest[b]!];
+    function cycle(a: number, b: number, c: number) {
+      plan ??= cyclePlanner(orbit, n, width);
+      const moves = plan(a, b, c);
+      for (let j = 0; j < width; j++) {
+        const x = shift(a, j), y = shift(b, j), z = shift(c, j);
+        [dest[x], dest[y], dest[z]] = [dest[z]!, dest[x]!, dest[y]!];
+      }
+      return moves;
     }
+    for (;;) {
+      const a = dest.findIndex((v, i) => piece(v) !== piece(i));
+      if (a < 0) break;
+      const b = dest[a]!;
+      // For a swap, borrow a piece from another misplaced cycle.
+      const c = piece(dest[b]!) !== piece(a) ? dest[b]! :
+        dest.findIndex((v, i) => piece(v) !== piece(i) && piece(i) !== piece(a) && piece(i) !== piece(b));
+      yield cycle(a, b, c);
+    }
+    // Two opposite cycles with one shifted target twist a and b by
+    // opposite amounts. The third piece returns to its original pose.
+    for (;;) {
+      const a = dest.findIndex((v, i) => i !== v);
+      if (a < 0) break;
+      const b = dest.findIndex((v, i) => i !== v && piece(i) !== piece(a));
+      if (b < 0) throw Error('Unpaired orientation');
+      const c = dest.findIndex((_, i) => piece(i) !== piece(a) && piece(i) !== piece(b));
+      const target = shift(b, a - dest[a]!);
+      yield cycle(a, b, c);
+      yield cycle(a, c, target);
+    }
+  }
+
+  function solveOrbit(orbit: Orbit, n: number, dest: number[]): Move[] {
+    return Array.from(cycles(orbit, n, dest)).flat();
   }
 
   /** Restore the six fixed center arrows with sequences that leave the
    * 3x3 skeleton intact. Odd quarter-turns always occur in pairs. */
-  function fixedCenters(state: Rubik.State, n: number): Move[] {
+  function fixedCenters(state: Rubik.State, n: number): Move[][] {
     const angles = Array.from({length: 6}, (_, f) => Rubik.angle(state[f * n * n + (n*n-1)/2]!));
-    const out: Move[] = [];
+    const sequences: Move[][] = [];
     const face = (i: number) => Rubik.FACES[i]!;
     function pair(a: number, b: number) {
       // Rotate the U,R,F frame so its U and F coincide with a and b.
       const triples = ['URF','UFL','ULB','UBR','DFR','DLF','DBL','DRB'];
       const middle = triples.flatMap(t => [t, t.slice(1)+t[0], t[2]!+t.slice(0,2)])
         .find(t => t[0] === face(a) && t[2] === face(b))![1]!;
+      const out: Move[] = [];
       for (let j = 0; j < 7; j++) out.push(move(face(a)), move(middle), move(face(b)), move(middle,3));
+      sequences.push(out);
       angles[a] = (angles[a]! + 3) % 4;
       angles[b] = (angles[b]! + 3) % 4;
     }
@@ -135,10 +175,12 @@ namespace NxSolver {
     angles.forEach((v, i) => {
       if (v !== 2) return;
       const a = face(i), b = (i + 1) % 3;
+      const out: Move[] = [];
       for (let j = 0; j < 2; j++) out.push(move(a), move(face(b)), move(face(b+3)),
         move(a,2), move(face(b),3), move(face(b+3),3));
+      sequences.push(out);
     });
-    return out;
+    return sequences;
   }
 
   export function solve(input: Rubik.State): Move[] {
@@ -159,7 +201,7 @@ namespace NxSolver {
       if (!alg.ok) throw Error('3x3 solver');
       commit(alg.moves);
     }
-    if (n % 2 && Rubik.directed(state)) commit(fixedCenters(state, n));
+    if (n % 2 && Rubik.directed(state)) commit(fixedCenters(state, n).flat());
     for (const orbit of Rubik.orbits(n)) {
       let dest = destinations(state, orbit);
       if (orbit.mates.length && parity(dest)) {
@@ -172,7 +214,84 @@ namespace NxSolver {
     return Rubik.simplify(result);
   }
 
-  // ---- Human formula & Reduction solver (N = 2..17) -----------------------
+  // ---- Direct piece-by-piece formulas (N = 2..17) -------------------------
+
+  // Scale only the addresses of the corner and central edge stickers to
+  // this order. Even cubes have no central edges. No virtual edges are made.
+  function orientedOrbit(n: number, width: 2 | 3): Orbit {
+    const slots = (width === 3 ? CORNER_FACELETS : EDGE_FACELETS).flat().map(i => {
+      const face = Math.floor(i / 9), row = Math.floor(i / 3) % 3, col = i % 3;
+      return face * n * n + (row * n + col) * (n - 1) / 2;
+    });
+    return { slots, offsets: [], mates: [] };
+  }
+
+  function orientedTargets(state: Rubik.State, orbit: Orbit, width: 2 | 3) {
+    const area = state.length / 6;
+    // The color and its clockwise neighbor identify a sticker uniquely.
+    const keys = (color: (slot: number) => number) => orbit.slots.map((slot, i) => {
+      const neighbor = i % width === width - 1 ? i + 1 - width : i + 1;
+      return color(slot) * 6 + color(orbit.slots[neighbor]!);
+    });
+    const home = keys(i => Math.floor(i / area));
+    return keys(i => state[i]! % 6).map(k => home.indexOf(k));
+  }
+
+  export function solveFormula(input: Rubik.State): { moves: Move[]; stages: StageInfo[] } {
+    const problem = Rubik.validate(input);
+    if (problem) throw Error(problem);
+    const moves: Move[] = [], stages: StageInfo[] = [];
+    if (Rubik.isSolved(input)) return { moves, stages };
+    const n = Rubik.orderOf(input);
+    let state = input;
+    function play(phase: string, sequence: Move[]) {
+      const clean = Rubik.simplify(sequence);
+      if (!clean.length) return;
+      stages.push({ phase, formula: format(clean), start: moves.length, count: clean.length });
+      moves.push(...clean);
+      state = applyMoves(state, clean);
+    }
+
+    play('orient', Rubik.normalize(state));
+    const corners = orientedOrbit(n, 3);
+    let dest = orientedTargets(state, corners, 3);
+    if (pieceParity(dest, 3)) {
+      // A face turn changes both corner and central edge parity. Prefer
+      // the one leaving the most corner stickers in their home positions.
+      let best = move('U'), score = -1;
+      for (const face of Rubik.FACES) for (const turns of [1, 3] as const) {
+        const candidate = move(face, turns), perm = permutation(candidate, n);
+        const count = dest.filter((d, i) => perm[corners.slots[i]!] === corners.slots[d]).length;
+        if (count > score) { best = candidate; score = count; }
+      }
+      play('directParity', [best]);
+      dest = orientedTargets(state, corners, 3);
+    }
+    for (const seq of cycles(corners, n, dest, 3)) play('directCorners', seq);
+    if (n % 2) {
+      const edges = orientedOrbit(n, 2);
+      for (const seq of cycles(edges, n, orientedTargets(state, edges, 2), 2)) play('directMidges', seq);
+      if (Rubik.directed(state)) {
+        for (const seq of fixedCenters(state, n)) play('arrowCenters', seq);
+      }
+    }
+
+    // Place wings at their final coordinates, never pairing them into
+    // composite edges. Slice parity must be resolved before moving centers.
+    for (const orbit of Rubik.orbits(n)) {
+      const wing = orbit.mates.length > 0;
+      let targets = destinations(state, orbit);
+      if (wing && parity(targets)) {
+        play('directWingParity', [layerTurn(0, orbit.offsets[0]!, 1, n)]);
+        targets = destinations(state, orbit);
+      }
+      for (const seq of cycles(orbit, n, targets)) play(wing ? 'directWings' : 'directCenters', seq);
+    }
+    if (!Rubik.isSolved(state)) throw Error('Unsolved direct formula state');
+    return { moves, stages };
+  }
+
+  // ---- Reduction and layer-by-layer solver (N = 2..17) --------------------
 
   interface CompiledMacro {
     readonly moves: Move[];
@@ -278,7 +397,7 @@ namespace NxSolver {
     return [...h, move('U', 2), ...h, w, ...h, w, move('U', 2)];
   }
 
-  export function solveFormula(input: Rubik.State): { moves: Move[]; stages: StageInfo[] } {
+  export function solveReduction(input: Rubik.State): { moves: Move[]; stages: StageInfo[] } {
     const problem = Rubik.validate(input);
     if (problem) throw Error(problem);
     if (Rubik.isSolved(input)) return { moves: [], stages: [] };
@@ -529,7 +648,7 @@ namespace NxSolver {
       }
       const uPermMacros = compileMacros([
         ...uTurns,
-        alg3("R2 U R U R' U' R' U' R' U R'"),
+        alg3(Rubik.U_PERM),
         alg3("R U' R U R U R U' R' U' R2"),
       ]);
       const permEdges = macroBfs(
@@ -544,7 +663,7 @@ namespace NxSolver {
     // 4. Arrow Mode Post-Alignment (Fixed center arrow twists & same-face center slots)
     if (arrows && !Rubik.isSolved(state)) {
       if (n % 2 === 1) {
-        pushStage('arrowCenters', 'centerTwistAlg', fixedCenters(state, n));
+        pushStage('arrowCenters', 'centerTwistAlg', fixedCenters(state, n).flat());
       }
       if (n >= 4) {
         for (const orbit of Rubik.orbits(n)) {
@@ -566,8 +685,9 @@ namespace NxSolver {
           const puzzle = data.puzzle as Twisty.PuzzleId;
           const moves = TwistySolver.solve(puzzle, data.state);
           self.postMessage({ id: data.id, ok: true, solution: Twisty.PUZZLES[puzzle].format(moves) });
-        } else if (data.method === 'formula') {
-          const { moves, stages } = solveFormula(data.state);
+        } else if (data.method === 'reduction' || data.method === 'formula') {
+          const solver = data.method === 'reduction' ? solveReduction : solveFormula;
+          const { moves, stages } = solver(data.state);
           self.postMessage({ id: data.id, ok: true, solution: format(moves), stages });
         } else {
           self.postMessage({ id: data.id, ok: true, solution: format(solve(data.state)), stages: [] });

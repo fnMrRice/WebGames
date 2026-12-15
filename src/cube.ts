@@ -17,6 +17,8 @@ namespace Rubik {
     readonly turns: 1 | 2 | 3;
   }
 
+  export const A_PERM = "R' F R' B2 R F' R' B2 R2";
+  export const U_PERM = "R2 U R U R' U' R' U' R' U R'";
   export const MAX_ORDER = 17;
   export function validOrder(n: number): boolean {
     return Number.isInteger(n) && n >= 2 && n <= MAX_ORDER;

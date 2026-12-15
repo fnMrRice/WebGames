@@ -25416,6 +25416,8 @@ const cryptarithmText = {
 var Rubik;
 (function (Rubik) {
     Rubik.FACES = 'URFDLB';
+    Rubik.A_PERM = "R' F R' B2 R F' R' B2 R2";
+    Rubik.U_PERM = "R2 U R U R' U' R' U' R' U R'";
     Rubik.MAX_ORDER = 17;
     function validOrder(n) {
         return Number.isInteger(n) && n >= 2 && n <= Rubik.MAX_ORDER;
@@ -26100,19 +26102,26 @@ const cubeText = {
         helpRules: '目标是让魔方每个面都恢复为同一种颜色。标准配色：白顶黄底、绿前蓝后、红右橙左。',
         helpNotation: '记号：U 上、D 下、R 右、L 左、F 前、B 后，单字母为顺时针 90°（面对该面看），加 \' 为逆时针，加 2 为 180°。小写字母或加 w 表示同时转动两层；M/E/S 为中间层；x/y/z 为整体旋转。',
         helpControls: '在画布上拖动贴纸可转动所在层，拖动空白处旋转视角，滚轮缩放，双击空白处重置视角。开启「仅转视角」后拖动魔方也不会误触拧层。也可以在指令框中输入公式按回车执行，或点击右侧按钮。',
-        helpSolver: '自动求解支持「公式解法」（高阶先用通用换心、拼棱与奇偶公式降阶为三阶，再用层先通用公式分步还原）与「快速解法」（机器最短搜索）。可单步、播放或直接还原。',
+        helpSolver: '降阶解法先拼中心、合并棱块，再用层先法还原。二、三阶直接用层先法。公式解法用三循环逐块归位，无需降阶，播放时显示当前公式。快速解法只显示转动步骤。',
         viewOnly: '仅转视角',
         viewOnlyHelp: '开启后在画布上拖动魔方只旋转视角，不拧动魔方层',
         solveMethod: '求解方式',
+        methodReduction: '降阶解法',
         methodFormula: '公式解法',
         methodFast: '快速解法',
         formulasBtn: '公式表',
         formulasTitle: 'N 阶通用与降阶公式',
-        formulasUniversal: '通用层先公式（2～N 阶适用）',
+        formulasUniversal: '层先与三循环公式',
         formulasReduction: '高阶降阶与方向公式（4 阶及以上 / 箭头）',
         formulaFill: '填入',
         formulaRun: '执行',
         stageProgress: '阶段 {i}/{total} · {phase}',
+        phaseDirectParity: '调整角块奇偶性',
+        phaseDirectCorners: '角块三循环',
+        phaseDirectMidges: '中棱三循环',
+        phaseDirectWingParity: '调整翼棱奇偶性',
+        phaseDirectWings: '翼棱逐块归位',
+        phaseDirectCenters: '中心块逐块归位',
         phaseOrient: '整体摆正',
         phaseCenters: '降阶 · 拼六面中心',
         phaseOllParity: '降阶 · 单棱奇偶校正',
@@ -26138,6 +26147,8 @@ const cubeText = {
         algSune: "小鱼公式 (Sune) R U R' U R U2 R'",
         algTPerm: "顶角归位公式 (T-Perm) R U R' U' R' F R2 U' R' U' R U R' F'",
         algPllParity: '偶数阶换棱奇偶 2R2 U2 2R2 Uw2 2R2 Uw2 U2',
+        algAPerm: '角块三循环（A Perm）',
+        descAPerm: '循环交换三个顶层角块，保持棱块不动。公式解法会在前后加入准备动作和逆动作，选中需要交换的三个角块。',
         algUPerm: "三换棱公式 (U-Perm) R2 U R U R' U' R' U' R' U R'",
         algCenterTwist: "中心转向公式 (R L U2 R' L' U)2",
         descSexy: '最核心的四步通用触发器，反复套用可将顶层角块归入底层并调整朝向。',
@@ -26237,19 +26248,26 @@ const cubeText = {
         helpRules: '目標是讓方塊每個面都恢復為同一種顏色。標準配色：白頂黃底、綠前藍後、紅右橙左。',
         helpNotation: '記號：U 上、D 下、R 右、L 左、F 前、B 後，單字母為順時針 90°（面對該面看），加 \' 為逆時針，加 2 為 180°。小寫字母或加 w 表示同時轉動兩層；M/E/S 為中間層；x/y/z 為整體旋轉。',
         helpControls: '在畫布上拖動貼紙可轉動所在層，拖動空白處旋轉視角，滾輪縮放，雙擊空白處重置視角。開啟「僅轉視角」後拖動方塊也不會誤觸轉層。也可以在指令框輸入公式按 Enter 執行，或點擊右側按鈕。',
-        helpSolver: '自動求解支援「公式解法」（高階先以通用換心、拼邊與奇偶公式降階為三階，再以層先通用公式分步還原）與「快速解法」（機器最短搜尋）。可單步、播放或直接還原。',
+        helpSolver: '降階解法先拼中心、合併邊塊，再用層先法還原。二、三階直接用層先法。公式解法用三循環逐塊歸位，無需降階，播放時顯示目前公式。快速解法只顯示轉動步驟。',
         viewOnly: '僅轉視角',
         viewOnlyHelp: '開啟後在畫布上拖動方塊只旋轉視角，不轉動方塊層',
         solveMethod: '求解方式',
+        methodReduction: '降階解法',
         methodFormula: '公式解法',
         methodFast: '快速解法',
         formulasBtn: '公式表',
         formulasTitle: 'N 階通用與降階公式',
-        formulasUniversal: '通用層先公式（2～N 階適用）',
+        formulasUniversal: '層先與三循環公式',
         formulasReduction: '高階降階與方向公式（4 階及以上 / 箭頭）',
         formulaFill: '填入',
         formulaRun: '執行',
         stageProgress: '階段 {i}/{total} · {phase}',
+        phaseDirectParity: '調整角塊奇偶性',
+        phaseDirectCorners: '角塊三循環',
+        phaseDirectMidges: '中邊三循環',
+        phaseDirectWingParity: '調整翼邊奇偶性',
+        phaseDirectWings: '翼邊逐塊歸位',
+        phaseDirectCenters: '中心塊逐塊歸位',
         phaseOrient: '整體擺正',
         phaseCenters: '降階 · 拼六面中心',
         phaseOllParity: '降階 · 單邊奇偶校正',
@@ -26275,6 +26293,8 @@ const cubeText = {
         algSune: "小魚公式 (Sune) R U R' U R U2 R'",
         algTPerm: "頂角歸位公式 (T-Perm) R U R' U' R' F R2 U' R' U' R U R' F'",
         algPllParity: '偶數階換邊奇偶 2R2 U2 2R2 Uw2 2R2 Uw2 U2',
+        algAPerm: '角塊三循環（A Perm）',
+        descAPerm: '循環交換三個頂層角塊，保持邊塊不動。公式解法會加入準備動作和逆動作，選中要交換的三個角塊。',
         algUPerm: "三換邊公式 (U-Perm) R2 U R U R' U' R' U' R' U R'",
         algCenterTwist: "中心轉向公式 (R L U2 R' L' U)2",
         descSexy: '最核心的四步通用公式，反覆套用可將頂層角塊歸入底層並調整朝向。',
@@ -26374,19 +26394,26 @@ const cubeText = {
         helpRules: 'Return every face to a single color. Standard scheme: white top, yellow bottom, green front, blue back, red right, orange left.',
         helpNotation: "Notation: U up, D down, R right, L left, F front, B back. A letter alone is a 90° clockwise turn as seen facing that side, ' is counter-clockwise and 2 is a half turn. Lowercase or w turns two layers; M/E/S are slices; x/y/z rotate the whole cube.",
         helpControls: 'Drag a sticker to turn its layer, drag empty space to orbit, scroll to zoom and double-click empty space to reset the view. Turn on View only to orbit anywhere without twisting layers. You can also type moves or use the buttons.',
-        helpSolver: 'Choose Formula mode (Reduction with center/edge commutators & parity formulas on 4×4+, followed by Layer-by-Layer universal formulas) or Fast mode (shortest machine search). Step, play or finish immediately.',
+        helpSolver: 'Reduction solves centers and pairs edges before solving layer by layer. On 2×2 and 3×3 it starts with layers. Formula places pieces directly with three-cycles and displays each sequence during playback. Fast shows moves only.',
         viewOnly: 'View only',
         viewOnlyHelp: 'Drag anywhere on the cube to orbit the camera without turning layers',
         solveMethod: 'Solver mode',
-        methodFormula: 'Formula (LBL/Reduction)',
-        methodFast: 'Fast (Shortest)',
+        methodReduction: 'Reduction',
+        methodFormula: 'Formula',
+        methodFast: 'Fast',
         formulasBtn: 'Formulas',
         formulasTitle: 'Universal & Reduction Formulas',
-        formulasUniversal: 'Universal Layer-by-Layer Formulas (2×2–N×N)',
+        formulasUniversal: 'Layer-by-layer formulas and three-cycles',
         formulasReduction: 'Big-Cube Reduction & Supercube Formulas (4×4+ / Arrows)',
         formulaFill: 'Fill',
         formulaRun: 'Run',
         stageProgress: 'Stage {i}/{total} · {phase}',
+        phaseDirectParity: 'Adjust corner parity',
+        phaseDirectCorners: 'Cycle corners',
+        phaseDirectMidges: 'Cycle central edges',
+        phaseDirectWingParity: 'Adjust wing parity',
+        phaseDirectWings: 'Place wings',
+        phaseDirectCenters: 'Place centers',
         phaseOrient: 'Orient Cube',
         phaseCenters: 'Reduction · Solve 6 Centers',
         phaseOllParity: 'Reduction · OLL Wing Parity',
@@ -26412,6 +26439,8 @@ const cubeText = {
         algSune: "Sune R U R' U R U2 R'",
         algTPerm: "T-Perm R U R' U' R' F R2 U' R' U' R U R' F'",
         algPllParity: 'Even-Cube PLL Parity 2R2 U2 2R2 Uw2 2R2 Uw2 U2',
+        algAPerm: 'Corner 3-cycle (A-perm)',
+        descAPerm: 'Cycles three top corners without moving edges. Formula mode uses setup moves and their inverses to select the three target corners.',
         algUPerm: "3-Edge Cycle (U-Perm) R2 U R U R' U' R' U' R' U R'",
         algCenterTwist: "Center 180° Twist (R L U2 R' L' U)2",
         descSexy: 'Universal 4-move trigger used repeatedly to insert and orient first-layer corners.',
@@ -26511,19 +26540,26 @@ const cubeText = {
         helpRules: 'すべての面を 1 色に揃えるのが目標です。標準配色：上 白、下 黄、前 緑、後 青、右 赤、左 橙。',
         helpNotation: "記号：U 上、D 下、R 右、L 左、F 前、B 後。文字のみはその面から見て時計回り 90°、' は反時計回り、2 は 180°。小文字または w は 2 層、M/E/S は中層、x/y/z はキューブ全体の持ち替えです。",
         helpControls: 'ステッカーをドラッグでその層を回転、空白のドラッグで視点回転、ホイールでズーム、空白のダブルクリックで視点リセット。「視点のみ」をオンにするとキューブ上をドラッグしても誤回転しません。',
-        helpSolver: '自動解法は「公式解法」（4×4 以上はセンター・エッジペアリング・パリティ公式で 3×3 に降階し、LBL 基本公式で段階的に揃える）と「高速解法」（最短探索）を選択できます。',
+        helpSolver: '降階解法はセンターを揃え、エッジをペアにしてから層ごとに解きます。2×2 と 3×3 は最初から層ごとに解きます。公式解法は降階せずに3巡回で各パーツを揃え、再生中の公式を表示します。高速解法は手順のみを表示します。',
         viewOnly: '視点のみ',
         viewOnlyHelp: 'オンの間はキューブ上をドラッグしても層を回さず視点のみ回転します',
         solveMethod: '解法モード',
+        methodReduction: '降階解法',
         methodFormula: '公式解法',
         methodFast: '高速解法',
         formulasBtn: '公式集',
         formulasTitle: 'N×N 基本公式・降階公式集',
-        formulasUniversal: '基本 LBL 公式（2×2～N×N 共通）',
+        formulasUniversal: '層別の公式と3巡回',
         formulasReduction: '多分割降階・矢印公式（4×4 以上 / 矢印）',
         formulaFill: '入力',
         formulaRun: '実行',
         stageProgress: 'ステップ {i}/{total} · {phase}',
+        phaseDirectParity: 'コーナーのパリティ調整',
+        phaseDirectCorners: 'コーナーの3巡回',
+        phaseDirectMidges: '中央エッジの3巡回',
+        phaseDirectWingParity: 'ウィングのパリティ調整',
+        phaseDirectWings: 'ウィングを配置',
+        phaseDirectCenters: 'センターを配置',
         phaseOrient: '全体の向き合わせ',
         phaseCenters: '降階 · 6 面センター揃え',
         phaseOllParity: '降階 · 単一エッジ反転パリティ',
@@ -26549,6 +26585,8 @@ const cubeText = {
         algSune: "スーン (Sune) R U R' U R U2 R'",
         algTPerm: "T パーム R U R' U' R' F R2 U' R' U' R U R' F'",
         algPllParity: '偶数階 PLL パリティ 2R2 U2 2R2 Uw2 2R2 Uw2 U2',
+        algAPerm: 'コーナーの3巡回（A パーム）',
+        descAPerm: 'エッジを動かさずに上層のコーナー3個を巡回します。公式解法では準備手順とその逆手順で対象を選びます。',
         algUPerm: "3 エッジ巡回 (U パーム) R2 U R U R' U' R' U' R' U R'",
         algCenterTwist: "センター 180° 回転 (R L U2 R' L' U)2",
         descSexy: '最も基本的な 4 手トリガー。繰り返すことで下層コーナーの挿入と向き合わせができます。',
@@ -26596,9 +26634,16 @@ var NxSolver;
     }
     // Locate a short setup for any ordered triple by breadth-first search.
     // The graph has 24*23*22 vertices. Each edge is a single layer turn.
-    function cyclePlanner(orbit, n) {
+    function cyclePlanner(orbit, n, width) {
         const { slots } = orbit;
-        const seed = seedCycle(orbit, n);
+        // For corners and central edges the 24 slots are individual stickers,
+        // ordered as in CORNER_FACELETS and EDGE_FACELETS. A-perm and U-perm
+        // cycle three pieces without twisting them or moving the other group.
+        const seed = width === 3
+            ? { moves: alg3(Rubik.A_PERM), first: 0, second: 6, third: 9 }
+            : width === 2
+                ? { moves: alg3(Rubik.U_PERM), first: 0, second: 2, third: 4 }
+                : seedCycle(orbit, n);
         const generators = [];
         const r = (n - 1) / 2;
         for (const offset of new Set([r, ...orbit.offsets])) {
@@ -26643,36 +26688,69 @@ var NxSolver;
             return [...invert(setup), ...seed.moves, ...setup];
         };
     }
-    function solveOrbit(orbit, n, dest) {
-        if (parity(dest))
+    function pieceParity(dest, width) {
+        return parity(dest.filter((_, i) => i % width === 0).map(v => Math.floor(v / width)));
+    }
+    // Each move cycles three oriented stickers, carrying their other stickers
+    // in the same cyclic order. Wings and centers need just one slot per piece.
+    function* cycles(orbit, n, dest, width = 1) {
+        const piece = (i) => Math.floor(i / width);
+        const shift = (i, d) => piece(i) * width + (i + d + width) % width;
+        if (pieceParity(dest, width))
             throw Error('Invalid permutation parity');
-        const moves = [];
         let plan;
-        for (;;) {
-            const a = dest.findIndex((v, i) => v !== i);
-            if (a < 0)
-                return moves;
-            const b = dest[a];
-            // A transposition must be paired with another non-trivial cycle.
-            const c = dest[b] !== a ? dest[b] : dest.findIndex((v, i) => v !== i && i !== a && i !== b);
-            plan ??= cyclePlanner(orbit, n);
-            moves.push(...plan(a, b, c));
-            [dest[a], dest[b], dest[c]] = [dest[c], dest[a], dest[b]];
+        function cycle(a, b, c) {
+            plan ??= cyclePlanner(orbit, n, width);
+            const moves = plan(a, b, c);
+            for (let j = 0; j < width; j++) {
+                const x = shift(a, j), y = shift(b, j), z = shift(c, j);
+                [dest[x], dest[y], dest[z]] = [dest[z], dest[x], dest[y]];
+            }
+            return moves;
         }
+        for (;;) {
+            const a = dest.findIndex((v, i) => piece(v) !== piece(i));
+            if (a < 0)
+                break;
+            const b = dest[a];
+            // For a swap, borrow a piece from another misplaced cycle.
+            const c = piece(dest[b]) !== piece(a) ? dest[b] :
+                dest.findIndex((v, i) => piece(v) !== piece(i) && piece(i) !== piece(a) && piece(i) !== piece(b));
+            yield cycle(a, b, c);
+        }
+        // Two opposite cycles with one shifted target twist a and b by
+        // opposite amounts. The third piece returns to its original pose.
+        for (;;) {
+            const a = dest.findIndex((v, i) => i !== v);
+            if (a < 0)
+                break;
+            const b = dest.findIndex((v, i) => i !== v && piece(i) !== piece(a));
+            if (b < 0)
+                throw Error('Unpaired orientation');
+            const c = dest.findIndex((_, i) => piece(i) !== piece(a) && piece(i) !== piece(b));
+            const target = shift(b, a - dest[a]);
+            yield cycle(a, b, c);
+            yield cycle(a, c, target);
+        }
+    }
+    function solveOrbit(orbit, n, dest) {
+        return Array.from(cycles(orbit, n, dest)).flat();
     }
     /** Restore the six fixed center arrows with sequences that leave the
      * 3x3 skeleton intact. Odd quarter-turns always occur in pairs. */
     function fixedCenters(state, n) {
         const angles = Array.from({ length: 6 }, (_, f) => Rubik.angle(state[f * n * n + (n * n - 1) / 2]));
-        const out = [];
+        const sequences = [];
         const face = (i) => Rubik.FACES[i];
         function pair(a, b) {
             // Rotate the U,R,F frame so its U and F coincide with a and b.
             const triples = ['URF', 'UFL', 'ULB', 'UBR', 'DFR', 'DLF', 'DBL', 'DRB'];
             const middle = triples.flatMap(t => [t, t.slice(1) + t[0], t[2] + t.slice(0, 2)])
                 .find(t => t[0] === face(a) && t[2] === face(b))[1];
+            const out = [];
             for (let j = 0; j < 7; j++)
                 out.push(move(face(a)), move(middle), move(face(b)), move(middle, 3));
+            sequences.push(out);
             angles[a] = (angles[a] + 3) % 4;
             angles[b] = (angles[b] + 3) % 4;
         }
@@ -26691,10 +26769,12 @@ var NxSolver;
             if (v !== 2)
                 return;
             const a = face(i), b = (i + 1) % 3;
+            const out = [];
             for (let j = 0; j < 2; j++)
                 out.push(move(a), move(face(b)), move(face(b + 3)), move(a, 2), move(face(b), 3), move(face(b + 3), 3));
+            sequences.push(out);
         });
-        return out;
+        return sequences;
     }
     function solve(input) {
         const problem = Rubik.validate(input);
@@ -26721,7 +26801,7 @@ var NxSolver;
             commit(alg.moves);
         }
         if (n % 2 && Rubik.directed(state))
-            commit(fixedCenters(state, n));
+            commit(fixedCenters(state, n).flat());
         for (const orbit of Rubik.orbits(n)) {
             let dest = destinations(state, orbit);
             if (orbit.mates.length && parity(dest)) {
@@ -26735,6 +26815,90 @@ var NxSolver;
         return Rubik.simplify(result);
     }
     NxSolver.solve = solve;
+    // ---- Direct piece-by-piece formulas (N = 2..17) -------------------------
+    // Scale only the addresses of the corner and central edge stickers to
+    // this order. Even cubes have no central edges. No virtual edges are made.
+    function orientedOrbit(n, width) {
+        const slots = (width === 3 ? CORNER_FACELETS : EDGE_FACELETS).flat().map(i => {
+            const face = Math.floor(i / 9), row = Math.floor(i / 3) % 3, col = i % 3;
+            return face * n * n + (row * n + col) * (n - 1) / 2;
+        });
+        return { slots, offsets: [], mates: [] };
+    }
+    function orientedTargets(state, orbit, width) {
+        const area = state.length / 6;
+        // The color and its clockwise neighbor identify a sticker uniquely.
+        const keys = (color) => orbit.slots.map((slot, i) => {
+            const neighbor = i % width === width - 1 ? i + 1 - width : i + 1;
+            return color(slot) * 6 + color(orbit.slots[neighbor]);
+        });
+        const home = keys(i => Math.floor(i / area));
+        return keys(i => state[i] % 6).map(k => home.indexOf(k));
+    }
+    function solveFormula(input) {
+        const problem = Rubik.validate(input);
+        if (problem)
+            throw Error(problem);
+        const moves = [], stages = [];
+        if (Rubik.isSolved(input))
+            return { moves, stages };
+        const n = Rubik.orderOf(input);
+        let state = input;
+        function play(phase, sequence) {
+            const clean = Rubik.simplify(sequence);
+            if (!clean.length)
+                return;
+            stages.push({ phase, formula: format(clean), start: moves.length, count: clean.length });
+            moves.push(...clean);
+            state = applyMoves(state, clean);
+        }
+        play('orient', Rubik.normalize(state));
+        const corners = orientedOrbit(n, 3);
+        let dest = orientedTargets(state, corners, 3);
+        if (pieceParity(dest, 3)) {
+            // A face turn changes both corner and central edge parity. Prefer
+            // the one leaving the most corner stickers in their home positions.
+            let best = move('U'), score = -1;
+            for (const face of Rubik.FACES)
+                for (const turns of [1, 3]) {
+                    const candidate = move(face, turns), perm = permutation(candidate, n);
+                    const count = dest.filter((d, i) => perm[corners.slots[i]] === corners.slots[d]).length;
+                    if (count > score) {
+                        best = candidate;
+                        score = count;
+                    }
+                }
+            play('directParity', [best]);
+            dest = orientedTargets(state, corners, 3);
+        }
+        for (const seq of cycles(corners, n, dest, 3))
+            play('directCorners', seq);
+        if (n % 2) {
+            const edges = orientedOrbit(n, 2);
+            for (const seq of cycles(edges, n, orientedTargets(state, edges, 2), 2))
+                play('directMidges', seq);
+            if (Rubik.directed(state)) {
+                for (const seq of fixedCenters(state, n))
+                    play('arrowCenters', seq);
+            }
+        }
+        // Place wings at their final coordinates, never pairing them into
+        // composite edges. Slice parity must be resolved before moving centers.
+        for (const orbit of Rubik.orbits(n)) {
+            const wing = orbit.mates.length > 0;
+            let targets = destinations(state, orbit);
+            if (wing && parity(targets)) {
+                play('directWingParity', [layerTurn(0, orbit.offsets[0], 1, n)]);
+                targets = destinations(state, orbit);
+            }
+            for (const seq of cycles(orbit, n, targets))
+                play(wing ? 'directWings' : 'directCenters', seq);
+        }
+        if (!Rubik.isSolved(state))
+            throw Error('Unsolved direct formula state');
+        return { moves, stages };
+    }
+    NxSolver.solveFormula = solveFormula;
     function compileMacros(list) {
         return list.map(moves => {
             let cur = Array.from({ length: 54 }, (_, i) => i);
@@ -26831,7 +26995,7 @@ var NxSolver;
         const w = move((k === 2 ? '' : String(k)) + 'Uw', 2);
         return [...h, move('U', 2), ...h, w, ...h, w, move('U', 2)];
     }
-    function solveFormula(input) {
+    function solveReduction(input) {
         const problem = Rubik.validate(input);
         if (problem)
             throw Error(problem);
@@ -27046,7 +27210,7 @@ var NxSolver;
             }
             const uPermMacros = compileMacros([
                 ...uTurns,
-                alg3("R2 U R U R' U' R' U' R' U R'"),
+                alg3(Rubik.U_PERM),
                 alg3("R U' R U R U R U' R' U' R2"),
             ]);
             const permEdges = macroBfs(s3, s => `${cornerLoc(s, 0)}|${[0, 1, 2, 3].map(p => edgeLoc(s, p)).join(',')}`, s => cornerLoc(s, 0) === 0 && [0, 1, 2, 3].every(p => edgeLoc(s, p) === p * 2), uPermMacros);
@@ -27055,7 +27219,7 @@ var NxSolver;
         // 4. Arrow Mode Post-Alignment (Fixed center arrow twists & same-face center slots)
         if (arrows && !Rubik.isSolved(state)) {
             if (n % 2 === 1) {
-                pushStage('arrowCenters', 'centerTwistAlg', fixedCenters(state, n));
+                pushStage('arrowCenters', 'centerTwistAlg', fixedCenters(state, n).flat());
             }
             if (n >= 4) {
                 for (const orbit of Rubik.orbits(n)) {
@@ -27070,7 +27234,7 @@ var NxSolver;
             throw Error('Unsolved formula state');
         return { moves: allMoves, stages };
     }
-    NxSolver.solveFormula = solveFormula;
+    NxSolver.solveReduction = solveReduction;
     function install() {
         self.onmessage = ({ data }) => {
             try {
@@ -27079,8 +27243,9 @@ var NxSolver;
                     const moves = TwistySolver.solve(puzzle, data.state);
                     self.postMessage({ id: data.id, ok: true, solution: Twisty.PUZZLES[puzzle].format(moves) });
                 }
-                else if (data.method === 'formula') {
-                    const { moves, stages } = solveFormula(data.state);
+                else if (data.method === 'reduction' || data.method === 'formula') {
+                    const solver = data.method === 'reduction' ? solveReduction : solveFormula;
+                    const { moves, stages } = solver(data.state);
                     self.postMessage({ id: data.id, ok: true, solution: format(moves), stages });
                 }
                 else {
@@ -30523,6 +30688,7 @@ var Rubik;
           <div class="cube-error" role="alert" id="cubeError"></div>
           <div class="cube-row" id="cubeSolveBar">
             <select id="cubeMethod">
+              <option value="reduction"></option>
               <option value="formula"></option>
               <option value="fast"></option>
             </select>
@@ -30552,7 +30718,11 @@ var Rubik;
             types.append(el);
         }
         let viewOnly = read('cube.lock') === true;
-        let method = read('cube.method') === 'fast' ? 'fast' : 'formula';
+        // The old 'formula' preference selected the reduction solver.
+        const preferenceKey = 'cube.method.v2';
+        const savedMethod = read(preferenceKey);
+        let method = savedMethod === 'formula' || savedMethod === 'fast' || savedMethod === 'reduction' ? savedMethod :
+            read('cube.method') === 'fast' ? 'fast' : 'reduction';
         let initial = solved(), state = initial, algorithm = '';
         let history = [], assisted = false, active = false;
         let elapsed = 0, since;
@@ -30662,8 +30832,11 @@ var Rubik;
         }
         order.onchange = () => changeMode(Number(order.value), arrows);
         methodSelect.onchange = () => {
-            method = methodSelect.value === 'fast' ? 'fast' : 'formula';
-            save('cube.method', method);
+            const value = methodSelect.value;
+            if (value === 'fast' || value === 'formula' || value === 'reduction') {
+                method = value;
+                save(preferenceKey, method);
+            }
         };
         button('cubeLock').onclick = () => {
             viewOnly = !viewOnly;
@@ -30716,6 +30889,8 @@ var Rubik;
         }
         function phaseLabel(phase, c) {
             const map = {
+                directParity: c.phaseDirectParity, directCorners: c.phaseDirectCorners, directMidges: c.phaseDirectMidges,
+                directWingParity: c.phaseDirectWingParity, directWings: c.phaseDirectWings, directCenters: c.phaseDirectCenters,
                 orient: c.phaseOrient, centers: c.phaseCenters, ollParity: c.phaseOllParity, edges: c.phaseEdges,
                 cross: c.phaseCross, f2lCorners: c.phaseCorners1, middleEdges: c.phaseMiddle, topCross: c.phaseTopCross,
                 topCornersOrient: c.phaseTopOrient, topCornersPerm: c.phaseTopCorners, pllParity: c.phasePllParity,
@@ -30785,7 +30960,8 @@ var Rubik;
                 stageBox.querySelector('strong').textContent = c.stageProgress
                     .replace('{i}', String(pos)).replace('{total}', String(stages.length))
                     .replace('{phase}', phaseLabel(activeStage.phase, c));
-                stageBox.querySelector('span').textContent = formulaLabel(activeStage.formula, c);
+                stageBox.querySelector('span').textContent = method === 'formula' ?
+                    activeStage.formula : formulaLabel(activeStage.formula, c);
             }
             const steps = get('#cubeSteps');
             steps.replaceChildren();
@@ -30935,7 +31111,7 @@ var Rubik;
                 return;
             clearSolution();
             // A verified reverse path is often much shorter than thousands of
-            // piece cycles in Fast mode. Formula mode always generates human stages.
+            // piece cycles in Fast mode. Both guided methods solve from the current state.
             if (!puzzle && method === 'fast' && (n !== 3 || arrows)) {
                 const startMoves = parse(algorithm, n);
                 if (startMoves.ok && (algorithm || isSolved(initial))) {
@@ -31120,7 +31296,8 @@ var Rubik;
                         { name: c.algTopCross, alg: "F R U R' U' F'", desc: c.descTopCross, min: 2 },
                         { name: c.algSune, alg: "R U R' U R U2 R'", desc: c.descSune, min: 2 },
                         { name: c.algTPerm, alg: "R U R' U' R' F R2 U' R' U' R U R' F'", desc: c.descTPerm, min: 2 },
-                        { name: c.algUPerm, alg: "R2 U R U R' U' R' U' R' U R'", desc: c.descUPerm, min: 2 },
+                        { name: c.algAPerm, alg: Rubik.A_PERM, desc: c.descAPerm, min: 2 },
+                        { name: c.algUPerm, alg: Rubik.U_PERM, desc: c.descUPerm, min: 3 },
                     ],
                 },
                 {
@@ -31201,8 +31378,9 @@ var Rubik;
             button('cubeLock').title = c.viewOnlyHelp;
             get('#cubeArrows span').textContent = c.arrows;
             label('cubeMethod', c.solveMethod);
-            methodSelect.options[0].textContent = c.methodFormula;
-            methodSelect.options[1].textContent = c.methodFast;
+            methodSelect.options[0].textContent = c.methodReduction;
+            methodSelect.options[1].textContent = c.methodFormula;
+            methodSelect.options[2].textContent = c.methodFast;
             get('#cubeBook span').textContent = c.formulasBtn;
             get('#cubeFinish').textContent = c.finish;
             label('cubeUndo', c.undo);
