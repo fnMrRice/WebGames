@@ -1,7 +1,7 @@
-type GameCategory = 'numbers' | 'mines' | 'shading' | 'loops' | 'spatial';
+type GameCategory = 'numbers' | 'mines' | 'shading' | 'loops' | 'deduction' | 'spatial';
 type CategoryFilter = 'all' | GameCategory;
 
-const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'shading', 'loops', 'spatial'];
+const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'shading', 'loops', 'deduction', 'spatial'];
 const LOBBY_PAGE_SIZE = 6;
 
 interface GameEntry {
@@ -449,7 +449,7 @@ function createCatalog(): readonly GameEntry[] {
     {
       id: 'mosaic',
       view: 'puzzleView',
-      category: 'mines',
+      category: 'shading',
       bundle: 'mosaic',
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/mosaic.js'],
       styles: ['static/styles/puzzles.css'],
@@ -967,7 +967,7 @@ function createCatalog(): readonly GameEntry[] {
     {
       id: 'clues',
       view: 'cluesView',
-      category: 'mines',
+      category: 'deduction',
       bundle: 'clues',
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/clues.js'],
       styles: ['static/styles/puzzles.css', 'static/styles/clues.css'],
@@ -989,7 +989,7 @@ function createCatalog(): readonly GameEntry[] {
     {
       id: 'knights',
       view: 'knightsView',
-      category: 'mines',
+      category: 'deduction',
       bundle: 'knights',
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/knights.js'],
       styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/knights.css'],
@@ -1011,7 +1011,7 @@ function createCatalog(): readonly GameEntry[] {
     {
       id: 'zebra',
       view: 'zebraView',
-      category: 'mines',
+      category: 'deduction',
       bundle: 'zebra',
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/zebra.js'],
       styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/zebra.css'],

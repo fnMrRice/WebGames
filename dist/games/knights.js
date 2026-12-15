@@ -760,7 +760,7 @@ const knightsGame = () => {
         id: 'knights',
         view: 'knightsView',
         title: () => tx().title,
-        category: () => t.catMines,
+        category: () => t.catDeduction,
         description: () => tx().intro,
         preview: () => {
             const wrap = document.createElement('div');

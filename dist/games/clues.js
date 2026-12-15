@@ -1260,7 +1260,7 @@ const cluesGame = () => {
         id: 'clues',
         view: 'cluesView',
         title: () => tx().title,
-        category: () => t.catMines,
+        category: () => t.catDeduction,
         description: () => tx().intro,
         preview: () => {
             const wrap = document.createElement('div');

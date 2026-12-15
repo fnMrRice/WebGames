@@ -67,7 +67,7 @@ const english = {
     storage: 'Progress can only be kept in this tab.',
     updateReady: 'A new version is available.',
     updateNow: 'Refresh',
-    catAll: 'All', catNumbers: 'Numbers', catMines: 'Mines & Clues', catShading: 'Shading & Placement', catLoops: 'Loops & Paths', catSpatial: 'Spatial',
+    catAll: 'All', catNumbers: 'Numbers', catMines: 'Mines & Clues', catShading: 'Shading & Placement', catLoops: 'Loops & Paths', catDeduction: 'Text Deduction', catSpatial: 'Spatial',
     prevPage: 'Previous', nextPage: 'Next', pageOf: 'Page {p} / {n}',
     loadingGame: 'Loading game…', loadFailed: 'Failed to load game. Please refresh and try again.'
 };
@@ -121,7 +121,7 @@ const messages = {
         storage: '当前只能在本标签页保留进度。',
         updateReady: '发现新版本，刷新即可更新。',
         updateNow: '立即刷新',
-        catAll: '全部', catNumbers: '填数推理', catMines: '扫雷计数', catShading: '涂黑与放置', catLoops: '连线与回路', catSpatial: '空间益智',
+        catAll: '全部', catNumbers: '填数推理', catMines: '扫雷计数', catShading: '涂黑与放置', catLoops: '连线与回路', catDeduction: '文字推理', catSpatial: '空间益智',
         prevPage: '上一页', nextPage: '下一页', pageOf: '第 {p} / {n} 页',
         loadingGame: '正在加载游戏…', loadFailed: '游戏加载失败，请刷新重试。'
     },
@@ -173,7 +173,7 @@ const messages = {
         storage: '目前只能在這個分頁保留進度。',
         updateReady: '發現新版本，重新整理即可更新。',
         updateNow: '立即重新整理',
-        catAll: '全部', catNumbers: '填數推理', catMines: '掃雷計數', catShading: '塗黑與放置', catLoops: '連線與迴路', catSpatial: '空間益智',
+        catAll: '全部', catNumbers: '填數推理', catMines: '掃雷計數', catShading: '塗黑與放置', catLoops: '連線與迴路', catDeduction: '文字推理', catSpatial: '空間益智',
         prevPage: '上一頁', nextPage: '下一頁', pageOf: '第 {p} / {n} 頁',
         loadingGame: '正在載入遊戲…', loadFailed: '遊戲載入失敗，請重新整理重試。'
     },
@@ -225,7 +225,7 @@ const messages = {
         storage: 'このタブでのみ進行状況が保持されます。',
         updateReady: '新しいバージョンがあります。',
         updateNow: '更新する',
-        catAll: 'すべて', catNumbers: '数字推理', catMines: '地雷・数え', catShading: '塗り・配置', catLoops: '線・ループ', catSpatial: '空間パズル',
+        catAll: 'すべて', catNumbers: '数字推理', catMines: '地雷・数え', catShading: '塗り・配置', catLoops: '線・ループ', catDeduction: '文章推理', catSpatial: '空間パズル',
         prevPage: '前へ', nextPage: '次へ', pageOf: '{p} / {n} ページ',
         loadingGame: 'ゲームを読み込み中…', loadFailed: 'ゲームの読み込みに失敗しました。再読み込みしてください。'
     }
@@ -485,7 +485,7 @@ function applyTheme(prefs, systemDark) {
     }
     return mode;
 }
-const GAME_CATEGORIES = ['all', 'numbers', 'mines', 'shading', 'loops', 'spatial'];
+const GAME_CATEGORIES = ['all', 'numbers', 'mines', 'shading', 'loops', 'deduction', 'spatial'];
 const LOBBY_PAGE_SIZE = 6;
 function filterCatalog(entries, category) {
     return category === 'all' ? entries : entries.filter(e => e.category === category);
@@ -906,7 +906,7 @@ function createCatalog() {
         {
             id: 'mosaic',
             view: 'puzzleView',
-            category: 'mines',
+            category: 'shading',
             bundle: 'mosaic',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/mosaic.js'],
             styles: ['static/styles/puzzles.css'],
@@ -1424,7 +1424,7 @@ function createCatalog() {
         {
             id: 'clues',
             view: 'cluesView',
-            category: 'mines',
+            category: 'deduction',
             bundle: 'clues',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/clues.js'],
             styles: ['static/styles/puzzles.css', 'static/styles/clues.css'],
@@ -1446,7 +1446,7 @@ function createCatalog() {
         {
             id: 'knights',
             view: 'knightsView',
-            category: 'mines',
+            category: 'deduction',
             bundle: 'knights',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/knights.js'],
             styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/knights.css'],
@@ -1468,7 +1468,7 @@ function createCatalog() {
         {
             id: 'zebra',
             view: 'zebraView',
-            category: 'mines',
+            category: 'deduction',
             bundle: 'zebra',
             scripts: ['dist/games/puzzles-kit.js', 'dist/games/zebra.js'],
             styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/zebra.css'],
@@ -26797,6 +26797,7 @@ function launch(entries) {
             case 'mines': return t.catMines;
             case 'shading': return t.catShading;
             case 'loops': return t.catLoops;
+            case 'deduction': return t.catDeduction;
             case 'spatial': return t.catSpatial;
         }
     }
@@ -36596,7 +36597,7 @@ const cluesGame = () => {
         id: 'clues',
         view: 'cluesView',
         title: () => tx().title,
-        category: () => t.catMines,
+        category: () => t.catDeduction,
         description: () => tx().intro,
         preview: () => {
             const wrap = document.createElement('div');
@@ -36963,7 +36964,7 @@ const knightsGame = () => {
         id: 'knights',
         view: 'knightsView',
         title: () => tx().title,
-        category: () => t.catMines,
+        category: () => t.catDeduction,
         description: () => tx().intro,
         preview: () => {
             const wrap = document.createElement('div');
@@ -37434,7 +37435,7 @@ const zebraGame = () => {
         id: 'zebra',
         view: 'zebraView',
         title: () => tx().title,
-        category: () => t.catMines,
+        category: () => t.catDeduction,
         description: () => tx().intro,
         preview: () => {
             const wrap = document.createElement('div');

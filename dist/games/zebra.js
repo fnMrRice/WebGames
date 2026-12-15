@@ -882,7 +882,7 @@ const zebraGame = () => {
         id: 'zebra',
         view: 'zebraView',
         title: () => tx().title,
-        category: () => t.catMines,
+        category: () => t.catDeduction,
         description: () => tx().intro,
         preview: () => {
             const wrap = document.createElement('div');
