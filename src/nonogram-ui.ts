@@ -250,16 +250,13 @@ function nonogramGames(): Game[] {
   }
 
   function clampPan() {
-    if (zoom <= MIN_ZOOM + 0.001) {
-      zoom = MIN_ZOOM;
-      panX = 0;
-      panY = 0;
-      return;
-    }
+    if (zoom < MIN_ZOOM) zoom = MIN_ZOOM;
     const scaledW = layout.totalW * zoom;
     const scaledH = layout.totalH * zoom;
-    const maxX = Math.max(Math.abs(layout.cssW - scaledW) * 0.45, (scaledW - layout.cssW) / 2 + 48);
-    const maxY = Math.max(Math.abs(layout.cssH - scaledH) * 0.45, (scaledH - layout.cssH) / 2 + 48);
+    const keepX = Math.min(72, Math.min(scaledW, layout.cssW) * 0.25);
+    const keepY = Math.min(72, Math.min(scaledH, layout.cssH) * 0.25);
+    const maxX = Math.max(0, (layout.cssW + scaledW) / 2 - keepX);
+    const maxY = Math.max(0, (layout.cssH + scaledH) / 2 - keepY);
     panX = Math.max(-maxX, Math.min(maxX, panX));
     panY = Math.max(-maxY, Math.min(maxY, panY));
   }
@@ -682,12 +679,12 @@ function nonogramGames(): Game[] {
       if (pinchCooldown) return;
     }
 
-    // Desktop mouse: left + right buttons pressed simultaneously => pan mode
-    if (e.pointerType === 'mouse' && (e.buttons & 3) === 3) {
+    // Desktop mouse: left + right buttons pressed simultaneously OR middle button => pan mode
+    if (e.pointerType === 'mouse' && ((e.buttons & 3) === 3 || e.button === 1)) {
       e.preventDefault();
       cancelDrag();
       mousePanning = true;
-      chordCooldown = true;
+      if ((e.buttons & 3) === 3) chordCooldown = true;
       panLastX = e.clientX;
       panLastY = e.clientY;
       canvas.classList.add('panning');
@@ -747,13 +744,13 @@ function nonogramGames(): Game[] {
       if (pinchCooldown) return;
     }
 
-    // Handle desktop left + right mouse chord pan
+    // Handle desktop left + right mouse chord pan or middle-button pan
     if (e.pointerType === 'mouse') {
-      if ((e.buttons & 3) === 3) {
+      if ((e.buttons & 3) === 3 || (mousePanning && (e.buttons & 4) !== 0)) {
         if (!mousePanning) {
           cancelDrag();
           mousePanning = true;
-          chordCooldown = true;
+          if ((e.buttons & 3) === 3) chordCooldown = true;
           panLastX = e.clientX;
           panLastY = e.clientY;
           canvas.classList.add('panning');

@@ -120,7 +120,56 @@ function minesGame(): Game {
   let dragX = 0;
   let dragY = 0;
   let dragging = false;
+  let panX = 0;
+  let panY = 0;
   const dragThreshold = 12;
+
+  function applyPanTransform() {
+    board.style.transform = panX || panY ? `translate(${panX}px, ${panY}px)` : '';
+  }
+
+  function resetPan() {
+    panX = 0;
+    panY = 0;
+    applyPanTransform();
+  }
+
+  function clampBoardPan() {
+    const vpW = viewport.clientWidth;
+    const vpH = viewport.clientHeight;
+    const bW = board.offsetWidth;
+    const bH = board.offsetHeight;
+    if (!vpW || !vpH || !bW || !bH) return;
+    const keepX = Math.min(72, Math.min(bW, vpW) * 0.25);
+    const keepY = Math.min(72, Math.min(bH, vpH) * 0.25);
+    const baseLeft = board.offsetLeft - viewport.scrollLeft;
+    const baseTop = board.offsetTop - viewport.scrollTop;
+    const minPanX = keepX - bW - baseLeft;
+    const maxPanX = vpW - keepX - baseLeft;
+    const minPanY = keepY - bH - baseTop;
+    const maxPanY = vpH - keepY - baseTop;
+    panX = Math.max(minPanX, Math.min(maxPanX, panX));
+    panY = Math.max(minPanY, Math.min(maxPanY, panY));
+    applyPanTransform();
+  }
+
+  function panBy(dx: number, dy: number) {
+    // Move board by (dx, dy) in screen pixels (positive dx moves board right)
+    const prevSL = viewport.scrollLeft;
+    const prevST = viewport.scrollTop;
+    if (dx !== 0 && panX === 0) viewport.scrollLeft = prevSL - dx;
+    if (dy !== 0 && panY === 0) viewport.scrollTop = prevST - dy;
+    const consumedX = prevSL - viewport.scrollLeft;
+    const consumedY = prevST - viewport.scrollTop;
+    const remX = dx - consumedX;
+    const remY = dy - consumedY;
+    if (remX !== 0 || remY !== 0) {
+      panX += remX;
+      panY += remY;
+      clampBoardPan();
+    }
+    scheduleCanvas();
+  }
   type TileAnim = { kind: 'reveal' | 'flag' | 'hit'; start: number; duration: number };
   const animItems = new Map<number, TileAnim>();
   let shakeStart = 0;
@@ -285,8 +334,7 @@ function minesGame(): Game {
         downTile = -1;
         viewport.classList.add('dragging');
       }
-      viewport.scrollLeft -= event.clientX - dragX;
-      viewport.scrollTop -= event.clientY - dragY;
+      panBy(event.clientX - dragX, event.clientY - dragY);
       dragX = event.clientX;
       dragY = event.clientY;
       return;
@@ -335,8 +383,7 @@ function minesGame(): Game {
     const dx = (heldDirs.has('right') ? 1 : 0) - (heldDirs.has('left') ? 1 : 0);
     const dy = (heldDirs.has('down') ? 1 : 0) - (heldDirs.has('up') ? 1 : 0);
     const speed = 560;
-    if (dx) viewport.scrollLeft += dx * speed * dt;
-    if (dy) viewport.scrollTop += dy * speed * dt;
+    if (dx || dy) panBy(-dx * speed * dt, -dy * speed * dt);
     panFrame = requestAnimationFrame(stepPan);
   }
   function moveFocus(dir: 'left' | 'right' | 'up' | 'down') {
@@ -403,10 +450,12 @@ function minesGame(): Game {
   window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
 
   function centerViewport() {
+    resetPan();
     viewport.scrollLeft = Math.max(0, (board.offsetWidth - viewport.clientWidth) / 2);
     viewport.scrollTop = Math.max(0, (board.offsetHeight - viewport.clientHeight) / 2);
   }
   function centerOnCell(i: number) {
+    resetPan();
     const { side } = game.board;
     const pitch = board.offsetWidth / side;
     if (!pitch) { centerViewport(); return; }
@@ -588,9 +637,17 @@ function minesGame(): Game {
     else board.style.setProperty('--zoom', zoom.toFixed(4));
     if (!isDesktopLayout() && zoom === 1) {
       viewport.scrollTo(0, 0);
+      clampBoardPan();
     } else {
-      viewport.scrollLeft = rx * board.offsetWidth - ox;
-      viewport.scrollTop = ry * board.offsetHeight - oy;
+      const targetSL = rx * board.offsetWidth - ox;
+      const targetST = ry * board.offsetHeight - oy;
+      viewport.scrollLeft = Math.max(0, targetSL);
+      viewport.scrollTop = Math.max(0, targetST);
+      const excessX = viewport.scrollLeft - targetSL;
+      const excessY = viewport.scrollTop - targetST;
+      panX = excessX;
+      panY = excessY;
+      clampBoardPan();
     }
     scheduleCanvas();
   }

@@ -38028,7 +38028,55 @@ function minesGame() {
     let dragX = 0;
     let dragY = 0;
     let dragging = false;
+    let panX = 0;
+    let panY = 0;
     const dragThreshold = 12;
+    function applyPanTransform() {
+        board.style.transform = panX || panY ? `translate(${panX}px, ${panY}px)` : '';
+    }
+    function resetPan() {
+        panX = 0;
+        panY = 0;
+        applyPanTransform();
+    }
+    function clampBoardPan() {
+        const vpW = viewport.clientWidth;
+        const vpH = viewport.clientHeight;
+        const bW = board.offsetWidth;
+        const bH = board.offsetHeight;
+        if (!vpW || !vpH || !bW || !bH)
+            return;
+        const keepX = Math.min(72, Math.min(bW, vpW) * 0.25);
+        const keepY = Math.min(72, Math.min(bH, vpH) * 0.25);
+        const baseLeft = board.offsetLeft - viewport.scrollLeft;
+        const baseTop = board.offsetTop - viewport.scrollTop;
+        const minPanX = keepX - bW - baseLeft;
+        const maxPanX = vpW - keepX - baseLeft;
+        const minPanY = keepY - bH - baseTop;
+        const maxPanY = vpH - keepY - baseTop;
+        panX = Math.max(minPanX, Math.min(maxPanX, panX));
+        panY = Math.max(minPanY, Math.min(maxPanY, panY));
+        applyPanTransform();
+    }
+    function panBy(dx, dy) {
+        // Move board by (dx, dy) in screen pixels (positive dx moves board right)
+        const prevSL = viewport.scrollLeft;
+        const prevST = viewport.scrollTop;
+        if (dx !== 0 && panX === 0)
+            viewport.scrollLeft = prevSL - dx;
+        if (dy !== 0 && panY === 0)
+            viewport.scrollTop = prevST - dy;
+        const consumedX = prevSL - viewport.scrollLeft;
+        const consumedY = prevST - viewport.scrollTop;
+        const remX = dx - consumedX;
+        const remY = dy - consumedY;
+        if (remX !== 0 || remY !== 0) {
+            panX += remX;
+            panY += remY;
+            clampBoardPan();
+        }
+        scheduleCanvas();
+    }
     const animItems = new Map();
     let shakeStart = 0;
     let winStart = 0;
@@ -38215,8 +38263,7 @@ function minesGame() {
                 downTile = -1;
                 viewport.classList.add('dragging');
             }
-            viewport.scrollLeft -= event.clientX - dragX;
-            viewport.scrollTop -= event.clientY - dragY;
+            panBy(event.clientX - dragX, event.clientY - dragY);
             dragX = event.clientX;
             dragY = event.clientY;
             return;
@@ -38276,10 +38323,8 @@ function minesGame() {
         const dx = (heldDirs.has('right') ? 1 : 0) - (heldDirs.has('left') ? 1 : 0);
         const dy = (heldDirs.has('down') ? 1 : 0) - (heldDirs.has('up') ? 1 : 0);
         const speed = 560;
-        if (dx)
-            viewport.scrollLeft += dx * speed * dt;
-        if (dy)
-            viewport.scrollTop += dy * speed * dt;
+        if (dx || dy)
+            panBy(-dx * speed * dt, -dy * speed * dt);
         panFrame = requestAnimationFrame(stepPan);
     }
     function moveFocus(dir) {
@@ -38350,10 +38395,12 @@ function minesGame() {
     });
     window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
     function centerViewport() {
+        resetPan();
         viewport.scrollLeft = Math.max(0, (board.offsetWidth - viewport.clientWidth) / 2);
         viewport.scrollTop = Math.max(0, (board.offsetHeight - viewport.clientHeight) / 2);
     }
     function centerOnCell(i) {
+        resetPan();
         const { side } = game.board;
         const pitch = board.offsetWidth / side;
         if (!pitch) {
@@ -38549,10 +38596,18 @@ function minesGame() {
             board.style.setProperty('--zoom', zoom.toFixed(4));
         if (!isDesktopLayout() && zoom === 1) {
             viewport.scrollTo(0, 0);
+            clampBoardPan();
         }
         else {
-            viewport.scrollLeft = rx * board.offsetWidth - ox;
-            viewport.scrollTop = ry * board.offsetHeight - oy;
+            const targetSL = rx * board.offsetWidth - ox;
+            const targetST = ry * board.offsetHeight - oy;
+            viewport.scrollLeft = Math.max(0, targetSL);
+            viewport.scrollTop = Math.max(0, targetST);
+            const excessX = viewport.scrollLeft - targetSL;
+            const excessY = viewport.scrollTop - targetST;
+            panX = excessX;
+            panY = excessY;
+            clampBoardPan();
         }
         scheduleCanvas();
     }
@@ -40100,6 +40155,48 @@ function hexcellsGame() {
         }
     }
     // ---- Mouse & Touch Controls (mirrors mines-ui.ts) ----
+    let panX = 0;
+    let panY = 0;
+    function applyPanTransform() {
+        board.style.transform = panX || panY ? `translate(${panX}px, ${panY}px)` : '';
+    }
+    function clampBoardPan() {
+        const vpW = viewport.clientWidth;
+        const vpH = viewport.clientHeight;
+        const bW = board.offsetWidth;
+        const bH = board.offsetHeight;
+        if (!vpW || !vpH || !bW || !bH)
+            return;
+        const keepX = Math.min(72, Math.min(bW, vpW) * 0.25);
+        const keepY = Math.min(72, Math.min(bH, vpH) * 0.25);
+        const baseLeft = board.offsetLeft - viewport.scrollLeft;
+        const baseTop = board.offsetTop - viewport.scrollTop;
+        const minPanX = keepX - bW - baseLeft;
+        const maxPanX = vpW - keepX - baseLeft;
+        const minPanY = keepY - bH - baseTop;
+        const maxPanY = vpH - keepY - baseTop;
+        panX = Math.max(minPanX, Math.min(maxPanX, panX));
+        panY = Math.max(minPanY, Math.min(maxPanY, panY));
+        applyPanTransform();
+    }
+    function panBy(dx, dy) {
+        const prevSL = viewport.scrollLeft;
+        const prevST = viewport.scrollTop;
+        if (dx !== 0 && panX === 0)
+            viewport.scrollLeft = prevSL - dx;
+        if (dy !== 0 && panY === 0)
+            viewport.scrollTop = prevST - dy;
+        const consumedX = prevSL - viewport.scrollLeft;
+        const consumedY = prevST - viewport.scrollTop;
+        const remX = dx - consumedX;
+        const remY = dy - consumedY;
+        if (remX !== 0 || remY !== 0) {
+            panX += remX;
+            panY += remY;
+            clampBoardPan();
+        }
+        scheduleDraw();
+    }
     function resetMouseState() {
         leftDown = rightDown = bothDragging = false;
         downKind = '';
@@ -40120,6 +40217,16 @@ function hexcellsGame() {
             leftDown = true;
         else if (event.button === 2)
             rightDown = true;
+        else if (event.button === 1) {
+            bothDragging = true;
+            downKind = '';
+            downId = downButton = -1;
+            dragX = event.clientX;
+            dragY = event.clientY;
+            viewport.classList.add('dragging');
+            event.preventDefault();
+            return;
+        }
         else
             return;
         if (leftDown && rightDown) {
@@ -40142,12 +40249,12 @@ function hexcellsGame() {
     window.addEventListener('mousemove', event => {
         if (bothDragging) {
             hideTooltip();
-            if ((event.buttons & 3) !== 3) {
+            if ((event.buttons & 3) !== 3 && (event.buttons & 4) === 0) {
+                bothDragging = false;
                 viewport.classList.remove('dragging');
                 return;
             }
-            viewport.scrollLeft -= event.clientX - dragX;
-            viewport.scrollTop -= event.clientY - dragY;
+            panBy(event.clientX - dragX, event.clientY - dragY);
             dragX = event.clientX;
             dragY = event.clientY;
             return;
@@ -40267,10 +40374,8 @@ function hexcellsGame() {
         const dx = (heldDirs.has('right') ? 1 : 0) - (heldDirs.has('left') ? 1 : 0);
         const dy = (heldDirs.has('down') ? 1 : 0) - (heldDirs.has('up') ? 1 : 0);
         const speed = 560;
-        if (dx)
-            viewport.scrollLeft += dx * speed * dt;
-        if (dy)
-            viewport.scrollTop += dy * speed * dt;
+        if (dx || dy)
+            panBy(-dx * speed * dt, -dy * speed * dt);
         panFrame = requestAnimationFrame(stepPan);
     }
     function moveFocus(dir) {
@@ -40393,10 +40498,16 @@ function hexcellsGame() {
         syncCanvasSize();
         if (!isDesktopLayout() && zoom === 1) {
             viewport.scrollTo(0, 0);
+            clampBoardPan();
         }
         else {
-            viewport.scrollLeft = rx * board.offsetWidth - ox;
-            viewport.scrollTop = ry * board.offsetHeight - oy;
+            const targetSL = rx * board.offsetWidth - ox;
+            const targetST = ry * board.offsetHeight - oy;
+            viewport.scrollLeft = Math.max(0, targetSL);
+            viewport.scrollTop = Math.max(0, targetST);
+            panX = viewport.scrollLeft - targetSL;
+            panY = viewport.scrollTop - targetST;
+            clampBoardPan();
         }
         scheduleDraw();
     }
@@ -41090,16 +41201,14 @@ function nonogramGames() {
         };
     }
     function clampPan() {
-        if (zoom <= MIN_ZOOM + 0.001) {
+        if (zoom < MIN_ZOOM)
             zoom = MIN_ZOOM;
-            panX = 0;
-            panY = 0;
-            return;
-        }
         const scaledW = layout.totalW * zoom;
         const scaledH = layout.totalH * zoom;
-        const maxX = Math.max(Math.abs(layout.cssW - scaledW) * 0.45, (scaledW - layout.cssW) / 2 + 48);
-        const maxY = Math.max(Math.abs(layout.cssH - scaledH) * 0.45, (scaledH - layout.cssH) / 2 + 48);
+        const keepX = Math.min(72, Math.min(scaledW, layout.cssW) * 0.25);
+        const keepY = Math.min(72, Math.min(scaledH, layout.cssH) * 0.25);
+        const maxX = Math.max(0, (layout.cssW + scaledW) / 2 - keepX);
+        const maxY = Math.max(0, (layout.cssH + scaledH) / 2 - keepY);
         panX = Math.max(-maxX, Math.min(maxX, panX));
         panY = Math.max(-maxY, Math.min(maxY, panY));
     }
@@ -41506,12 +41615,13 @@ function nonogramGames() {
             if (pinchCooldown)
                 return;
         }
-        // Desktop mouse: left + right buttons pressed simultaneously => pan mode
-        if (e.pointerType === 'mouse' && (e.buttons & 3) === 3) {
+        // Desktop mouse: left + right buttons pressed simultaneously OR middle button => pan mode
+        if (e.pointerType === 'mouse' && ((e.buttons & 3) === 3 || e.button === 1)) {
             e.preventDefault();
             cancelDrag();
             mousePanning = true;
-            chordCooldown = true;
+            if ((e.buttons & 3) === 3)
+                chordCooldown = true;
             panLastX = e.clientX;
             panLastY = e.clientY;
             canvas.classList.add('panning');
@@ -41575,13 +41685,14 @@ function nonogramGames() {
             if (pinchCooldown)
                 return;
         }
-        // Handle desktop left + right mouse chord pan
+        // Handle desktop left + right mouse chord pan or middle-button pan
         if (e.pointerType === 'mouse') {
-            if ((e.buttons & 3) === 3) {
+            if ((e.buttons & 3) === 3 || (mousePanning && (e.buttons & 4) !== 0)) {
                 if (!mousePanning) {
                     cancelDrag();
                     mousePanning = true;
-                    chordCooldown = true;
+                    if ((e.buttons & 3) === 3)
+                        chordCooldown = true;
                     panLastX = e.clientX;
                     panLastY = e.clientY;
                     canvas.classList.add('panning');
