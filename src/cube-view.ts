@@ -146,11 +146,13 @@ namespace Rubik {
       }
       if (move) turn(move);
     }
+    let locked = false;
+    function lock(value: boolean) { locked = value; }
     let drag: { id: number; x: number; y: number; hit: THREE.Intersection | undefined } | undefined;
     canvas.onpointerdown = e => {
       if (drag || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, hit: pick(e) };
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, hit: locked ? undefined : pick(e) };
     };
     canvas.onpointermove = e => {
       if (!drag || drag.id !== e.pointerId) return;
@@ -167,12 +169,12 @@ namespace Rubik {
       }
     };
     canvas.onlostpointercapture = e => { if (drag?.id === e.pointerId) drag = undefined; };
-    canvas.ondblclick = e => { if (!pick(e)) reset(); };
+    canvas.ondblclick = e => { if (locked || !pick(e)) reset(); };
     canvas.onwheel = e => {
       e.preventDefault();
       zoom = Math.max(.72, Math.min(n > 5 ? 2.5 : 1.48, zoom * Math.exp(-e.deltaY * .001)));
       orbit();
     };
-    return { show, animate, reset };
+    return { show, animate, reset, lock };
   }
 }

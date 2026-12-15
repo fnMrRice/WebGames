@@ -153,3 +153,45 @@ test('cube: combined offline worker solves from stickers only, including colors 
     assert.ok(cube.isSolved(cube.applyMoves(state,solution.moves)),alg);
   }
 });
+
+test('cube: formula & reduction solver solves N=2..7 (plain, arrows, OLL & PLL parity) with valid stage boundaries', () => {
+  const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
+  const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
+  let reply;
+  const env = { postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + vendor + nx +
+    '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const cases = [
+    [2, false, "U F R B' R2 U' F"],
+    [2, true, "R U2 F' R' U F2 x y"],
+    [3, false, "R U R' U' F2 L D' B2 U L' F R' D2"],
+    [3, true, "(U R L U2 R' L')2"],
+    [3, true, "M S2 x E' L2 U F' B D2 B2 R' F"],
+    [4, false, "2R"],
+    [4, false, "2R2 U2 2R2 Uw2 2R2 Uw2"],
+    [4, false, "Rw U2 2B Lw' 2D F R' U B2 L D'"],
+    [4, true, "Rw U2 2B Lw' x 2D F R U B2"],
+    [5, false, "M Rw Fw' 2U 3Rw S2 L' 2F"],
+    [5, true, "M Rw Fw' 2U 3Rw S2 L' 2F x"],
+    [6, false, "3Rw 2U Fw 2B' R S L2 3U' 2R"],
+    [6, false, "2R2 3R2 U2 2R2 3R2 3Uw2 2R2 3R2 3Uw2"],
+    [7, true, "3L 2U M S2 3Bw' Fw R' D U L2 B2"],
+  ];
+  cases.forEach(([n, arrows, alg], idx) => {
+    const state = cube.applyMoves(cube.solved(n, arrows), cube.parse(alg, n).moves);
+    env.onmessage({ data: { id: 100 + idx, state, method: 'formula' } });
+    assert.equal(reply.id, 100 + idx);
+    assert.ok(reply.ok, `${n}x${n} (${alg}): ${reply.error}`);
+    const solution = cube.parse(reply.solution, n, 100000);
+    assert.ok(solution.ok, alg);
+    assert.ok(cube.isSolved(cube.applyMoves(state, solution.moves)), `unsolved ${n}x${n}: ${alg}`);
+    assert.ok(Array.isArray(reply.stages) && reply.stages.length > 0, `missing stages for ${alg}`);
+    let cursor = 0;
+    for (const st of reply.stages) {
+      assert.equal(st.start, cursor, `stage start mismatch in ${alg}`);
+      assert.ok(st.count > 0, `empty stage in ${alg}`);
+      cursor += st.count;
+    }
+    assert.equal(cursor, solution.moves.length, `stage total mismatch in ${alg}`);
+  });
+});

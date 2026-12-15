@@ -28395,6 +28395,7 @@ var Rubik;
         <button id="cubeView"><svg viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M7 9l5-3 5 3v6l-5 3-5-3zM7 9l5 3 5-3M12 12v6"/></svg></button>
         <div class="cube-modes">
           <select id="cubeOrder"></select>
+          <button id="cubeLock"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span></span></button>
           <button id="cubeArrows"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg><span></span></button>
         </div>
         <div id="cubeHistory" dir="ltr"></div>
@@ -28421,18 +28422,29 @@ var Rubik;
             <button id="cubeRun"></button>
           </form>
           <div class="cube-error" role="alert" id="cubeError"></div>
-          <button id="cubeSolve"><svg><use href="#bulb"/></svg><span></span></button>
+          <div class="cube-row" id="cubeSolveBar">
+            <select id="cubeMethod">
+              <option value="formula"></option>
+              <option value="fast"></option>
+            </select>
+            <button id="cubeSolve"><svg><use href="#bulb"/></svg><span></span></button>
+            <button id="cubeBook"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13ZM4 18.5A2.5 2.5 0 0 1 6.5 16H20"/></svg><span></span></button>
+          </div>
           <div id="cubeSolution" hidden>
             <div class="row"><b></b><button id="cubeClose"><svg><use href="#cross"/></svg></button></div>
+            <div id="cubeStage" hidden><strong></strong><span></span></div>
             <div id="cubeSteps"></div>
             <div class="cube-row"><button id="cubeStep"></button><button id="cubePlay" class="primary"></button><button id="cubeFinish"></button></div>
           </div>
         </section>
       </div>`;
         const order = get('#cubeOrder');
+        const methodSelect = get('#cubeMethod');
         for (let i = 2; i <= Rubik.MAX_ORDER; i++)
             order.add(new Option(i + ' × ' + i, String(i)));
         let n = 3, arrows = false;
+        let viewOnly = read('cube.lock') === true;
+        let method = read('cube.method') === 'fast' ? 'fast' : 'formula';
         let initial = solved(), state = initial, algorithm = '';
         let history = [], assisted = false, active = false;
         let elapsed = 0, since;
@@ -28446,7 +28458,7 @@ var Rubik;
         const faceButtons = new Map();
         const error = get('#cubeError');
         const canvas = get('#cubeCanvas');
-        let solution = [], step = 0, autoplay = false;
+        let solution = [], stages = [], step = 0, autoplay = false;
         let worker, request = 0, solving = false;
         let queue = [], undoing = false;
         const playing = () => !isSolved(state);
@@ -28512,6 +28524,16 @@ var Rubik;
             }
         }
         order.onchange = () => changeMode(Number(order.value), arrows);
+        methodSelect.onchange = () => {
+            method = methodSelect.value === 'fast' ? 'fast' : 'formula';
+            save('cube.method', method);
+        };
+        button('cubeLock').onclick = () => {
+            viewOnly = !viewOnly;
+            save('cube.lock', viewOnly);
+            view?.lock(viewOnly);
+            status();
+        };
         button('cubeArrows').onclick = () => changeMode(n, !arrows);
         document.addEventListener('visibilitychange', () => {
             if (!active)
@@ -28530,11 +28552,31 @@ var Rubik;
                 el.style.setProperty('--face', colors[color]);
             }
         }
+        function phaseLabel(phase, c) {
+            const map = {
+                orient: c.phaseOrient, centers: c.phaseCenters, ollParity: c.phaseOllParity, edges: c.phaseEdges,
+                cross: c.phaseCross, f2lCorners: c.phaseCorners1, middleEdges: c.phaseMiddle, topCross: c.phaseTopCross,
+                topCornersOrient: c.phaseTopOrient, topCornersPerm: c.phaseTopCorners, pllParity: c.phasePllParity,
+                topEdgesPerm: c.phaseTopEdges, arrowCenters: c.phaseArrows,
+            };
+            return map[phase] ?? phase;
+        }
+        function formulaLabel(formula, c) {
+            const map = {
+                xyz: c.algXyz, centerComm: c.algCenterComm, ollParityAlg: c.algOllParity, edgeComm: c.algEdgeComm,
+                crossAlg: c.algCross, sexyMove: c.algSexy, midEdgeAlg: c.algMidEdge, topCrossAlg: c.algTopCross,
+                suneAlg: c.algSune, tPermAlg: c.algTPerm, pllParityAlg: c.algPllParity, uPermAlg: c.algUPerm,
+                centerTwistAlg: c.algCenterTwist,
+            };
+            return map[formula] ?? formula;
+        }
         function status() {
             const c = text(), done = won(), busy = !!queue.length;
             const showing = solving || solution.length > 0;
             syncClock();
             order.value = String(n);
+            methodSelect.value = method;
+            button('cubeLock').setAttribute('aria-pressed', String(viewOnly));
             button('cubeArrows').setAttribute('aria-pressed', String(arrows));
             get('#cubeCount').textContent = String(history.length);
             get('#cubeHistory').textContent = format(history.slice(-10));
@@ -28550,8 +28592,10 @@ var Rubik;
             button('cubeReset').disabled = !busy && !solving && !history.length && !showing;
             button('cubeCustom').disabled = busy || solving;
             button('cubeRun').disabled = busy || solving;
-            button('cubeSolve').hidden = showing;
+            get('#cubeSolveBar').hidden = showing;
+            methodSelect.disabled = busy || solving;
             button('cubeSolve').disabled = busy || !playing();
+            button('cubeBook').disabled = busy || solving;
             get('#cubeTurns').hidden = showing;
             get('#cubeForm').hidden = showing;
             for (const el of get('#cubeTurns').querySelectorAll('button'))
@@ -28561,9 +28605,20 @@ var Rubik;
                 return;
             get('#cubeSolution b').textContent = solving ? c.solving : step === solution.length ? c.solutionDone :
                 c.solutionTitle.replace('{n}', String(solution.length)) + ' · ' + (step + 1) + '/' + solution.length;
+            const stageBox = get('#cubeStage');
+            const activeIdx = !solving && stages.length ? stages.findIndex(s => step < s.start + s.count) : -1;
+            const activeStage = !solving && stages.length ? stages[activeIdx >= 0 ? activeIdx : stages.length - 1] : undefined;
+            stageBox.hidden = !activeStage;
+            if (activeStage) {
+                const pos = (activeIdx >= 0 ? activeIdx : stages.length - 1) + 1;
+                stageBox.querySelector('strong').textContent = c.stageProgress
+                    .replace('{i}', String(pos)).replace('{total}', String(stages.length))
+                    .replace('{phase}', phaseLabel(activeStage.phase, c));
+                stageBox.querySelector('span').textContent = formulaLabel(activeStage.formula, c);
+            }
             const steps = get('#cubeSteps');
             steps.replaceChildren();
-            if (solving && !worker)
+            if (solving && !worker && method === 'fast')
                 steps.textContent = c.initSolver;
             const first = Math.min(Math.max(0, solution.length - 36), Math.max(0, step - 8));
             if (first > 0)
@@ -28572,7 +28627,8 @@ var Rubik;
                 const i = first + offset;
                 const token = document.createElement('span');
                 token.textContent = format([move]);
-                token.className = i < step ? 'past' : i === step ? 'next' : '';
+                const inStage = activeStage && i >= activeStage.start && i < activeStage.start + activeStage.count;
+                token.className = i < step ? 'past' : i === step ? 'next' : inStage ? 'stage' : '';
                 steps.append(token);
             });
             if (solution.length > first + 36)
@@ -28586,6 +28642,7 @@ var Rubik;
             request++;
             solving = autoplay = false;
             solution = [];
+            stages = [];
             step = 0;
             error.textContent = '';
         }
@@ -28680,10 +28737,11 @@ var Rubik;
             error.textContent = text().solveFailed.replace('{error}', () => reason);
             status();
         }
-        function offer(moves) {
+        function offer(moves, stageList = []) {
             solving = false;
             assisted = true;
             solution = moves;
+            stages = stageList;
             persist();
             status();
         }
@@ -28692,8 +28750,8 @@ var Rubik;
                 return;
             clearSolution();
             // A verified reverse path is often much shorter than thousands of
-            // piece cycles. Imported positions still work without a move history.
-            if (n !== 3 || arrows) {
+            // piece cycles in Fast mode. Formula mode always generates human stages.
+            if (method === 'fast' && (n !== 3 || arrows)) {
                 const startMoves = parse(algorithm, n);
                 if (startMoves.ok && (algorithm || isSolved(initial))) {
                     const back = Rubik.simplify(invert([...startMoves.moves, ...history]));
@@ -28727,10 +28785,11 @@ var Rubik;
                             failure(data.error || text().solve);
                             return;
                         }
-                        offer(result.moves);
+                        const stageList = Array.isArray(data.stages) ? data.stages : [];
+                        offer(result.moves, stageList);
                     };
                 }
-                worker.postMessage({ id, state });
+                worker.postMessage({ id, state, method });
             }
             catch (err) {
                 if (id === request)
@@ -28793,6 +28852,86 @@ var Rubik;
             else
                 status();
         };
+        function showFormulas() {
+            const c = text();
+            const evenK = n >= 4 && n % 2 === 0 ? n / 2 : 2;
+            const pllH = Array.from({ length: evenK - 1 }, (_, i) => (i + 2) + 'R2').join(' ');
+            const pllW = (evenK === 2 ? '' : String(evenK)) + 'Uw2';
+            const pllAlg = `${pllH} U2 ${pllH} ${pllW} ${pllH} ${pllW} U2`;
+            const groups = [
+                {
+                    heading: c.formulasUniversal,
+                    items: [
+                        { name: c.algSexy, alg: "R U R' U'", desc: c.descSexy, min: 2 },
+                        { name: c.algMidEdge, alg: "U R U' R' U' F' U F", desc: c.descMidEdge, min: 2 },
+                        { name: c.algTopCross, alg: "F R U R' U' F'", desc: c.descTopCross, min: 2 },
+                        { name: c.algSune, alg: "R U R' U R U2 R'", desc: c.descSune, min: 2 },
+                        { name: c.algTPerm, alg: "R U R' U' R' F R2 U' R' U' R U R' F'", desc: c.descTPerm, min: 2 },
+                        { name: c.algUPerm, alg: "R2 U R U R' U' R' U' R' U R'", desc: c.descUPerm, min: 2 },
+                    ],
+                },
+                {
+                    heading: c.formulasReduction,
+                    items: [
+                        { name: c.algCenterComm, alg: "2R U 2L' U' 2R' U 2L U'", desc: c.descCenterComm, min: 4 },
+                        { name: c.algEdgeComm, alg: "2R U R U' 2R' U R' U'", desc: c.descEdgeComm, min: 4 },
+                        { name: c.algSliceFlip, alg: "Uw R U R' F R' F' R Uw'", desc: c.descSliceFlip, min: 4 },
+                        { name: c.algOllParity, alg: "2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2", desc: c.descOllParity, min: 4 },
+                        { name: c.algPllParity, alg: pllAlg, desc: c.descPllParity, min: 4 },
+                        { name: c.algCenterTwist, alg: "(R L U2 R' L' U)2", desc: c.descCenterTwist, min: 2 },
+                    ],
+                },
+            ];
+            modal(c.formulasTitle + ' · ' + n + '×' + n);
+            const wrap = document.createElement('div');
+            wrap.className = 'cube-formulas';
+            for (const group of groups) {
+                const h3 = document.createElement('h3');
+                h3.textContent = group.heading;
+                wrap.append(h3);
+                for (const item of group.items) {
+                    const card = document.createElement('div');
+                    card.className = 'cube-formula-card';
+                    const head = document.createElement('div');
+                    head.className = 'cube-formula-head';
+                    const title = document.createElement('strong');
+                    title.textContent = item.name;
+                    const actions = document.createElement('div');
+                    actions.className = 'cube-formula-actions';
+                    const ok = n >= item.min && parse(item.alg, n).ok;
+                    const fillBtn = document.createElement('button');
+                    fillBtn.textContent = c.formulaFill;
+                    fillBtn.disabled = !ok;
+                    fillBtn.onclick = () => {
+                        input.value = item.alg;
+                        error.textContent = '';
+                        closeModal();
+                        input.focus();
+                    };
+                    const runBtn = document.createElement('button');
+                    runBtn.className = 'primary';
+                    runBtn.textContent = c.formulaRun;
+                    runBtn.disabled = !ok || queue.length > 0 || solving;
+                    runBtn.onclick = () => {
+                        const parsed = parse(item.alg, n);
+                        if (!parsed.ok)
+                            return;
+                        closeModal();
+                        execute(parsed.moves);
+                    };
+                    actions.append(fillBtn, runBtn);
+                    head.append(title, actions);
+                    const code = document.createElement('code');
+                    code.textContent = item.alg;
+                    const desc = document.createElement('p');
+                    desc.textContent = item.desc;
+                    card.append(head, code, desc);
+                    wrap.append(card);
+                }
+            }
+            content.replaceChildren(wrap);
+        }
+        button('cubeBook').onclick = showFormulas;
         function settings() {
             const c = text();
             modal(c.speed);
@@ -28805,7 +28944,13 @@ var Rubik;
             active = true;
             const c = text();
             label('cubeOrder', c.order);
+            get('#cubeLock span').textContent = c.viewOnly;
+            button('cubeLock').title = c.viewOnlyHelp;
             get('#cubeArrows span').textContent = c.arrows;
+            label('cubeMethod', c.solveMethod);
+            methodSelect.options[0].textContent = c.methodFormula;
+            methodSelect.options[1].textContent = c.methodFast;
+            get('#cubeBook span').textContent = c.formulasBtn;
             get('#cubeFinish').textContent = c.finish;
             label('cubeUndo', c.undo);
             label('cubeReset', c.reset);
@@ -28824,6 +28969,7 @@ var Rubik;
             if (!view && !fallback) {
                 try {
                     view = createView(canvas, move => execute([move]));
+                    view.lock(viewOnly);
                 }
                 catch (err) {
                     console.warn(err);
@@ -28832,6 +28978,8 @@ var Rubik;
                     fallback = makeNet(get('#cubeFallback .cube-net'), n);
                 }
             }
+            else
+                view?.lock(viewOnly);
             get('#cubeFallback p').textContent = c.webglFailed;
             if (!queue.length)
                 draw();
