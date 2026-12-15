@@ -309,6 +309,22 @@ namespace TwistySolver {
     return cubiesToRubikState(state, MORPH_SLOTS);
   }
 
+  // Short 8-move M/E/S commutators that twist a pair of adjacent 3x3 centers by ±90° (leaving all edges/corners fixed).
+  const MIRROR_CENTER_PAIR_ALGS: readonly [number, number, string][] = [
+    [0, 1, "M E' M' U M E M' U'"],   // U, R
+    [0, 4, "M E M' U M E' M' U'"],   // U, L
+    [0, 2, "S E S' U S E' S' U'"],   // U, F
+    [0, 5, "S E' S' U S E S' U'"],   // U, B
+    [3, 1, "M' E' M D M' E M D'"],   // D, R
+    [3, 4, "M' E M D M' E' M D'"],   // D, L
+    [3, 2, "S' E S D S' E' S D'"],   // D, F
+    [3, 5, "S' E' S D S' E S D'"],   // D, B
+    [2, 1, "M' S' M F M' S M F'"],   // F, R
+    [2, 4, "M' S M F M' S' M F'"],   // F, L
+    [5, 1, "M S' M' B M S M' B'"],   // B, R
+    [5, 4, "M S M' B M S' M' B'"],   // B, L
+  ];
+
   export function solveMirror(input: State, method?: Rubik.SolveMethod): { moves: Move[]; stages: NxSolver.StageInfo[] } {
     if (MIRROR.isSolved(input)) return { moves: [], stages: [] };
     const rubikState = cubiesToRubikState(input, MIRROR_SLOTS);
@@ -318,8 +334,40 @@ namespace TwistySolver {
       if (!parsed.ok) throw Error('Mirror move translation failed');
       return { moves: parsed.moves, stages };
     }
-    const rubikMoves = NxSolver.solve(rubikState);
-    const parsed = MIRROR.parse(Rubik.format(rubikMoves), 100000);
+    // Fast mode: solve plain 3x3 via Kociemba (~18-20 moves), then fix only 90°-twisted centers
+    // (180° center twists are physically symmetric/flush on Mirror Cube) using 8-move M/E/S commutators.
+    const plain = rubikState.map(v => v % 6);
+    const baseMoves = NxSolver.solve(plain);
+    let cur = Rubik.applyMoves(rubikState, baseMoves);
+    const outTokens: string[] = baseMoves.length ? [Rubik.format(baseMoves)] : [];
+    const oddFaces = () => [0, 1, 2, 3, 4, 5].filter(f => (Rubik.angle(cur[f * 9 + 4]!) & 1) === 1);
+    const applyAlg = (alg: string) => {
+      const p = Rubik.parse(alg, 3);
+      if (!p.ok) throw Error('Mirror center alg failed');
+      cur = Rubik.applyMoves(cur, p.moves);
+      outTokens.push(alg);
+    };
+    const findPairAlg = (a: number, b: number) =>
+      MIRROR_CENTER_PAIR_ALGS.find(([x, y]) => (x === a && y === b) || (x === b && y === a))?.[2];
+    for (let guard = 0; guard < 6; guard++) {
+      const odds = oddFaces();
+      if (odds.length < 2) break;
+      let applied = false;
+      for (let i = 0; i < odds.length && !applied; i++) {
+        for (let j = i + 1; j < odds.length && !applied; j++) {
+          const alg = findPairAlg(odds[i]!, odds[j]!);
+          if (alg) { applyAlg(alg); applied = true; }
+        }
+      }
+      if (!applied) {
+        // Remaining odd pair is opposite faces (e.g. U & D): bridge through an adjacent face (F)
+        const a = odds[0]!, b = odds[1]!;
+        const mid = [2, 1, 0].find(f => f !== a && f !== b)!;
+        applyAlg(findPairAlg(a, mid)!);
+        applyAlg(findPairAlg(mid, b)!);
+      }
+    }
+    const parsed = MIRROR.parse(outTokens.join(' '), 100000);
     if (!parsed.ok) throw Error('Mirror move translation failed');
     return { moves: MIRROR.simplify(parsed.moves), stages: [] };
   }
@@ -862,6 +910,98 @@ namespace TwistySolver {
     return allowFormula ? { moves: allMoves, stages } : { moves: p.simplify(allMoves), stages: [] };
   }
 
+  export function solveSq0(id: 'sq0_2' | 'sq0_3', input: State): Move[] {
+    const p = Twisty.getPuzzle(id);
+    if (p.isSolved(input)) return [];
+    const hasMid = id === 'sq0_3';
+    const keyOf = (s: State) => hasMid ? s.join(',') : s.slice(0, 8).join(',');
+    const allUd: Move[] = [];
+    for (const u of [0, 1, -1, 2]) {
+      for (const d of [0, 1, -1, 2]) {
+        if (u || d) allUd.push(Twisty.sq0PairMove(0, u, d));
+      }
+    }
+    // Check 0-slash alignment first
+    for (const m of allUd) {
+      if (p.isSolved(p.applyMove(input, m))) return [m];
+    }
+    // Bidirectional BFS over slash-steps: each step is optional (u,d) followed by '/'
+    type Node = { state: State; prev?: string; step: Move[] };
+    const fwd = new Map<string, Node>();
+    const bwd = new Map<string, Node>();
+    const goal = p.solved();
+    const startKey = keyOf(input), goalKey = keyOf(goal);
+    fwd.set(startKey, { state: input, step: [] });
+    bwd.set(goalKey, { state: goal, step: [] });
+    // Also seed goal with all 0-slash (u,d) twists for fast meeting
+    let fq: string[] = [startKey], bq: string[] = [goalKey];
+
+    const trace = (map: Map<string, Node>, k: string): Move[] => {
+      const chunks: Move[][] = [];
+      let cur: string | undefined = k;
+      while (cur) {
+        const node: Node = map.get(cur)!;
+        if (node.step.length) chunks.push(node.step);
+        cur = node.prev;
+      }
+      chunks.reverse();
+      return chunks.flat();
+    };
+
+    const expand = (
+      queue: string[],
+      mine: Map<string, Node>,
+      other: Map<string, Node>,
+      isFwd: boolean,
+    ): Move[] | null => {
+      const nextQ: string[] = [];
+      for (const k of queue) {
+        const s = mine.get(k)!.state;
+        for (const u of [0, 1, -1, 2]) {
+          for (const d of [0, 1, -1, 2]) {
+            const step: Move[] = [];
+            let ns = s;
+            if (u || d) { const m = Twisty.sq0PairMove(0, u, d); step.push(m); ns = p.applyMove(ns, m); }
+            step.push(SQ1_SLASH_MOVE);
+            ns = p.applyMove(ns, SQ1_SLASH_MOVE);
+            const nk = keyOf(ns);
+            if (other.has(nk)) {
+              const a = isFwd ? [...trace(mine, k), ...step] : [...trace(other, nk), ...p.invert([...trace(mine, k), ...step])];
+              const b = isFwd ? p.invert(trace(other, nk)) : [];
+              return p.simplify([...a, ...b]);
+            }
+            // Also check if a final (u,d) reaches any state in `other`
+            for (const endM of allUd) {
+              const es = p.applyMove(ns, endM);
+              const ek = keyOf(es);
+              if (other.has(ek)) {
+                const full = [...trace(mine, k), ...step, endM];
+                return isFwd
+                  ? p.simplify([...full, ...p.invert(trace(other, ek))])
+                  : p.simplify([...trace(other, ek), ...p.invert(full)]);
+              }
+            }
+            if (!mine.has(nk)) {
+              mine.set(nk, { state: ns, prev: k, step });
+              nextQ.push(nk);
+            }
+          }
+        }
+      }
+      queue.length = 0;
+      queue.push(...nextQ);
+      return null;
+    };
+
+    for (let depth = 0; depth < 6; depth++) {
+      const res = fq.length <= bq.length
+        ? expand(fq, fwd, bwd, true)
+        : expand(bq, bwd, fwd, false);
+      if (res) return res;
+    }
+    throw Error(id + ' search limit reached');
+  }
+
   export function solveWithStages(
     puzzle: Twisty.PuzzleId,
     state: State,
@@ -873,6 +1013,8 @@ namespace TwistySolver {
       case 'skewb': return { moves: solveSkewb(state), stages: [] };
       case 'morph2': return { moves: solveMorph2(state), stages: [] };
       case 'mastermorphix': return { moves: solveMastermorphix(state), stages: [] };
+      case 'sq0_2':
+      case 'sq0_3': return { moves: solveSq0(puzzle, state), stages: [] };
       case 'sq1': return solveSq1Staged(state, method === 'layer' || method === 'reduction');
       case 'sq2':
       case 'sq1_2': return solveSq2Staged(state, method === 'layer' || method === 'reduction');
