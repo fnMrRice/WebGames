@@ -26284,6 +26284,7 @@ const cubeText = {
         viewOnlyHelp: '开启后在画布上拖动魔方只旋转视角，不拧动魔方层',
         solveMethod: '求解方式',
         methodLayer: '层先公式',
+        methodSqFormula: '复形公式 (Vandenbergh)',
         methodReduction: '降阶',
         methodFast: '快速求解',
         layerProgress: '第 {i}/{n} 层',
@@ -26466,6 +26467,7 @@ const cubeText = {
         viewOnlyHelp: '開啟後在畫布上拖動方塊只旋轉視角，不轉動方塊層',
         solveMethod: '求解方式',
         methodLayer: '層先公式',
+        methodSqFormula: '復形公式 (Vandenbergh)',
         methodReduction: '降階',
         methodFast: '快速求解',
         layerProgress: '第 {i}/{n} 層',
@@ -26648,6 +26650,7 @@ const cubeText = {
         viewOnlyHelp: 'Drag anywhere on the cube to orbit the camera without turning layers',
         solveMethod: 'Solver mode',
         methodLayer: 'Layer by layer',
+        methodSqFormula: 'Vandenbergh (CS→CP→EP)',
         methodReduction: 'Reduction',
         methodFast: 'Fast solve',
         layerProgress: 'Layer {i}/{n}',
@@ -26830,6 +26833,7 @@ const cubeText = {
         viewOnlyHelp: 'オンの間はキューブ上をドラッグしても層を回さず視点のみ回転します',
         solveMethod: '解法モード',
         methodLayer: '層先法',
+        methodSqFormula: '復形解法 (Vandenbergh)',
         methodReduction: '降階法',
         methodFast: '高速解法',
         layerProgress: '{i}/{n} 層目',
@@ -29327,7 +29331,7 @@ var Twisty;
                     if (isEdge) {
                         // Recessed gear wheel core along the shaft axis; twisty-view adds 6 protruding 3D gear teeth!
                         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
-                        const chamfer = 0.24;
+                        const chamfer = 0.30;
                         const dirs = ix === 0
                             ? [[0, 1, 1], [0, 1, -1], [0, -1, 1], [0, -1, -1]]
                             : iy === 0
@@ -33196,12 +33200,13 @@ function parseDifficultyParam(raw) {
 function parseLaunchQuery(search, hash) {
     const searchParams = new URLSearchParams(search);
     const rawHash = hash.replace(/^#/, '');
+    const catHashMatch = /^(?:cat|category)[=/]([a-z]+)$/i.exec(rawHash.trim());
     const qIndex = rawHash.indexOf('?');
-    const hashId = (qIndex >= 0 ? rawHash.slice(0, qIndex) : rawHash).trim().toLowerCase();
+    const hashId = catHashMatch ? '' : (qIndex >= 0 ? rawHash.slice(0, qIndex) : rawHash).trim().toLowerCase();
     const hashParams = qIndex >= 0 ? new URLSearchParams(rawHash.slice(qIndex + 1)) : new URLSearchParams();
     const param = (key) => hashParams.has(key) ? hashParams.get(key) : searchParams.get(key);
     const rawGame = (param('game') ?? param('g') ?? hashId).trim().toLowerCase();
-    const rawCat = (param('category') ?? param('cat') ?? '').trim().toLowerCase();
+    const rawCat = (param('category') ?? param('cat') ?? catHashMatch?.[1] ?? '').trim().toLowerCase();
     const category = GAME_CATEGORIES.find(c => c === rawCat);
     const difficulty = parseDifficultyParam(param('difficulty') ?? param('level') ?? param('d'));
     const rawSeed = (param('seed') ?? param('s') ?? '').trim();
@@ -33511,6 +33516,16 @@ function launch(entries) {
                 if (activeCategory === cat)
                     return;
                 activeCategory = cat;
+                const targetHash = cat === 'all' ? '' : '#?cat=' + cat;
+                try {
+                    const url = new URL(location.href);
+                    url.searchParams.delete('cat');
+                    url.searchParams.delete('category');
+                    history.replaceState(null, '', url.pathname + url.search + targetHash);
+                }
+                catch {
+                    location.hash = targetHash;
+                }
                 listGames();
             };
             tabs.append(btn);
@@ -33623,6 +33638,10 @@ function launch(entries) {
         currentEntry = entry;
         const notice = get('#notice');
         if (!entry) {
+            if (launchOptions.category)
+                activeCategory = launchOptions.category;
+            else if (!location.hash && !location.search)
+                activeCategory = 'all';
             lastLaunchKey = '';
             notice.hidden = true;
             hideAllViews();
@@ -34048,10 +34067,15 @@ function launch(entries) {
     button('settings').onclick = openSettings;
     button('help').onclick = () => current?.help();
     get('#back').onclick = event => {
-        if (location.search) {
+        const targetHash = activeCategory === 'all' ? '' : '#?cat=' + activeCategory;
+        if (location.search || targetHash) {
             event.preventDefault();
-            clearLaunchSearch();
-            route();
+            if (location.search)
+                clearLaunchSearch();
+            if (location.hash !== targetHash)
+                location.hash = targetHash;
+            else
+                route();
         }
     };
     window.addEventListener('languagechange', () => { if (language === 'auto') {
@@ -35274,7 +35298,11 @@ var Rubik;
         }
         function refreshMethods() {
             const c = text();
-            const names = { layer: c.methodLayer, reduction: c.methodReduction, fast: c.methodFast };
+            const names = {
+                layer: isSqPuzzle(puzzle) ? c.methodSqFormula : c.methodLayer,
+                reduction: c.methodReduction,
+                fast: c.methodFast,
+            };
             const available = availableMethods();
             if (!available.length) {
                 method = 'fast';
