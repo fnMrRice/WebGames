@@ -129,6 +129,9 @@ test('URL launch query parser resolves game, category, difficulty, seed and stat
     game: 'sudoku', difficulty: 'easy', seed: 'S-005', state: 'ZGVm',
   });
   assert.deepEqual(parse('?cat=loops', ''), { category: 'loops' });
+  assert.deepEqual(parse('', '#?cat=cube'), { category: 'cube' });
+  assert.deepEqual(parse('', '#cat=cube'), { category: 'cube' });
+  assert.deepEqual(parse('', '#cat/numbers'), { category: 'numbers' });
   assert.equal(env.hasLaunchSetup(env.parseLaunchQuery('?game=mines', '')), false);
   assert.equal(env.hasLaunchSetup(env.parseLaunchQuery('?game=sudoku&seed=S-010&state=YWJj', '')), true);
 });
