@@ -302,6 +302,10 @@ function loadScript(src: string): Promise<void> {
   return promise;
 }
 
+function activeLocale(): Locale {
+  return language === 'auto' ? detectLanguage(navigator.languages) : language;
+}
+
 function launch(entries: readonly GameEntry[]) {
   let current: Game | undefined;
   let currentEntry: GameEntry | undefined;
@@ -323,12 +327,8 @@ function launch(entries: readonly GameEntry[]) {
       case 'shading': return t.catShading;
       case 'loops': return t.catLoops;
       case 'deduction': return t.catDeduction;
-      case 'spatial': return t.catSpatial;
+      case 'cube': return t.catCube;
     }
-  }
-
-  function activeLocale(): Locale {
-    return language === 'auto' ? detectLanguage(navigator.languages) : language;
   }
 
   async function ensureEntryLoaded(entry: GameEntry): Promise<Game> {
@@ -392,6 +392,7 @@ function launch(entries: readonly GameEntry[]) {
     const filtered = filterCatalog(entries, activeCategory);
     const grid = document.createElement('div');
     grid.className = 'lobby-grid';
+    grid.dataset.category = activeCategory;
     for (const entry of filtered) {
       const loaded = loadedGames.get(entry.id);
       const titleText = loaded ? loaded.title() : entry.titles[locale];

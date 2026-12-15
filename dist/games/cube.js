@@ -617,12 +617,6 @@ var Rubik;
 "use strict";
 const cubeText = {
     'zh-CN': {
-        title: '魔方',
-        plain: '正阶',
-        mastermorphix: '三阶粽子',
-        pyraminx: '金字塔',
-        sq1: 'SQ-1',
-        skewb: '斜转',
         morphHelp: '按三阶记号转动。M、E、S 转中层，x、y、z 整体旋转。四面颜色和外形都要复原。',
         pyraHelp: 'U、L、R、B 分别转动上、左、右、后整层。小写只转尖角，加 ′ 反向。',
         skewbHelp: 'R、L、U、B 沿四条体对角线各转 120°，加 ′ 反向。拖动色块也能转动另一半。',
@@ -650,7 +644,6 @@ const cubeText = {
         custom: '自定义开局',
         solve: '自动求解',
         solving: '求解中…',
-        idleTitle: '魔方',
         idleDesc: '点击「随机打乱」开始挑战，或通过「自定义开局」输入打乱公式、手动涂色设置初始状态。',
         playingTitle: '还原中',
         playingDesc: '拖动魔方贴纸可直接转动对应层，拖动空白处旋转视角，也可以在下方输入公式或点击按钮。',
@@ -763,12 +756,6 @@ const cubeText = {
         descCenterTwist: '箭头模式下保持角棱位置不变，将顶面固定中心块原地旋转 180°。',
     },
     'zh-TW': {
-        title: '魔術方塊',
-        plain: '正階',
-        mastermorphix: '三階粽子',
-        pyraminx: '金字塔',
-        sq1: 'SQ-1',
-        skewb: '斜轉',
         morphHelp: '使用三階記號。M、E、S 轉中層，x、y、z 整體旋轉。四面顏色及外形都要復原。',
         pyraHelp: 'U、L、R、B 分別轉動上、左、右、後整層。小寫只轉尖角，加 ′ 反向。',
         skewbHelp: 'R、L、U、B 沿四條體對角線各轉 120°，加 ′ 反向。拖曳色塊也能轉動另一半。',
@@ -796,7 +783,6 @@ const cubeText = {
         custom: '自訂開局',
         solve: '自動求解',
         solving: '求解中…',
-        idleTitle: '魔術方塊',
         idleDesc: '點擊「隨機打亂」開始挑戰，或透過「自訂開局」輸入打亂公式、手動塗色設定初始狀態。',
         playingTitle: '還原中',
         playingDesc: '拖動方塊貼紙可直接轉動對應層，拖動空白處旋轉視角，也可以在下方輸入公式或點擊按鈕。',
@@ -909,12 +895,6 @@ const cubeText = {
         descCenterTwist: '箭頭模式下保持角邊位置不變，將頂面固定中心塊原地旋轉 180°。',
     },
     en: {
-        title: "Rubik's Cube",
-        plain: 'N×N',
-        mastermorphix: 'Mastermorphix',
-        pyraminx: 'Pyraminx',
-        sq1: 'SQ-1',
-        skewb: 'Skewb',
         morphHelp: 'Use 3×3 turns, M/E/S slices and x/y/z rotations. Restore the shape and all four colors.',
         pyraHelp: 'U, L, R and B turn the top, left, right and back layers. Lowercase turns just the tip. Add ′ to reverse.',
         skewbHelp: 'R, L, U and B turn 120° about the diagonals. Add ′ to reverse. Drag a sticker to turn the opposite half.',
@@ -942,7 +922,6 @@ const cubeText = {
         custom: 'Custom start',
         solve: 'Solve',
         solving: 'Solving…',
-        idleTitle: "Rubik's Cube",
         idleDesc: 'Press Scramble to start, or use Custom start to enter a scramble or paint the stickers yourself.',
         playingTitle: 'Solving in progress',
         playingDesc: 'Drag a sticker to turn its layer, drag empty space to orbit, or type moves and use the buttons below.',
@@ -1055,12 +1034,6 @@ const cubeText = {
         descCenterTwist: 'Rotates the U fixed center by 180° in Arrow mode while keeping all pieces solved.',
     },
     ja: {
-        title: 'ルービックキューブ',
-        plain: 'N×N',
-        mastermorphix: 'マスターモルフィックス',
-        pyraminx: 'ピラミンクス',
-        sq1: 'SQ-1',
-        skewb: 'スキューブ',
         morphHelp: '3×3 と同じ記号で回します。M・E・S は中層、x・y・z は全体回転。形と4面の色を揃えます。',
         pyraHelp: 'U・L・R・B は上・左・右・奥の層を回します。小文字は先端のみ、′ は逆回転です。',
         skewbHelp: 'R・L・U・B は対角線を軸に120°回します。′ は逆回転。反対側もドラッグで回せます。',
@@ -1088,7 +1061,6 @@ const cubeText = {
         custom: 'カスタム配置',
         solve: '自動解法',
         solving: '解法を計算中…',
-        idleTitle: 'ルービックキューブ',
         idleDesc: '「スクランブル」で開始するか、「カスタム配置」で手順入力や色塗りで初期状態を設定しましょう。',
         playingTitle: '解いています',
         playingDesc: 'ステッカーをドラッグするとその層を回転、空白をドラッグすると視点を回転。記号入力やボタンも使えます。',
@@ -3087,23 +3059,10 @@ var Rubik;
 "use strict";
 var Rubik;
 (function (Rubik) {
-    const key = 'cube.v1';
     const speeds = [490, 240, 115, 0];
     function clock(ms) {
         const seconds = Math.floor(ms / 1000);
         return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
-    }
-    const puzzleIcons = {
-        plain: 'M3 7 12 2 21 7V17L12 22 3 17ZM3 7 12 12 21 7M12 12V22M7.5 4.5l9 5v10M3 12l9 5 9-5M16.5 4.5l-9 5v10',
-        mastermorphix: 'M12 2 2 17 15 22 22 16ZM12 2l3 20M7 9.5l11 10M17 9l-8.5 10.5M5 12.5l9 3.5 5-4',
-        pyraminx: 'M12 2 2 18 16 22 22 15ZM12 2l4 20M5.3 12.7l9.4 2.6 4-4.6M8.7 7.3l4.6 1.4 2-2.4M5.3 12.7l5.7 8 2.3-12M8.7 7.3l6 8',
-        sq1: 'M3 7 12 2 21 7V17L12 22 3 17ZM3 7 12 12 21 7M12 12V22M3 10.3l9 5 9-5M3 13.7l9 5 9-5M6 8.7 18 5M15 10.3 9 3.7M10 11v3.3M10 17.6v3',
-        skewb: 'M3 7 12 2 21 7V17L12 22 3 17ZM3 7 12 12 21 7M12 12V22M3 12l4.5-7.5 9 5L21 12l-4.5 7.5-4.5-2.5-4.5 2.5ZM3 12l4.5-2.5 9-5L21 12l-4.5-2.5L12 17 7.5 9.5',
-    };
-    function puzzleFor(id) {
-        if (typeof id === 'string' && Object.hasOwn(Twisty.PUZZLES, id))
-            return Twisty.PUZZLES[id];
-        return undefined;
     }
     function notation(puzzle) {
         const c = Rubik.text();
@@ -3114,12 +3073,11 @@ var Rubik;
             sq1: { help: c.sqHelp, example: '(1,0) / (3,0) / (-1,0)' },
         }[puzzle.id];
     }
-    function game() {
+    function games() {
         // The lazy build transpiles each namespace file independently.
         const { solved, isSolved, moveAxis, format, toColorString, parseColorString, parse, validate, applyMoves, applyMove, scrambleFor, invert, FACES, colors, createView, makeNet, setup, text, parseError } = Rubik;
         const host = get('#cube');
         host.innerHTML = `
-      <div class="panel cube-types" role="group"></div>
       <section class="panel cube-stage">
         <canvas id="twistyCanvas" role="img" hidden></canvas>
         <canvas id="cubeCanvas" role="img"></canvas>
@@ -3176,16 +3134,11 @@ var Rubik;
         const methodSelect = get('#cubeMethod');
         for (let i = 2; i <= Rubik.MAX_ORDER; i++)
             order.add(new Option(i + ' × ' + i, String(i)));
-        let n = 3, arrows = false;
+        let { n, arrows } = cubeOrder();
+        if (!Rubik.validOrder(n))
+            n = 3;
+        let initialized = false;
         let puzzle;
-        const types = get('.cube-types');
-        for (const [id, path] of Object.entries(puzzleIcons)) {
-            const el = document.createElement('button');
-            el.dataset.puzzle = id;
-            el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg><span></span>';
-            el.onclick = () => changeMode(n, arrows, puzzleFor(id));
-            types.append(el);
-        }
         let viewOnly = read('cube.lock') === true;
         // The old 'formula' preference selected the reduction solver.
         const preferenceKey = 'cube.method.v2';
@@ -3232,28 +3185,24 @@ var Rubik;
             }
             tick();
         }
-        function slot() { return key + '.' + (puzzle?.id ?? n + (arrows ? '.arrows' : '.plain')); }
-        function persist(target = key) {
-            save(target, { n, arrows, puzzle: puzzle?.id, initial: puzzle ? puzzle.serialize(initial) : toColorString(initial),
+        function slot() { return cubeSlot(puzzle?.id ?? 'cube', { n, arrows }); }
+        function persist() {
+            save(slot(), { initial: puzzle ? puzzle.serialize(initial) : toColorString(initial),
                 algorithm, history: describe(history), elapsed: elapsedMs(), assisted, playing: playing() });
         }
         function restore(data) {
             if (!isObject(data) || typeof data.initial !== 'string' || typeof data.history !== 'string')
                 return false;
-            const size = typeof data.n === 'number' ? data.n : 3, marked = data.arrows === true;
-            if (!Rubik.validOrder(size))
-                return false;
-            const next = puzzleFor(data.puzzle);
             const alg = typeof data.algorithm === 'string' ? data.algorithm : '';
-            if (next) {
+            if (puzzle) {
                 // Reconstruct only reachable positions, including partially aligned SQ-1 rings.
-                const setup = next.parse(alg), moves = next.parse(data.history, 100000);
+                const setup = puzzle.parse(alg), moves = puzzle.parse(data.history, 100000);
                 if (!setup.ok || !moves.ok)
                     return false;
-                const base = Twisty.tryMoves(next, next.solved(), setup.moves);
-                if (!base || next.serialize(base) !== data.initial)
+                const base = Twisty.tryMoves(puzzle, puzzle.solved(), setup.moves);
+                if (!base || puzzle.serialize(base) !== data.initial)
                     return false;
-                const end = Twisty.tryMoves(next, base, moves.moves);
+                const end = Twisty.tryMoves(puzzle, base, moves.moves);
                 if (!end)
                     return false;
                 initial = base;
@@ -3261,29 +3210,27 @@ var Rubik;
                 history = moves.moves;
             }
             else {
-                const base = parseColorString(data.initial, size, marked);
-                const moves = parse(data.history, size, 100000);
+                const base = parseColorString(data.initial, n, arrows);
+                const moves = parse(data.history, n, 100000);
                 if (!base || validate(base) || !moves.ok)
                     return false;
                 initial = base;
                 history = moves.moves;
                 state = applyMoves(initial, moves.moves);
             }
-            if (!next || !puzzle) {
-                n = size;
-                arrows = marked;
-            }
-            puzzle = next;
             algorithm = alg;
             assisted = data.assisted === true;
             elapsed = typeof data.elapsed === 'number' && data.elapsed >= 0 ? data.elapsed : 0;
             return true;
         }
-        restore(read(key));
         function changeMode(size, marked, next) {
-            if (size === n && marked === arrows && puzzle === next)
+            if (initialized && size === n && marked === arrows && puzzle === next)
                 return;
-            persist(slot());
+            if (active)
+                persist();
+            initialized = true;
+            if (size !== n || marked !== arrows)
+                save('cube.order', { n: size, arrows: marked });
             n = size;
             arrows = marked;
             puzzle = next;
@@ -3296,7 +3243,6 @@ var Rubik;
             else {
                 stop();
                 status();
-                persist();
             }
         }
         order.onchange = () => changeMode(Number(order.value), arrows);
@@ -3381,9 +3327,6 @@ var Rubik;
             const showing = solving || solution.length > 0;
             syncClock();
             refreshTurns();
-            for (const el of types.querySelectorAll('button')) {
-                el.setAttribute('aria-pressed', String(el.dataset.puzzle === (puzzle?.id ?? 'plain')));
-            }
             order.hidden = button('cubeArrows').hidden = methodSelect.hidden = button('cubeBook').hidden = !!puzzle;
             input.placeholder = puzzle ? notation(puzzle).example : c.commandPlaceholder;
             order.value = String(n);
@@ -3392,7 +3335,8 @@ var Rubik;
             button('cubeArrows').setAttribute('aria-pressed', String(arrows));
             get('#cubeCount').textContent = String(history.length);
             get('#cubeHistory').textContent = describe(history.slice(puzzle === Twisty.SQ1 ? -5 : -10));
-            get('#cubeMessage h2').textContent = done ? c.wonTitle : puzzle ? c[puzzle.id] : playing() ? c.playingTitle : c.idleTitle;
+            get('#cubeMessage h2').textContent = done ? c.wonTitle :
+                !puzzle && playing() ? c.playingTitle : cubeTitles[puzzle?.id ?? 'cube'][activeLocale()];
             get('#cubeMessage p').hidden = showing && !done;
             get('#cubeMessage p').textContent = done ?
                 (assisted ? c.wonAssisted : c.wonDesc).replace('{n}', String(history.length)).replace('{time}', clock(elapsedMs())) :
@@ -3700,7 +3644,7 @@ var Rubik;
                 return;
             }
             const p = puzzle, c = text(), { example, help } = notation(p);
-            modal(c.setupTitle + ' · ' + c[p.id]);
+            modal(c.setupTitle + ' · ' + cubeTitles[p.id][activeLocale()]);
             content.innerHTML = `
         <div class="cube-editor">
           <p>${help}</p>
@@ -3865,97 +3809,96 @@ var Rubik;
             get('#cubeSolve span').textContent = c.solve;
             get('#cubeRun').textContent = c.run;
             get('#cubeStep').textContent = c.step;
-            types.setAttribute('aria-label', c.title);
-            for (const el of types.querySelectorAll('button')) {
-                el.querySelector('span').textContent = c[el.dataset.puzzle];
-            }
             twistyCanvas.setAttribute('aria-label', c.helpControls);
             get('#cubeFallback p').textContent = c.webglFailed;
             if (!queue.length)
                 draw();
             status();
         }
-        return {
-            id: 'cube', title: () => text().title, category: () => t.catSpatial, description: () => text().intro,
-            preview: cubePreview, resumable: playing, render,
-            leave() {
-                active = false;
-                stop();
-                syncClock();
-                persist();
-            },
-            launch(options) {
-                const next = puzzleFor(options.mode) ??
-                    (!options.mode && !options.size && !options.state ? puzzle : undefined);
-                if (next) {
-                    if (options.state) {
-                        error.textContent = text().invalidString;
-                        return;
-                    }
-                    if (options.start) {
-                        const parsed = next.parse(options.start);
-                        if (!parsed.ok) {
-                            error.textContent = parseError(parsed);
-                            return;
-                        }
-                        const base = Twisty.tryMoves(next, next.solved(), parsed.moves);
-                        if (!base) {
-                            error.textContent = text().blocked;
-                            return;
-                        }
-                        changeMode(n, arrows, next);
-                        start(base, next.format(parsed.moves));
-                    }
-                    else {
-                        changeMode(n, arrows, next);
-                        if (options.fresh)
-                            scramble();
-                    }
-                    return;
-                }
-                const size = options.size ?? n;
-                if (!Rubik.validOrder(size)) {
-                    error.textContent = text().badOrder;
-                    return;
-                }
-                const marked = options.mode === undefined ? arrows : options.mode === 'arrows';
+        function launchGame(options) {
+            if (puzzle) {
                 if (options.state) {
-                    const base = parseColorString(options.state, size, marked);
-                    if (!base || validate(base)) {
-                        error.textContent = text().invalidString;
-                        return;
-                    }
-                    changeMode(size, marked);
-                    start(base, '');
+                    error.textContent = text().invalidString;
+                    return;
                 }
-                else if (options.start) {
-                    const parsed = parse(options.start, size);
+                if (options.start) {
+                    const parsed = puzzle.parse(options.start);
                     if (!parsed.ok) {
                         error.textContent = parseError(parsed);
                         return;
                     }
-                    changeMode(size, marked);
-                    start(applyMoves(solved(n, arrows), parsed.moves), format(parsed.moves));
+                    const base = Twisty.tryMoves(puzzle, puzzle.solved(), parsed.moves);
+                    if (!base) {
+                        error.textContent = text().blocked;
+                        return;
+                    }
+                    start(base, puzzle.format(parsed.moves));
                 }
-                else {
-                    changeMode(size, marked);
-                    if (options.fresh)
-                        scramble();
-                }
-            },
-            help() {
-                const c = text();
-                if (puzzle) {
-                    modal(c[puzzle.id]);
-                    const { help, example } = notation(puzzle);
-                    [help, example, c.helpControls, c.twistySolve].forEach(paragraph);
+                else if (options.fresh)
+                    scramble();
+                return;
+            }
+            const size = options.size ?? n;
+            if (!Rubik.validOrder(size)) {
+                error.textContent = text().badOrder;
+                return;
+            }
+            const marked = options.mode === undefined ? arrows : options.mode === 'arrows';
+            if (options.state) {
+                const base = parseColorString(options.state, size, marked);
+                if (!base || validate(base)) {
+                    error.textContent = text().invalidString;
                     return;
                 }
-                modal(c.title);
-                [c.helpRules, c.helpControls, c.helpNotation, c.layersHelp, c.directionHelp, c.helpSolver].forEach(paragraph);
-            },
-        };
+                changeMode(size, marked);
+                start(base, '');
+            }
+            else if (options.start) {
+                const parsed = parse(options.start, size);
+                if (!parsed.ok) {
+                    error.textContent = parseError(parsed);
+                    return;
+                }
+                changeMode(size, marked);
+                start(applyMoves(solved(n, arrows), parsed.moves), format(parsed.moves));
+            }
+            else {
+                changeMode(size, marked);
+                if (options.fresh)
+                    scramble();
+            }
+        }
+        // Share the canvases and controller. A deep link can launch before the first render.
+        return cubeEntries.map(({ id, view, titles, preview, resumable }) => {
+            const adapter = id === 'cube' ? undefined : Twisty.PUZZLES[id];
+            const select = () => changeMode(n, arrows, adapter);
+            const title = () => titles[activeLocale()];
+            return {
+                id, view, title, preview, resumable,
+                category: () => t.catCube,
+                description: () => adapter ? notation(adapter).help : text().intro,
+                render() { select(); render(); },
+                launch(options) { select(); launchGame(options); },
+                leave() {
+                    active = false;
+                    stop();
+                    syncClock();
+                    persist();
+                },
+                help() {
+                    const c = text();
+                    modal(title());
+                    if (adapter) {
+                        const { help, example } = notation(adapter);
+                        [help, example, c.helpControls, c.twistySolve].forEach(paragraph);
+                    }
+                    else {
+                        [c.helpRules, c.helpControls, c.helpNotation, c.layersHelp, c.directionHelp, c.helpSolver].forEach(paragraph);
+                    }
+                },
+            };
+        });
     }
-    Rubik.game = game;
+    Rubik.games = games;
 })(Rubik || (Rubik = {}));
-registerBundle('cube', () => [Rubik.game()]);
+registerBundle('cube', Rubik.games);

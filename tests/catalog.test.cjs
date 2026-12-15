@@ -6,9 +6,10 @@ const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
 const coreJs = fs.readFileSync(path.join(ROOT, 'dist/core.js'), 'utf8');
+const saves = new Map();
 const env = vm.runInNewContext(
   coreJs.split('const prefs =')[0] + '\n({ createCatalog, filterCatalog, paginateCatalog, GAME_CATEGORIES, LOBBY_PAGE_SIZE, locales, messages, parseLaunchQuery, hasLaunchSetup })',
-  { Math, URLSearchParams }
+  { Math, URLSearchParams, localStorage: { getItem: key => saves.get(key) ?? null } }
 );
 
 test('catalog categories and pagination filter and slice games accurately', () => {
@@ -54,6 +55,33 @@ test('Sudoku variants stay together and Cryptarithm appears under Text Deduction
     assert.deepEqual(ids.slice(0, 3), ['sudoku', 'jigsaw', 'calcudoku']);
   }
   assert.ok(env.filterCatalog(entries, 'deduction').some(entry => entry.id === 'cryptarithm'));
+});
+
+test('cube cards open five games with direct links', () => {
+  const entries = env.filterCatalog(env.createCatalog(), 'cube');
+  assert.equal(env.messages['zh-CN'].catCube, '魔方');
+  assert.deepEqual(Array.from(entries, e => e.id), ['cube', 'mastermorphix', 'pyraminx', 'sq1', 'skewb']);
+  assert.deepEqual(Array.from(entries, e => e.titles['zh-CN']), ['正阶魔方', '三阶粽子', '金字塔', 'SQ-1', '斜转']);
+  assert.equal(env.parseLaunchQuery('?cat=cube', '').category, 'cube');
+  for (const { id } of entries) {
+    assert.deepEqual({ ...env.parseLaunchQuery('', '#' + id + '?fresh=1') }, { game: id, fresh: true });
+  }
+  assert.deepEqual({ ...env.parseLaunchQuery('', '#cube?mode=arrows&size=5') },
+    { game: 'cube', mode: 'arrows', size: 5 });
+});
+
+test('each cube card checks its own save including the selected cube order', t => {
+  t.after(() => saves.clear());
+  const entries = env.filterCatalog(env.createCatalog(), 'cube');
+  const resumable = () => Array.from(entries.filter(e => e.resumable()), e => e.id);
+  saves.set('mountain.cube.order', JSON.stringify({ n: 5, arrows: true }));
+  saves.set('mountain.cube.v2.5.arrows', JSON.stringify({ playing: true }));
+  saves.set('mountain.sq1.v1', JSON.stringify({ playing: true }));
+  saves.set('mountain.skewb.v1', JSON.stringify({ playing: true }));
+  assert.deepEqual(resumable(), ['cube', 'sq1', 'skewb']);
+  saves.set('mountain.cube.order', JSON.stringify({ n: 5, arrows: false }));
+  saves.set('mountain.sq1.v1', JSON.stringify({ playing: false }));
+  assert.deepEqual(resumable(), ['skewb']);
 });
 
 test('all lazy-loaded bundle scripts and stylesheets exist and core.js is lightweight', () => {

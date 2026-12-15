@@ -1,7 +1,7 @@
-type GameCategory = 'numbers' | 'mines' | 'shading' | 'loops' | 'deduction' | 'spatial';
+type GameCategory = 'numbers' | 'mines' | 'shading' | 'loops' | 'deduction' | 'cube';
 type CategoryFilter = 'all' | GameCategory;
 
-const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'shading', 'loops', 'deduction', 'spatial'];
+const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'shading', 'loops', 'deduction', 'cube'];
 const LOBBY_PAGE_SIZE = 6;
 
 interface GameEntry {
@@ -56,15 +56,59 @@ function catalogSvgPreview(inner: string): HTMLElement {
   return wrap;
 }
 
-function cubePreview(): HTMLElement {
-  const face = (matrix: string, color: string) => `<g transform="matrix(${matrix})" stroke="none">
-    <rect width="60" height="60" rx="3" fill="#17222e"/>
-    ${Array.from({ length: 9 }, (_, i) =>
-      `<rect x="${i % 3 * 20 + 1.5}" y="${Math.floor(i / 3) * 20 + 1.5}" width="17" height="17" rx="3" fill="${color}"/>`
-    ).join('')}</g>`;
-  return catalogSvgPreview(face('.8 .4 -.8 .4 60 8', '#f6faff') +
-    face('.8 .4 0 .95 12 32', '#0eba79') + face('.8 -.4 0 .95 60 56', '#ef4248'));
+const cubeTitles = {
+  cube: { 'zh-CN': '正阶魔方', 'zh-TW': '正階魔術方塊', en: 'N×N Cube', ja: 'N×N キューブ' },
+  mastermorphix: { 'zh-CN': '三阶粽子', 'zh-TW': '三階粽子', en: 'Mastermorphix', ja: 'マスターモルフィックス' },
+  pyraminx: { 'zh-CN': '金字塔', 'zh-TW': '金字塔', en: 'Pyraminx', ja: 'ピラミンクス' },
+  sq1: { 'zh-CN': 'SQ-1', 'zh-TW': 'SQ-1', en: 'SQ-1', ja: 'SQ-1' },
+  skewb: { 'zh-CN': '斜转', 'zh-TW': '斜轉', en: 'Skewb', ja: 'スキューブ' },
+} satisfies Record<'cube' | Twisty.PuzzleId, Record<Locale, string>>;
+type CubeId = keyof typeof cubeTitles;
+
+function cubePreview(id: CubeId): HTMLElement {
+  const outline = 'stroke="#17222e" stroke-width="3" stroke-linejoin="round"';
+  if (id === 'pyraminx' || id === 'mastermorphix') {
+    // Each face uses local coordinates along the two edges from the tip.
+    const morph = id === 'mastermorphix';
+    const cuts = morph ? [38.5, 61.5] : [100 / 3, 200 / 3];
+    const seams = cuts.map(d => `M0 ${d}H${100-d}M${d} 0V${100-d}M0 ${d}L${d} 0`).join('');
+    const face = (matrix: string, color: string) => `<g transform="matrix(${matrix})">
+      <path d="M0 0H100L0 100Z" fill="${color}"/>
+      <path d="${seams}" fill="none" vector-effect="non-scaling-stroke"/></g>`;
+    return catalogSvgPreview(`<g ${outline}>` + (morph
+      ? face('-.48 .70 .12 1.02 58 7', '#ffdb19') + face('.12 1.02 .52 .62 58 7', '#1874ee')
+      : face('-.45 .79 .22 1.01 54 8', '#0eba79') + face('.22 1.01 .57 .73 54 8', '#ef4248')) + '</g>');
+  }
+  const grid = 'M0 20H60M0 40H60M20 0V60M40 0V60';
+  const diamond = 'M30 0 60 30 30 60 0 30Z';
+  const ring = 'M0 20H60M0 40H60M22 0V20M38 0V20M22 40V60M38 40V60';
+  const face = (matrix: string, color: string, cuts: string) => `<g transform="matrix(${matrix})" ${outline}>
+    <rect width="60" height="60" rx="2" fill="${color}"/><path d="${cuts}" fill="none"/></g>`;
+  const cuts = id === 'skewb' ? diamond : grid;
+  return catalogSvgPreview(face('.8 .4 -.8 .4 60 8', '#f6faff', id === 'sq1'
+    ? 'M22 0 38 60M38 0 22 60M0 22 60 38M0 38 60 22' : cuts) +
+    face('.8 .4 0 .95 12 32', '#0eba79', id === 'sq1' ? ring + 'M38 20V40' : cuts) +
+    face('.8 -.4 0 .95 60 56', '#ef4248', id === 'sq1' ? ring : cuts));
 }
+
+function cubeOrder() {
+  const saved = read('cube.order');
+  const n = isObject(saved) && typeof saved.n === 'number' ? saved.n : 3;
+  return { n, arrows: isObject(saved) && saved.arrows === true };
+}
+
+function cubeSlot(id: CubeId, order = cubeOrder()): string {
+  return id === 'cube' ? 'cube.v2.' + order.n + (order.arrows ? '.arrows' : '.plain') : id + '.v1';
+}
+
+const cubeEntries = (Object.keys(cubeTitles) as CubeId[]).map(id => ({
+  id, view: 'cube', category: 'cube', bundle: 'cube',
+  scripts: ['dist/vendor/three.min.js', 'dist/games/cube.js'],
+  styles: ['static/styles/cube.css'],
+  titles: cubeTitles[id],
+  resumable: () => hasSavedProgress(cubeSlot(id), raw => raw.playing === true),
+  preview: () => cubePreview(id),
+} satisfies GameEntry));
 
 function createCatalog(): readonly GameEntry[] {
   const sudokuResumable = (key: string) => () =>
@@ -1051,13 +1095,6 @@ function createCatalog(): readonly GameEntry[] {
         </g>
       `),
     },
-    {
-      id: 'cube', view: 'cube', category: 'spatial', bundle: 'cube',
-      scripts: ['dist/vendor/three.min.js', 'dist/games/cube.js'],
-      styles: ['static/styles/cube.css'],
-      titles: { 'zh-CN': '魔方', 'zh-TW': '魔術方塊', en: "Rubik's Cube", ja: 'ルービックキューブ' },
-      resumable: () => hasSavedProgress('cube.v1', raw => raw.playing === true),
-      preview: cubePreview,
-    },
+    ...cubeEntries,
   ];
 }
