@@ -126,6 +126,31 @@ function createCatalog(): readonly GameEntry[] {
       `),
     },
     {
+      id: 'calcudoku',
+      view: 'puzzleView',
+      category: 'numbers',
+      bundle: 'calcudoku',
+      scripts: ['dist/games/puzzles-kit.js', 'dist/games/calcudoku.js'],
+      styles: ['static/styles/puzzles.css'],
+      titles: { 'zh-CN': '算术数独', 'zh-TW': '算術數獨', en: 'Calcudoku', ja: '計算数独' },
+      resumable: puzzleResumable('puzzle.calcudoku.v1', 'values'),
+      preview: () => catalogSvgPreview(`
+        <rect x="0" y="0" width="80" height="40" fill="var(--wash)" opacity="0.5"/>
+        <rect x="80" y="0" width="40" height="80" fill="var(--match)" opacity="0.45"/>
+        <rect x="0" y="40" width="40" height="80" fill="var(--match)" opacity="0.45"/>
+        <rect x="40" y="80" width="80" height="40" fill="var(--wash)" opacity="0.5"/>
+        <path d="M40 0v120M80 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1"/>
+        <path d="M80 0v80H40V40H0 M40 40v80 M40 80h80" fill="none" stroke="var(--ink)" stroke-width="2.8"/>
+        <g font-size="11" font-weight="700" fill="var(--accent)" font-family="system-ui,sans-serif">
+          <text x="6" y="14">5+</text><text x="86" y="14">6×</text><text x="6" y="54">1−</text><text x="46" y="54">2</text><text x="46" y="94">3+</text>
+        </g>
+        <g font-size="17" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
+          <text x="20" y="32">2</text><text x="60" y="32">3</text><text x="100" y="32">1</text>
+          <text x="60" y="72">2</text>
+        </g>
+      `),
+    },
+    {
       id: 'mines',
       view: 'mines',
       category: 'mines',
@@ -393,31 +418,6 @@ function createCatalog(): readonly GameEntry[] {
         <g font-size="14" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
           <text x="25" y="30">3</text><text x="60" y="30" fill="var(--accent)">1</text><text x="95" y="30">2</text>
           <text x="60" y="65">3</text><text x="95" y="100">1</text>
-        </g>
-      `),
-    },
-    {
-      id: 'calcudoku',
-      view: 'puzzleView',
-      category: 'numbers',
-      bundle: 'calcudoku',
-      scripts: ['dist/games/puzzles-kit.js', 'dist/games/calcudoku.js'],
-      styles: ['static/styles/puzzles.css'],
-      titles: { 'zh-CN': '算术数独', 'zh-TW': '算術數獨', en: 'Calcudoku', ja: '計算数独' },
-      resumable: puzzleResumable('puzzle.calcudoku.v1', 'values'),
-      preview: () => catalogSvgPreview(`
-        <rect x="0" y="0" width="80" height="40" fill="var(--wash)" opacity="0.5"/>
-        <rect x="80" y="0" width="40" height="80" fill="var(--match)" opacity="0.45"/>
-        <rect x="0" y="40" width="40" height="80" fill="var(--match)" opacity="0.45"/>
-        <rect x="40" y="80" width="80" height="40" fill="var(--wash)" opacity="0.5"/>
-        <path d="M40 0v120M80 0v120M0 40h120M0 80h120" stroke="var(--line)" stroke-width="1"/>
-        <path d="M80 0v80H40V40H0 M40 40v80 M40 80h80" fill="none" stroke="var(--ink)" stroke-width="2.8"/>
-        <g font-size="11" font-weight="700" fill="var(--accent)" font-family="system-ui,sans-serif">
-          <text x="6" y="14">5+</text><text x="86" y="14">6×</text><text x="6" y="54">1−</text><text x="46" y="54">2</text><text x="46" y="94">3+</text>
-        </g>
-        <g font-size="17" font-weight="700" text-anchor="middle" fill="var(--ink)" font-family="system-ui,sans-serif">
-          <text x="20" y="32">2</text><text x="60" y="32">3</text><text x="100" y="32">1</text>
-          <text x="60" y="72">2</text>
         </g>
       `),
     },
@@ -1035,7 +1035,7 @@ function createCatalog(): readonly GameEntry[] {
     {
       id: 'cryptarithm',
       view: 'cryptarithmView',
-      category: 'numbers',
+      category: 'deduction',
       bundle: 'cryptarithm',
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/cryptarithm.js'],
       styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/cryptarithm.css'],

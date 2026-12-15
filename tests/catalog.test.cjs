@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const ROOT = path.resolve(__dirname, '..');
 const coreJs = fs.readFileSync(path.join(ROOT, 'dist/core.js'), 'utf8');
 const env = vm.runInNewContext(
-  coreJs.split('const prefs =')[0] + '\n({ createCatalog, filterCatalog, paginateCatalog, GAME_CATEGORIES, LOBBY_PAGE_SIZE, locales, parseLaunchQuery, hasLaunchSetup })',
+  coreJs.split('const prefs =')[0] + '\n({ createCatalog, filterCatalog, paginateCatalog, GAME_CATEGORIES, LOBBY_PAGE_SIZE, locales, messages, parseLaunchQuery, hasLaunchSetup })',
   { Math, URLSearchParams }
 );
 
@@ -44,6 +44,16 @@ test('catalog categories and pagination filter and slice games accurately', () =
 
   const pZero = env.paginateCatalog(entries, 0, env.LOBBY_PAGE_SIZE);
   assert.equal(pZero.page, 1);
+});
+
+test('Sudoku variants stay together and Cryptarithm appears under Text Deduction', () => {
+  const entries = env.createCatalog();
+  assert.equal(env.messages['zh-CN'].catNumbers, '数独');
+  for (const category of ['all', 'numbers']) {
+    const ids = Array.from(env.filterCatalog(entries, category), entry => entry.id);
+    assert.deepEqual(ids.slice(0, 3), ['sudoku', 'jigsaw', 'calcudoku']);
+  }
+  assert.ok(env.filterCatalog(entries, 'deduction').some(entry => entry.id === 'cryptarithm'));
 });
 
 test('all lazy-loaded bundle scripts and stylesheets exist and core.js is lightweight', () => {

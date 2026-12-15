@@ -399,7 +399,7 @@ const cryptarithmGame = (): Game => {
     id: 'cryptarithm',
     view: 'cryptarithmView',
     title: () => tx().title,
-    category: () => t.catNumbers,
+    category: () => t.catDeduction,
     description: () => tx().intro,
     preview: () => {
       const wrap = document.createElement('div');
