@@ -16,6 +16,8 @@ namespace Rubik {
     if (id === 'mastermorphix' || id.startsWith('morph')) return { help: c.morphHelp, example: id === 'morph4' || id === 'morph5' ? "R U r' u F2" : "R U R' U' M2" };
     if (id === 'pyraminx' || id.startsWith('pyra')) return { help: c.pyraHelp, example: id === 'pyra2' ? "U L' R B" : "R U L' B u r'" };
     if (id === 'skewb') return { help: c.skewbHelp, example: "R U R' B L'" };
+    if (id.startsWith('sq0_')) return { help: c.sq0Help, example: id === 'sq0_2' || id === 'sq0_3' ? '(1,0) / (0,1) / (-1,2)' : '(1,0) [1,0] / (-1,0)' };
+    if (id.startsWith('ssq_')) return { help: c.ssqHelp, example: id === 'ssq_2' || id === 'ssq_3' ? '(1,0) <1,0> / (-1,0) <0,1> /' : '(1,0) [1,0] <1,0> / (-1,0)' };
     if (id.startsWith('sq2_')) return { help: c.sq2TypeHelp, example: id === 'sq2_2' || id === 'sq2_3' ? '(1,0) / (3,0) / (-1,0)' : '(1,0) [1,0] / (-1,0)' };
     if (id === 'sq1' || id.startsWith('sq1_') || id === 'sq2' || id === 'sq4') {
       if (id === 'sq2' || id === 'sq1_2') return { help: c.sq2Help, example: '(1,0) / (-1,-1) / (0,1)' };
@@ -26,16 +28,18 @@ namespace Rubik {
     if (id === 'megaminx') return { help: c.megaHelp, example: "U R F' L2 E'" };
     return { help: c.gearHelp, example: "R U F R' U'" };
   }
+  const isSq0Puzzle = (p?: Twisty.PuzzleAdapter) => !!p && p.id.startsWith('sq0_');
+  const isSuperSqPuzzle = (p?: Twisty.PuzzleAdapter) => !!p && p.id.startsWith('ssq_');
   const isSq2Puzzle = (p?: Twisty.PuzzleAdapter) => !!p && p.id.startsWith('sq2_');
   const isSq1Puzzle = (p?: Twisty.PuzzleAdapter) => !!p && (p.id === 'sq1' || p.id.startsWith('sq1_') || p.id === 'sq2' || p.id === 'sq4');
-  const isSqPuzzle = (p?: Twisty.PuzzleAdapter) => isSq1Puzzle(p) || isSq2Puzzle(p);
+  const isSqPuzzle = (p?: Twisty.PuzzleAdapter) => isSq0Puzzle(p) || isSq1Puzzle(p) || isSq2Puzzle(p) || isSuperSqPuzzle(p);
   const isPyraPuzzle = (p?: Twisty.PuzzleAdapter) => !!p && (p.id === 'pyraminx' || p.id.startsWith('pyra'));
   const isMorphPuzzle = (p?: Twisty.PuzzleAdapter) => !!p && (p.id === 'mastermorphix' || p.id.startsWith('morph'));
   const entryIdOf = (p?: Twisty.PuzzleAdapter): CubeId =>
-    !p ? 'cube' : isSq2Puzzle(p) ? 'sq2' : isSq1Puzzle(p) ? 'sq1' : isPyraPuzzle(p) ? 'pyraminx' : isMorphPuzzle(p) ? 'mastermorphix' : p.id as CubeId;
+    !p ? 'cube' : isSq0Puzzle(p) ? 'sq0' : isSuperSqPuzzle(p) ? 'ssq' : isSq2Puzzle(p) ? 'sq2' : isSq1Puzzle(p) ? 'sq1' : isPyraPuzzle(p) ? 'pyraminx' : isMorphPuzzle(p) ? 'mastermorphix' : p.id as CubeId;
   const pyraOrderOf = (p: Twisty.PuzzleAdapter): 2 | 3 | 4 | 5 =>
     p.id === 'pyra2' ? 2 : p.id === 'pyra4' ? 4 : p.id === 'pyra5' ? 5 : 3;
-  const resolveSqId = (kind: 'sq1' | 'sq2', layers: 2 | 3 | 4 | 5 | 6): Twisty.PuzzleId =>
+  const resolveSqId = (kind: 'sq0' | 'sq1' | 'sq2' | 'ssq', layers: 2 | 3 | 4 | 5 | 6): Twisty.PuzzleId =>
     kind === 'sq1' && layers === 3 ? 'sq1' : `${kind}_${layers}` as Twisty.PuzzleId;
   const resolvePyraId = (ord: 2 | 3 | 4 | 5): Twisty.PuzzleId => ord === 3 ? 'pyraminx' : (`pyra${ord}` as Twisty.PuzzleId);
   const resolveMorphId = (ord: 2 | 3 | 4 | 5): Twisty.PuzzleId => ord === 3 ? 'mastermorphix' : (`morph${ord}` as Twisty.PuzzleId);
@@ -99,6 +103,10 @@ namespace Rubik {
     const methodSelect = get<HTMLSelectElement>('#cubeMethod');
     let { n, arrows } = cubeOrder();
     if (!Rubik.validOrder(n)) n = 3;
+    let sq0Layers: 2 | 3 | 4 | 5 | 6 = (() => {
+      const v = read('cube.sq0Layers');
+      return v === 2 || v === 3 || v === 4 || v === 5 || v === 6 ? v : 3;
+    })();
     let sq1Layers: 2 | 3 | 4 | 5 | 6 = (() => {
       const v = read('cube.sq1Layers');
       return v === 2 || v === 3 || v === 4 || v === 5 || v === 6 ? v : 3;
@@ -106,6 +114,10 @@ namespace Rubik {
     let sq2Layers: 2 | 3 | 4 | 5 | 6 = (() => {
       const v = read('cube.sq2Layers');
       return v === 2 || v === 3 || v === 4 || v === 5 || v === 6 ? v : 3;
+    })();
+    let ssqLayers: 2 | 3 | 4 | 5 | 6 = (() => {
+      const v = read('cube.ssqLayers');
+      return v === 2 || v === 3 || v === 4 || v === 5 || v === 6 ? v : 2;
     })();
     let pyraOrder: 2 | 3 | 4 | 5 = (() => {
       const v = read('cube.pyraOrder');
@@ -125,12 +137,18 @@ namespace Rubik {
       if (!puzzle) {
         order.replaceChildren(...Array.from({ length: Rubik.MAX_ORDER - 1 }, (_, i) => new Option((i + 2) + ' × ' + (i + 2), String(i + 2))));
         order.value = String(n);
+      } else if (isSq0Puzzle(puzzle)) {
+        order.replaceChildren(...([2, 3, 4, 5, 6] as const).map(lv => new Option(c.sqLayerOpt.replace('{n}', String(lv)), String(lv))));
+        order.value = String(sq0Layers);
       } else if (isSq1Puzzle(puzzle)) {
         order.replaceChildren(...([2, 3, 4, 5, 6] as const).map(lv => new Option(c.sqLayerOpt.replace('{n}', String(lv)), String(lv))));
         order.value = String(sq1Layers);
       } else if (isSq2Puzzle(puzzle)) {
         order.replaceChildren(...([2, 3, 4, 5, 6] as const).map(lv => new Option(c.sqLayerOpt.replace('{n}', String(lv)), String(lv))));
         order.value = String(sq2Layers);
+      } else if (isSuperSqPuzzle(puzzle)) {
+        order.replaceChildren(...([2, 3, 4, 5, 6] as const).map(lv => new Option(c.sqLayerOpt.replace('{n}', String(lv)), String(lv))));
+        order.value = String(ssqLayers);
       } else if (isPyraPuzzle(puzzle)) {
         order.replaceChildren(...([2, 3, 4, 5] as const).map(o => new Option(c.orderOpt.replace('{n}', String(o)), String(o))));
         order.value = String(pyraOrder);
@@ -141,7 +159,7 @@ namespace Rubik {
     }
     function availableMethods(): readonly SolveMethod[] {
       if (!puzzle) return Rubik.solveMethods(n);
-      if ((isSqPuzzle(puzzle) && !puzzle.id.startsWith('sq2_')) || puzzle.id === 'mirror') return ['layer', 'fast'];
+      if (isSq1Puzzle(puzzle) || puzzle.id === 'mirror') return ['layer', 'fast'];
       return [];
     }
     function refreshMethods() {
@@ -252,7 +270,14 @@ namespace Rubik {
     }
     order.onchange = () => {
       if (!puzzle) { changeMode(Number(order.value), arrows); return; }
-      if (isSq1Puzzle(puzzle)) {
+      if (isSq0Puzzle(puzzle)) {
+        const lv = Number(order.value);
+        if (lv >= 2 && lv <= 6) {
+          sq0Layers = lv as 2 | 3 | 4 | 5 | 6;
+          save('cube.sq0Layers', sq0Layers);
+          changeMode(n, arrows, Twisty.getPuzzle(resolveSqId('sq0', sq0Layers)));
+        }
+      } else if (isSq1Puzzle(puzzle)) {
         const lv = Number(order.value);
         if (lv >= 2 && lv <= 6) {
           sq1Layers = lv as 2 | 3 | 4 | 5 | 6;
@@ -265,6 +290,13 @@ namespace Rubik {
           sq2Layers = lv as 2 | 3 | 4 | 5 | 6;
           save('cube.sq2Layers', sq2Layers);
           changeMode(n, arrows, Twisty.getPuzzle(resolveSqId('sq2', sq2Layers)));
+        }
+      } else if (isSuperSqPuzzle(puzzle)) {
+        const lv = Number(order.value);
+        if (lv >= 2 && lv <= 6) {
+          ssqLayers = lv as 2 | 3 | 4 | 5 | 6;
+          save('cube.ssqLayers', ssqLayers);
+          changeMode(n, arrows, Twisty.getPuzzle(resolveSqId('ssq', ssqLayers)));
         }
       } else if (isPyraPuzzle(puzzle)) {
         const o = Number(order.value);
@@ -370,8 +402,10 @@ namespace Rubik {
       button('cubeBook').hidden = !hasBook;
       input.placeholder = puzzle ? notation(puzzle).example : c.commandPlaceholder;
       if (!puzzle) order.value = String(n);
+      else if (isSq0Puzzle(puzzle)) order.value = String(sq0Layers);
       else if (isSq1Puzzle(puzzle)) order.value = String(sq1Layers);
       else if (isSq2Puzzle(puzzle)) order.value = String(sq2Layers);
+      else if (isSuperSqPuzzle(puzzle)) order.value = String(ssqLayers);
       else if (isPyra) order.value = String(pyraOrder);
       else if (isMorph) order.value = String(morphOrder);
       button('cubeLock').setAttribute('aria-pressed', String(viewOnly));
@@ -551,13 +585,16 @@ namespace Rubik {
       // piece cycles in Fast mode. Both guided methods solve from the current state.
       if (puzzle && (
         puzzle.id === 'megaminx' || puzzle.id === 'pyra4' || puzzle.id === 'pyra5' ||
-        puzzle.id === 'morph4' || puzzle.id === 'morph5' || puzzle.id.startsWith('sq2_')
+        puzzle.id === 'morph4' || puzzle.id === 'morph5' || puzzle.id.startsWith('sq2_') ||
+        puzzle.id.startsWith('ssq_') || puzzle.id === 'sq0_4' || puzzle.id === 'sq0_5' || puzzle.id === 'sq0_6' ||
+        (puzzle.id === 'mirror' && method === 'fast')
       )) {
         const startMoves = puzzle.parse(algorithm);
         if (startMoves.ok && (algorithm || puzzle.isSolved(initial))) {
           const back = puzzle.simplify(puzzle.invert([...startMoves.moves, ...history as Twisty.Move[]]));
           const end = Twisty.tryMoves(puzzle, state, back);
-          if (back.length && end && puzzle.isSolved(end)) {
+          const maxReverse = puzzle.id === 'mirror' ? 28 : Infinity;
+          if (back.length && back.length <= maxReverse && end && puzzle.isSolved(end)) {
             offer(back);
             return;
           }
@@ -916,11 +953,13 @@ namespace Rubik {
     // Share the canvases and controller. A deep link can launch before the first render.
     return cubeEntries.map(({ id, view, titles, preview, resumable }): Game => {
       const resolveAdapter = () => id === 'cube' ? undefined
-        : id === 'sq1' ? Twisty.getPuzzle(resolveSqId('sq1', sq1Layers))
-          : id === 'sq2' ? Twisty.getPuzzle(resolveSqId('sq2', sq2Layers))
-            : id === 'pyraminx' ? Twisty.getPuzzle(resolvePyraId(pyraOrder))
-              : id === 'mastermorphix' ? Twisty.getPuzzle(resolveMorphId(morphOrder))
-                : Twisty.getPuzzle(id);
+        : id === 'sq0' ? Twisty.getPuzzle(resolveSqId('sq0', sq0Layers))
+          : id === 'sq1' ? Twisty.getPuzzle(resolveSqId('sq1', sq1Layers))
+            : id === 'sq2' ? Twisty.getPuzzle(resolveSqId('sq2', sq2Layers))
+              : id === 'ssq' ? Twisty.getPuzzle(resolveSqId('ssq', ssqLayers))
+                : id === 'pyraminx' ? Twisty.getPuzzle(resolvePyraId(pyraOrder))
+                  : id === 'mastermorphix' ? Twisty.getPuzzle(resolveMorphId(morphOrder))
+                    : Twisty.getPuzzle(id);
       const select = () => changeMode(n, arrows, resolveAdapter());
       const title = () => titles[activeLocale()];
       return {
