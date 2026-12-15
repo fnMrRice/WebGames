@@ -418,7 +418,7 @@ namespace NxSolver {
     return [...h, move('U', 2), ...h, w, ...h, w, move('U', 2)];
   }
 
-  function solveStandard(input: Rubik.State): { moves: Move[]; stages: StageInfo[] } {
+  export function solveStandard(input: Rubik.State): { moves: Move[]; stages: StageInfo[] } {
     const problem = Rubik.validate(input);
     if (problem) throw Error(problem);
     if (Rubik.isSolved(input)) return { moves: [], stages: [] };
@@ -704,8 +704,8 @@ namespace NxSolver {
       try {
         if (data.puzzle) {
           const puzzle = data.puzzle as Twisty.PuzzleId;
-          const moves = TwistySolver.solve(puzzle, data.state);
-          self.postMessage({ id: data.id, ok: true, solution: Twisty.PUZZLES[puzzle].format(moves) });
+          const { moves, stages } = TwistySolver.solveWithStages(puzzle, data.state, data.method);
+          self.postMessage({ id: data.id, ok: true, solution: Twisty.getPuzzle(puzzle).format(moves), stages });
         } else {
           const n = Rubik.orderOf(data.state);
           const method = data.method ?? 'fast';

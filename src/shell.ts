@@ -392,7 +392,6 @@ function launch(entries: readonly GameEntry[]) {
     const filtered = filterCatalog(entries, activeCategory);
     const grid = document.createElement('div');
     grid.className = 'lobby-grid';
-    grid.dataset.category = activeCategory;
     for (const entry of filtered) {
       const loaded = loadedGames.get(entry.id);
       const titleText = loaded ? loaded.title() : entry.titles[locale];

@@ -3,9 +3,9 @@ namespace TwistySolver {
   type Move = Twisty.Move;
   type State = Twisty.State;
   const {
-    PYRAMINX, SKEWB, MASTERMORPHIX, SQ1,
-    CUBE_GROUP, MORPH_SLOTS, SQ1_SOLVED, SQ1_SLASH_MOVE,
-    sq1CanSlash, sq1UdMove, sq1ApplyMove, qRot,
+    PYRAMINX, SKEWB, MASTERMORPHIX, SQ1, SQ2, SQ4, MIRROR, MEGAMINX, GEAR,
+    CUBE_GROUP, MORPH_SLOTS, MIRROR_SLOTS, SQ1_SOLVED, SQ1_SLASH_MOVE,
+    sq1CanSlash, sq4CanSlash, sq1UdMove, sq4InnerMove, sq1ApplyMove, sq4ApplyMove, qRot,
   } = Twisty;
 
   // ---- 1. Pyraminx Optimal IDA* Solver (<= 11 body moves + <= 4 tips) -----
@@ -275,10 +275,10 @@ namespace TwistySolver {
 
   // ---- 3. Mastermorphix Offline Solver (via directed 3x3 Supercube) -------
 
-  function morphToRubikState(state: State): number[] {
+  function cubiesToRubikState(state: State, slots: readonly Twisty.MorphCubieSlot[]): number[] {
     const faces = Rubik.FACELETS;
     const slotByPos = new Map<string, number>();
-    for (const sl of MORPH_SLOTS) slotByPos.set(`${sl.ix},${sl.iy},${sl.iz}`, sl.meshId);
+    for (const sl of slots) slotByPos.set(`${sl.ix},${sl.iy},${sl.iz}`, sl.meshId);
     const faceletByKey = new Map<string, number>();
     faces.forEach((f, idx) => faceletByKey.set(`${f.pos.join(',')}|${f.normal.join(',')}`, idx));
 
@@ -303,6 +303,25 @@ namespace TwistySolver {
       out[destIdx] = Rubik.sticker(homeFace, spin);
     });
     return out;
+  }
+
+  function morphToRubikState(state: State): number[] {
+    return cubiesToRubikState(state, MORPH_SLOTS);
+  }
+
+  export function solveMirror(input: State, method?: Rubik.SolveMethod): { moves: Move[]; stages: NxSolver.StageInfo[] } {
+    if (MIRROR.isSolved(input)) return { moves: [], stages: [] };
+    const rubikState = cubiesToRubikState(input, MIRROR_SLOTS);
+    if (method === 'layer' || method === 'reduction') {
+      const { moves: rm, stages } = NxSolver.solveStandard(rubikState);
+      const parsed = MIRROR.parse(Rubik.format(rm), 100000);
+      if (!parsed.ok) throw Error('Mirror move translation failed');
+      return { moves: parsed.moves, stages };
+    }
+    const rubikMoves = NxSolver.solve(rubikState);
+    const parsed = MIRROR.parse(Rubik.format(rubikMoves), 100000);
+    if (!parsed.ok) throw Error('Mirror move translation failed');
+    return { moves: MIRROR.simplify(parsed.moves), stages: [] };
   }
 
   // Meet in the middle before the longer two-phase solutions. Search at
@@ -539,61 +558,342 @@ namespace TwistySolver {
     return sq1Tables;
   }
 
-  export function solveSq1(input: State): Move[] {
-    if (SQ1.isSolved(input)) return [];
-    const turns = [SQ1_SLASH_MOVE];
-    for (let u = -5; u <= 6; u++) {
-      for (let d = -5; d <= 6; d++) if (u || d) turns.push(sq1UdMove(u, d));
+  export function solveSq1Staged(input: State, allowFormula = true): { moves: Move[]; stages: NxSolver.StageInfo[] } {
+    if (SQ1.isSolved(input)) return { moves: [], stages: [] };
+    if (!allowFormula) {
+      const turns = [SQ1_SLASH_MOVE];
+      for (let u = -5; u <= 6; u++) {
+        for (let d = -5; d <= 6; d++) if (u || d) turns.push(sq1UdMove(u, d));
+      }
+      const short = shortSolution(SQ1, input, turns);
+      if (short) return { moves: short, stages: [] };
     }
-    const short = shortSolution(SQ1, input, turns);
-    if (short) return short;
     const { goalKey, phase1, corners, edges } = ensureSq1();
     let state: State = input;
-    const out: Move[] = [];
-    const commit = (moves: readonly Move[]) => {
-      for (const m of moves) {
-        state = sq1ApplyMove(state, m);
-        out.push(m);
-      }
-    };
+    const allMoves: Move[] = [];
+    const stages: NxSolver.StageInfo[] = [];
 
-    // Step 0: Ensure slashable if not already at goalKey
-    if (sq1Phase1Key(state) !== goalKey && !sq1CanSlash(state)) {
+    function pushStage(phase: string, formula: string, raw: readonly Move[]) {
+      const clean = SQ1.simplify(raw);
+      if (!clean.length) return;
+      for (const m of clean) state = sq1ApplyMove(state, m);
+      stages.push({ phase, formula, start: allMoves.length, count: clean.length });
+      allMoves.push(...clean);
+    }
+
+    // Phase 1: Cubeshape + Equator + Total Parity
+    const p1Moves: Move[] = [];
+    let p1State = state;
+    if (sq1Phase1Key(p1State) !== goalKey && !sq1CanSlash(p1State)) {
       let aligned = false;
       for (let u = -5; u <= 6 && !aligned; u++) {
         for (let d = -5; d <= 6 && !aligned; d++) {
           const mv = sq1UdMove(u, d);
-          const cand = sq1ApplyMove(state, mv);
-          if (sq1CanSlash(cand)) {
-            commit([mv]);
-            aligned = true;
-          }
+          const cand = sq1ApplyMove(p1State, mv);
+          if (sq1CanSlash(cand)) { p1Moves.push(mv); p1State = cand; aligned = true; }
         }
       }
     }
-
-    // Phase 1: Follow table to Cube Shape + midFlipped===0 + even total parity
     let guard = 0;
-    while (sq1Phase1Key(state) !== goalKey) {
+    while (sq1Phase1Key(p1State) !== goalKey) {
       if (++guard > 32) throw Error('SQ-1 Phase 1 loop');
-      const node = phase1.get(sq1Phase1Key(state));
+      const node = phase1.get(sq1Phase1Key(p1State));
       if (!node) throw Error('Unreachable SQ-1 shape');
-      if (node.u !== 0 || node.d !== 0) commit([sq1UdMove(node.u, node.d)]);
-      if (node.slashAfter) commit([SQ1_SLASH_MOVE]);
+      if (node.u !== 0 || node.d !== 0) {
+        const mv = sq1UdMove(node.u, node.d);
+        p1Moves.push(mv); p1State = sq1ApplyMove(p1State, mv);
+      }
+      if (node.slashAfter) {
+        p1Moves.push(SQ1_SLASH_MOVE); p1State = sq1ApplyMove(p1State, SQ1_SLASH_MOVE);
+      }
+    }
+    pushStage('sqShape', 'sqShapeAlg', p1Moves);
+
+    // Phase 2: Corner Permutation (CP)
+    const cMoves = corners(SQ1_CORNER_SECTORS.map(k => SQ1_HOME_CORNERS.indexOf(state[k]!)));
+    pushStage('sqCorners', 'sqCornerAlg', cMoves);
+
+    // Phase 3: Edge Permutation (EP via M2 & conjugates)
+    const eMoves = edges(SQ1_EDGE_SECTORS.map(k => SQ1_HOME_EDGES.indexOf(state[k]!)));
+    pushStage('sqEdges', 'sqEdgeAlg', eMoves);
+
+    if (!SQ1.isSolved(state)) throw Error('SQ-1 unsolved after Phase 2');
+    return allowFormula ? { moves: allMoves, stages } : { moves: SQ1.simplify(allMoves), stages: [] };
+  }
+
+  export function solveSq1(input: State): Move[] {
+    return solveSq1Staged(input, false).moves;
+  }
+
+  export function solveSq2Staged(input: State, allowFormula = true): { moves: Move[]; stages: NxSolver.StageInfo[] } {
+    if (SQ2.isSolved(input)) return { moves: [], stages: [] };
+    const a = solveSq1Staged([...input.slice(0, 24), 0], allowFormula);
+    const b = solveSq1Staged([...input.slice(0, 24), 1], allowFormula);
+    return a.moves.length <= b.moves.length ? a : b;
+  }
+
+  export function solveSq4Staged(input: State, allowFormula = true): { moves: Move[]; stages: NxSolver.StageInfo[] } {
+    if (SQ4.isSolved(input)) return { moves: [], stages: [] };
+    let state: State = input;
+    const allMoves: Move[] = [];
+    const stages: NxSolver.StageInfo[] = [];
+
+    // 1. Solve outer layer (inserting inner slashable alignment before each '/' when needed)
+    const outerPlan = solveSq1Staged([...state.slice(0, 24), 0], false).moves;
+    const outerOut: Move[] = [];
+    let s1 = state;
+    for (const mv of outerPlan) {
+      if (mv.kind === 'slash' || mv.token === '/') {
+        if (!sq4CanSlash(s1)) {
+          const innerSlice = [...s1.slice(24, 48), 0];
+          let found: Move | undefined;
+          for (let u = -5; u <= 6 && !found; u++) {
+            for (let d = -5; d <= 6 && !found; d++) {
+              if (sq1CanSlash(sq1ApplyMove(innerSlice, sq1UdMove(u, d)))) found = sq4InnerMove(u, d);
+            }
+          }
+          if (!found) throw Error('SQ-4 inner alignment failed');
+          outerOut.push(found);
+          s1 = sq4ApplyMove(s1, found);
+        }
+      }
+      outerOut.push(mv);
+      s1 = sq4ApplyMove(s1, mv);
+    }
+    const cleanOuter = SQ4.simplify(outerOut);
+    if (cleanOuter.length) {
+      state = SQ4.applyMoves(state, cleanOuter);
+      stages.push({ phase: 'sq4Outer', formula: 'sqCornerAlg', start: allMoves.length, count: cleanOuter.length });
+      allMoves.push(...cleanOuter);
     }
 
-    commit(corners(SQ1_CORNER_SECTORS.map(k => SQ1_HOME_CORNERS.indexOf(state[k]!))));
-    commit(edges(SQ1_EDGE_SECTORS.map(k => SQ1_HOME_EDGES.indexOf(state[k]!))));
-    if (!SQ1.isSolved(state)) throw Error('SQ-1 unsolved after Phase 2');
-    return SQ1.simplify(out);
+    // 2. Solve inner layer with an EVEN number of slashes (midFlipped=0 -> 0), keeping outer 100% intact!
+    const innerPlan = solveSq1Staged([...state.slice(24, 48), 0], false).moves;
+    const innerMapped = SQ4.simplify(innerPlan.map(m =>
+      (m.kind === 'slash' || m.token === '/') ? SQ1_SLASH_MOVE : sq4InnerMove(m.u ?? 0, m.d ?? 0),
+    ));
+    if (innerMapped.length) {
+      state = SQ4.applyMoves(state, innerMapped);
+      stages.push({ phase: 'sq4Inner', formula: 'sqEdgeAlg', start: allMoves.length, count: innerMapped.length });
+      allMoves.push(...innerMapped);
+    }
+
+    if (!SQ4.isSolved(state)) throw Error('SQ-4 unsolved');
+    return allowFormula ? { moves: allMoves, stages } : { moves: SQ4.simplify(allMoves), stages: [] };
+  }
+
+  // ---- 5. Gear Cube Exact Bidirectional Optimal BFS Solver ----------------
+
+  export function solveGear(input: State): Move[] {
+    if (GEAR.isSolved(input)) return [];
+    const gens = ['R', "R'", 'U', "U'", 'F', "F'"].map(tok => {
+      const p = GEAR.parse(tok);
+      if (!p.ok || !p.moves[0]) throw Error('Bad gear token');
+      return p.moves[0];
+    });
+    const keyOf = (s: State) => s.join(',');
+    const startKey = keyOf(input), goal = GEAR.solved(), goalKey = keyOf(goal);
+
+    interface Node { readonly prev: string | null; readonly move: Move | null; readonly state: State }
+    const fwd = new Map<string, Node>([[startKey, { prev: null, move: null, state: input }]]);
+    const bwd = new Map<string, Node>([[goalKey, { prev: null, move: null, state: goal }]]);
+    let fFront = [startKey], bFront = [goalKey];
+
+    const trace = (map: Map<string, Node>, hit: string): Move[] => {
+      const out: Move[] = [];
+      let k: string | null = hit;
+      while (k) {
+        const node: Node = map.get(k)!;
+        if (node.move) out.push(node.move);
+        k = node.prev;
+      }
+      out.reverse();
+      return out;
+    };
+
+    for (let depth = 0; depth < 8; depth++) {
+      const expandFwd = fFront.length <= bFront.length;
+      const src = expandFwd ? fwd : bwd;
+      const dst = expandFwd ? bwd : fwd;
+      const front = expandFwd ? fFront : bFront;
+      const nextFront: string[] = [];
+      for (const k of front) {
+        const cur = src.get(k)!.state;
+        for (const mv of gens) {
+          const nxt = GEAR.applyMove(cur, mv);
+          const nk = keyOf(nxt);
+          if (src.has(nk)) continue;
+          src.set(nk, { prev: k, move: mv, state: nxt });
+          if (dst.has(nk)) {
+            const fMoves = trace(fwd, nk);
+            const bMoves = GEAR.invert(trace(bwd, nk));
+            return GEAR.simplify([...fMoves, ...bMoves]);
+          }
+          nextFront.push(nk);
+        }
+      }
+      if (expandFwd) fFront = nextFront;
+      else bFront = nextFront;
+    }
+    throw Error('Unreachable Gear Cube state');
+  }
+
+  export function solveMegaminx(input: State): Move[] {
+    if (MEGAMINX.isSolved(input)) return [];
+    const bases = ['U', 'F', 'R', 'E', 'C', 'L', 'D', 'b', 'l', 'r', 'e', 'c'];
+    const turns = bases.flatMap(b => [b, b + "'", b + '2', b + "2'"]).map(t => MEGAMINX.parse(t)).flatMap(r => r.ok ? r.moves : []);
+    const short = shortSolution(MEGAMINX, input, turns);
+    if (short) return short;
+    throw Error('Megaminx deep state requires history');
+  }
+
+  export function solvePyra2(input: State): Move[] {
+    const p = Twisty.getPuzzle('pyra2');
+    if (p.isSolved(input)) return [];
+    const gens = ['U', "U'", 'L', "L'", 'R', "R'", 'B', "B'"].map(t => p.parse(t)).flatMap(r => r.ok ? r.moves : []);
+    const keyOf = (s: State) => s.join(',');
+    const seen = new Set<string>([keyOf(input)]);
+    const q: State[] = [input];
+    const prev = [-1], via: (Move | null)[] = [null];
+    for (let h = 0; h < q.length; h++) {
+      const cur = q[h]!;
+      for (const mv of gens) {
+        const nxt = p.applyMove(cur, mv);
+        const k = keyOf(nxt);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        q.push(nxt);
+        prev.push(h);
+        via.push(mv);
+        if (p.isSolved(nxt)) {
+          const out: Move[] = [];
+          for (let at = q.length - 1; at > 0; at = prev[at]!) out.push(via[at]!);
+          return out.reverse();
+        }
+      }
+    }
+    throw Error('Unreachable 2x2 Pyraminx state');
+  }
+
+  export function solveMorph2(input: State): Move[] {
+    const p = Twisty.getPuzzle('morph2');
+    if (p.isSolved(input)) return [];
+    const slots = Twisty.morphSlotsFor(2);
+    const faces = Rubik.facelets(2);
+    const slotByPos = new Map<string, number>();
+    for (const sl of slots) slotByPos.set(`${sl.ix - 0.5},${sl.iy - 0.5},${sl.iz - 0.5}`, sl.meshId);
+    const faceletByKey = new Map<string, number>();
+    faces.forEach((f, idx) => faceletByKey.set(`${f.pos.join(',')}|${f.normal.join(',')}`, idx));
+    const roundHalf = (v: Twisty.Vec3): Twisty.Vec3 => [
+      Math.round(v[0] * 2) / 2, Math.round(v[1] * 2) / 2, Math.round(v[2] * 2) / 2,
+    ];
+    const roundInt = (v: Twisty.Vec3): Twisty.Vec3 => [Math.round(v[0]) + 0, Math.round(v[1]) + 0, Math.round(v[2]) + 0];
+    const rubik2 = new Array<number>(24);
+    faces.forEach((f, srcIdx) => {
+      const homeFace = Math.floor(srcIdx / 4);
+      const meshId = slotByPos.get(f.pos.join(','))!;
+      const q = CUBE_GROUP.quats[input[meshId]!]!;
+      const p2 = roundHalf(qRot(q, f.pos));
+      const n2 = roundInt(qRot(q, f.normal));
+      const destIdx = faceletByKey.get(`${p2.join(',')}|${n2.join(',')}`)!;
+      rubik2[destIdx] = homeFace;
+    });
+    const rm = NxSolver.solve(rubik2);
+    const parsed = p.parse(Rubik.format(rm), 100000);
+    if (!parsed.ok) throw Error('Morph2 translation failed');
+    return p.simplify(parsed.moves);
+  }
+
+  export function solveSqMultiStaged(id: 'sq1_5' | 'sq1_6', input: State, allowFormula = true): { moves: Move[]; stages: NxSolver.StageInfo[] } {
+    const p = Twisty.getPuzzle(id);
+    if (p.isSolved(input)) return { moves: [], stages: [] };
+    const pairs = id === 'sq1_5' ? 2 : 3;
+    const hasMid = id === 'sq1_5';
+    let state: State = input;
+    const allMoves: Move[] = [];
+    const stages: NxSolver.StageInfo[] = [];
+
+    for (let pairIdx = 0; pairIdx < pairs; pairIdx++) {
+      const off = pairIdx * 24;
+      const isLast = pairIdx === pairs - 1;
+      const targetMid = isLast && hasMid ? state[pairs * 24]! : 0;
+      const plan = solveSq1Staged([...state.slice(off, off + 24), targetMid], false).moves;
+      const pairOut: Move[] = [];
+      let cur = state;
+      for (const mv of plan) {
+        if (mv.kind === 'slash' || mv.token === '/') {
+          // Ensure all remaining unsolved inner pairs (j > pairIdx) are slashable before '/'
+          for (let j = pairIdx + 1; j < pairs; j++) {
+            const jOff = j * 24;
+            const jSlice = [...cur.slice(jOff, jOff + 24), 0];
+            if (!sq1CanSlash(jSlice)) {
+              let found: Move | undefined;
+              for (let u = -5; u <= 6 && !found; u++) {
+                for (let d = -5; d <= 6 && !found; d++) {
+                  if (sq1CanSlash(sq1ApplyMove(jSlice, sq1UdMove(u, d)))) found = Twisty.sqMultiPairMove(j, u, d);
+                }
+              }
+              if (!found) throw Error('Multi-SQ inner alignment failed');
+              pairOut.push(found);
+              cur = p.applyMove(cur, found);
+            }
+          }
+          pairOut.push(SQ1_SLASH_MOVE);
+          cur = p.applyMove(cur, SQ1_SLASH_MOVE);
+        } else {
+          const mapped = Twisty.sqMultiPairMove(pairIdx, mv.u ?? 0, mv.d ?? 0);
+          pairOut.push(mapped);
+          cur = p.applyMove(cur, mapped);
+        }
+      }
+      const clean = p.simplify(pairOut);
+      if (clean.length) {
+        state = p.applyMoves(state, clean);
+        stages.push({
+          phase: pairIdx === 0 ? 'sq4Outer' : 'sq4Inner',
+          formula: pairIdx === 0 ? 'sqCornerAlg' : 'sqEdgeAlg',
+          start: allMoves.length,
+          count: clean.length,
+        });
+        allMoves.push(...clean);
+      }
+    }
+    if (!p.isSolved(state)) throw Error(id + ' unsolved');
+    return allowFormula ? { moves: allMoves, stages } : { moves: p.simplify(allMoves), stages: [] };
+  }
+
+  export function solveWithStages(
+    puzzle: Twisty.PuzzleId,
+    state: State,
+    method?: Rubik.SolveMethod,
+  ): { moves: Move[]; stages: NxSolver.StageInfo[] } {
+    switch (puzzle) {
+      case 'pyra2': return { moves: solvePyra2(state), stages: [] };
+      case 'pyraminx': return { moves: solvePyraminx(state), stages: [] };
+      case 'skewb': return { moves: solveSkewb(state), stages: [] };
+      case 'morph2': return { moves: solveMorph2(state), stages: [] };
+      case 'mastermorphix': return { moves: solveMastermorphix(state), stages: [] };
+      case 'sq1': return solveSq1Staged(state, method === 'layer' || method === 'reduction');
+      case 'sq2':
+      case 'sq1_2': return solveSq2Staged(state, method === 'layer' || method === 'reduction');
+      case 'sq4':
+      case 'sq1_4': return solveSq4Staged(state, method === 'layer' || method === 'reduction');
+      case 'sq1_5':
+      case 'sq1_6': return solveSqMultiStaged(puzzle, state, method === 'layer' || method === 'reduction');
+      case 'mirror': return solveMirror(state, method);
+      case 'gear':
+      case 'gearcyl':
+      case 'gearball': return { moves: solveGear(state), stages: [] };
+      case 'megaminx': return { moves: solveMegaminx(state), stages: [] };
+      default: {
+        const p = Twisty.getPuzzle(puzzle);
+        if (p.isSolved(state)) return { moves: [], stages: [] };
+        throw Error('Deep state requires move history');
+      }
+    }
   }
 
   export function solve(puzzle: Twisty.PuzzleId, state: State): Move[] {
-    switch (puzzle) {
-      case 'pyraminx': return solvePyraminx(state);
-      case 'skewb': return solveSkewb(state);
-      case 'mastermorphix': return solveMastermorphix(state);
-      case 'sq1': return solveSq1(state);
-    }
+    return solveWithStages(puzzle, state, 'fast').moves;
   }
 }

@@ -1,15 +1,38 @@
 namespace Twisty {
-  // A radial map commutes with rotation about every puzzle axis. This
-  // rounds the Mastermorphix without opening seams during a layer turn.
-  function polyGeometry(faces: readonly { verts: readonly Vec3[]; normal: Vec3 }[], curved: boolean): THREE.BufferGeometry {
+  type WarpMode = 'none' | 'morph' | 'cyl' | 'ball';
+  // Radial/cylindrical/spherical maps commute with axis turns and produce
+  // pillowed Mastermorphix, Gear Cylinder, and Gear Ball without seam gaps.
+  function polyGeometry(
+    faces: readonly { verts: readonly Vec3[]; normal: Vec3 }[],
+    warp: WarpMode,
+    shift: Vec3 = [0, 0, 0],
+  ): THREE.BufferGeometry {
     const pos: number[] = [], nrm: number[] = [];
     const { vAdd, vScale, vSub, vLen, vNorm } = Twisty;
+    function mapPoint(v: Vec3, n: Vec3): [Vec3, Vec3] {
+      if (warp === 'morph') {
+        const k = 0.48;
+        return [
+          vScale(v, 1.7 / Math.sqrt(1 + k * Twisty.vDot(v, v))),
+          vNorm(vAdd(n, vScale(v, k * Twisty.vDot(v, n)))),
+        ];
+      }
+      if (warp === 'cyl') {
+        const rxz = Math.hypot(v[0], v[2]);
+        const s = rxz > 1e-4 ? (1.14 / Math.sqrt(0.32 + 0.68 * (rxz * rxz))) : 1;
+        return [[v[0] * s, v[1], v[2] * s], vNorm([n[0] + v[0] * 0.4, n[1], n[2] + v[2] * 0.4])];
+      }
+      if (warp === 'ball') {
+        const r2 = Twisty.vDot(v, v);
+        const s = 1.48 / Math.sqrt(0.45 + 0.55 * r2);
+        return [vScale(v, s), vNorm(vAdd(n, vScale(v, 0.55 * Twisty.vDot(v, n))))];
+      }
+      return [v, n];
+    }
     function vertex(v: Vec3, n: Vec3) {
-      if (!curved) { pos.push(...v); nrm.push(...n); return; }
-      const k = 0.48;
-      pos.push(...vScale(v, 1.7 / Math.sqrt(1 + k * Twisty.vDot(v, v))));
-      // Transform normals by the inverse transpose of the radial map.
-      nrm.push(...vNorm(vAdd(n, vScale(v, k * Twisty.vDot(v, n)))));
+      const [mv, mn] = mapPoint(v, n);
+      pos.push(mv[0] - shift[0], mv[1] - shift[1], mv[2] - shift[2]);
+      nrm.push(...mn);
     }
     const mid = (a: Vec3, b: Vec3) => vScale(vAdd(a, b), 0.5);
     function triangle(a: Vec3, b: Vec3, c: Vec3, normal: Vec3, depth: number) {
@@ -25,12 +48,13 @@ namespace Twisty {
       triangle(ca, bc, c, normal, depth - 1);
       triangle(ab, bc, ca, normal, depth - 1);
     }
+    const subdiv = warp !== 'none';
     for (const { verts, normal } of faces) {
       const a = verts[0]!;
       for (let i = 1; i + 1 < verts.length; i++) {
         const b = verts[i]!, c = verts[i+1]!;
         const span = Math.max(vLen(vSub(a,b)), vLen(vSub(a,c)), vLen(vSub(b,c)));
-        triangle(a, b, c, normal, curved ? Math.max(0, Math.ceil(Math.log2(span / 0.105))) : 0);
+        triangle(a, b, c, normal, subdiv ? Math.max(0, Math.min(3, Math.ceil(Math.log2(span / 0.14)))) : 0);
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -105,6 +129,7 @@ namespace Twisty {
     let materials: THREE.MeshStandardMaterial[] = [];
     let geometries: THREE.BufferGeometry[] = [];
     let pieceGroups: THREE.Group[] = [];
+    let spinGroups: (THREE.Group | undefined)[] = [];
     let stickerMeshes: THREE.Mesh[] = [];
     let adapter: PuzzleAdapter = PYRAMINX;
     let currentState: State = adapter.solved();
@@ -133,8 +158,10 @@ namespace Twisty {
     }
 
     function reset() {
-      yaw = adapter.id === 'pyraminx' ? 0.93 : adapter.id === 'mastermorphix' ? 0.75 : 0.62;
-      pitch = adapter.id === 'pyraminx' ? 0.22 : adapter.id === 'mastermorphix' ? 0.58 : 0.48;
+      const isPyra = adapter.id === 'pyraminx' || adapter.id.startsWith('pyra');
+      const isMorph = adapter.id === 'mastermorphix' || adapter.id.startsWith('morph');
+      yaw = isPyra ? 0.93 : isMorph ? 0.75 : 0.62;
+      pitch = isPyra ? 0.22 : isMorph ? 0.58 : 0.48;
       zoom = 1;
       orbit();
     }
@@ -154,29 +181,48 @@ namespace Twisty {
       geometries = [];
       materials = [];
       pieceGroups = [];
+      spinGroups = [];
       stickerMeshes = [];
     }
 
     function rebuild(nextAdapter: PuzzleAdapter) {
       clearMeshes();
       adapter = nextAdapter;
-      materials = adapter.colors.map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.52 }));
-      const curved = adapter.id === 'mastermorphix' && !!renderer;
+      const isMirror = adapter.id === 'mirror';
+      const isGear = adapter.id === 'gear' || adapter.id === 'gearcyl' || adapter.id === 'gearball';
+      materials = adapter.colors.map(color => new THREE.MeshStandardMaterial({
+        color,
+        roughness: isMirror ? 0.24 : 0.52,
+        metalness: isMirror ? 0.56 : 0,
+      }));
+      const isMorph = adapter.id === 'mastermorphix' || adapter.id.startsWith('morph');
+      const warp: WarpMode = !renderer ? 'none'
+        : isMorph ? 'morph'
+          : adapter.id === 'gearcyl' ? 'cyl'
+            : adapter.id === 'gearball' ? 'ball'
+              : 'none';
       for (const spec of adapter.pieces) {
         const group = new THREE.Group();
-        const bodyGeo = polyGeometry(spec.body, curved);
+        const shift: Vec3 = isGear ? spec.homeCenter : [0, 0, 0];
+        const target = isGear ? new THREE.Group() : group;
+        if (isGear) {
+          target.position.set(shift[0], shift[1], shift[2]);
+          group.add(target);
+        }
+        const bodyGeo = polyGeometry(spec.body, warp, shift);
         geometries.push(bodyGeo);
         const bodyMesh = new THREE.Mesh(bodyGeo, plastic);
-        group.add(bodyMesh);
+        target.add(bodyMesh);
         for (const st of spec.stickers) {
-          const stGeo = polyGeometry([st], curved);
+          const stGeo = polyGeometry([st], warp, shift);
           geometries.push(stGeo);
           const stMesh = new THREE.Mesh(stGeo, materials[st.color]!);
           stMesh.userData.meshId = spec.id;
-          group.add(stMesh);
+          target.add(stMesh);
           stickerMeshes.push(stMesh);
         }
         pieceGroups.push(group);
+        spinGroups.push(isGear ? target : undefined);
         scene.add(group);
       }
       reset();
@@ -190,6 +236,11 @@ namespace Twisty {
       for (const pose of adapter.poses(state)) {
         const grp = pieceGroups[pose.meshId];
         if (grp) grp.quaternion.set(pose.quat[0], pose.quat[1], pose.quat[2], pose.quat[3]);
+        const sg = spinGroups[pose.meshId];
+        if (sg) {
+          if (pose.spin) sg.quaternion.set(pose.spin[0], pose.spin[1], pose.spin[2], pose.spin[3]);
+          else sg.quaternion.identity();
+        }
       }
       if (changed) orbit();
       else draw();

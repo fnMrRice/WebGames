@@ -1,15 +1,23 @@
 // Models, 3D convex polyhedron clipper, and notation parsers for twisty puzzles:
 // Pyraminx (金字塔), Mastermorphix (三阶粽子), Skewb (斜转), and Square-1 (SQ-1).
 namespace Twisty {
-  export type PuzzleId = 'pyraminx' | 'mastermorphix' | 'skewb' | 'sq1';
+  export type PuzzleId =
+    | 'pyra2' | 'pyraminx' | 'pyra4' | 'pyra5'
+    | 'morph2' | 'mastermorphix' | 'morph4' | 'morph5'
+    | 'skewb'
+    | 'sq1_2' | 'sq1' | 'sq1_4' | 'sq1_5' | 'sq1_6'
+    | 'sq2_2' | 'sq2_3' | 'sq2_4' | 'sq2_5' | 'sq2_6'
+    | 'sq2' | 'sq4'
+    | 'mirror' | 'megaminx'
+    | 'gear' | 'gearcyl' | 'gearball';
   export type Vec3 = readonly [number, number, number];
   export type Quat = readonly [number, number, number, number];
   export type State = readonly number[];
 
   export interface Move {
     readonly token: string;
-    /** For SQ-1: 'slash' or 'ud'; for polyhedral puzzles: canonical base + suffix. */
-    readonly kind?: 'slash' | 'ud';
+    /** For SQ puzzles: 'slash', 'ud' (outer pair 0), 'inner' (pair 1), 'mid' (pair 2). */
+    readonly kind?: 'slash' | 'ud' | 'inner' | 'mid';
     readonly u?: number;
     readonly d?: number;
     readonly base?: string;
@@ -299,6 +307,8 @@ namespace Twisty {
   export interface PiecePose {
     readonly meshId: number;
     readonly quat: Quat;
+    /** Optional local in-place spin around `piece.homeCenter` (for Gear Cube edges). */
+    readonly spin?: Quat;
   }
 
   export interface AnimSpec {
@@ -310,6 +320,8 @@ namespace Twisty {
       readonly angle: number;
       readonly movingMeshIds: readonly number[];
     };
+    /** Optional local self-spin for geared edges during Gear Cube turns. */
+    readonly spins?: readonly { readonly meshId: number; readonly axis: Vec3; readonly angle: number }[];
   }
 
   export interface PuzzleAdapter {
@@ -386,7 +398,9 @@ namespace Twisty {
       const q = ((turns % orderMod) + orderMod) % orderMod;
       const suffix = orderMod === 3
         ? (q === 2 ? "'" : '')
-        : (q === 2 ? '2' : q === 3 ? "'" : '');
+        : orderMod === 5
+          ? (q === 1 ? '' : q === 2 ? '2' : q === 3 ? "2'" : "'")
+          : (q === 2 ? '2' : q === 3 ? "'" : '');
       return { token: base + suffix, base, turns: q };
     }
     function invert(moves: readonly Move[]): Move[] {
@@ -1176,10 +1190,1598 @@ namespace Twisty {
     },
   };
 
-  export const PUZZLES: Record<PuzzleId, PuzzleAdapter> = {
+  // ---- 5. 2-Layer SQ (二层 SQ) & 4-Layer Super SQ-1 (四层 SQ) --------------
+
+  function buildSqSlabPieces(yMin: number, yMax: number, idOffset: number, hideCap: boolean): PieceMeshSpec[] {
+    const s = SQ1_S;
+    const n15Neg: Vec3 = [-Math.cos(Math.PI / 12), 0, -Math.sin(Math.PI / 12)];
+    const ray15ToSmall: Vec3 = [-Math.cos(Math.PI / 12), 0, Math.sin(Math.PI / 12)];
+    const ray15ToLarge: Vec3 = [Math.cos(Math.PI / 12), 0, -Math.sin(Math.PI / 12)];
+    const ray75ToSmall: Vec3 = [-Math.sin(Math.PI / 12), 0, Math.cos(Math.PI / 12)];
+    const out: PieceMeshSpec[] = [];
+
+    for (let c = 0; c < 8; c++) {
+      const [capC, wallSmallC, wallLargeC] = SQ1_CORNER_COLORS[c]!;
+      let poly = makeCubeSolid(s).map(f => {
+        if (f.tag === 0) return { ...f, tag: hideCap ? -1 : capC };
+        if (f.tag === 2) return { ...f, tag: wallSmallC };
+        if (f.tag === 1) return { ...f, tag: wallLargeC };
+        return { ...f, tag: -1 };
+      });
+      poly = clipPolyhedron(poly, [0, 1, 0], yMax);
+      poly = clipPolyhedron(poly, [0, -1, 0], -yMin);
+      poly = clipPolyhedron(poly, ray15ToSmall, -SQ1_GAP);
+      poly = clipPolyhedron(poly, vScale(ray75ToSmall, -1), -SQ1_GAP);
+      out.push(buildPieceSpec(idOffset + c, poly, 0.034, 0.005)!);
+    }
+    for (let e = 0; e < 8; e++) {
+      const [capC, wallC] = SQ1_EDGE_COLORS[e]!;
+      let poly = makeCubeSolid(s).map(f => {
+        if (f.tag === 0) return { ...f, tag: hideCap ? -1 : capC };
+        if (f.tag === 2) return { ...f, tag: wallC };
+        return { ...f, tag: -1 };
+      });
+      poly = clipPolyhedron(poly, [0, 1, 0], yMax);
+      poly = clipPolyhedron(poly, [0, -1, 0], -yMin);
+      poly = clipPolyhedron(poly, n15Neg, -SQ1_GAP);
+      poly = clipPolyhedron(poly, ray15ToLarge, -SQ1_GAP);
+      out.push(buildPieceSpec(idOffset + 8 + e, poly, 0.032, 0.005)!);
+    }
+    return out;
+  }
+
+  const sq2Pieces = buildSqSlabPieces(SQ1_GAP, SQ1_S, 0, false);
+
+  export const SQ2: PuzzleAdapter = {
+    ...SQ1,
+    id: 'sq2',
+    pieces: sq2Pieces,
+    isSolved(state) {
+      for (let i = 0; i < 24; i++) if (state[i] !== SQ1_SOLVED[i]) return false;
+      return true;
+    },
+    poses(state) {
+      const out = new Array<PiecePose>(16);
+      for (let k = 0; k < 12; k++) {
+        const tp = state[k]!;
+        if (tp < 16) out[tp] = { meshId: tp, quat: sq1PieceQuat(tp, false, k) };
+        const bp = state[12 + k]!;
+        if (bp < 16) out[bp] = { meshId: bp, quat: sq1PieceQuat(bp, true, k) };
+      }
+      return out;
+    },
+    animFor(state, move) {
+      const anim = SQ1.animFor(state, move);
+      return {
+        ...anim,
+        movingMeshIds: anim.movingMeshIds.filter(id => id < 16),
+      };
+    },
+  };
+
+  // 4-Layer Super Square-1:
+  //   state[0..23]  = outer top & bottom rings
+  //   state[24..47] = inner upper & lower rings
+  //   state[48]     = slash parity (0 or 1)
+  const sq4Pieces: PieceMeshSpec[] = [
+    ...buildSqSlabPieces(SQ1_S / 2 + SQ1_GAP, SQ1_S, 0, false),
+    ...buildSqSlabPieces(SQ1_GAP, SQ1_S / 2 - SQ1_GAP, 16, true),
+  ];
+
+  export const SQ4_SOLVED: State = [
+    ...SQ1_SOLVED.slice(0, 24),
+    ...SQ1_SOLVED.slice(0, 24),
+    0,
+  ];
+
+  export function sq4CanSlash(state: State): boolean {
+    return state[0]! < 16 && state[6]! < 16 && state[12]! < 16 && state[18]! < 16
+      && state[24]! < 16 && state[30]! < 16 && state[36]! < 16 && state[42]! < 16;
+  }
+
+  export function sq4InnerMove(u: number, d: number): Move {
+    const nu = normSq1Angle(u), nd = normSq1Angle(d);
+    return { token: `[${nu},${nd}]`, kind: 'inner', u: nu, d: nd };
+  }
+
+  export function sq4ApplyMove(state: State, move: Move): State {
+    if (move.kind === 'slash' || move.token === '/') {
+      if (!sq4CanSlash(state)) return state;
+      const outer = sq1ApplyMove([...state.slice(0, 24), 0], SQ1_SLASH_MOVE);
+      const inner = sq1ApplyMove([...state.slice(24, 48), 0], SQ1_SLASH_MOVE);
+      return [...outer.slice(0, 24), ...inner.slice(0, 24), state[48]! ^ 1];
+    }
+    const u = move.u ?? 0, d = move.d ?? 0;
+    if (u === 0 && d === 0) return state;
+    if (move.kind === 'inner') {
+      const inner = sq1ApplyMove([...state.slice(24, 48), 0], sq1UdMove(u, d));
+      return [...state.slice(0, 24), ...inner.slice(0, 24), state[48]!];
+    }
+    const outer = sq1ApplyMove([...state.slice(0, 24), 0], sq1UdMove(u, d));
+    return [...outer.slice(0, 24), ...state.slice(24, 48), state[48]!];
+  }
+
+  export const SQ4: PuzzleAdapter = {
+    id: 'sq4',
+    colors: SIX_COLORS,
+    quickMoves: ['/', '(1,0)', '(-1,0)', '(0,1)', '(0,-1)', '[1,0]', '[-1,0]', '[0,1]', '[0,-1]'],
+    cameraDist: 10.8,
+    pieces: sq4Pieces,
+    solved: () => SQ4_SOLVED.slice(),
+    isSolved(state) {
+      for (let i = 0; i < 48; i++) if (state[i] !== SQ4_SOLVED[i]) return false;
+      return true;
+    },
+    applyMove: sq4ApplyMove,
+    applyMoves(state, moves) {
+      let s = state;
+      for (const m of moves) s = sq4ApplyMove(s, m);
+      return s;
+    },
+    canApply(state, move) {
+      return (move.kind === 'slash' || move.token === '/') ? sq4CanSlash(state) : true;
+    },
+    invert(moves) {
+      return moves.slice().reverse().map(m =>
+        (m.kind === 'slash' || m.token === '/') ? SQ1_SLASH_MOVE
+          : m.kind === 'inner' ? sq4InnerMove(-(m.u ?? 0), -(m.d ?? 0))
+            : sq1UdMove(-(m.u ?? 0), -(m.d ?? 0)),
+      );
+    },
+    format: moves => moves.map(m => m.token).join(' '),
+    simplify(moves) {
+      const out: Move[] = [];
+      for (const m of moves) {
+        const isSl = m.kind === 'slash' || m.token === '/';
+        if (!isSl && (m.u ?? 0) === 0 && (m.d ?? 0) === 0) continue;
+        const last = out[out.length - 1];
+        if (last) {
+          const lastSl = last.kind === 'slash' || last.token === '/';
+          if (isSl && lastSl) { out.pop(); continue; }
+          if (!isSl && !lastSl && last.kind === m.kind) {
+            const u = normSq1Angle((last.u ?? 0) + (m.u ?? 0));
+            const d = normSq1Angle((last.d ?? 0) + (m.d ?? 0));
+            out.pop();
+            if (u !== 0 || d !== 0) out.push(m.kind === 'inner' ? sq4InnerMove(u, d) : sq1UdMove(u, d));
+            continue;
+          }
+        }
+        out.push(isSl ? SQ1_SLASH_MOVE : m.kind === 'inner' ? sq4InnerMove(m.u ?? 0, m.d ?? 0) : sq1UdMove(m.u ?? 0, m.d ?? 0));
+      }
+      return out;
+    },
+    parse(input, limit = 1000) {
+      let i = 0;
+      const text = input.trim();
+      const out: Move[] = [];
+      const fail = (at: number): ParseResult => {
+        const m = /^\S+/.exec(text.slice(at));
+        return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
+      };
+      while (i < text.length) {
+        while (i < text.length && /\s/.test(text[i]!)) i++;
+        if (i >= text.length) break;
+        if (out.length >= limit) return fail(i);
+        const ch = text[i]!;
+        if (ch === '/') { out.push(SQ1_SLASH_MOVE); i++; continue; }
+        if (ch === '(' || ch === '[') {
+          const re = ch === '(' ? /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/ : /^\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/;
+          const m = re.exec(text.slice(i));
+          if (!m) return fail(i);
+          const u = Number(m[1]), d = Number(m[2]);
+          if (Math.abs(u) > 99 || Math.abs(d) > 99) return fail(i);
+          const mv = ch === '[' ? sq4InnerMove(u, d) : sq1UdMove(u, d);
+          if (mv.u !== 0 || mv.d !== 0) out.push(mv);
+          i += m[0].length;
+          continue;
+        }
+        return fail(i);
+      }
+      return { ok: true, moves: out };
+    },
+    scramble(rand = Math.random) {
+      let s: State = SQ4_SOLVED;
+      const raw: Move[] = [];
+      const pickLayer = (half: readonly number[]) => {
+        const opts: [number, number][] = [];
+        for (let u = -5; u <= 6; u++) {
+          for (let d = -5; d <= 6; d++) {
+            const test = sq1ApplyMove([...half, 0], sq1UdMove(u, d));
+            if (sq1CanSlash(test)) opts.push([u, d]);
+          }
+        }
+        return opts[Math.floor(rand() * opts.length)]!;
+      };
+      for (let step = 0; step < 12; step++) {
+        const [ou, od] = pickLayer(s.slice(0, 24));
+        if (ou || od) { const mv = sq1UdMove(ou, od); raw.push(mv); s = sq4ApplyMove(s, mv); }
+        const [iu, id] = pickLayer(s.slice(24, 48));
+        if (iu || id) { const mv = sq4InnerMove(iu, id); raw.push(mv); s = sq4ApplyMove(s, mv); }
+        raw.push(SQ1_SLASH_MOVE);
+        s = sq4ApplyMove(s, SQ1_SLASH_MOVE);
+      }
+      return this.simplify(raw);
+    },
+    poses(state) {
+      const out = new Array<PiecePose>(32);
+      for (let k = 0; k < 12; k++) {
+        const otp = state[k]!; if (otp < 16) out[otp] = { meshId: otp, quat: sq1PieceQuat(otp, false, k) };
+        const obp = state[12 + k]!; if (obp < 16) out[obp] = { meshId: obp, quat: sq1PieceQuat(obp, true, k) };
+        const itp = state[24 + k]!; if (itp < 16) out[16 + itp] = { meshId: 16 + itp, quat: sq1PieceQuat(itp, false, k) };
+        const ibp = state[36 + k]!; if (ibp < 16) out[16 + ibp] = { meshId: 16 + ibp, quat: sq1PieceQuat(ibp, true, k) };
+      }
+      return out;
+    },
+    animFor(state, move) {
+      if (move.kind === 'slash' || move.token === '/') {
+        if (!sq4CanSlash(state)) return { axis: SQ1_SLASH_AXIS, angle: 0, movingMeshIds: [] };
+        const moving: number[] = [];
+        for (let k = 0; k < 6; k++) {
+          if (state[k]! < 16) moving.push(state[k]!);
+          if (state[12 + k]! < 16) moving.push(state[12 + k]!);
+          if (state[24 + k]! < 16) moving.push(16 + state[24 + k]!);
+          if (state[36 + k]! < 16) moving.push(16 + state[36 + k]!);
+        }
+        return { axis: SQ1_SLASH_AXIS, angle: Math.PI, movingMeshIds: moving };
+      }
+      const isInner = move.kind === 'inner';
+      const off = isInner ? 24 : 0, idOff = isInner ? 16 : 0;
+      const u = move.u ?? 0, d = move.d ?? 0;
+      const topIds: number[] = [], botIds: number[] = [];
+      for (let k = 0; k < 12; k++) {
+        if (u !== 0 && state[off + k]! < 16) topIds.push(idOff + state[off + k]!);
+        if (d !== 0 && state[off + 12 + k]! < 16) botIds.push(idOff + state[off + 12 + k]!);
+      }
+      if (u !== 0 && d !== 0) {
+        return {
+          axis: [0, 1, 0], angle: -u * (Math.PI / 6), movingMeshIds: topIds,
+          extra: { axis: [0, 1, 0], angle: d * (Math.PI / 6), movingMeshIds: botIds },
+        };
+      }
+      if (u !== 0) return { axis: [0, 1, 0], angle: -u * (Math.PI / 6), movingMeshIds: topIds };
+      if (d !== 0) return { axis: [0, 1, 0], angle: d * (Math.PI / 6), movingMeshIds: botIds };
+      return { axis: [0, 1, 0], angle: 0, movingMeshIds: [] };
+    },
+    swipeCandidates(state, meshId) {
+      const list: { move: Move; axis: Vec3; angle: number }[] = [];
+      const isInner = meshId >= 16;
+      const pid = isInner ? meshId - 16 : meshId;
+      const off = isInner ? 24 : 0;
+      const mk = isInner ? sq4InnerMove : sq1UdMove;
+      let inTop = -1, inBot = -1;
+      for (let k = 0; k < 12; k++) {
+        if (state[off + k] === pid) inTop = k;
+        if (state[off + 12 + k] === pid) inBot = k;
+      }
+      if (inTop >= 0) {
+        list.push({ move: mk(1, 0), axis: [0, 1, 0], angle: -Math.PI / 6 });
+        list.push({ move: mk(-1, 0), axis: [0, 1, 0], angle: Math.PI / 6 });
+        if (inTop < 6 && sq4CanSlash(state)) {
+          list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: Math.PI });
+          list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: -Math.PI });
+        }
+      } else if (inBot >= 0) {
+        list.push({ move: mk(0, 1), axis: [0, 1, 0], angle: Math.PI / 6 });
+        list.push({ move: mk(0, -1), axis: [0, 1, 0], angle: -Math.PI / 6 });
+        if (inBot < 6 && sq4CanSlash(state)) {
+          list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: Math.PI });
+          list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: -Math.PI });
+        }
+      }
+      return list;
+    },
+    serialize: s => s.join(','),
+    deserialize(raw) {
+      const p = raw.split(',').map(Number);
+      if (p.length !== 49 || (p[48] !== 0 && p[48] !== 1)) return null;
+      if (!SQ1.deserialize([...p.slice(0, 24), 0].join(','))) return null;
+      if (!SQ1.deserialize([...p.slice(24, 48), 0].join(','))) return null;
+      return p;
+    },
+  };
+
+  // ---- 6. Mirror Cube (镜面魔方 — Asymmetric 3x3 Shape Mod) -----------------
+
+  const MIRROR_COLORS = ['#e6edf5', '#d9e3ee', '#cfdbe8', '#ecf2f8', '#c6d3e3', '#dee7f1'];
+  const MIRROR_GAP = 0.016;
+  // Middle layer strictly centered on (0,0,0) so 90° turns align core cleanly with zero overlap.
+  const MIRROR_BOUNDS = [
+    [-0.90, -0.39, 0.39, 1.38], // X: L=0.51, M=0.78, R=0.99
+    [-1.04, -0.42, 0.42, 1.24], // Y: D=0.62, E=0.84, U=0.82
+    [-1.14, -0.45, 0.45, 1.12], // Z: B=0.69, S=0.90, F=0.67
+  ] as const;
+
+  export const MIRROR_SLOTS: MorphCubieSlot[] = [];
+
+  const mirrorPieces: PieceMeshSpec[] = (() => {
+    const out: PieceMeshSpec[] = [];
+    for (const ix of [-1, 0, 1] as const) {
+      for (const iy of [-1, 0, 1] as const) {
+        for (const iz of [-1, 0, 1] as const) {
+          if (ix === 0 && iy === 0 && iz === 0) continue;
+          const x0 = MIRROR_BOUNDS[0][ix + 1]! + MIRROR_GAP, x1 = MIRROR_BOUNDS[0][ix + 2]! - MIRROR_GAP;
+          const y0 = MIRROR_BOUNDS[1][iy + 1]! + MIRROR_GAP, y1 = MIRROR_BOUNDS[1][iy + 2]! - MIRROR_GAP;
+          const z0 = MIRROR_BOUNDS[2][iz + 1]! + MIRROR_GAP, z1 = MIRROR_BOUNDS[2][iz + 2]! - MIRROR_GAP;
+          const faces: PolyFace[] = [
+            { normal: [0, 1, 0],  tag: iy === 1 ? 0 : -1,  verts: [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]] },
+            { normal: [1, 0, 0],  tag: ix === 1 ? 1 : -1,  verts: [[x1, y1, z1], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0]] },
+            { normal: [0, 0, 1],  tag: iz === 1 ? 2 : -1,  verts: [[x0, y1, z1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1]] },
+            { normal: [0, -1, 0], tag: iy === -1 ? 3 : -1, verts: [[x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1]] },
+            { normal: [-1, 0, 0], tag: ix === -1 ? 4 : -1, verts: [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]] },
+            { normal: [0, 0, -1], tag: iz === -1 ? 5 : -1, verts: [[x1, y1, z0], [x1, y0, z0], [x0, y0, z0], [x0, y1, z0]] },
+          ];
+          const spec = buildPieceSpec(out.length, faces, 0.036, 0.005)!;
+          MIRROR_SLOTS.push({ meshId: out.length, ix, iy, iz });
+          out.push(spec);
+        }
+      }
+    }
+    return out;
+  })();
+
+  const mirrorTurnDefs: PolyTurnDef[] = (() => {
+    const specs: readonly { base: string; axis: Vec3; cwSign: number; selects: (c: Vec3) => boolean }[] = [
+      { base: 'R', axis: [1, 0, 0],  cwSign: -1, selects: c => c[0] > 0.39 },
+      { base: 'L', axis: [-1, 0, 0], cwSign: -1, selects: c => c[0] < -0.39 },
+      { base: 'U', axis: [0, 1, 0],  cwSign: -1, selects: c => c[1] > 0.42 },
+      { base: 'D', axis: [0, -1, 0], cwSign: -1, selects: c => c[1] < -0.42 },
+      { base: 'F', axis: [0, 0, 1],  cwSign: -1, selects: c => c[2] > 0.45 },
+      { base: 'B', axis: [0, 0, -1], cwSign: -1, selects: c => c[2] < -0.45 },
+      { base: 'M', axis: [-1, 0, 0], cwSign: -1, selects: c => Math.abs(c[0]) <= 0.39 },
+      { base: 'E', axis: [0, -1, 0], cwSign: -1, selects: c => Math.abs(c[1]) <= 0.42 },
+      { base: 'S', axis: [0, 0, 1],  cwSign: -1, selects: c => Math.abs(c[2]) <= 0.45 },
+      { base: 'x', axis: [1, 0, 0],  cwSign: -1, selects: () => true },
+      { base: 'y', axis: [0, 1, 0],  cwSign: -1, selects: () => true },
+      { base: 'z', axis: [0, 0, 1],  cwSign: -1, selects: () => true },
+    ];
+    const defs: PolyTurnDef[] = [];
+    for (const sp of specs) {
+      for (const turns of [1, 2, 3] as const) {
+        const signedQ = turns === 3 ? -1 : turns;
+        const angle = sp.cwSign * signedQ * (Math.PI / 2);
+        const rotIdx = CUBE_GROUP.find(qFromAxisAngle(sp.axis, angle));
+        const suffix = turns === 2 ? '2' : turns === 3 ? "'" : '';
+        defs.push({ token: sp.base + suffix, base: sp.base, turns, axis: sp.axis, angle, rotIdx, selects: sp.selects });
+      }
+    }
+    return defs;
+  })();
+
+  export const MIRROR: PuzzleAdapter = (() => {
+    const base = makePolyAdapter({
+      id: 'mirror',
+      colors: MIRROR_COLORS,
+      cameraDist: 11.4,
+      faceCount: 6,
+      group: CUBE_GROUP,
+      pieces: mirrorPieces,
+      turnDefs: mirrorTurnDefs,
+      quickMoves: ['R', 'L', 'U', 'D', 'F', 'B', "R'", "L'", "U'", "D'", "F'", "B'"],
+      orderMod: 4,
+      scrambleMoves: ['R', 'L', 'U', 'D', 'F', 'B'],
+      scrambleLen: 22,
+    });
+    return {
+      ...base,
+      // Mirror Cube is solved when all corners & edges share one global rotation G
+      // and every rectangular center is aligned (0° or 180° around its own face normal).
+      isSolved(state) {
+        const g = state[0]!; // (-1,-1,-1) corner sets the global cube frame
+        const gInv = CUBE_GROUP.inv[g]!;
+        for (let i = 0; i < MIRROR_SLOTS.length; i++) {
+          const rel = CUBE_GROUP.mul[gInv]![state[i]!]!;
+          const sl = MIRROR_SLOTS[i]!;
+          const isCenter = Math.abs(sl.ix) + Math.abs(sl.iy) + Math.abs(sl.iz) === 1;
+          if (!isCenter) {
+            if (rel !== 0) return false;
+          } else {
+            // Center must remain on its own axis and not be rotated by 90°/270°
+            const q = CUBE_GROUP.quats[rel]!;
+            const axis: Vec3 = [sl.ix, sl.iy, sl.iz];
+            const ortho: Vec3 = sl.ix ? [0, 1, 0] : [1, 0, 0];
+            if (vDot(qRot(q, axis), axis) < 0.99) return false;
+            if (Math.abs(vDot(qRot(q, ortho), ortho)) < 0.99) return false;
+          }
+        }
+        return true;
+      },
+      swipeCandidates(state, meshId) {
+        return base.swipeCandidates(state, meshId).filter(c => !'xyz'.includes(c.move.base!));
+      },
+    };
+  })();
+
+  // ---- 7. Megaminx (五魔方 — 12-Face Regular Dodecahedron) -----------------
+
+  const MEGA_COLORS = [
+    '#f8fafc', // 0 U: White
+    '#08bc76', // 1 F: Green
+    '#ef3344', // 2 R: Red
+    '#1874ee', // 3 E: Blue
+    '#ffdb19', // 4 C: Yellow
+    '#a855f7', // 5 L: Purple
+    '#64748b', // 6 D: Grey
+    '#ec4899', // 7 b: Pink
+    '#f97316', // 8 l: Orange
+    '#38bdf8', // 9 r: Sky Blue
+    '#bef264', // 10 e: Lime
+    '#fbbf24', // 11 c: Cream/Amber
+  ];
+  const MEGA_COS = 1 / Math.sqrt(5), MEGA_SIN = 2 / Math.sqrt(5);
+  export const MEGA_NORMALS: readonly Vec3[] = (() => {
+    const out: Vec3[] = [[0, 1, 0]];
+    for (let k = 0; k < 5; k++) {
+      const a = (k * 2 * Math.PI) / 5;
+      out.push([MEGA_SIN * Math.sin(a), MEGA_COS, MEGA_SIN * Math.cos(a)]);
+    }
+    out.push([0, -1, 0]);
+    for (let k = 0; k < 5; k++) {
+      const a = ((k + 2.5) * 2 * Math.PI) / 5;
+      out.push([MEGA_SIN * Math.sin(a), -MEGA_COS, MEGA_SIN * Math.cos(a)]);
+    }
+    return out;
+  })();
+
+  export const ICOSA_GROUP = buildRotGroup([
+    qFromAxisAngle(MEGA_NORMALS[0]!, -2 * Math.PI / 5),
+    qFromAxisAngle(MEGA_NORMALS[1]!, -2 * Math.PI / 5),
+  ]);
+
+  const MEGA_R = 1.24;
+  const MEGA_CUT = 0.675 * MEGA_R;
+  const MEGA_GAP = 0.013;
+
+  const megaPieces: PieceMeshSpec[] = (() => {
+    let dodeca: PolyFace[] = makeCubeSolid(3.0).map(f => ({ ...f, tag: -1 }));
+    for (let i = 0; i < 12; i++) {
+      dodeca = clipPolyhedron(dodeca, MEGA_NORMALS[i]!, MEGA_R).map(f =>
+        f.tag === -1 && vDot(f.normal, MEGA_NORMALS[i]!) > 0.999 ? { ...f, tag: i } : f,
+      );
+    }
+    const adj = Array.from({ length: 12 }, (_, i) =>
+      Array.from({ length: 12 }, (__, j) => j).filter(j => j !== i && vDot(MEGA_NORMALS[i]!, MEGA_NORMALS[j]!) > 0.4),
+    );
+    const out: PieceMeshSpec[] = [];
+    const buildFromActive = (active: readonly number[]) => {
+      const activeSet = new Set(active);
+      let poly: PolyFace[] = dodeca;
+      for (const i of active) {
+        poly = clipPolyhedron(poly, vScale(MEGA_NORMALS[i]!, -1), -(MEGA_CUT + MEGA_GAP));
+        if (!poly.length) return;
+      }
+      // Clip away neighboring layers not in active
+      const neigh = new Set<number>();
+      for (const i of active) for (const j of adj[i]!) if (!activeSet.has(j)) neigh.add(j);
+      for (const j of neigh) {
+        poly = clipPolyhedron(poly, MEGA_NORMALS[j]!, MEGA_CUT - MEGA_GAP);
+        if (!poly.length) return;
+      }
+      const spec = buildPieceSpec(out.length, poly, 0.032, 0.005);
+      if (spec && spec.stickers.length > 0) out.push(spec);
+    };
+    // 12 centers
+    for (let i = 0; i < 12; i++) buildFromActive([i]);
+    // 30 edges
+    for (let i = 0; i < 12; i++) {
+      for (const j of adj[i]!) if (j > i) buildFromActive([i, j]);
+    }
+    // 20 corners
+    for (let i = 0; i < 12; i++) {
+      for (const j of adj[i]!) {
+        if (j <= i) continue;
+        for (const k of adj[j]!) {
+          if (k > j && adj[i]!.includes(k)) buildFromActive([i, j, k]);
+        }
+      }
+    }
+    return out;
+  })();
+
+  const MEGA_BASES = ['U', 'F', 'R', 'E', 'C', 'L', 'D', 'b', 'l', 'r', 'e', 'c'] as const;
+  const megaTurnDefs: PolyTurnDef[] = (() => {
+    const defs: PolyTurnDef[] = [];
+    for (let i = 0; i < 12; i++) {
+      const base = MEGA_BASES[i]!, axis = MEGA_NORMALS[i]!;
+      for (const turns of [1, 2, 3, 4] as const) {
+        const signed = turns > 2 ? turns - 5 : turns;
+        const angle = -signed * (2 * Math.PI / 5);
+        const rotIdx = ICOSA_GROUP.find(qFromAxisAngle(axis, angle));
+        const suffix = turns === 1 ? '' : turns === 2 ? '2' : turns === 3 ? "2'" : "'";
+        defs.push({
+          token: base + suffix,
+          base, turns, axis, angle, rotIdx,
+          selects: c => vDot(axis, c) > MEGA_CUT,
+        });
+      }
+    }
+    return defs;
+  })();
+
+  export const MEGAMINX: PuzzleAdapter = (() => {
+    const base = makePolyAdapter({
+      id: 'megaminx',
+      colors: MEGA_COLORS,
+      cameraDist: 10.6,
+      faceCount: 12,
+      group: ICOSA_GROUP,
+      pieces: megaPieces,
+      turnDefs: megaTurnDefs,
+      quickMoves: ['U', 'F', 'R', 'L', 'E', 'C', "U'", "F'", "R'", "L'", "E'", "C'"],
+      orderMod: 5,
+      scrambleMoves: [...MEGA_BASES],
+      scrambleLen: 24,
+    });
+    // Override format/invert/parse suffix handling cleanly for order-5 (1='', 2='2', 3="2'", 4="'")
+    const mk = (b: string, t: number): Move => {
+      const q = ((t % 5) + 5) % 5;
+      const suf = q === 1 ? '' : q === 2 ? '2' : q === 3 ? "2'" : "'";
+      return { token: b + suf, base: b, turns: q };
+    };
+    return {
+      ...base,
+      invert: moves => moves.slice().reverse().map(m => mk(m.base!, 5 - (m.turns ?? 1))),
+      simplify(moves) {
+        const out: Move[] = [];
+        for (const m of moves) {
+          const last = out[out.length - 1];
+          if (last && last.base === m.base) {
+            const q = ((last.turns ?? 1) + (m.turns ?? 1)) % 5;
+            out.pop();
+            if (q > 0) out.push(mk(m.base!, q));
+          } else out.push(mk(m.base!, m.turns ?? 1));
+        }
+        return out;
+      },
+      scramble(rand = Math.random) {
+        const out: Move[] = [];
+        let prev = '';
+        for (let i = 0; i < 24; i++) {
+          const choices = MEGA_BASES.filter(b => b !== prev);
+          const b = choices[Math.floor(rand() * choices.length)]!;
+          prev = b;
+          out.push(mk(b, 1 + Math.floor(rand() * 4)));
+        }
+        return out;
+      },
+    };
+  })();
+
+  // ---- 8. Gear Cube Series (齿轮魔方：正方 / 圆柱 / 球) --------------------
+
+  // State layout (38 ints):
+  //   state[0..25]  = CUBE_GROUP rotation index (0..23) of each of the 26 cubies
+  //   state[26..37] = local gear-tooth spin (0..5, multiples of 60°) of the 12 edges
+  const GEAR_S = 1.08;
+  const GEAR_SPLIT = 0.36;
+  const GEAR_GAP = 0.018;
+
+  export const GEAR_SLOTS: MorphCubieSlot[] = [];
+  export const GEAR_EDGE_INDICES: number[] = [];
+
+  const gearPieces: PieceMeshSpec[] = (() => {
+    const out: PieceMeshSpec[] = [];
+    const bounds = [-GEAR_S, -GEAR_SPLIT, GEAR_SPLIT, GEAR_S];
+    for (const ix of [-1, 0, 1] as const) {
+      for (const iy of [-1, 0, 1] as const) {
+        for (const iz of [-1, 0, 1] as const) {
+          if (ix === 0 && iy === 0 && iz === 0) continue;
+          const x0 = bounds[ix + 1]! + GEAR_GAP, x1 = bounds[ix + 2]! - GEAR_GAP;
+          const y0 = bounds[iy + 1]! + GEAR_GAP, y1 = bounds[iy + 2]! - GEAR_GAP;
+          const z0 = bounds[iz + 1]! + GEAR_GAP, z1 = bounds[iz + 2]! - GEAR_GAP;
+          let faces: PolyFace[] = [
+            { normal: [0, 1, 0],  tag: iy === 1 ? 0 : -1,  verts: [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]] },
+            { normal: [1, 0, 0],  tag: ix === 1 ? 1 : -1,  verts: [[x1, y1, z1], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0]] },
+            { normal: [0, 0, 1],  tag: iz === 1 ? 2 : -1,  verts: [[x0, y1, z1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1]] },
+            { normal: [0, -1, 0], tag: iy === -1 ? 3 : -1, verts: [[x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1]] },
+            { normal: [-1, 0, 0], tag: ix === -1 ? 4 : -1, verts: [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]] },
+            { normal: [0, 0, -1], tag: iz === -1 ? 5 : -1, verts: [[x1, y1, z0], [x1, y0, z0], [x0, y0, z0], [x0, y1, z0]] },
+          ];
+          const isEdge = Math.abs(ix) + Math.abs(iy) + Math.abs(iz) === 2;
+          if (isEdge) {
+            // Chamfer geared edges into a distinctive toothed-gear profile along their shaft axis!
+            const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+            const chamfer = 0.255;
+            const dirs: Vec3[] = ix === 0
+              ? [[0, 1, 1], [0, 1, -1], [0, -1, 1], [0, -1, -1]]
+              : iy === 0
+                ? [[1, 0, 1], [1, 0, -1], [-1, 0, 1], [-1, 0, -1]]
+                : [[1, 1, 0], [1, -1, 0], [-1, 1, 0], [-1, -1, 0]];
+            for (const d of dirs) {
+              const u = vNorm(d);
+              const limit = vDot(u, [cx, cy, cz]) + chamfer;
+              faces = clipPolyhedron(faces, u, limit);
+            }
+            GEAR_EDGE_INDICES.push(out.length);
+          }
+          const spec = buildPieceSpec(out.length, faces, isEdge ? 0.044 : 0.048, 0.005)!;
+          GEAR_SLOTS.push({ meshId: out.length, ix, iy, iz });
+          out.push(spec);
+        }
+      }
+    }
+    return out;
+  })();
+
+  const GEAR_EDGE_SLOT_OF = new Map<number, number>(GEAR_EDGE_INDICES.map((m, i) => [m, i]));
+  const GEAR_AXES: readonly { base: string; axis: Vec3; coord: 0 | 1 | 2 }[] = [
+    { base: 'R', axis: [1, 0, 0], coord: 0 },
+    { base: 'U', axis: [0, 1, 0], coord: 1 },
+    { base: 'F', axis: [0, 0, 1], coord: 2 },
+  ];
+
+  function gearApply(state: State, move: Move): State {
+    const def = GEAR_AXES.find(a => a.base === move.base);
+    if (!def) return state;
+    const dir = move.turns === 2 ? -1 : 1; // 1 = CW (+180° face, +90° middle, +60° gear spin), 2 (') = inverse
+    const rot180 = CUBE_GROUP.find(qFromAxisAngle(def.axis, Math.PI));
+    const rot90 = CUBE_GROUP.find(qFromAxisAngle(def.axis, -dir * Math.PI / 2));
+    const next = state.slice();
+    for (let i = 0; i < 26; i++) {
+      const r = state[i]!;
+      const c = qRot(CUBE_GROUP.quats[r]!, gearPieces[i]!.homeCenter);
+      const val = c[def.coord]!;
+      if (val > GEAR_SPLIT) {
+        next[i] = CUBE_GROUP.mul[rot180]![r]!;
+      } else if (Math.abs(val) <= GEAR_SPLIT) {
+        next[i] = CUBE_GROUP.mul[rot90]![r]!;
+        const eIdx = GEAR_EDGE_SLOT_OF.get(i);
+        if (eIdx !== undefined) {
+          next[26 + eIdx] = (state[26 + eIdx]! + (dir === 1 ? 1 : 5)) % 6;
+        }
+      }
+    }
+    return next;
+  }
+
+  function makeGearAdapter(id: 'gear' | 'gearcyl' | 'gearball'): PuzzleAdapter {
+    const mk = (b: string, t: number): Move => ({ token: b + (t === 2 ? "'" : ''), base: b, turns: t });
+    return {
+      id,
+      colors: SIX_COLORS,
+      quickMoves: ['R', 'U', 'F', "R'", "U'", "F'"],
+      cameraDist: 10.6,
+      pieces: gearPieces,
+      solved: () => new Array<number>(38).fill(0),
+      isSolved(state) {
+        // All 12 geared edges must have spin === 0 (or 3 = 180°? No, 180° swaps the 2 edge colors!)
+        for (let e = 0; e < 12; e++) if (state[26 + e] !== 0) return false;
+        return polyhedralSolved(gearPieces, CUBE_GROUP, state.slice(0, 26), 6);
+      },
+      applyMove: gearApply,
+      applyMoves(state, moves) {
+        let s = state;
+        for (const m of moves) s = gearApply(s, m);
+        return s;
+      },
+      canApply: () => true,
+      invert: moves => moves.slice().reverse().map(m => mk(m.base!, m.turns === 2 ? 1 : 2)),
+      format: moves => moves.map(m => m.token).join(' '),
+      simplify(moves) {
+        const out: Move[] = [];
+        for (const m of moves) {
+          const last = out[out.length - 1];
+          if (last && last.base === m.base && last.turns !== m.turns) out.pop();
+          else out.push(mk(m.base!, m.turns ?? 1));
+        }
+        return out;
+      },
+      parse(input, limit = 1000) {
+        const text = input.replace(/[’′‘`´]/g, "'").trim();
+        let i = 0;
+        const out: Move[] = [];
+        const fail = (at: number): ParseResult => {
+          const m = /^\S+/.exec(text.slice(at));
+          return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
+        };
+        while (i < text.length) {
+          while (i < text.length && /[\s,;]/.test(text[i]!)) i++;
+          if (i >= text.length) break;
+          const start = i, ch = text[i]!;
+          if (!'RUF'.includes(ch)) return fail(start);
+          i++;
+          let digits = '';
+          while (i < text.length && /\d/.test(text[i]!)) digits += text[i++];
+          let prime = false;
+          while (text[i] === "'") { prime = !prime; i++; }
+          const count = digits ? Number(digits) : 1;
+          if (count > 24 || out.length + count > limit) return fail(start);
+          for (let k = 0; k < count; k++) out.push(mk(ch, prime ? 2 : 1));
+        }
+        return { ok: true, moves: out };
+      },
+      scramble(rand = Math.random) {
+        const out: Move[] = [];
+        let prev = '';
+        for (let i = 0; i < 12; i++) {
+          const choices = ['R', 'U', 'F'].filter(b => b !== prev);
+          const b = choices[Math.floor(rand() * choices.length)]!;
+          prev = b;
+          out.push(mk(b, rand() < 0.5 ? 1 : 2));
+        }
+        return out;
+      },
+      poses(state) {
+        return gearPieces.map((_, i) => {
+          const orbitQ = CUBE_GROUP.quats[state[i]!]!;
+          const eIdx = GEAR_EDGE_SLOT_OF.get(i);
+          if (eIdx === undefined || state[26 + eIdx] === 0) return { meshId: i, quat: orbitQ };
+          const sl = GEAR_SLOTS[i]!;
+          const shaft: Vec3 = sl.ix === 0 ? [1, 0, 0] : sl.iy === 0 ? [0, 1, 0] : [0, 0, 1];
+          const spinQ = qFromAxisAngle(shaft, -state[26 + eIdx]! * (Math.PI / 3));
+          return { meshId: i, quat: orbitQ, spin: spinQ };
+        });
+      },
+      animFor(state, move) {
+        const def = GEAR_AXES.find(a => a.base === move.base);
+        if (!def) return { axis: [1, 0, 0], angle: 0, movingMeshIds: [] };
+        const dir = move.turns === 2 ? -1 : 1;
+        const outerIds: number[] = [], midIds: number[] = [];
+        for (let i = 0; i < 26; i++) {
+          const c = qRot(CUBE_GROUP.quats[state[i]!]!, gearPieces[i]!.homeCenter);
+          if (c[def.coord]! > GEAR_SPLIT) outerIds.push(i);
+          else if (Math.abs(c[def.coord]!) <= GEAR_SPLIT) midIds.push(i);
+        }
+        return {
+          axis: def.axis,
+          angle: -dir * Math.PI,
+          movingMeshIds: outerIds,
+          extra: { axis: def.axis, angle: -dir * (Math.PI / 2), movingMeshIds: midIds },
+        };
+      },
+      swipeCandidates(state, meshId) {
+        const c = qRot(CUBE_GROUP.quats[state[meshId]!]!, gearPieces[meshId]!.homeCenter);
+        const list: { move: Move; axis: Vec3; angle: number }[] = [];
+        for (const def of GEAR_AXES) {
+          if (c[def.coord]! > -GEAR_SPLIT) {
+            list.push({ move: mk(def.base, 1), axis: def.axis, angle: -Math.PI });
+            list.push({ move: mk(def.base, 2), axis: def.axis, angle: Math.PI });
+          }
+        }
+        return list;
+      },
+      serialize: s => s.join(','),
+      deserialize(raw) {
+        const p = raw.split(',').map(Number);
+        if (p.length !== 38) return null;
+        for (let i = 0; i < 26; i++) if (!Number.isInteger(p[i]) || p[i]! < 0 || p[i]! >= 24) return null;
+        for (let i = 26; i < 38; i++) if (!Number.isInteger(p[i]) || p[i]! < 0 || p[i]! >= 6) return null;
+        return p;
+      },
+    };
+  }
+
+  export const GEAR = makeGearAdapter('gear');
+  export const GEARCYL = makeGearAdapter('gearcyl');
+  export const GEARBALL = makeGearAdapter('gearball');
+
+  // ---- 9. N-Order Pyraminx (2..5) & 2D Triforce Net Projection ------------
+
+  export const PYRA_NET_FACES: readonly {
+    readonly id: string;
+    readonly color: number;
+    readonly normal: Vec3;
+    readonly verts: readonly [Vec3, Vec3, Vec3]; // [apex, left, right]
+  }[] = [
+    { id: 'F', color: 0, normal: vScale(PYRA_VERTS[3]!, -1), verts: [PYRA_VERTS[0]!, PYRA_VERTS[1]!, PYRA_VERTS[2]!] },
+    { id: 'R', color: 2, normal: vScale(PYRA_VERTS[1]!, -1), verts: [PYRA_VERTS[0]!, PYRA_VERTS[2]!, PYRA_VERTS[3]!] },
+    { id: 'L', color: 1, normal: vScale(PYRA_VERTS[2]!, -1), verts: [PYRA_VERTS[0]!, PYRA_VERTS[3]!, PYRA_VERTS[1]!] },
+    { id: 'D', color: 3, normal: vScale(PYRA_VERTS[0]!, -1), verts: [PYRA_VERTS[3]!, PYRA_VERTS[1]!, PYRA_VERTS[2]!] },
+  ];
+
+  function makePyraAdapter(order: 2 | 3 | 4 | 5): PuzzleAdapter {
+    if (order === 3) return PYRAMINX;
+    const id = ('pyra' + order) as PuzzleId;
+    const scaledVerts = PYRA_VERTS.map(v => vScale(v, PYRA_S)) as unknown as [Vec3, Vec3, Vec3, Vec3];
+    const tagMap = [3, 2, 1, 0];
+    const base = makeTetraSolid(scaledVerts).map(f => ({ ...f, tag: tagMap[f.tag]! }));
+    const cuts = Array.from({ length: order - 1 }, (_, k) => -PYRA_S / 3 + ((k + 1) * 4 * PYRA_S) / (3 * order));
+    const gap = order >= 5 ? 0.012 : 0.015;
+    const inset = order >= 5 ? 0.026 : order === 4 ? 0.032 : 0.046;
+    const pieces: PieceMeshSpec[] = [];
+
+    if (order === 2) {
+      const cut = PYRA_S / 3;
+      // 4 corner tips (3 stickers each)
+      for (let i = 0; i < 4; i++) {
+        const poly = clipPolyhedron(base, vScale(PYRA_VERTS[i]!, -1), -(cut + gap));
+        const spec = buildPieceSpec(pieces.length, poly, inset, 0.005);
+        if (spec && spec.stickers.length > 0) pieces.push(spec);
+      }
+      // 4 face centers (1 sticker each): Voronoi cells of the central octahedron
+      let oct: PolyFace[] = base;
+      for (let i = 0; i < 4; i++) oct = clipPolyhedron(oct, PYRA_VERTS[i]!, cut - gap);
+      for (let j = 0; j < 4; j++) {
+        let poly: PolyFace[] = oct;
+        for (let k = 0; k < 4; k++) {
+          if (k === j) continue;
+          poly = clipPolyhedron(poly, vNorm(vSub(PYRA_VERTS[j]!, PYRA_VERTS[k]!)), -gap);
+        }
+        const spec = buildPieceSpec(pieces.length, poly, inset, 0.005);
+        if (spec && spec.stickers.length > 0) pieces.push(spec);
+      }
+    } else {
+      function genLevels(a: number, cur: number[]) {
+        if (a === 4) {
+          let poly: PolyFace[] = base;
+          for (let i = 0; i < 4 && poly.length; i++) {
+            const lv = cur[i]!, ax = PYRA_VERTS[i]!;
+            if (lv < order - 1) poly = clipPolyhedron(poly, ax, cuts[lv]! - gap);
+            if (lv > 0 && poly.length) poly = clipPolyhedron(poly, vScale(ax, -1), -(cuts[lv - 1]! + gap));
+          }
+          const spec = buildPieceSpec(pieces.length, poly, inset, 0.005);
+          if (spec && spec.stickers.length > 0) pieces.push(spec);
+          return;
+        }
+        for (let lv = 0; lv < order; lv++) {
+          cur.push(lv);
+          genLevels(a + 1, cur);
+          cur.pop();
+        }
+      }
+      genLevels(0, []);
+    }
+
+    const names = ['U', 'L', 'R', 'B'] as const;
+    const tips = ['u', 'l', 'r', 'b'] as const;
+    const defs: PolyTurnDef[] = [];
+    const add = (baseName: string, axis: Vec3, cut: number) => {
+      for (const turns of [1, 2] as const) {
+        const angle = (turns === 1 ? -1 : 1) * (2 * Math.PI / 3);
+        const rotIdx = TET_GROUP.find(qFromAxisAngle(axis, angle));
+        defs.push({
+          token: baseName + (turns === 2 ? "'" : ''),
+          base: baseName, turns, axis, angle, rotIdx,
+          selects: c => vDot(axis, c) > cut,
+        });
+      }
+    };
+    for (let i = 0; i < 4; i++) {
+      if (order === 2) {
+        add(names[i]!, PYRA_VERTS[i]!, 0);
+      } else {
+        add(tips[i]!, PYRA_VERTS[i]!, cuts[order - 2]!);
+        add(names[i]!, PYRA_VERTS[i]!, cuts[order - 3]!);
+        if (order >= 4) add(['w', 'x', 'y', 'z'][i]!, PYRA_VERTS[i]!, cuts[order - 4]!);
+        if (order >= 5) add(['W', 'X', 'Y', 'Z'][i]!, PYRA_VERTS[i]!, cuts[order - 5]!);
+      }
+    }
+    // Better human-readable tokens for wide layers on 4/5-order Pyraminx:
+    // Use single-char internal bases for makePolyAdapter, or clean multi-char tokens:
+    // Let's map U/L/R/B (depth 2), u/l/r/b (tip), and for order>=4 use a/c/d/e (3-layer) -> actually keep clean!
+    const quick = order === 2
+      ? ['U', 'L', 'R', 'B', "U'", "L'", "R'", "B'"]
+      : order === 4
+        ? ['U', 'L', 'R', 'B', "U'", "L'", "R'", "B'", 'u', 'l', 'r', 'b', 'w', 'x', 'y', 'z']
+        : ['U', 'L', 'R', 'B', "U'", "L'", "R'", "B'", 'u', 'l', 'r', 'b', 'w', 'x', 'y', 'z'];
+    const scrBases = order === 2
+      ? ['U', 'L', 'R', 'B']
+      : order === 4
+        ? ['U', 'L', 'R', 'B', 'w', 'x', 'y', 'z']
+        : ['U', 'L', 'R', 'B', 'w', 'x', 'y', 'z', 'W', 'X', 'Y', 'Z'];
+    const adapter = makePolyAdapter({
+      id,
+      colors: PYRA_COLORS,
+      cameraDist: 9.8,
+      faceCount: 4,
+      group: TET_GROUP,
+      pieces,
+      turnDefs: defs,
+      quickMoves: quick,
+      orderMod: 3,
+      scrambleMoves: scrBases,
+      scrambleLen: order === 2 ? 6 : order * 5,
+      ...(order >= 4 ? {
+        extraScrambles: (rand: () => number) => {
+          const out: string[] = [];
+          for (const tip of tips) {
+            const r = Math.floor(rand() * 3);
+            if (r === 1) out.push(tip);
+            else if (r === 2) out.push(tip + "'");
+          }
+          return out;
+        },
+      } : {}),
+    });
+    return {
+      ...adapter,
+      swipeCandidates(state, meshId) {
+        const all = adapter.swipeCandidates(state, meshId);
+        // Prefer the shallowest layer containing this piece (tip > 2-layer > 3-layer > 4-layer)
+        const orderPrio = ['ulrb', 'ULRB', 'wxyz', 'WXYZ'];
+        for (const grp of orderPrio) {
+          const sub = all.filter(c => grp.includes(c.move.base!));
+          if (sub.length) return sub;
+        }
+        return all;
+      },
+    };
+  }
+
+  /** Computes the 4*N² barycentric 3D centroids for the unfolded Pyraminx net. */
+  export function pyraNetCenters(order: number): { face: number; pos: Vec3; normal: Vec3 }[] {
+    const out: { face: number; pos: Vec3; normal: Vec3 }[] = [];
+    for (let f = 0; f < 4; f++) {
+      const { verts: [A, B, C], normal } = PYRA_NET_FACES[f]!;
+      for (let row = 0; row < order; row++) {
+        for (let col = 0; col < 2 * row + 1; col++) {
+          const k = Math.floor(col / 2);
+          const up = col % 2 === 0;
+          const wA = (order - row - (up ? 2 / 3 : 1 / 3)) / order;
+          const wB = (row - k + (up ? 1 / 3 : -1 / 3)) / order;
+          const wC = (k + (up ? 1 / 3 : 2 / 3)) / order;
+          const pos = vScale(vAdd(vAdd(vScale(A, wA), vScale(B, wB)), vScale(C, wC)), PYRA_S);
+          out.push({ face: f, pos, normal });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Projects a 3D Pyraminx state (order 2..5) onto its 4*N² unfolded 2D net colors. */
+  export function pyraNetColors(order: 2 | 3 | 4 | 5, state: State): number[] {
+    const p = getPuzzle(order === 3 ? 'pyraminx' : ('pyra' + order) as PuzzleId);
+    const slots = pyraNetCenters(order);
+    const worldStickers: { pos: Vec3; normal: Vec3; color: number }[] = [];
+    for (let i = 0; i < p.pieces.length; i++) {
+      const q = TET_GROUP.quats[state[i]!]!;
+      for (const st of p.pieces[i]!.stickers) {
+        worldStickers.push({ pos: qRot(q, st.center), normal: qRot(q, st.normal), color: st.color });
+      }
+    }
+    return slots.map(sl => {
+      let bestDist = Infinity, color = sl.face;
+      for (const ws of worldStickers) {
+        if (vDot(ws.normal, sl.normal) < 0.95) continue;
+        const d = vLen(vSub(ws.pos, sl.pos));
+        if (d < bestDist) { bestDist = d; color = ws.color; }
+      }
+      return color;
+    });
+  }
+
+  export type PyraPaintError = 'unpainted' | 'count' | 'piece' | 'duplicate' | 'flip' | 'parity';
+
+  /** Reconstructs & validates a 3D Pyraminx state from painted 4*N² net colors (order 2 or 3). */
+  export function pyraFromNetColors(
+    order: 2 | 3,
+    colors: readonly number[],
+  ): { state?: State; error?: PyraPaintError } {
+    const area = order * order;
+    if (colors.length !== 4 * area || colors.some(c => !Number.isInteger(c) || c < 0 || c > 3)) {
+      return { error: 'unpainted' };
+    }
+    const counts = [0, 0, 0, 0];
+    for (const c of colors) counts[c]!++;
+    if (counts.some(n => n !== area)) return { error: 'count' };
+
+    const p = getPuzzle(order === 3 ? 'pyraminx' : 'pyra2');
+    const slots = pyraNetCenters(order);
+    // Map each home sticker of each piece to its net slot index
+    const pieceSlotIdx = p.pieces.map(piece =>
+      piece.stickers.map(st => {
+        let best = 0, bestD = Infinity;
+        for (let k = 0; k < slots.length; k++) {
+          if (vDot(st.normal, slots[k]!.normal) < 0.95) continue;
+          const d = vLen(vSub(st.center, slots[k]!.pos));
+          if (d < bestD) { bestD = d; best = k; }
+        }
+        return best;
+      }),
+    );
+
+    const out = new Array<number>(p.pieces.length).fill(-1);
+    const sameNormal = (a: Vec3, b: Vec3) => vDot(a, b) > 0.95;
+
+    if (order === 2) {
+      // On 2-order Pyraminx Duo, 4 tips (3 stickers) stay in place & twist; 4 centers (1 sticker) permute.
+      const centerIds: number[] = [];
+      for (let i = 0; i < p.pieces.length; i++) {
+        const piece = p.pieces[i]!;
+        if (piece.stickers.length === 1) { centerIds.push(i); continue; }
+        const want = pieceSlotIdx[i]!.map(idx => ({ normal: slots[idx]!.normal, color: colors[idx]! }));
+        let found = -1;
+        for (let r = 0; r < TET_GROUP.quats.length; r++) {
+          const q = TET_GROUP.quats[r]!;
+          if (vLen(vSub(qRot(q, piece.homeCenter), piece.homeCenter)) > 0.05) continue;
+          const ok = piece.stickers.every(st => {
+            const wn = qRot(q, st.normal);
+            return want.some(w => sameNormal(w.normal, wn) && w.color === st.color);
+          });
+          if (ok) { found = r; break; }
+        }
+        if (found < 0) return { error: 'piece' };
+        out[i] = found;
+      }
+      // Match 4 centers (each has 1 unique color 0..3)
+      const perm: number[] = [];
+      for (let ci = 0; ci < centerIds.length; ci++) {
+        const id = centerIds[ci]!;
+        const homeColor = p.pieces[id]!.stickers[0]!.color;
+        const targetIdx = centerIds.findIndex(other => colors[pieceSlotIdx[other]![0]!] === homeColor);
+        if (targetIdx < 0) return { error: 'piece' };
+        perm.push(targetIdx);
+        const targetNormal = slots[pieceSlotIdx[centerIds[targetIdx]!]![0]!]!.normal;
+        const r = TET_GROUP.quats.findIndex(q => sameNormal(qRot(q, p.pieces[id]!.stickers[0]!.normal), targetNormal));
+        if (r < 0) return { error: 'piece' };
+        out[id] = r;
+      }
+      if (new Set(perm).size !== 4) return { error: 'duplicate' };
+      if (Rubik.parity(perm) !== 0) return { error: 'parity' };
+      return { state: out };
+    }
+
+    // Order 3 Pyraminx: 8 fixed-slot 3-sticker pieces (4 tips + 4 axial centers) + 6 moving 2-sticker edges
+    const edgeIds: number[] = [];
+    for (let i = 0; i < p.pieces.length; i++) {
+      const piece = p.pieces[i]!;
+      if (piece.stickers.length === 2) { edgeIds.push(i); continue; }
+      const want = pieceSlotIdx[i]!.map(idx => ({ normal: slots[idx]!.normal, color: colors[idx]! }));
+      let found = -1;
+      for (let r = 0; r < TET_GROUP.quats.length; r++) {
+        const q = TET_GROUP.quats[r]!;
+        if (vLen(vSub(qRot(q, piece.homeCenter), piece.homeCenter)) > 0.05) continue;
+        const ok = piece.stickers.every(st => {
+          const wn = qRot(q, st.normal);
+          return want.some(w => sameNormal(w.normal, wn) && w.color === st.color);
+        });
+        if (ok) { found = r; break; }
+      }
+      if (found < 0) return { error: 'piece' };
+      out[i] = found;
+    }
+
+    // Match the 6 moving edges: each painted edge slot holds 2 colors -> find unique home edge + rotation r
+    const edgePerm = new Array<number>(6).fill(-1);
+    const edgeOri = new Array<number>(6).fill(0);
+    for (let slotE = 0; slotE < 6; slotE++) {
+      const slotPieceId = edgeIds[slotE]!;
+      const sl0 = pieceSlotIdx[slotPieceId]![0]!, sl1 = pieceSlotIdx[slotPieceId]![1]!;
+      const c0 = colors[sl0]!, c1 = colors[sl1]!;
+      const n0 = slots[sl0]!.normal, n1 = slots[sl1]!.normal;
+      let matchedHome = -1, matchedRot = -1;
+      for (let homeE = 0; homeE < 6; homeE++) {
+        const hp = p.pieces[edgeIds[homeE]!]!;
+        const hc0 = hp.stickers[0]!.color, hc1 = hp.stickers[1]!.color;
+        if (!((hc0 === c0 && hc1 === c1) || (hc0 === c1 && hc1 === c0))) continue;
+        // Find exact TET_GROUP rotation r mapping hp's two (normal, color) pairs to (n0, c0) and (n1, c1)
+        const r = TET_GROUP.quats.findIndex(q => {
+          const wn0 = qRot(q, hp.stickers[0]!.normal), wn1 = qRot(q, hp.stickers[1]!.normal);
+          return (sameNormal(wn0, n0) && hc0 === c0 && sameNormal(wn1, n1) && hc1 === c1)
+            || (sameNormal(wn0, n1) && hc0 === c1 && sameNormal(wn1, n0) && hc1 === c0);
+        });
+        if (r >= 0) {
+          matchedHome = homeE;
+          matchedRot = r;
+          // Orientation parity relative to canonical home-to-slot TET_GROUP parity:
+          // Notice TET_GROUP is even (A4), so checking reachability via edgeOri = 0 iff sticker[0] maps to canonical n0?
+          // Better: verify exact flip parity by checking if `out` is solvable by TET_GROUP!
+          edgeOri[slotE] = (hc0 === c0 ? 0 : 1);
+          break;
+        }
+      }
+      if (matchedHome < 0) return { error: 'piece' };
+      edgePerm[slotE] = matchedHome;
+      out[edgeIds[matchedHome]!] = matchedRot;
+    }
+    if (new Set(edgePerm).size !== 6) return { error: 'duplicate' };
+    if (Rubik.parity(edgePerm) !== 0) return { error: 'parity' };
+    // Invariant under all 4 generators U/L/R/B: sum of (smaller-home-color-face holds larger color) mod 2 === 0.
+    let flipSum = 0;
+    for (let slotE = 0; slotE < 6; slotE++) {
+      const slotPieceId = edgeIds[slotE]!;
+      const sl0 = pieceSlotIdx[slotPieceId]![0]!, sl1 = pieceSlotIdx[slotPieceId]![1]!;
+      const hc0 = PYRA_NET_FACES[slots[sl0]!.face]!.color, hc1 = PYRA_NET_FACES[slots[sl1]!.face]!.color;
+      const cSmallFace = hc0 < hc1 ? colors[sl0]! : colors[sl1]!;
+      const cLargeFace = hc0 < hc1 ? colors[sl1]! : colors[sl0]!;
+      if (cSmallFace > cLargeFace) flipSum ^= 1;
+    }
+    if (flipSum !== 0) return { error: 'flip' };
+    return { state: out };
+  }
+
+  // ---- 10. N-Order Morphix (2..5 阶粽子魔方) -------------------------------
+
+  const morphSlotCache = new Map<number, { meshId: number; ix: number; iy: number; iz: number }[]>();
+  export function morphSlotsFor(order: number) {
+    return morphSlotCache.get(order) ?? [];
+  }
+
+  function makeMorphAdapter(order: 2 | 3 | 4 | 5): PuzzleAdapter {
+    if (order === 3) return MASTERMORPHIX;
+    const id = ('morph' + order) as PuzzleId;
+    const R = order === 2 ? 1.56 : order === 4 ? 1.72 : 1.78;
+    const maxSplit = order === 2 ? 0 : order === 4 ? 0.45 : 0.49;
+    const cuts = order === 2
+      ? [0]
+      : Array.from({ length: order - 1 }, (_, k) => -maxSplit + (k * 2 * maxSplit) / (order - 2));
+    const gap = order >= 5 ? 0.011 : 0.014;
+    const inset = order >= 5 ? 0.025 : order === 4 ? 0.032 : 0.048;
+    const verts: [Vec3, Vec3, Vec3, Vec3] = [
+      [R, R, R], [R, -R, -R], [-R, R, -R], [-R, -R, R],
+    ];
+    const base = makeTetraSolid(verts);
+    const axes: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const pieces: PieceMeshSpec[] = [];
+    const slots: { meshId: number; ix: number; iy: number; iz: number }[] = [];
+
+    for (let ix = 0; ix < order; ix++) {
+      for (let iy = 0; iy < order; iy++) {
+        for (let iz = 0; iz < order; iz++) {
+          if (ix > 0 && ix < order - 1 && iy > 0 && iy < order - 1 && iz > 0 && iz < order - 1) continue;
+          const coords = [ix, iy, iz];
+          let poly: PolyFace[] = base;
+          for (let a = 0; a < 3 && poly.length; a++) {
+            const c = coords[a]!, ax = axes[a]!;
+            if (c < order - 1) poly = clipPolyhedron(poly, ax, cuts[c]! - gap);
+            if (c > 0 && poly.length) poly = clipPolyhedron(poly, vScale(ax, -1), -(cuts[c - 1]! + gap));
+          }
+          const spec = buildPieceSpec(pieces.length, poly, inset, 0.005);
+          if (spec && spec.stickers.length > 0) {
+            slots.push({ meshId: pieces.length, ix, iy, iz });
+            pieces.push(spec);
+          }
+        }
+      }
+    }
+    morphSlotCache.set(order, slots);
+
+    const lo = cuts[0]!, hi = cuts[order - 2]!;
+    const specs: { base: string; axis: Vec3; cwSign: number; selects: (c: Vec3) => boolean }[] = [
+      { base: 'R', axis: [1, 0, 0],  cwSign: -1, selects: c => c[0] > hi },
+      { base: 'L', axis: [-1, 0, 0], cwSign: -1, selects: c => c[0] < lo },
+      { base: 'U', axis: [0, 1, 0],  cwSign: -1, selects: c => c[1] > hi },
+      { base: 'D', axis: [0, -1, 0], cwSign: -1, selects: c => c[1] < lo },
+      { base: 'F', axis: [0, 0, 1],  cwSign: -1, selects: c => c[2] > hi },
+      { base: 'B', axis: [0, 0, -1], cwSign: -1, selects: c => c[2] < lo },
+      { base: 'x', axis: [1, 0, 0],  cwSign: -1, selects: () => true },
+      { base: 'y', axis: [0, 1, 0],  cwSign: -1, selects: () => true },
+      { base: 'z', axis: [0, 0, 1],  cwSign: -1, selects: () => true },
+    ];
+    if (order >= 4) {
+      // Wide 2-layer turns r, l, u, d, f, b for inner slices!
+      const hi2 = cuts[order - 3]!, lo2 = cuts[1]!;
+      specs.push(
+        { base: 'r', axis: [1, 0, 0],  cwSign: -1, selects: c => c[0] > hi2 },
+        { base: 'l', axis: [-1, 0, 0], cwSign: -1, selects: c => c[0] < lo2 },
+        { base: 'u', axis: [0, 1, 0],  cwSign: -1, selects: c => c[1] > hi2 },
+        { base: 'd', axis: [0, -1, 0], cwSign: -1, selects: c => c[1] < lo2 },
+        { base: 'f', axis: [0, 0, 1],  cwSign: -1, selects: c => c[2] > hi2 },
+        { base: 'b', axis: [0, 0, -1], cwSign: -1, selects: c => c[2] < lo2 },
+      );
+    }
+    if (order === 5) {
+      specs.push(
+        { base: 'M', axis: [-1, 0, 0], cwSign: -1, selects: c => c[0] > cuts[1]! && c[0] < cuts[2]! },
+        { base: 'E', axis: [0, -1, 0], cwSign: -1, selects: c => c[1] > cuts[1]! && c[1] < cuts[2]! },
+        { base: 'S', axis: [0, 0, 1],  cwSign: -1, selects: c => c[2] > cuts[1]! && c[2] < cuts[2]! },
+      );
+    }
+    const defs: PolyTurnDef[] = [];
+    for (const sp of specs) {
+      for (const turns of [1, 2, 3] as const) {
+        const signedQ = turns === 3 ? -1 : turns;
+        const angle = sp.cwSign * signedQ * (Math.PI / 2);
+        const rotIdx = CUBE_GROUP.find(qFromAxisAngle(sp.axis, angle));
+        const suffix = turns === 2 ? '2' : turns === 3 ? "'" : '';
+        defs.push({ token: sp.base + suffix, base: sp.base, turns, axis: sp.axis, angle, rotIdx, selects: sp.selects });
+      }
+    }
+    const baseAd = makePolyAdapter({
+      id,
+      colors: MORPH_COLORS,
+      cameraDist: 10.8,
+      faceCount: 4,
+      group: CUBE_GROUP,
+      pieces,
+      turnDefs: defs,
+      quickMoves: order >= 4
+        ? ['R', 'L', 'U', 'D', 'F', 'B', 'r', 'l', 'u', 'd', 'f', 'b']
+        : ['R', 'L', 'U', 'D', 'F', 'B', "R'", "L'", "U'", "D'", "F'", "B'"],
+      orderMod: 4,
+      scrambleMoves: order >= 4 ? ['R', 'L', 'U', 'D', 'F', 'B', 'r', 'u', 'f'] : ['R', 'L', 'U', 'D', 'F', 'B'],
+      scrambleLen: order === 2 ? 12 : order * 7,
+    });
+    return {
+      ...baseAd,
+      swipeCandidates(state, meshId) {
+        return baseAd.swipeCandidates(state, meshId).filter(c => !'xyz'.includes(c.move.base!));
+      },
+    };
+  }
+
+  // ---- 11. Parameterized Multi-Layer SQ-1 & SQ-2 (2..6 Layers) ------------
+
+  function buildSq2SlabPieces(yMin: number, yMax: number, idOffset: number, hideCap: boolean): PieceMeshSpec[] {
+    const s = SQ1_S;
+    // Wall colors for sectors k = 0..11 around U ([-15° + 30°k, +15° + 30°k]):
+    //   0: F(2), 1: F(2), 2: R(1), 3: R(1), 4: R(1), 5: B(5), 6: B(5), 7: B(5), 8: L(4), 9: L(4), 10: L(4), 11: F(2)
+    const wallOf = [2, 2, 1, 1, 1, 5, 5, 5, 4, 4, 4, 2] as const;
+    const out: PieceMeshSpec[] = [];
+    const buildWedge = (id: number, sectorK: number, capC: number, wallC: number): PieceMeshSpec => {
+      const a0 = (-15 + 30 * sectorK) * (Math.PI / 180);
+      const a1 = (15 + 30 * sectorK) * (Math.PI / 180);
+      // Outward normal of ray a0 pointing toward smaller theta: (-cos a0, 0, sin a0)
+      const nLow: Vec3 = [-Math.cos(a0), 0, Math.sin(a0)];
+      // Outward normal of ray a1 pointing toward larger theta: (cos a1, 0, -sin a1)
+      const nHigh: Vec3 = [Math.cos(a1), 0, -Math.sin(a1)];
+      let poly = makeCubeSolid(s).map(f => {
+        if (f.tag === 0) return { ...f, tag: hideCap ? -1 : capC };
+        if (f.tag === 3) return { ...f, tag: -1 };
+        return { ...f, tag: wallC };
+      });
+      poly = clipPolyhedron(poly, [0, 1, 0], yMax);
+      poly = clipPolyhedron(poly, [0, -1, 0], -yMin);
+      poly = clipPolyhedron(poly, nLow, -SQ1_GAP);
+      poly = clipPolyhedron(poly, nHigh, -SQ1_GAP);
+      return buildPieceSpec(id, poly, 0.028, 0.005)!;
+    };
+    // 12 U pieces (idOffset + 0..11) built at home sector k = 0..11
+    for (let k = 0; k < 12; k++) out.push(buildWedge(idOffset + k, k, 0, wallOf[k]!));
+    // 12 D pieces (idOffset + 12..23) built at mirrored U sector uK = (5 - k + 12) % 12 so SQ1_SLASH_Q maps to D sector k!
+    for (let k = 0; k < 12; k++) {
+      const uK = (5 - k + 12) % 12;
+      out.push(buildWedge(idOffset + 12 + k, uK, 3, wallOf[k]!));
+    }
+    return out;
+  }
+
+  function buildSqEquatorPieces(yHalf: number, idLeft: number, idRight: number): [PieceMeshSpec, PieceMeshSpec] {
+    const s = SQ1_S;
+    const n15Pos: Vec3 = [Math.cos(Math.PI / 12), 0, Math.sin(Math.PI / 12)];
+    const n15Neg: Vec3 = [-Math.cos(Math.PI / 12), 0, -Math.sin(Math.PI / 12)];
+    const mk = (id: number, nCut: Vec3) => {
+      let poly = makeCubeSolid(s).map(f => ({ ...f, tag: (f.tag === 0 || f.tag === 3) ? -1 : f.tag }));
+      poly = clipPolyhedron(poly, [0, 1, 0], yHalf - SQ1_GAP);
+      poly = clipPolyhedron(poly, [0, -1, 0], yHalf - SQ1_GAP);
+      poly = clipPolyhedron(poly, nCut, -SQ1_GAP);
+      return buildPieceSpec(id, poly, 0.032, 0.005)!;
+    };
+    return [mk(idLeft, n15Pos), mk(idRight, n15Neg)];
+  }
+
+  export function sqMultiPairMove(pair: number, u: number, d: number): Move {
+    const nu = normSq1Angle(u), nd = normSq1Angle(d);
+    if (pair === 0) return { token: `(${nu},${nd})`, kind: 'ud', u: nu, d: nd };
+    if (pair === 1) return { token: `[${nu},${nd}]`, kind: 'inner', u: nu, d: nd };
+    return { token: `{${nu},${nd}}`, kind: 'mid', u: nu, d: nd };
+  }
+
+  function makeSqMultiAdapter(sqKind: 'sq1' | 'sq2', layers: 2 | 3 | 4 | 5 | 6): PuzzleAdapter {
+    if (sqKind === 'sq1' && layers === 3) return SQ1;
+    if (sqKind === 'sq1' && layers === 2) return SQ2;
+    if (sqKind === 'sq1' && layers === 4) return SQ4;
+
+    const id = `${sqKind}_${layers}` as PuzzleId;
+    const pairs = Math.floor(layers / 2); // 1, 2, or 3
+    const hasMid = layers % 2 === 1;
+    const isSq2 = sqKind === 'sq2';
+    const piecesPerPair = isSq2 ? 24 : 16;
+    const slabH = (2 * SQ1_S) / layers;
+    const pieces: PieceMeshSpec[] = [];
+
+    for (let p = 0; p < pairs; p++) {
+      const yMax = SQ1_S - p * slabH - (p === 0 ? 0 : SQ1_GAP);
+      const yMin = SQ1_S - (p + 1) * slabH + SQ1_GAP;
+      const built = isSq2
+        ? buildSq2SlabPieces(yMin, yMax, p * piecesPerPair, p > 0)
+        : buildSqSlabPieces(yMin, yMax, p * piecesPerPair, p > 0);
+      pieces.push(...built);
+    }
+    const midLeftId = pairs * piecesPerPair;
+    const midRightId = midLeftId + 1;
+    if (hasMid) {
+      const [ml, mr] = buildSqEquatorPieces(slabH / 2, midLeftId, midRightId);
+      pieces.push(ml, mr);
+    }
+
+    const solvedRing24 = isSq2
+      ? Array.from({ length: 24 }, (_, i) => i)
+      : SQ1_SOLVED.slice(0, 24);
+    const solvedState: number[] = [];
+    for (let p = 0; p < pairs; p++) solvedState.push(...solvedRing24);
+    solvedState.push(0); // midFlipped / slash parity
+
+    const pairOfKind = (kind?: Move['kind']) => kind === 'inner' ? 1 : kind === 'mid' ? 2 : 0;
+
+    function canSlash(state: State): boolean {
+      if (isSq2) return true;
+      for (let p = 0; p < pairs; p++) {
+        const off = p * 24;
+        if (state[off]! >= 16 || state[off + 6]! >= 16 || state[off + 12]! >= 16 || state[off + 18]! >= 16) return false;
+      }
+      return true;
+    }
+
+    function applyOne(state: State, move: Move): State {
+      if (move.kind === 'slash' || move.token === '/') {
+        if (!canSlash(state)) return state;
+        const next = state.slice();
+        for (let p = 0; p < pairs; p++) {
+          const off = p * 24;
+          if (isSq2) {
+            for (let k = 0; k < 6; k++) {
+              next[off + k] = state[off + 12 + (5 - k)]!;
+              next[off + 12 + k] = state[off + (5 - k)]!;
+            }
+          } else {
+            const sub = sq1ApplyMove([...state.slice(off, off + 24), 0], SQ1_SLASH_MOVE);
+            for (let i = 0; i < 24; i++) next[off + i] = sub[i]!;
+          }
+        }
+        next[pairs * 24] = state[pairs * 24]! ^ 1;
+        return next;
+      }
+      const pIdx = pairOfKind(move.kind);
+      if (pIdx >= pairs) return state;
+      const u = ((move.u ?? 0) % 12 + 12) % 12;
+      const d = ((move.d ?? 0) % 12 + 12) % 12;
+      if (u === 0 && d === 0) return state;
+      const off = pIdx * 24;
+      const next = state.slice();
+      for (let k = 0; k < 12; k++) {
+        next[off + k] = state[off + (k + u) % 12]!;
+        next[off + 12 + k] = state[off + 12 + (k - d + 12) % 12]!;
+      }
+      return next;
+    }
+
+    function sq2PieceQuat(pid: number, onBottom: boolean, sector: number): Quat {
+      const homeK = pid < 12 ? pid : (5 - (pid - 12) + 12) % 12;
+      if (!onBottom) return qFromAxisAngle([0, 1, 0], (sector - homeK) * (Math.PI / 6));
+      const uTarget = (5 - sector + 12) % 12;
+      return qMul(SQ1_SLASH_Q, qFromAxisAngle([0, 1, 0], (uTarget - homeK) * (Math.PI / 6)));
+    }
+
+    const quickMoves: string[] = ['/', '(1,0)', '(-1,0)', '(0,1)', '(0,-1)'];
+    if (pairs === 1) quickMoves.push('(3,0)', '(-3,0)', '(0,3)', '(0,-3)');
+    if (pairs >= 2) quickMoves.push('[1,0]', '[-1,0]', '[0,1]', '[0,-1]');
+    if (pairs >= 3) quickMoves.push('{1,0}', '{-1,0}', '{0,1}', '{0,-1}');
+
+    return {
+      id,
+      colors: SIX_COLORS,
+      quickMoves,
+      cameraDist: 10.8,
+      pieces,
+      solved: () => solvedState.slice(),
+      isSolved(state) {
+        if (hasMid && state[pairs * 24] !== 0) return false;
+        for (let i = 0; i < pairs * 24; i++) if (state[i] !== solvedState[i]) return false;
+        return true;
+      },
+      applyMove: applyOne,
+      applyMoves(state, moves) { let s = state; for (const m of moves) s = applyOne(s, m); return s; },
+      canApply: (state, move) => (move.kind === 'slash' || move.token === '/') ? canSlash(state) : pairOfKind(move.kind) < pairs,
+      invert: moves => moves.slice().reverse().map(m =>
+        (m.kind === 'slash' || m.token === '/') ? SQ1_SLASH_MOVE : sqMultiPairMove(pairOfKind(m.kind), -(m.u ?? 0), -(m.d ?? 0)),
+      ),
+      format: moves => moves.map(m => m.token).join(' '),
+      simplify(moves) {
+        const out: Move[] = [];
+        for (const m of moves) {
+          const isSl = m.kind === 'slash' || m.token === '/';
+          if (!isSl && (m.u ?? 0) === 0 && (m.d ?? 0) === 0) continue;
+          const last = out[out.length - 1];
+          if (last) {
+            const lastSl = last.kind === 'slash' || last.token === '/';
+            if (isSl && lastSl) { out.pop(); continue; }
+            if (!isSl && !lastSl && last.kind === m.kind) {
+              const u = normSq1Angle((last.u ?? 0) + (m.u ?? 0));
+              const d = normSq1Angle((last.d ?? 0) + (m.d ?? 0));
+              out.pop();
+              if (u !== 0 || d !== 0) out.push(sqMultiPairMove(pairOfKind(m.kind), u, d));
+              continue;
+            }
+          }
+          out.push(isSl ? SQ1_SLASH_MOVE : sqMultiPairMove(pairOfKind(m.kind), m.u ?? 0, m.d ?? 0));
+        }
+        return out;
+      },
+      parse(input, limit = 1000) {
+        let i = 0;
+        const text = input.trim();
+        const out: Move[] = [];
+        const fail = (at: number): ParseResult => {
+          const m = /^\S+/.exec(text.slice(at));
+          return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
+        };
+        while (i < text.length) {
+          while (i < text.length && /\s/.test(text[i]!)) i++;
+          if (i >= text.length) break;
+          if (out.length >= limit) return fail(i);
+          const ch = text[i]!;
+          if (ch === '/') { out.push(SQ1_SLASH_MOVE); i++; continue; }
+          const pIdx = ch === '(' ? 0 : ch === '[' ? 1 : ch === '{' ? 2 : -1;
+          if (pIdx >= 0 && pIdx < pairs) {
+            const re = pIdx === 0 ? /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/
+              : pIdx === 1 ? /^\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/
+                : /^\{\s*(-?\d+)\s*,\s*(-?\d+)\s*\}/;
+            const m = re.exec(text.slice(i));
+            if (!m) return fail(i);
+            const u = Number(m[1]), d = Number(m[2]);
+            if (Math.abs(u) > 99 || Math.abs(d) > 99) return fail(i);
+            const mv = sqMultiPairMove(pIdx, u, d);
+            if (mv.u !== 0 || mv.d !== 0) out.push(mv);
+            i += m[0].length;
+            continue;
+          }
+          return fail(i);
+        }
+        return { ok: true, moves: out };
+      },
+      scramble(rand = Math.random) {
+        let s: State = solvedState;
+        const raw: Move[] = [];
+        for (let step = 0; step < 10 + pairs * 2; step++) {
+          for (let p = 0; p < pairs; p++) {
+            const off = p * 24;
+            const opts: [number, number][] = [];
+            for (let u = -5; u <= 6; u++) {
+              for (let d = -5; d <= 6; d++) {
+                if (isSq2) opts.push([u, d]);
+                else if (sq1CanSlash(sq1ApplyMove([...s.slice(off, off + 24), 0], sq1UdMove(u, d)))) opts.push([u, d]);
+              }
+            }
+            const [u, d] = opts[Math.floor(rand() * opts.length)]!;
+            if (u || d) { const mv = sqMultiPairMove(p, u, d); raw.push(mv); s = applyOne(s, mv); }
+          }
+          raw.push(SQ1_SLASH_MOVE);
+          s = applyOne(s, SQ1_SLASH_MOVE);
+        }
+        return this.simplify(raw);
+      },
+      poses(state) {
+        const out = new Array<PiecePose>(pieces.length);
+        for (let p = 0; p < pairs; p++) {
+          const off = p * 24, idOff = p * piecesPerPair;
+          for (let k = 0; k < 12; k++) {
+            const tp = state[off + k]!, bp = state[off + 12 + k]!;
+            if (isSq2) {
+              out[idOff + tp] = { meshId: idOff + tp, quat: sq2PieceQuat(tp, false, k) };
+              out[idOff + bp] = { meshId: idOff + bp, quat: sq2PieceQuat(bp, true, k) };
+            } else {
+              if (tp < 16) out[idOff + tp] = { meshId: idOff + tp, quat: sq1PieceQuat(tp, false, k) };
+              if (bp < 16) out[idOff + bp] = { meshId: idOff + bp, quat: sq1PieceQuat(bp, true, k) };
+            }
+          }
+        }
+        if (hasMid) {
+          out[midLeftId] = { meshId: midLeftId, quat: Q_ID };
+          out[midRightId] = { meshId: midRightId, quat: state[pairs * 24] ? SQ1_SLASH_Q : Q_ID };
+        }
+        return out;
+      },
+      animFor(state, move) {
+        if (move.kind === 'slash' || move.token === '/') {
+          if (!canSlash(state)) return { axis: SQ1_SLASH_AXIS, angle: 0, movingMeshIds: [] };
+          const moving: number[] = hasMid ? [midRightId] : [];
+          for (let p = 0; p < pairs; p++) {
+            const off = p * 24, idOff = p * piecesPerPair;
+            for (let k = 0; k < 6; k++) {
+              const tp = state[off + k]!, bp = state[off + 12 + k]!;
+              if (isSq2 || tp < 16) moving.push(idOff + tp);
+              if (isSq2 || bp < 16) moving.push(idOff + bp);
+            }
+          }
+          return { axis: SQ1_SLASH_AXIS, angle: Math.PI, movingMeshIds: moving };
+        }
+        const pIdx = pairOfKind(move.kind);
+        const off = pIdx * 24, idOff = pIdx * piecesPerPair;
+        const u = move.u ?? 0, d = move.d ?? 0;
+        const topIds: number[] = [], botIds: number[] = [];
+        for (let k = 0; k < 12; k++) {
+          const tp = state[off + k]!, bp = state[off + 12 + k]!;
+          if (u !== 0 && (isSq2 || tp < 16)) topIds.push(idOff + tp);
+          if (d !== 0 && (isSq2 || bp < 16)) botIds.push(idOff + bp);
+        }
+        if (u !== 0 && d !== 0) {
+          return {
+            axis: [0, 1, 0], angle: -u * (Math.PI / 6), movingMeshIds: topIds,
+            extra: { axis: [0, 1, 0], angle: d * (Math.PI / 6), movingMeshIds: botIds },
+          };
+        }
+        if (u !== 0) return { axis: [0, 1, 0], angle: -u * (Math.PI / 6), movingMeshIds: topIds };
+        if (d !== 0) return { axis: [0, 1, 0], angle: d * (Math.PI / 6), movingMeshIds: botIds };
+        return { axis: [0, 1, 0], angle: 0, movingMeshIds: [] };
+      },
+      swipeCandidates(state, meshId) {
+        const list: { move: Move; axis: Vec3; angle: number }[] = [];
+        if (hasMid && meshId === midLeftId) return list;
+        if (hasMid && meshId === midRightId) {
+          if (canSlash(state)) {
+            list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: Math.PI });
+            list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: -Math.PI });
+          }
+          return list;
+        }
+        const pIdx = Math.floor(meshId / piecesPerPair);
+        const pid = meshId % piecesPerPair;
+        const off = pIdx * 24;
+        let inTop = -1, inBot = -1;
+        for (let k = 0; k < 12; k++) {
+          if (state[off + k] === pid) inTop = k;
+          if (state[off + 12 + k] === pid) inBot = k;
+        }
+        if (inTop >= 0) {
+          list.push({ move: sqMultiPairMove(pIdx, 1, 0), axis: [0, 1, 0], angle: -Math.PI / 6 });
+          list.push({ move: sqMultiPairMove(pIdx, -1, 0), axis: [0, 1, 0], angle: Math.PI / 6 });
+          if (inTop < 6 && canSlash(state)) {
+            list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: Math.PI });
+            list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: -Math.PI });
+          }
+        } else if (inBot >= 0) {
+          list.push({ move: sqMultiPairMove(pIdx, 0, 1), axis: [0, 1, 0], angle: Math.PI / 6 });
+          list.push({ move: sqMultiPairMove(pIdx, 0, -1), axis: [0, 1, 0], angle: -Math.PI / 6 });
+          if (inBot < 6 && canSlash(state)) {
+            list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: Math.PI });
+            list.push({ move: SQ1_SLASH_MOVE, axis: SQ1_SLASH_AXIS, angle: -Math.PI });
+          }
+        }
+        return list;
+      },
+      serialize: s => s.join(','),
+      deserialize(raw) {
+        const arr = raw.split(',').map(Number);
+        if (arr.length !== pairs * 24 + 1 || (arr[pairs * 24] !== 0 && arr[pairs * 24] !== 1)) return null;
+        for (let p = 0; p < pairs; p++) {
+          const slice = arr.slice(p * 24, (p + 1) * 24);
+          if (isSq2) {
+            if (new Set(slice).size !== 24 || slice.some(v => !Number.isInteger(v) || v < 0 || v >= 24)) return null;
+          } else if (!SQ1.deserialize([...slice, 0].join(','))) return null;
+        }
+        return arr;
+      },
+    };
+  }
+
+  const dynamicCache = new Map<PuzzleId, PuzzleAdapter>();
+  export function getPuzzle(id: PuzzleId): PuzzleAdapter {
+    const cached = dynamicCache.get(id);
+    if (cached) return cached;
+    let built: PuzzleAdapter;
+    switch (id) {
+      case 'pyraminx': built = PYRAMINX; break;
+      case 'pyra2': built = makePyraAdapter(2); break;
+      case 'pyra4': built = makePyraAdapter(4); break;
+      case 'pyra5': built = makePyraAdapter(5); break;
+      case 'mastermorphix': built = MASTERMORPHIX; break;
+      case 'morph2': built = makeMorphAdapter(2); break;
+      case 'morph4': built = makeMorphAdapter(4); break;
+      case 'morph5': built = makeMorphAdapter(5); break;
+      case 'skewb': built = SKEWB; break;
+      case 'sq1': built = SQ1; break;
+      case 'sq2':
+      case 'sq1_2': built = SQ2; break;
+      case 'sq4':
+      case 'sq1_4': built = SQ4; break;
+      case 'sq1_5': built = makeSqMultiAdapter('sq1', 5); break;
+      case 'sq1_6': built = makeSqMultiAdapter('sq1', 6); break;
+      case 'sq2_2': built = makeSqMultiAdapter('sq2', 2); break;
+      case 'sq2_3': built = makeSqMultiAdapter('sq2', 3); break;
+      case 'sq2_4': built = makeSqMultiAdapter('sq2', 4); break;
+      case 'sq2_5': built = makeSqMultiAdapter('sq2', 5); break;
+      case 'sq2_6': built = makeSqMultiAdapter('sq2', 6); break;
+      case 'mirror': built = MIRROR; break;
+      case 'megaminx': built = MEGAMINX; break;
+      case 'gear': built = GEAR; break;
+      case 'gearcyl': built = GEARCYL; break;
+      case 'gearball': built = GEARBALL; break;
+    }
+    dynamicCache.set(id, built);
+    return built;
+  }
+
+  export const PUZZLES: Record<string, PuzzleAdapter> = {
     pyraminx: PYRAMINX,
     mastermorphix: MASTERMORPHIX,
     skewb: SKEWB,
     sq1: SQ1,
+    sq2: SQ2,
+    sq4: SQ4,
+    mirror: MIRROR,
+    megaminx: MEGAMINX,
+    gear: GEAR,
+    gearcyl: GEARCYL,
+    gearball: GEARBALL,
   };
 }

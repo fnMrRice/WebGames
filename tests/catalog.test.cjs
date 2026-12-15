@@ -57,11 +57,17 @@ test('Sudoku variants stay together and Cryptarithm appears under Text Deduction
   assert.ok(env.filterCatalog(entries, 'deduction').some(entry => entry.id === 'cryptarithm'));
 });
 
-test('cube cards open five games with direct links', () => {
+test('cube cards open eleven games with direct links', () => {
   const entries = env.filterCatalog(env.createCatalog(), 'cube');
   assert.equal(env.messages['zh-CN'].catCube, '魔方');
-  assert.deepEqual(Array.from(entries, e => e.id), ['cube', 'mastermorphix', 'pyraminx', 'sq1', 'skewb']);
-  assert.deepEqual(Array.from(entries, e => e.titles['zh-CN']), ['正阶魔方', '三阶粽子', '金字塔', 'SQ-1', '斜转']);
+  assert.deepEqual(
+    Array.from(entries, e => e.id),
+    ['cube', 'mastermorphix', 'pyraminx', 'sq1', 'sq2', 'skewb', 'mirror', 'megaminx', 'gear', 'gearcyl', 'gearball'],
+  );
+  assert.deepEqual(
+    Array.from(entries, e => e.titles['zh-CN']),
+    ['魔方', '粽子魔方', '金字塔', 'SQ-1', 'SQ-2', '斜转', '镜面魔方', '五魔方', '齿轮魔方', '齿轮圆柱', '齿轮球'],
+  );
   assert.equal(env.parseLaunchQuery('?cat=cube', '').category, 'cube');
   for (const { id } of entries) {
     assert.deepEqual({ ...env.parseLaunchQuery('', '#' + id + '?fresh=1') }, { game: id, fresh: true });

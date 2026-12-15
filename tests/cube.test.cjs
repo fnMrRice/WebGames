@@ -272,3 +272,170 @@ test('cube: large-cube formulas solve from bottom to top and preserve all comple
   for (const phase of ['directParity', 'directCorners', 'directMidges', 'arrowCenters',
     'directWingParity', 'directWings', 'directCenters']) assert.ok(phases.has(phase), phase);
 });
+
+test('twisty: SQ-2/4, SQ formula solver, Mirror, Megaminx, and Gear Cube models & solvers', () => {
+  const { Twisty } = vm.runInNewContext(source + '\n({Twisty})', { registerBundle() {} });
+  const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
+  const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
+  let reply;
+  const env = { postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + vendor + nx +
+    '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+
+  // Piece counts & group sanity
+  assert.equal(Twisty.SQ2.pieces.length, 16);
+  assert.equal(Twisty.SQ4.pieces.length, 32);
+  assert.equal(Twisty.MIRROR.pieces.length, 26);
+  assert.equal(Twisty.MEGAMINX.pieces.length, 62);
+  assert.equal(Twisty.GEAR.pieces.length, 26);
+  assert.equal(Twisty.ICOSA_GROUP.quats.length, 60);
+
+  // Megaminx scramble & invert
+  const megaScr = Twisty.MEGAMINX.scramble();
+  const megaState = Twisty.MEGAMINX.applyMoves(Twisty.MEGAMINX.solved(), megaScr);
+  assert.equal(Twisty.MEGAMINX.isSolved(megaState), false);
+  assert.equal(Twisty.MEGAMINX.isSolved(Twisty.MEGAMINX.applyMoves(megaState, Twisty.MEGAMINX.invert(megaScr))), true);
+
+  // Gear Cube: R repeated 12 times returns to identity, R R' = identity
+  const gearR = Twisty.GEAR.parse('R').moves[0];
+  let g = Twisty.GEAR.solved();
+  for (let i = 0; i < 12; i++) g = Twisty.GEAR.applyMove(g, gearR);
+  assert.equal(Twisty.GEAR.isSolved(g), true);
+
+  // Worker offline solves (including staged formula solves for SQ-1, SQ-2, SQ-4, Mirror, and optimal Gear)
+  const cases = [
+    ['sq1', 'layer', '(1,0) / (3,0) / (-1,-1) / (-2,1) / (0,3)'],
+    ['sq2', 'layer', '(1,0) / (-1,-1) / (3,0) / (0,1)'],
+    ['sq4', 'layer', '(1,0) [1,0] / (-1,-1) [3,0] / (0,1) [-1,0]'],
+    ['mirror', 'layer', "R U R' U' F2 L D' B2 U L' F"],
+    ['mirror', 'fast', "R U2 F' L D B2 R' U"],
+    ['gear', 'fast', "R U F R' U' F"],
+    ['gearcyl', 'fast', "U F R U' F'"],
+    ['gearball', 'fast', "F R U F' R'"],
+  ];
+  cases.forEach(([id, method, alg], idx) => {
+    const p = Twisty.PUZZLES[id];
+    const parsed = p.parse(alg);
+    assert.ok(parsed.ok, id + ': ' + alg);
+    const state = Twisty.tryMoves(p, p.solved(), parsed.moves);
+    assert.ok(state, id + ' blocked: ' + alg);
+    env.onmessage({ data: { id: 500 + idx, puzzle: id, method, state } });
+    assert.ok(reply.ok, `${id} (${method}): ${reply.error}`);
+    const sol = p.parse(reply.solution, 100000);
+    assert.ok(sol.ok, `${id} bad solution: ${reply.solution}`);
+    const end = Twisty.tryMoves(p, state, sol.moves);
+    assert.ok(end && p.isSolved(end), `${id} unsolved after ${reply.solution}`);
+    if (method === 'layer') {
+      assert.ok(Array.isArray(reply.stages) && reply.stages.length > 0, `${id} missing stages`);
+      let cursor = 0;
+      for (const st of reply.stages) {
+        assert.equal(st.start, cursor);
+        assert.ok(st.count > 0);
+        cursor += st.count;
+      }
+      assert.equal(cursor, sol.moves.length);
+    }
+  });
+});
+
+test('twisty: SQ1/SQ2 2-6 layers, Morphix & Pyraminx 2-5 orders, and Pyraminx 2D painter', () => {
+  const { Twisty } = vm.runInNewContext(source + '\n({Twisty})', { registerBundle() {} });
+  const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
+  const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
+  let reply;
+  const env = { postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + vendor + nx +
+    '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+
+  // SQ-1 & SQ-2 across 2..6 layers: scramble + invert returns to solved; SQ-2 never blocks '/'
+  for (const layers of [2, 3, 4, 5, 6]) {
+    const sq1Id = layers === 3 ? 'sq1' : `sq1_${layers}`;
+    const sq2Id = `sq2_${layers}`;
+    const p1 = Twisty.getPuzzle(sq1Id);
+    const p2 = Twisty.getPuzzle(sq2Id);
+    assert.ok(p1 && p2, `missing SQ puzzle for ${layers} layers`);
+    const scr1 = p1.scramble();
+    const st1 = Twisty.tryMoves(p1, p1.solved(), scr1);
+    assert.ok(st1 && !p1.isSolved(st1), `${sq1Id} scramble`);
+    const back1 = Twisty.tryMoves(p1, st1, p1.invert(scr1));
+    assert.ok(back1 && p1.isSolved(back1), `${sq1Id} invert`);
+
+    const scr2 = p2.scramble();
+    const st2 = Twisty.tryMoves(p2, p2.solved(), scr2);
+    assert.ok(st2 && !p2.isSolved(st2), `${sq2Id} scramble`);
+    const back2 = Twisty.tryMoves(p2, st2, p2.invert(scr2));
+    assert.ok(back2 && p2.isSolved(back2), `${sq2Id} invert`);
+
+    // SQ-2 must allow '/' after any (u, d) rotation (unbandaged 30° wedges)
+    const testAlg = p2.parse('(1,2) / (-5,1) / (3,-4) /');
+    assert.ok(testAlg.ok, `${sq2Id} parse`);
+    assert.ok(Twisty.tryMoves(p2, p2.solved(), testAlg.moves), `${sq2Id} unbandaged slash`);
+  }
+
+  // Morphix & Pyraminx across 2..5 orders: scramble + invert returns to solved
+  for (const id of ['pyra2', 'pyraminx', 'pyra4', 'pyra5', 'morph2', 'mastermorphix', 'morph4', 'morph5']) {
+    const p = Twisty.getPuzzle(id);
+    assert.ok(p, `missing ${id}`);
+    const scr = p.scramble();
+    const st = Twisty.tryMoves(p, p.solved(), scr);
+    assert.ok(st && !p.isSolved(st), `${id} scramble`);
+    const back = Twisty.tryMoves(p, st, p.invert(scr));
+    assert.ok(back && p.isSolved(back), `${id} invert`);
+  }
+
+  // Worker offline solves for pyra2, morph2, sq1_5, sq1_6
+  const extraCases = [
+    ['pyra2', 'fast', "R U' L B' R"],
+    ['morph2', 'fast', "R U R' F' U2"],
+    ['sq1_5', 'layer', '(1,0) [1,0] / (-1,-1) [3,0] / (0,1) [-1,0]'],
+    ['sq1_6', 'layer', '(1,0) [1,0] {1,0} / (-1,-1) [3,0] {0,-1} / (0,1) [-1,0] {2,0}'],
+  ];
+  extraCases.forEach(([id, method, alg], idx) => {
+    const p = Twisty.getPuzzle(id);
+    const parsed = p.parse(alg);
+    assert.ok(parsed.ok, `${id} parse: ${alg}`);
+    const state = Twisty.tryMoves(p, p.solved(), parsed.moves);
+    assert.ok(state, `${id} blocked: ${alg}`);
+    env.onmessage({ data: { id: 600 + idx, puzzle: id, method, state } });
+    assert.ok(reply.ok, `${id} (${method}): ${reply.error}`);
+    const sol = p.parse(reply.solution, 100000);
+    assert.ok(sol.ok, `${id} bad solution: ${reply.solution}`);
+    const end = Twisty.tryMoves(p, state, sol.moves);
+    assert.ok(end && p.isSolved(end), `${id} unsolved after ${reply.solution}`);
+  });
+
+  // Pyraminx 2D net paint round-trip & validation (2-order and 3-order)
+  for (const order of [2, 3]) {
+    const id = order === 2 ? 'pyra2' : 'pyraminx';
+    const p = Twisty.getPuzzle(id);
+    const scr = p.scramble();
+    const state = p.applyMoves(p.solved(), scr);
+    const colors = Twisty.pyraNetColors(order, state);
+    assert.equal(colors.length, 4 * order * order);
+    const parsed = Twisty.pyraFromNetColors(order, colors);
+    assert.ok(parsed.state, `pyra${order} round-trip failed: ${parsed.error}`);
+    // Solve reconstructed state via worker to verify full geometric & group consistency
+    env.onmessage({ data: { id: 700 + order, puzzle: id, method: 'fast', state: parsed.state } });
+    assert.ok(reply.ok, `pyra${order} painted solve failed: ${reply.error}`);
+    const sol = p.parse(reply.solution, 1000);
+    const end = Twisty.tryMoves(p, parsed.state, sol.moves);
+    assert.ok(end && p.isSolved(end), `pyra${order} painted state did not solve`);
+  }
+
+  // Pyraminx 3-order validation error checks
+  const solved3 = Twisty.pyraNetColors(3, Twisty.getPuzzle('pyraminx').solved());
+  // 1. Unpainted cell
+  const unpainted = solved3.slice();
+  unpainted[0] = -1;
+  assert.equal(Twisty.pyraFromNetColors(3, unpainted).error, 'unpainted');
+  // 2. Wrong color count
+  const badCount = solved3.slice();
+  badCount[0] = (badCount[0] + 1) % 4;
+  assert.equal(Twisty.pyraFromNetColors(3, badCount).error, 'count');
+  // 3. Single flipped edge (swap the two facelets of one edge)
+  const flipped = solved3.slice();
+  // On row 1 of F (indices 1,2,3) and R (indices 10,11,12), swap F's right edge (idx 3) with R's left edge (idx 10)
+  [flipped[3], flipped[10]] = [flipped[10], flipped[3]];
+  const flipRes = Twisty.pyraFromNetColors(3, flipped);
+  assert.equal(flipRes.error, 'flip', 'single flipped edge must fail with flip');
+});
