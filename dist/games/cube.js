@@ -13,6 +13,10 @@ var Rubik;
     Rubik.FACES = 'URFDLB';
     Rubik.A_PERM = "R' F R' B2 R F' R' B2 R2";
     Rubik.U_PERM = "R2 U R U R' U' R' U' R' U R'";
+    function solveMethods(n) {
+        return n < 4 ? ['layer', 'fast'] : ['layer', 'reduction', 'fast'];
+    }
+    Rubik.solveMethods = solveMethods;
     Rubik.MAX_ORDER = 17;
     function validOrder(n) {
         return Number.isInteger(n) && n >= 2 && n <= Rubik.MAX_ORDER;
@@ -693,13 +697,15 @@ const cubeText = {
         helpRules: '目标是让魔方每个面都恢复为同一种颜色。标准配色：白顶黄底、绿前蓝后、红右橙左。',
         helpNotation: '记号：U 上、D 下、R 右、L 左、F 前、B 后，单字母为顺时针 90°（面对该面看），加 \' 为逆时针，加 2 为 180°。小写字母或加 w 表示同时转动两层；M/E/S 为中间层；x/y/z 为整体旋转。',
         helpControls: '在画布上拖动贴纸可转动所在层，拖动空白处旋转视角，滚轮缩放，双击空白处重置视角。开启「仅转视角」后拖动魔方也不会误触拧层。也可以在指令框中输入公式按回车执行，或点击右侧按钮。',
-        helpSolver: '降阶解法先拼中心、合并棱块，再用层先法还原。二、三阶直接用层先法。公式解法用三循环逐块归位，无需降阶，播放时显示当前公式。快速解法只显示转动步骤。',
+        helpSolver: '层先公式从底层开始，逐层还原。快速求解只显示转动步骤。',
+        helpLargeSolver: '层先公式用三循环从底向上逐层还原，显示每段的目标层和公式。降阶先拼中心、合并棱块，再按三阶还原。快速求解只显示转动步骤。',
         viewOnly: '仅转视角',
         viewOnlyHelp: '开启后在画布上拖动魔方只旋转视角，不拧动魔方层',
         solveMethod: '求解方式',
-        methodReduction: '降阶解法',
-        methodFormula: '公式解法',
-        methodFast: '快速解法',
+        methodLayer: '层先公式',
+        methodReduction: '降阶',
+        methodFast: '快速求解',
+        layerProgress: '第 {i}/{n} 层',
         formulasBtn: '公式表',
         formulasTitle: 'N 阶通用与降阶公式',
         formulasUniversal: '层先与三循环公式',
@@ -739,7 +745,7 @@ const cubeText = {
         algTPerm: "顶角归位公式 (T-Perm) R U R' U' R' F R2 U' R' U' R U R' F'",
         algPllParity: '偶数阶换棱奇偶 2R2 U2 2R2 Uw2 2R2 Uw2 U2',
         algAPerm: '角块三循环（A Perm）',
-        descAPerm: '循环交换三个顶层角块，保持棱块不动。公式解法会在前后加入准备动作和逆动作，选中需要交换的三个角块。',
+        descAPerm: '循环交换三个顶层角块，保持棱块不动。层先公式会在前后加入准备动作和逆动作，选中需要交换的三个角块。',
         algUPerm: "三换棱公式 (U-Perm) R2 U R U R' U' R' U' R' U R'",
         algCenterTwist: "中心转向公式 (R L U2 R' L' U)2",
         descSexy: '最核心的四步通用触发器，反复套用可将顶层角块归入底层并调整朝向。',
@@ -832,13 +838,15 @@ const cubeText = {
         helpRules: '目標是讓方塊每個面都恢復為同一種顏色。標準配色：白頂黃底、綠前藍後、紅右橙左。',
         helpNotation: '記號：U 上、D 下、R 右、L 左、F 前、B 後，單字母為順時針 90°（面對該面看），加 \' 為逆時針，加 2 為 180°。小寫字母或加 w 表示同時轉動兩層；M/E/S 為中間層；x/y/z 為整體旋轉。',
         helpControls: '在畫布上拖動貼紙可轉動所在層，拖動空白處旋轉視角，滾輪縮放，雙擊空白處重置視角。開啟「僅轉視角」後拖動方塊也不會誤觸轉層。也可以在指令框輸入公式按 Enter 執行，或點擊右側按鈕。',
-        helpSolver: '降階解法先拼中心、合併邊塊，再用層先法還原。二、三階直接用層先法。公式解法用三循環逐塊歸位，無需降階，播放時顯示目前公式。快速解法只顯示轉動步驟。',
+        helpSolver: '層先公式從底層開始，逐層還原。快速求解只顯示轉動步驟。',
+        helpLargeSolver: '層先公式用三循環從底向上逐層還原，顯示每段的目標層和公式。降階先拼中心、合併邊塊，再按三階還原。快速求解只顯示轉動步驟。',
         viewOnly: '僅轉視角',
         viewOnlyHelp: '開啟後在畫布上拖動方塊只旋轉視角，不轉動方塊層',
         solveMethod: '求解方式',
-        methodReduction: '降階解法',
-        methodFormula: '公式解法',
-        methodFast: '快速解法',
+        methodLayer: '層先公式',
+        methodReduction: '降階',
+        methodFast: '快速求解',
+        layerProgress: '第 {i}/{n} 層',
         formulasBtn: '公式表',
         formulasTitle: 'N 階通用與降階公式',
         formulasUniversal: '層先與三循環公式',
@@ -878,7 +886,7 @@ const cubeText = {
         algTPerm: "頂角歸位公式 (T-Perm) R U R' U' R' F R2 U' R' U' R U R' F'",
         algPllParity: '偶數階換邊奇偶 2R2 U2 2R2 Uw2 2R2 Uw2 U2',
         algAPerm: '角塊三循環（A Perm）',
-        descAPerm: '循環交換三個頂層角塊，保持邊塊不動。公式解法會加入準備動作和逆動作，選中要交換的三個角塊。',
+        descAPerm: '循環交換三個頂層角塊，保持邊塊不動。層先公式會加入準備動作和逆動作，選中要交換的三個角塊。',
         algUPerm: "三換邊公式 (U-Perm) R2 U R U R' U' R' U' R' U R'",
         algCenterTwist: "中心轉向公式 (R L U2 R' L' U)2",
         descSexy: '最核心的四步通用公式，反覆套用可將頂層角塊歸入底層並調整朝向。',
@@ -971,13 +979,15 @@ const cubeText = {
         helpRules: 'Return every face to a single color. Standard scheme: white top, yellow bottom, green front, blue back, red right, orange left.',
         helpNotation: "Notation: U up, D down, R right, L left, F front, B back. A letter alone is a 90° clockwise turn as seen facing that side, ' is counter-clockwise and 2 is a half turn. Lowercase or w turns two layers; M/E/S are slices; x/y/z rotate the whole cube.",
         helpControls: 'Drag a sticker to turn its layer, drag empty space to orbit, scroll to zoom and double-click empty space to reset the view. Turn on View only to orbit anywhere without twisting layers. You can also type moves or use the buttons.',
-        helpSolver: 'Reduction solves centers and pairs edges before solving layer by layer. On 2×2 and 3×3 it starts with layers. Formula places pieces directly with three-cycles and displays each sequence during playback. Fast shows moves only.',
+        helpSolver: 'Layer by layer starts at the bottom and works up. Fast solve shows moves only.',
+        helpLargeSolver: 'Layer by layer uses three-cycles from the bottom up and shows the target layer and moves. Reduction solves centers and pairs edges before using 3×3 formulas. Fast solve shows moves only.',
         viewOnly: 'View only',
         viewOnlyHelp: 'Drag anywhere on the cube to orbit the camera without turning layers',
         solveMethod: 'Solver mode',
+        methodLayer: 'Layer by layer',
         methodReduction: 'Reduction',
-        methodFormula: 'Formula',
-        methodFast: 'Fast',
+        methodFast: 'Fast solve',
+        layerProgress: 'Layer {i}/{n}',
         formulasBtn: 'Formulas',
         formulasTitle: 'Universal & Reduction Formulas',
         formulasUniversal: 'Layer-by-layer formulas and three-cycles',
@@ -1017,7 +1027,7 @@ const cubeText = {
         algTPerm: "T-Perm R U R' U' R' F R2 U' R' U' R U R' F'",
         algPllParity: 'Even-Cube PLL Parity 2R2 U2 2R2 Uw2 2R2 Uw2 U2',
         algAPerm: 'Corner 3-cycle (A-perm)',
-        descAPerm: 'Cycles three top corners without moving edges. Formula mode uses setup moves and their inverses to select the three target corners.',
+        descAPerm: 'Cycles three top corners without moving edges. Layer-by-layer mode uses setup moves and their inverses to select the three target corners.',
         algUPerm: "3-Edge Cycle (U-Perm) R2 U R U R' U' R' U' R' U R'",
         algCenterTwist: "Center 180° Twist (R L U2 R' L' U)2",
         descSexy: 'Universal 4-move trigger used repeatedly to insert and orient first-layer corners.',
@@ -1110,13 +1120,15 @@ const cubeText = {
         helpRules: 'すべての面を 1 色に揃えるのが目標です。標準配色：上 白、下 黄、前 緑、後 青、右 赤、左 橙。',
         helpNotation: "記号：U 上、D 下、R 右、L 左、F 前、B 後。文字のみはその面から見て時計回り 90°、' は反時計回り、2 は 180°。小文字または w は 2 層、M/E/S は中層、x/y/z はキューブ全体の持ち替えです。",
         helpControls: 'ステッカーをドラッグでその層を回転、空白のドラッグで視点回転、ホイールでズーム、空白のダブルクリックで視点リセット。「視点のみ」をオンにするとキューブ上をドラッグしても誤回転しません。',
-        helpSolver: '降階解法はセンターを揃え、エッジをペアにしてから層ごとに解きます。2×2 と 3×3 は最初から層ごとに解きます。公式解法は降階せずに3巡回で各パーツを揃え、再生中の公式を表示します。高速解法は手順のみを表示します。',
+        helpSolver: '層先法は下から順に揃えます。高速解法は手順のみを表示します。',
+        helpLargeSolver: '層先法は3巡回で下から順に揃え、対象の層と公式を表示します。降階法はセンターとエッジを揃えてから3×3として解きます。高速解法は手順のみを表示します。',
         viewOnly: '視点のみ',
         viewOnlyHelp: 'オンの間はキューブ上をドラッグしても層を回さず視点のみ回転します',
         solveMethod: '解法モード',
-        methodReduction: '降階解法',
-        methodFormula: '公式解法',
+        methodLayer: '層先法',
+        methodReduction: '降階法',
         methodFast: '高速解法',
+        layerProgress: '{i}/{n} 層目',
         formulasBtn: '公式集',
         formulasTitle: 'N×N 基本公式・降階公式集',
         formulasUniversal: '層別の公式と3巡回',
@@ -1156,7 +1168,7 @@ const cubeText = {
         algTPerm: "T パーム R U R' U' R' F R2 U' R' U' R U R' F'",
         algPllParity: '偶数階 PLL パリティ 2R2 U2 2R2 Uw2 2R2 Uw2 U2',
         algAPerm: 'コーナーの3巡回（A パーム）',
-        descAPerm: 'エッジを動かさずに上層のコーナー3個を巡回します。公式解法では準備手順とその逆手順で対象を選びます。',
+        descAPerm: 'エッジを動かさずに上層のコーナー3個を巡回します。層先法では準備手順とその逆手順で対象を選びます。',
         algUPerm: "3 エッジ巡回 (U パーム) R2 U R U R' U' R' U' R' U R'",
         algCenterTwist: "センター 180° 回転 (R L U2 R' L' U)2",
         descSexy: '最も基本的な 4 手トリガー。繰り返すことで下層コーナーの挿入と向き合わせができます。',
@@ -3114,11 +3126,7 @@ var Rubik;
           </form>
           <div class="cube-error" role="alert" id="cubeError"></div>
           <div class="cube-row" id="cubeSolveBar">
-            <select id="cubeMethod">
-              <option value="reduction"></option>
-              <option value="formula"></option>
-              <option value="fast"></option>
-            </select>
+            <select id="cubeMethod"></select>
             <button id="cubeSolve"><svg><use href="#bulb"/></svg><span></span></button>
             <button id="cubeBook"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13ZM4 18.5A2.5 2.5 0 0 1 6.5 16H20"/></svg><span></span></button>
           </div>
@@ -3140,11 +3148,16 @@ var Rubik;
         let initialized = false;
         let puzzle;
         let viewOnly = read('cube.lock') === true;
-        // The old 'formula' preference selected the reduction solver.
-        const preferenceKey = 'cube.method.v2';
-        const savedMethod = read(preferenceKey);
-        let method = savedMethod === 'formula' || savedMethod === 'fast' || savedMethod === 'reduction' ? savedMethod :
-            read('cube.method') === 'fast' ? 'fast' : 'reduction';
+        let preferred = read('cube.solveMethod');
+        let method = 'layer';
+        function refreshMethods() {
+            const c = text();
+            const names = { layer: c.methodLayer, reduction: c.methodReduction, fast: c.methodFast };
+            const available = Rubik.solveMethods(n);
+            method = available.find(id => id === preferred) ?? 'layer';
+            methodSelect.replaceChildren(...available.map(id => new Option(names[id], id)));
+            methodSelect.value = method;
+        }
         let initial = solved(), state = initial, algorithm = '';
         let history = [], assisted = false, active = false;
         let elapsed = 0, since;
@@ -3234,6 +3247,7 @@ var Rubik;
             n = size;
             arrows = marked;
             puzzle = next;
+            refreshMethods();
             since = undefined;
             input.value = '';
             if (fallback && !puzzle)
@@ -3247,11 +3261,11 @@ var Rubik;
         }
         order.onchange = () => changeMode(Number(order.value), arrows);
         methodSelect.onchange = () => {
-            const value = methodSelect.value;
-            if (value === 'fast' || value === 'formula' || value === 'reduction') {
-                method = value;
-                save(preferenceKey, method);
-            }
+            const selected = Rubik.solveMethods(n).find(id => id === methodSelect.value);
+            if (!selected)
+                return;
+            preferred = method = selected;
+            save('cube.solveMethod', method);
         };
         button('cubeLock').onclick = () => {
             viewOnly = !viewOnly;
@@ -3330,7 +3344,6 @@ var Rubik;
             order.hidden = button('cubeArrows').hidden = methodSelect.hidden = button('cubeBook').hidden = !!puzzle;
             input.placeholder = puzzle ? notation(puzzle).example : c.commandPlaceholder;
             order.value = String(n);
-            methodSelect.value = method;
             button('cubeLock').setAttribute('aria-pressed', String(viewOnly));
             button('cubeArrows').setAttribute('aria-pressed', String(arrows));
             get('#cubeCount').textContent = String(history.length);
@@ -3370,10 +3383,12 @@ var Rubik;
             stageBox.hidden = !activeStage;
             if (activeStage) {
                 const pos = (activeIdx >= 0 ? activeIdx : stages.length - 1) + 1;
+                const layer = activeStage.layer ? c.layerProgress
+                    .replace('{i}', String(activeStage.layer)).replace('{n}', String(n)) + ' · ' : '';
                 stageBox.querySelector('strong').textContent = c.stageProgress
                     .replace('{i}', String(pos)).replace('{total}', String(stages.length))
-                    .replace('{phase}', phaseLabel(activeStage.phase, c));
-                stageBox.querySelector('span').textContent = method === 'formula' ?
+                    .replace('{phase}', layer + phaseLabel(activeStage.phase, c));
+                stageBox.querySelector('span').textContent = method === 'layer' && n >= 4 ?
                     activeStage.formula : formulaLabel(activeStage.formula, c);
             }
             const steps = get('#cubeSteps');
@@ -3705,8 +3720,8 @@ var Rubik;
                     heading: c.formulasUniversal,
                     items: [
                         { name: c.algSexy, alg: "R U R' U'", desc: c.descSexy, min: 2 },
-                        { name: c.algMidEdge, alg: "U R U' R' U' F' U F", desc: c.descMidEdge, min: 2 },
-                        { name: c.algTopCross, alg: "F R U R' U' F'", desc: c.descTopCross, min: 2 },
+                        { name: c.algMidEdge, alg: "U R U' R' U' F' U F", desc: c.descMidEdge, min: 3 },
+                        { name: c.algTopCross, alg: "F R U R' U' F'", desc: c.descTopCross, min: 3 },
                         { name: c.algSune, alg: "R U R' U R U2 R'", desc: c.descSune, min: 2 },
                         { name: c.algTPerm, alg: "R U R' U' R' F R2 U' R' U' R U R' F'", desc: c.descTPerm, min: 2 },
                         { name: c.algAPerm, alg: Rubik.A_PERM, desc: c.descAPerm, min: 2 },
@@ -3714,25 +3729,28 @@ var Rubik;
                     ],
                 },
                 {
-                    heading: c.formulasReduction,
+                    heading: n >= 4 ? c.formulasReduction : c.phaseArrows,
                     items: [
                         { name: c.algCenterComm, alg: "2R U 2L' U' 2R' U 2L U'", desc: c.descCenterComm, min: 4 },
                         { name: c.algEdgeComm, alg: "2R U R U' 2R' U R' U'", desc: c.descEdgeComm, min: 4 },
                         { name: c.algSliceFlip, alg: "Uw R U R' F R' F' R Uw'", desc: c.descSliceFlip, min: 4 },
                         { name: c.algOllParity, alg: "2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2", desc: c.descOllParity, min: 4 },
                         { name: c.algPllParity, alg: pllAlg, desc: c.descPllParity, min: 4 },
-                        { name: c.algCenterTwist, alg: "(R L U2 R' L' U)2", desc: c.descCenterTwist, min: 2 },
+                        { name: c.algCenterTwist, alg: "(R L U2 R' L' U)2", desc: c.descCenterTwist, min: 3 },
                     ],
                 },
             ];
-            modal(c.formulasTitle + ' · ' + n + '×' + n);
+            modal((n >= 4 ? c.formulasTitle : c.formulasBtn) + ' · ' + n + '×' + n);
             const wrap = document.createElement('div');
             wrap.className = 'cube-formulas';
             for (const group of groups) {
+                const items = group.items.filter(item => n >= item.min);
+                if (!items.length)
+                    continue;
                 const h3 = document.createElement('h3');
                 h3.textContent = group.heading;
                 wrap.append(h3);
-                for (const item of group.items) {
+                for (const item of items) {
                     const card = document.createElement('div');
                     card.className = 'cube-formula-card';
                     const head = document.createElement('div');
@@ -3741,7 +3759,7 @@ var Rubik;
                     title.textContent = item.name;
                     const actions = document.createElement('div');
                     actions.className = 'cube-formula-actions';
-                    const ok = n >= item.min && parse(item.alg, n).ok;
+                    const ok = parse(item.alg, n).ok;
                     const fillBtn = document.createElement('button');
                     fillBtn.textContent = c.formulaFill;
                     fillBtn.disabled = !ok;
@@ -3791,9 +3809,7 @@ var Rubik;
             button('cubeLock').title = c.viewOnlyHelp;
             get('#cubeArrows span').textContent = c.arrows;
             label('cubeMethod', c.solveMethod);
-            methodSelect.options[0].textContent = c.methodReduction;
-            methodSelect.options[1].textContent = c.methodFormula;
-            methodSelect.options[2].textContent = c.methodFast;
+            refreshMethods();
             get('#cubeBook span').textContent = c.formulasBtn;
             get('#cubeFinish').textContent = c.finish;
             label('cubeUndo', c.undo);
@@ -3893,7 +3909,7 @@ var Rubik;
                         [help, example, c.helpControls, c.twistySolve].forEach(paragraph);
                     }
                     else {
-                        [c.helpRules, c.helpControls, c.helpNotation, c.layersHelp, c.directionHelp, c.helpSolver].forEach(paragraph);
+                        [c.helpRules, c.helpControls, c.helpNotation, c.layersHelp, c.directionHelp, n >= 4 ? c.helpLargeSolver : c.helpSolver].forEach(paragraph);
                     }
                 },
             };

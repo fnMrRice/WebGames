@@ -154,7 +154,7 @@ test('cube: combined offline worker solves from stickers only, including colors 
   }
 });
 
-test('cube: reduction solver solves N=2..7 (plain, arrows, OLL & PLL parity) with valid stage boundaries', () => {
+test('cube: small-cube layer formulas and big-cube reduction have valid stage boundaries', () => {
   const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
   const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
   let reply;
@@ -179,13 +179,18 @@ test('cube: reduction solver solves N=2..7 (plain, arrows, OLL & PLL parity) wit
   ];
   cases.forEach(([n, arrows, alg], idx) => {
     const state = cube.applyMoves(cube.solved(n, arrows), cube.parse(alg, n).moves);
-    env.onmessage({ data: { id: 100 + idx, state, method: 'reduction' } });
+    const method = n < 4 ? 'layer' : 'reduction';
+    env.onmessage({ data: { id: 100 + idx, state, method } });
     assert.equal(reply.id, 100 + idx);
     assert.ok(reply.ok, `${n}x${n} (${alg}): ${reply.error}`);
     const solution = cube.parse(reply.solution, n, 100000);
     assert.ok(solution.ok, alg);
     assert.ok(cube.isSolved(cube.applyMoves(state, solution.moves)), `unsolved ${n}x${n}: ${alg}`);
     assert.ok(Array.isArray(reply.stages) && reply.stages.length > 0, `missing stages for ${alg}`);
+    if (n < 4) {
+      assert.ok(reply.stages.every(s => !['centers', 'edges', 'ollParity', 'pllParity'].includes(s.phase)));
+      if (!arrows) assert.ok(reply.stages.some(s => s.phase === (n === 2 ? 'f2lCorners' : 'cross')));
+    }
     let cursor = 0;
     for (const st of reply.stages) {
       assert.equal(st.start, cursor, `stage start mismatch in ${alg}`);
@@ -196,7 +201,22 @@ test('cube: reduction solver solves N=2..7 (plain, arrows, OLL & PLL parity) wit
   });
 });
 
-test('cube: direct formulas place corners, central edges, wings and centers without reduction', () => {
+test('cube: only big cubes offer reduction and the worker enforces the same choices', () => {
+  const worker = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
+  let reply;
+  const env = { postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + worker + '\ncubeWorkerMain();', env);
+  for (let n = 2; n <= cube.MAX_ORDER; n++) {
+    const methods = n < 4 ? ['layer', 'fast'] : ['layer', 'reduction', 'fast'];
+    assert.deepEqual([...cube.solveMethods(n)], methods);
+    for (const method of ['layer', 'reduction', 'fast', 'formula']) {
+      env.onmessage({ data: { id: n, method, state: cube.solved(n) } });
+      assert.equal(reply.ok, methods.includes(method), n + ': ' + method);
+    }
+  }
+});
+
+test('cube: large-cube formulas solve from bottom to top and preserve all completed layers', () => {
   // Deliberately omit cubejs, scramble history and the fast solver's reverse path.
   let reply;
   const env = { postMessage: value => { reply = value; } };
@@ -207,32 +227,31 @@ test('cube: direct formulas place corners, central edges, wings and centers with
   const phases = new Set();
   function check(state) {
     const n = cube.orderOf(state);
-    env.onmessage({ data: { id: n, method: 'formula', state } });
+    env.onmessage({ data: { id: n, method: 'layer', state } });
     assert.ok(reply.ok, n + ': ' + reply.error);
     assert.equal(reply.id, n);
     const result = cube.parse(reply.solution, n, 100000);
     assert.ok(result.ok);
     const home = cube.solved(n, cube.directed(state));
     const checkPiece = (i) => assert.equal(state[i], home[i], n + 'x' + n + ' sticker ' + i);
-    let position = 0;
-    for (const { phase, start, count, formula } of reply.stages) {
+    const faces = cube.facelets(n);
+    let position = 0, previousLayer = 0;
+    for (const { phase, start, count, formula, layer } of reply.stages) {
       assert.equal(start, position);
-      assert.ok(count > 0 && count <= 36);
+      assert.ok(count > 0 && count <= 48);
       assert.ok(['orient', 'directParity', 'directCorners', 'directMidges', 'arrowCenters',
         'directWingParity', 'directWings', 'directCenters'].includes(phase), phase);
       phases.add(phase);
       const part = result.moves.slice(start, start + count);
       assert.equal(cube.format(part), formula);
-      // Check the actual pieces at each boundary, not just the stage labels.
-      if (['directMidges', 'arrowCenters', 'directWingParity', 'directWings', 'directCenters'].includes(phase)) {
-        cube.facelets(n).forEach(({ pos }, i) => {
-          if (pos.every(v => Math.abs(v) === (n - 1) / 2)) checkPiece(i);
+      if (['directCorners', 'directMidges', 'directWings', 'directCenters'].includes(phase)) {
+        assert.ok(Number.isInteger(layer) && layer >= 1 && layer <= n && layer >= previousLayer);
+        previousLayer = layer;
+        faces.forEach(({ pos }, i) => {
+          if (pos[1] + (n + 1) / 2 < layer) checkPiece(i);
         });
-      }
-      if (phase === 'directCenters') {
-        for (const { slots, mates } of cube.orbits(n)) {
-          if (mates.length) [...slots, ...mates].forEach(checkPiece);
-        }
+      } else {
+        assert.equal(previousLayer, 0, 'preparation after the first layer');
       }
       state = cube.applyMoves(state, part);
       position += count;
@@ -241,14 +260,14 @@ test('cube: direct formulas place corners, central edges, wings and centers with
     assert.ok(cube.isSolved(state), 'order ' + n);
   }
 
-  check(cube.solved(3));
-  for (const n of [2, 3, 4, 5, 6, 7, 17]) {
+  check(cube.solved(4));
+  for (const n of [4, 5, 6, 7, 17]) {
     for (const arrows of [false, true]) {
-      const moves = cube.scrambleFor(n, rand).concat(cube.parse(n === 2 ? 'x y' : 'x M S y z E', n).moves);
+      const moves = cube.scrambleFor(n, rand).concat(cube.parse('x M S y z E', n).moves);
       check(cube.applyMoves(cube.solved(n, arrows), moves));
     }
   }
-  check(cube.applyMoves(cube.solved(3, true), moves("(U R L U2 R' L')2")));
+  check(cube.applyMoves(cube.solved(5, true), moves("(U R L U2 R' L')2")));
   check(cube.applyMoves(cube.solved(4), cube.parse('2R2 U2 2R2 Uw2 2R2 Uw2', 4).moves));
   for (const phase of ['directParity', 'directCorners', 'directMidges', 'arrowCenters',
     'directWingParity', 'directWings', 'directCenters']) assert.ok(phases.has(phase), phase);

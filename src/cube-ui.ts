@@ -62,11 +62,7 @@ namespace Rubik {
           </form>
           <div class="cube-error" role="alert" id="cubeError"></div>
           <div class="cube-row" id="cubeSolveBar">
-            <select id="cubeMethod">
-              <option value="reduction"></option>
-              <option value="formula"></option>
-              <option value="fast"></option>
-            </select>
+            <select id="cubeMethod"></select>
             <button id="cubeSolve"><svg><use href="#bulb"/></svg><span></span></button>
             <button id="cubeBook"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13ZM4 18.5A2.5 2.5 0 0 1 6.5 16H20"/></svg><span></span></button>
           </div>
@@ -87,13 +83,17 @@ namespace Rubik {
     let initialized = false;
     let puzzle: Twisty.PuzzleAdapter | undefined;
     let viewOnly = read('cube.lock') === true;
-    // The old 'formula' preference selected the reduction solver.
-    const preferenceKey = 'cube.method.v2';
-    const savedMethod = read(preferenceKey);
-    let method: 'reduction' | 'formula' | 'fast' =
-      savedMethod === 'formula' || savedMethod === 'fast' || savedMethod === 'reduction' ? savedMethod :
-      read('cube.method') === 'fast' ? 'fast' : 'reduction';
-    interface StageInfo { readonly phase: string; readonly formula: string; readonly start: number; readonly count: number }
+    let preferred = read('cube.solveMethod');
+    let method: SolveMethod = 'layer';
+    function refreshMethods() {
+      const c = text();
+      const names = { layer: c.methodLayer, reduction: c.methodReduction, fast: c.methodFast };
+      const available = Rubik.solveMethods(n);
+      method = available.find(id => id === preferred) ?? 'layer';
+      methodSelect.replaceChildren(...available.map(id => new Option(names[id], id)));
+      methodSelect.value = method;
+    }
+    type StageInfo = NxSolver.StageInfo;
     let initial: State = solved(), state = initial, algorithm = '';
     let history: Turn[] = [], assisted = false, active = false;
     let elapsed = 0, since: number | undefined;
@@ -173,6 +173,7 @@ namespace Rubik {
       n = size;
       arrows = marked;
       puzzle = next;
+      refreshMethods();
       since = undefined;
       input.value = '';
       if (fallback && !puzzle) fallback = makeNet(get('#cubeFallback .cube-net'), n);
@@ -184,11 +185,10 @@ namespace Rubik {
     }
     order.onchange = () => changeMode(Number(order.value), arrows);
     methodSelect.onchange = () => {
-      const value = methodSelect.value;
-      if (value === 'fast' || value === 'formula' || value === 'reduction') {
-        method = value;
-        save(preferenceKey, method);
-      }
+      const selected = Rubik.solveMethods(n).find(id => id === methodSelect.value);
+      if (!selected) return;
+      preferred = method = selected;
+      save('cube.solveMethod', method);
     };
     button('cubeLock').onclick = () => {
       viewOnly = !viewOnly;
@@ -263,7 +263,6 @@ namespace Rubik {
       order.hidden = button('cubeArrows').hidden = methodSelect.hidden = button('cubeBook').hidden = !!puzzle;
       input.placeholder = puzzle ? notation(puzzle).example : c.commandPlaceholder;
       order.value = String(n);
-      methodSelect.value = method;
       button('cubeLock').setAttribute('aria-pressed', String(viewOnly));
       button('cubeArrows').setAttribute('aria-pressed', String(arrows));
       get('#cubeCount').textContent = String(history.length);
@@ -302,10 +301,12 @@ namespace Rubik {
       stageBox.hidden = !activeStage;
       if (activeStage) {
         const pos = (activeIdx >= 0 ? activeIdx : stages.length - 1) + 1;
+        const layer = activeStage.layer ? c.layerProgress
+          .replace('{i}', String(activeStage.layer)).replace('{n}', String(n)) + ' · ' : '';
         stageBox.querySelector('strong')!.textContent = c.stageProgress
           .replace('{i}', String(pos)).replace('{total}', String(stages.length))
-          .replace('{phase}', phaseLabel(activeStage.phase, c));
-        stageBox.querySelector('span')!.textContent = method === 'formula' ?
+          .replace('{phase}', layer + phaseLabel(activeStage.phase, c));
+        stageBox.querySelector('span')!.textContent = method === 'layer' && n >= 4 ?
           activeStage.formula : formulaLabel(activeStage.formula, c);
       }
       const steps = get('#cubeSteps');
@@ -590,8 +591,8 @@ namespace Rubik {
           heading: c.formulasUniversal,
           items: [
             { name: c.algSexy, alg: "R U R' U'", desc: c.descSexy, min: 2 },
-            { name: c.algMidEdge, alg: "U R U' R' U' F' U F", desc: c.descMidEdge, min: 2 },
-            { name: c.algTopCross, alg: "F R U R' U' F'", desc: c.descTopCross, min: 2 },
+            { name: c.algMidEdge, alg: "U R U' R' U' F' U F", desc: c.descMidEdge, min: 3 },
+            { name: c.algTopCross, alg: "F R U R' U' F'", desc: c.descTopCross, min: 3 },
             { name: c.algSune, alg: "R U R' U R U2 R'", desc: c.descSune, min: 2 },
             { name: c.algTPerm, alg: "R U R' U' R' F R2 U' R' U' R U R' F'", desc: c.descTPerm, min: 2 },
             { name: c.algAPerm, alg: Rubik.A_PERM, desc: c.descAPerm, min: 2 },
@@ -599,25 +600,27 @@ namespace Rubik {
           ],
         },
         {
-          heading: c.formulasReduction,
+          heading: n >= 4 ? c.formulasReduction : c.phaseArrows,
           items: [
             { name: c.algCenterComm, alg: "2R U 2L' U' 2R' U 2L U'", desc: c.descCenterComm, min: 4 },
             { name: c.algEdgeComm, alg: "2R U R U' 2R' U R' U'", desc: c.descEdgeComm, min: 4 },
             { name: c.algSliceFlip, alg: "Uw R U R' F R' F' R Uw'", desc: c.descSliceFlip, min: 4 },
             { name: c.algOllParity, alg: "2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2", desc: c.descOllParity, min: 4 },
             { name: c.algPllParity, alg: pllAlg, desc: c.descPllParity, min: 4 },
-            { name: c.algCenterTwist, alg: "(R L U2 R' L' U)2", desc: c.descCenterTwist, min: 2 },
+            { name: c.algCenterTwist, alg: "(R L U2 R' L' U)2", desc: c.descCenterTwist, min: 3 },
           ],
         },
       ];
-      modal(c.formulasTitle + ' · ' + n + '×' + n);
+      modal((n >= 4 ? c.formulasTitle : c.formulasBtn) + ' · ' + n + '×' + n);
       const wrap = document.createElement('div');
       wrap.className = 'cube-formulas';
       for (const group of groups) {
+        const items = group.items.filter(item => n >= item.min);
+        if (!items.length) continue;
         const h3 = document.createElement('h3');
         h3.textContent = group.heading;
         wrap.append(h3);
-        for (const item of group.items) {
+        for (const item of items) {
           const card = document.createElement('div');
           card.className = 'cube-formula-card';
           const head = document.createElement('div');
@@ -626,7 +629,7 @@ namespace Rubik {
           title.textContent = item.name;
           const actions = document.createElement('div');
           actions.className = 'cube-formula-actions';
-          const ok = n >= item.min && parse(item.alg, n).ok;
+          const ok = parse(item.alg, n).ok;
           const fillBtn = document.createElement('button');
           fillBtn.textContent = c.formulaFill;
           fillBtn.disabled = !ok;
@@ -675,9 +678,7 @@ namespace Rubik {
       button('cubeLock').title = c.viewOnlyHelp;
       get('#cubeArrows span').textContent = c.arrows;
       label('cubeMethod', c.solveMethod);
-      methodSelect.options[0]!.textContent = c.methodReduction;
-      methodSelect.options[1]!.textContent = c.methodFormula;
-      methodSelect.options[2]!.textContent = c.methodFast;
+      refreshMethods();
       get('#cubeBook span').textContent = c.formulasBtn;
       get('#cubeFinish').textContent = c.finish;
       label('cubeUndo', c.undo);
@@ -753,7 +754,7 @@ namespace Rubik {
             const { help, example } = notation(adapter);
             [help, example, c.helpControls, c.twistySolve].forEach(paragraph);
           } else {
-            [c.helpRules, c.helpControls, c.helpNotation, c.layersHelp, c.directionHelp, c.helpSolver].forEach(paragraph);
+            [c.helpRules, c.helpControls, c.helpNotation, c.layersHelp, c.directionHelp, n >= 4 ? c.helpLargeSolver : c.helpSolver].forEach(paragraph);
           }
         },
       };

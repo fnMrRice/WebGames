@@ -19,6 +19,11 @@ namespace Rubik {
 
   export const A_PERM = "R' F R' B2 R F' R' B2 R2";
   export const U_PERM = "R2 U R U R' U' R' U' R' U R'";
+  export type SolveMethod = 'layer' | 'reduction' | 'fast';
+  export function solveMethods(n: number): readonly SolveMethod[] {
+    return n < 4 ? ['layer', 'fast'] : ['layer', 'reduction', 'fast'];
+  }
+
   export const MAX_ORDER = 17;
   export function validOrder(n: number): boolean {
     return Number.isInteger(n) && n >= 2 && n <= MAX_ORDER;
