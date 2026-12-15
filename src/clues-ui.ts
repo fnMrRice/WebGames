@@ -62,6 +62,8 @@ const cluesGame = (): Game => {
     });
   }
 
+  if (!loadSave()) initForPuzzle(puzzle);
+
   function formatTime(ms: number): string {
     const sec = Math.max(0, Math.floor(ms / 1000));
     const m = String(Math.floor(sec / 60)).padStart(2, '0');
@@ -420,11 +422,7 @@ const cluesGame = (): Game => {
       </svg>`;
       return wrap;
     },
-    resumable: () => {
-      if (loadSave()) return revealed.filter(Boolean).length > puzzle.initialRevealed.length;
-      initForPuzzle(Clues.generate('easy'));
-      return false;
-    },
+    resumable: () => !isWon() && revealed.filter(Boolean).length > puzzle.initialRevealed.length,
     launch: (opts: LaunchOptions) => {
       const diff: Clues.Difficulty = opts.difficulty ?? puzzle.difficulty;
       if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {

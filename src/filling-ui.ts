@@ -62,6 +62,8 @@ const fillingGame = (): Game => {
     save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes, elapsed });
   }
 
+  if (!loadSave()) selected = values.findIndex(v => v === 0);
+
   function cellAt(x: number, y: number, w: number, h: number): number {
     const pad = 16;
     const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -103,12 +105,7 @@ const fillingGame = (): Game => {
         <text x="73" y="104">2</text>
       </g>
     `),
-    resumable: () => {
-      if (loadSave()) return true;
-      puzzle = Filling.generate('easy');
-      initState();
-      return false;
-    },
+    resumable: () => !Filling.validate(puzzle, values).solved && values.some((v, i) => v !== puzzle.givens[i]),
     getInfo: tx => {
       const v = Filling.validate(puzzle, values);
       return {

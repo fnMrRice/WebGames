@@ -30,6 +30,8 @@ const rangeGame = (): Game => {
     save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, marks, elapsed });
   }
 
+  loadSave();
+
   function cellAt(x: number, y: number, w: number, h: number): number {
     const pad = 16;
     const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -64,12 +66,7 @@ const rangeGame = (): Game => {
         <text x="99" y="104">2</text>
       </g>
     `),
-    resumable: () => {
-      if (loadSave()) return true;
-      puzzle = RangePuzzle.generate('easy');
-      marks = new Array(puzzle.width * puzzle.height).fill(0);
-      return false;
-    },
+    resumable: () => !RangePuzzle.validate(puzzle, marks).solved && marks.some(m => m !== 0),
     getInfo: tx => {
       const v = RangePuzzle.validate(puzzle, marks);
       return {

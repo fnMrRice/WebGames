@@ -33884,6 +33884,7 @@ const rangeGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, marks, elapsed });
     }
+    loadSave();
     function cellAt(x, y, w, h) {
         const pad = 16;
         const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -33918,13 +33919,7 @@ const rangeGame = () => {
         <text x="99" y="104">2</text>
       </g>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = RangePuzzle.generate('easy');
-            marks = new Array(puzzle.width * puzzle.height).fill(0);
-            return false;
-        },
+        resumable: () => !RangePuzzle.validate(puzzle, marks).solved && marks.some(m => m !== 0),
         getInfo: tx => {
             const v = RangePuzzle.validate(puzzle, marks);
             return {
@@ -34164,6 +34159,8 @@ const fillingGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes, elapsed });
     }
+    if (!loadSave())
+        selected = values.findIndex(v => v === 0);
     function cellAt(x, y, w, h) {
         const pad = 16;
         const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -34205,13 +34202,7 @@ const fillingGame = () => {
         <text x="73" y="104">2</text>
       </g>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = Filling.generate('easy');
-            initState();
-            return false;
-        },
+        resumable: () => !Filling.validate(puzzle, values).solved && values.some((v, i) => v !== puzzle.givens[i]),
         getInfo: tx => {
             const v = Filling.validate(puzzle, values);
             return {
@@ -34464,6 +34455,8 @@ const undeadGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, elapsed });
     }
+    if (!loadSave())
+        selected = firstSlot(puzzle);
     function layout(w, h) {
         const headerH = 30;
         const availW = w - 16;
@@ -34513,14 +34506,7 @@ const undeadGame = () => {
         <text x="108" y="37">2</text><text x="108" y="64">1</text><text x="108" y="90">2</text>
       </g>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = Undead.generate('easy');
-            values = new Array(puzzle.width * puzzle.height).fill(0);
-            selected = firstSlot(puzzle);
-            return false;
-        },
+        resumable: () => !Undead.validate(puzzle, values).solved && values.some(v => v !== 0),
         getInfo: tx => {
             const v = Undead.validate(puzzle, values);
             return {
@@ -34779,6 +34765,7 @@ const palisadeGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, marks, elapsed });
     }
+    loadSave();
     function layout(w, h) {
         const pad = 18;
         const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -34829,13 +34816,7 @@ const palisadeGame = () => {
         <text x="47" y="78">2</text><text x="72" y="103">2</text>
       </g>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = Palisade.generate('easy');
-            marks = new Array(Palisade.totalEdgeCount(puzzle.width, puzzle.height)).fill(0);
-            return false;
-        },
+        resumable: () => !Palisade.validate(puzzle, marks).solved && marks.some(m => m !== 0),
         getInfo: tx => {
             const v = Palisade.validate(puzzle, marks);
             return {
@@ -35053,6 +35034,7 @@ const untangleGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, points, elapsed });
     }
+    loadSave();
     function toCanvas(p, w, h) {
         const pad = 16;
         const side = Math.min(w, h) - pad * 2;
@@ -35091,13 +35073,7 @@ const untangleGame = () => {
         <circle cx="36" cy="98" r="7"/><circle cx="84" cy="98" r="7"/>
       </g>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = Untangle.generate('easy');
-            points = puzzle.initial.map(p => ({ x: p.x, y: p.y }));
-            return false;
-        },
+        resumable: () => !Untangle.evaluate(puzzle.edges, points).solved && history.length > 0,
         getInfo: tx => {
             const info = Untangle.evaluate(puzzle.edges, points);
             const clearEdges = info.crossingEdges.filter(c => !c).length;
@@ -35312,6 +35288,8 @@ const crosssumsGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes, elapsed });
     }
+    if (!loadSave())
+        selected = firstWhite(puzzle);
     function cellAt(x, y, w, h) {
         const pad = 16;
         const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -35351,13 +35329,7 @@ const crosssumsGame = () => {
         <text x="60" y="100">3</text><text x="95" y="100">4</text>
       </g>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = CrossSums.generate('easy');
-            initState();
-            return false;
-        },
+        resumable: () => !CrossSums.validate(puzzle, values).solved && values.some(v => v !== 0),
         getInfo: tx => {
             const v = CrossSums.validate(puzzle, values);
             return {
@@ -35608,6 +35580,8 @@ const mapGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, colors: regionColors, elapsed });
     }
+    if (!loadSave())
+        selected = regionColors.findIndex(c => c === 0);
     function regionAt(x, y, w, h) {
         const pad = 16;
         const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -35636,14 +35610,7 @@ const mapGame = () => {
       <circle cx="34" cy="30" r="4" fill="#ffffff"/>
       <circle cx="86" cy="90" r="4" fill="#ffffff"/>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = MapPuzzle.generate('easy');
-            regionColors = puzzle.givens.slice();
-            selected = regionColors.findIndex(c => c === 0);
-            return false;
-        },
+        resumable: () => !MapPuzzle.validate(puzzle, regionColors).solved && regionColors.some((c, i) => c !== puzzle.givens[i]),
         getInfo: tx => {
             const v = MapPuzzle.validate(puzzle, regionColors);
             return {
@@ -35843,6 +35810,7 @@ const floodGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, grid, history, elapsed });
     }
+    loadSave();
     function pickColor(color) {
         if (color < 1 || color > puzzle.numColors)
             return false;
@@ -35881,13 +35849,7 @@ const floodGame = () => {
       <rect x="86" y="86" width="26" height="26" fill="#ef4444"/>
       <rect x="8" y="8" width="104" height="104" rx="8" fill="none" stroke="var(--ink)" stroke-width="2.4"/>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = Flood.generate('easy');
-            grid = puzzle.initial.slice();
-            return false;
-        },
+        resumable: () => !Flood.isSolved(grid) && history.length > 0,
         getInfo: tx => {
             const solved = Flood.isSolved(grid);
             const moves = history.length;
@@ -36064,6 +36026,7 @@ const fifteenGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, board, elapsed });
     }
+    loadSave();
     function applySlide(idx) {
         const next = Fifteen.slideAt(puzzle.size, board, idx);
         if (!next)
@@ -36095,13 +36058,7 @@ const fifteenGame = () => {
         <text x="27.5" y="98">7</text><text x="60" y="98" fill="var(--accent)">8</text>
       </g>
     `),
-        resumable: () => {
-            if (loadSave())
-                return true;
-            puzzle = Fifteen.generate('easy');
-            board = puzzle.initial.slice();
-            return false;
-        },
+        resumable: () => !Fifteen.isSolved(board) && history.length > 0,
         getInfo: tx => {
             const solved = Fifteen.isSolved(board);
             const totalTiles = puzzle.size * puzzle.size - 1;
@@ -36291,6 +36248,8 @@ const cluesGame = () => {
             elapsed,
         });
     }
+    if (!loadSave())
+        initForPuzzle(puzzle);
     function formatTime(ms) {
         const sec = Math.max(0, Math.floor(ms / 1000));
         const m = String(Math.floor(sec / 60)).padStart(2, '0');
@@ -36616,12 +36575,7 @@ const cluesGame = () => {
       </svg>`;
             return wrap;
         },
-        resumable: () => {
-            if (loadSave())
-                return revealed.filter(Boolean).length > puzzle.initialRevealed.length;
-            initForPuzzle(Clues.generate('easy'));
-            return false;
-        },
+        resumable: () => !isWon() && revealed.filter(Boolean).length > puzzle.initialRevealed.length,
         launch: (opts) => {
             const diff = opts.difficulty ?? puzzle.difficulty;
             if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
@@ -36701,6 +36655,7 @@ const knightsGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, guesses, elapsed });
     }
+    loadSave();
     function formatTime(ms) {
         const sec = Math.max(0, Math.floor(ms / 1000));
         return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -36983,12 +36938,7 @@ const knightsGame = () => {
       </svg>`;
             return wrap;
         },
-        resumable: () => {
-            if (loadSave())
-                return guesses.some(g => g !== 0);
-            initFor(Knights.generate('easy'));
-            return false;
-        },
+        resumable: () => !Knights.validate(puzzle, guesses).solved && guesses.some(g => g !== 0),
         launch: (opts) => {
             const diff = opts.difficulty ?? puzzle.difficulty;
             if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
@@ -37092,6 +37042,8 @@ const zebraGame = () => {
             elapsed,
         });
     }
+    if (!loadSave())
+        initFor(puzzle);
     function formatTime(ms) {
         const sec = Math.max(0, Math.floor(ms / 1000));
         return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -37456,12 +37408,7 @@ const zebraGame = () => {
       </svg>`;
             return wrap;
         },
-        resumable: () => {
-            if (loadSave())
-                return grid.some(r => r.some(v => v !== 0));
-            initFor(Zebra.generate('easy'));
-            return false;
-        },
+        resumable: () => !Zebra.validate(puzzle, grid).solved && grid.some(r => r.some(v => v !== 0)),
         launch: (opts) => {
             const diff = opts.difficulty ?? puzzle.difficulty;
             if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
@@ -37547,6 +37494,8 @@ const cryptarithmGame = () => {
     function persist() {
         save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, mapping, elapsed });
     }
+    if (!loadSave())
+        initFor(puzzle);
     function formatTime(ms) {
         const sec = Math.max(0, Math.floor(ms / 1000));
         return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -37899,12 +37848,7 @@ const cryptarithmGame = () => {
       </svg>`;
             return wrap;
         },
-        resumable: () => {
-            if (loadSave())
-                return Object.keys(mapping).length > 0;
-            initFor(Cryptarithm.generate('easy'));
-            return false;
-        },
+        resumable: () => !Cryptarithm.validate(puzzle, mapping).solved && Object.keys(mapping).length > 0,
         launch: (opts) => {
             const diff = opts.difficulty ?? puzzle.difficulty;
             if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {

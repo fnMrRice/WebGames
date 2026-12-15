@@ -51,6 +51,8 @@ const cryptarithmGame = (): Game => {
     save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, mapping, elapsed });
   }
 
+  if (!loadSave()) initFor(puzzle);
+
   function formatTime(ms: number): string {
     const sec = Math.max(0, Math.floor(ms / 1000));
     return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -413,11 +415,7 @@ const cryptarithmGame = (): Game => {
       </svg>`;
       return wrap;
     },
-    resumable: () => {
-      if (loadSave()) return Object.keys(mapping).length > 0;
-      initFor(Cryptarithm.generate('easy'));
-      return false;
-    },
+    resumable: () => !Cryptarithm.validate(puzzle, mapping).solved && Object.keys(mapping).length > 0,
     launch: (opts: LaunchOptions) => {
       const diff: Cryptarithm.Difficulty = opts.difficulty ?? puzzle.difficulty;
       if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {

@@ -32,6 +32,8 @@ const mapGame = (): Game => {
     save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, colors: regionColors, elapsed });
   }
 
+  if (!loadSave()) selected = regionColors.findIndex(c => c === 0);
+
   function regionAt(x: number, y: number, w: number, h: number): number {
     const pad = 16;
     const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -60,13 +62,7 @@ const mapGame = (): Game => {
       <circle cx="34" cy="30" r="4" fill="#ffffff"/>
       <circle cx="86" cy="90" r="4" fill="#ffffff"/>
     `),
-    resumable: () => {
-      if (loadSave()) return true;
-      puzzle = MapPuzzle.generate('easy');
-      regionColors = puzzle.givens.slice();
-      selected = regionColors.findIndex(c => c === 0);
-      return false;
-    },
+    resumable: () => !MapPuzzle.validate(puzzle, regionColors).solved && regionColors.some((c, i) => c !== puzzle.givens[i]),
     getInfo: tx => {
       const v = MapPuzzle.validate(puzzle, regionColors);
       return {

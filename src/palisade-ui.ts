@@ -28,6 +28,8 @@ const palisadeGame = (): Game => {
     save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, marks, elapsed });
   }
 
+  loadSave();
+
   function layout(w: number, h: number) {
     const pad = 18;
     const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
@@ -78,12 +80,7 @@ const palisadeGame = (): Game => {
         <text x="47" y="78">2</text><text x="72" y="103">2</text>
       </g>
     `),
-    resumable: () => {
-      if (loadSave()) return true;
-      puzzle = Palisade.generate('easy');
-      marks = new Array(Palisade.totalEdgeCount(puzzle.width, puzzle.height)).fill(0);
-      return false;
-    },
+    resumable: () => !Palisade.validate(puzzle, marks).solved && marks.some(m => m !== 0),
     getInfo: tx => {
       const v = Palisade.validate(puzzle, marks);
       return {
