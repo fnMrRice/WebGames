@@ -164,7 +164,11 @@ namespace Rubik {
     }
     function refreshMethods() {
       const c = text();
-      const names = { layer: c.methodLayer, reduction: c.methodReduction, fast: c.methodFast };
+      const names = {
+        layer: isSqPuzzle(puzzle) ? c.methodSqFormula : c.methodLayer,
+        reduction: c.methodReduction,
+        fast: c.methodFast,
+      };
       const available = availableMethods();
       if (!available.length) {
         method = 'fast';

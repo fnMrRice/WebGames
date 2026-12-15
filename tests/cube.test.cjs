@@ -288,6 +288,10 @@ test('twisty: SQ-2/4, SQ formula solver, Mirror, Megaminx, and Gear Cube models 
   assert.equal(Twisty.MIRROR.pieces.length, 26);
   assert.equal(Twisty.MEGAMINX.pieces.length, 62);
   assert.equal(Twisty.GEAR.pieces.length, 26);
+  assert.equal(Twisty.GEAR_EDGE_INDICES.length, 12);
+  for (const id of Twisty.GEAR_EDGE_INDICES) {
+    assert.equal(Twisty.GEAR.pieces[id].stickers.length, 2, `gear edge ${id} missing stickers`);
+  }
   assert.equal(Twisty.ICOSA_GROUP.quats.length, 60);
 
   // Megaminx scramble & invert
