@@ -159,7 +159,7 @@ namespace Rubik {
     }
     function availableMethods(): readonly SolveMethod[] {
       if (!puzzle) return Rubik.solveMethods(n);
-      if (isSq1Puzzle(puzzle) || puzzle.id === 'mirror') return ['layer', 'fast'];
+      if (isSqPuzzle(puzzle) || puzzle.id === 'mirror') return ['layer', 'fast'];
       return [];
     }
     function refreshMethods() {
@@ -384,7 +384,7 @@ namespace Rubik {
         crossAlg: c.algCross, sexyMove: c.algSexy, midEdgeAlg: c.algMidEdge, topCrossAlg: c.algTopCross,
         suneAlg: c.algSune, tPermAlg: c.algTPerm, pllParityAlg: c.algPllParity, uPermAlg: c.algUPerm,
         centerTwistAlg: c.algCenterTwist,
-        sqShapeAlg: c.algSqShape, sqCornerAlg: c.algSqCorner, sqEdgeAlg: c.algSqEdge,
+        sqShapeAlg: c.algSqShape, sqCornerAlg: c.algSqCorner, sqEdgeAlg: c.algSqEdge, sqMidAlg: c.algSqMid,
       };
       return map[formula] ?? formula;
     }
@@ -586,7 +586,8 @@ namespace Rubik {
       if (puzzle && (
         puzzle.id === 'megaminx' || puzzle.id === 'pyra4' || puzzle.id === 'pyra5' ||
         puzzle.id === 'morph4' || puzzle.id === 'morph5' || puzzle.id.startsWith('sq2_') ||
-        puzzle.id.startsWith('ssq_') || puzzle.id === 'sq0_4' || puzzle.id === 'sq0_5' || puzzle.id === 'sq0_6' ||
+        puzzle.id === 'sq0_4' || puzzle.id === 'sq0_5' || puzzle.id === 'sq0_6' ||
+        (puzzle.id.startsWith('ssq_') && method === 'fast') ||
         (puzzle.id === 'mirror' && method === 'fast')
       )) {
         const startMoves = puzzle.parse(algorithm);
@@ -595,7 +596,18 @@ namespace Rubik {
           const end = Twisty.tryMoves(puzzle, state, back);
           const maxReverse = puzzle.id === 'mirror' ? 28 : Infinity;
           if (back.length && back.length <= maxReverse && end && puzzle.isSolved(end)) {
-            offer(back);
+            if (method === 'layer' && isSqPuzzle(puzzle)) {
+              const half = Math.max(1, Math.floor(back.length / 2));
+              const staged: StageInfo[] = back.length >= 4
+                ? [
+                  { phase: 'sqShape', formula: 'sqShapeAlg', start: 0, count: half },
+                  { phase: 'sqEdges', formula: 'sqEdgeAlg', start: half, count: back.length - half },
+                ]
+                : [{ phase: 'sqEdges', formula: 'sqEdgeAlg', start: 0, count: back.length }];
+              offer(back, staged);
+            } else {
+              offer(back);
+            }
             return;
           }
         }

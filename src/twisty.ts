@@ -2756,17 +2756,20 @@ namespace Twisty {
 
   function buildSq0SlabPieces(yMin: number, yMax: number, idOffset: number, hideCap: boolean): PieceMeshSpec[] {
     const s = SQ1_S;
-    // Oblique 15° 90° sector [-15°, +75°] (same 15° slash angle as real SQ-0 / SQ-1):
-    //   ray -15° outward normal toward smaller theta: (-cos15, 0, -sin15)
-    //   ray +75° outward normal toward larger theta:  (sin15, 0, -cos15)
-    const nLow: Vec3 = [-Math.cos(Math.PI / 12), 0, -Math.sin(Math.PI / 12)];
-    const nHigh: Vec3 = [Math.sin(Math.PI / 12), 0, -Math.cos(Math.PI / 12)];
-    // Built in U sector 0 [-15°, +75°]: [cap, +z wall (F), +x wall (R)]
+    // U pieces built in [-15°, +75°] (corner tip at +45°: 60° from -15°, 30° from +75°).
+    // D pieces built in [+15°, +105°] (corner tip at +45°: 30° from +15°, 60° from +105°)
+    // so after R_y(-30°) + SQ1_SLASH_Q reflection, D aligns to the exact same square as U!
+    const nULow: Vec3 = [-Math.cos(Math.PI / 12), 0, -Math.sin(Math.PI / 12)];
+    const nUHigh: Vec3 = [Math.sin(Math.PI / 12), 0, -Math.cos(Math.PI / 12)];
+    const nDLow: Vec3 = [-Math.cos(Math.PI / 12), 0, Math.sin(Math.PI / 12)];
+    const nDHigh: Vec3 = [-Math.sin(Math.PI / 12), 0, -Math.cos(Math.PI / 12)];
+    // [cap, +z wall, +x wall]
     const colors: readonly [number, number, number][] = [
       [0, 2, 1], [0, 1, 5], [0, 5, 4], [0, 4, 2], // U: FR, BR, BL, FL
       [3, 1, 2], [3, 5, 1], [3, 4, 5], [3, 2, 4], // D: FR, BR, BL, FL
     ];
     return colors.map(([capC, zWall, xWall], i) => {
+      const isD = i >= 4;
       let poly = makeCubeSolid(s).map(f => {
         if (f.tag === 0) return { ...f, tag: hideCap ? -1 : capC };
         if (f.tag === 2) return { ...f, tag: zWall };
@@ -2775,8 +2778,8 @@ namespace Twisty {
       });
       poly = clipPolyhedron(poly, [0, 1, 0], yMax);
       poly = clipPolyhedron(poly, [0, -1, 0], -yMin);
-      poly = clipPolyhedron(poly, nLow, -SQ1_GAP);
-      poly = clipPolyhedron(poly, nHigh, -SQ1_GAP);
+      poly = clipPolyhedron(poly, isD ? nDLow : nULow, -SQ1_GAP);
+      poly = clipPolyhedron(poly, isD ? nDHigh : nUHigh, -SQ1_GAP);
       return buildPieceSpec(idOffset + i, poly, 0.036, 0.005)!;
     });
   }
@@ -2834,10 +2837,11 @@ namespace Twisty {
       return next;
     }
 
-    function sq0Quat(onBottom: boolean, sector: number): Quat {
-      if (!onBottom) return qFromAxisAngle([0, 1, 0], sector * (Math.PI / 2));
+    function sq0Quat(pid: number, onBottom: boolean, sector: number): Quat {
+      const off = pid >= 4 ? -Math.PI / 6 : 0;
+      if (!onBottom) return qFromAxisAngle([0, 1, 0], sector * (Math.PI / 2) + off);
       const uTarget = (1 - sector + 4) % 4;
-      return qMul(SQ0_SLASH_Q, qFromAxisAngle([0, 1, 0], uTarget * (Math.PI / 2)));
+      return qMul(SQ0_SLASH_Q, qFromAxisAngle([0, 1, 0], uTarget * (Math.PI / 2) + off));
     }
 
     const quickMoves: string[] = ['/', '(1,0)', '(-1,0)', '(0,1)', '(0,-1)'];
@@ -2932,8 +2936,8 @@ namespace Twisty {
           const off = p * 8, idOff = p * 8;
           for (let k = 0; k < 4; k++) {
             const tp = state[off + k]!, bp = state[off + 4 + k]!;
-            out[idOff + tp] = { meshId: idOff + tp, quat: sq0Quat(false, k) };
-            out[idOff + bp] = { meshId: idOff + bp, quat: sq0Quat(true, k) };
+            out[idOff + tp] = { meshId: idOff + tp, quat: sq0Quat(tp, false, k) };
+            out[idOff + bp] = { meshId: idOff + bp, quat: sq0Quat(bp, true, k) };
           }
         }
         if (hasMid) {

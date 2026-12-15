@@ -461,16 +461,19 @@ test('twisty: SQ1/SQ2 2-6 layers, Morphix & Pyraminx 2-5 orders, and Pyraminx 2D
   const ssqBack = Twisty.tryMoves(ssq2, ssqAfter, ssq2.invert(ssqParsed.moves));
   assert.ok(ssqBack && ssq2.isSolved(ssqBack), 'ssq_2 disk invert restores solved state');
 
-  // SQ-0 offline bidirectional BFS solver (sq0_2 and sq0_3)
-  for (const id of ['sq0_2', 'sq0_3']) {
+  // SQ-0 & Super SQ-1 offline solves (both layer formula and fast modes)
+  for (const id of ['sq0_2', 'sq0_3', 'ssq_2', 'ssq_3']) {
     const p = Twisty.getPuzzle(id);
     const st = p.applyMoves(p.solved(), p.scramble());
-    env.onmessage({ data: { id: 800, puzzle: id, method: 'fast', state: st } });
-    assert.ok(reply.ok, `${id} solve failed: ${reply.error}`);
-    const sol = p.parse(reply.solution, 1000);
-    assert.ok(sol.ok, `${id} bad solution: ${reply.solution}`);
-    const end = Twisty.tryMoves(p, st, sol.moves);
-    assert.ok(end && p.isSolved(end), `${id} unsolved after ${reply.solution}`);
+    for (const method of ['layer', 'fast']) {
+      env.onmessage({ data: { id: 800, puzzle: id, method, state: st } });
+      assert.ok(reply.ok, `${id} (${method}) solve failed: ${reply.error}`);
+      const sol = p.parse(reply.solution, 10000);
+      assert.ok(sol.ok, `${id} bad solution: ${reply.solution}`);
+      const end = Twisty.tryMoves(p, st, sol.moves);
+      assert.ok(end && p.isSolved(end), `${id} (${method}) unsolved after ${reply.solution}`);
+      if (method === 'layer') assert.ok(Array.isArray(reply.stages) && reply.stages.length > 0, `${id} missing stages`);
+    }
   }
 
   // Skewb 2D net paint round-trip, solve, and invalid state rejection
