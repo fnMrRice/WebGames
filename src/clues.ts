@@ -46,11 +46,11 @@ namespace Clues {
   }
 
   const CONFIG: Record<Difficulty, {
-    cols: number; rows: number; preferHard: boolean;
+    cols: number; rows: number; startCards: number; banExtremes: boolean; multiClueWeight: number;
   }> = {
-    easy: { cols: 3, rows: 4, preferHard: false },
-    medium: { cols: 4, rows: 4, preferHard: false },
-    hard: { cols: 4, rows: 4, preferHard: true },
+    easy: { cols: 3, rows: 4, startCards: 1, banExtremes: false, multiClueWeight: 40 },
+    medium: { cols: 4, rows: 4, startCards: 2, banExtremes: true, multiClueWeight: 100 },
+    hard: { cols: 4, rows: 4, startCards: 2, banExtremes: true, multiClueWeight: 160 },
   };
 
   function popcount(x: number): number {
@@ -397,15 +397,59 @@ namespace Clues {
     return `${c.kind}:${c.a}:${c.b}:${c.k}`;
   }
 
+  function isExtremeClue(cols: number, rows: number, c: ClueSpec): boolean {
+    if (c.kind === 'row_count') return c.k === 0 || c.k === cols;
+    if (c.kind === 'col_count') return c.k === 0 || c.k === rows;
+    if (c.kind === 'corners_count') return c.k === 0 || c.k === 4;
+    if (c.kind === 'neigh_count') {
+      const maxN = popcount(neighborsMask(cols, rows, c.a));
+      return c.k === 0 || c.k === maxN;
+    }
+    if (c.kind === 'dir_above') return c.k === 0 || c.k === popcount(dirMask(cols, rows, c.a, 'above'));
+    if (c.kind === 'dir_below') return c.k === 0 || c.k === popcount(dirMask(cols, rows, c.a, 'below'));
+    if (c.kind === 'dir_left') return c.k === 0 || c.k === popcount(dirMask(cols, rows, c.a, 'left'));
+    if (c.kind === 'dir_right') return c.k === 0 || c.k === popcount(dirMask(cols, rows, c.a, 'right'));
+    return false;
+  }
+
+  // Returns how many of `forced` would ALREADY be forced by this single clue alone (ignoring all previous clues).
+  function countForcedAlone(
+    totalWorlds: number,
+    revealedMask: number,
+    knownOne: number,
+    pred: (w: number) => boolean,
+    forced: readonly ForcedDeduction[],
+  ): number {
+    let aloneCount = 0;
+    for (let fi = 0; fi < forced.length; fi++) {
+      const f = forced[fi]!;
+      const oppositeBit = f.isCriminal ? 0 : 1;
+      let hasCounterexample = false;
+      for (let w = 0; w < totalWorlds; w++) {
+        if ((w & revealedMask) !== knownOne) continue;
+        if (((w >>> f.index) & 1) !== oppositeBit) continue;
+        if (pred(w)) {
+          hasCounterexample = true;
+          break;
+        }
+      }
+      if (!hasCounterexample) aloneCount++;
+    }
+    return aloneCount;
+  }
+
   export function generate(difficulty: Difficulty, seed?: string): CluesPuzzle {
     const actualSeed = seed || PuzzleCore.randomSeed();
     const rng = PuzzleCore.createRng(`clues:${difficulty}:${actualSeed}`);
     const cfg = CONFIG[difficulty];
-    const { cols, rows, preferHard } = cfg;
+    const { cols, rows, startCards, banExtremes, multiClueWeight } = cfg;
     const n = cols * rows;
     const totalWorlds = 1 << n;
 
-    for (let attempt = 0; attempt < 30; attempt++) {
+    let bestFallback: CluesPuzzle | null = null;
+    let bestFallbackCombo = -1;
+
+    for (let attempt = 0; attempt < 24; attempt++) {
       // Balanced criminal count (between ~35% and ~65%)
       let sol = 0;
       const minCrim = Math.floor(n * 0.35);
@@ -417,23 +461,35 @@ namespace Clues {
         if (pc >= minCrim && pc <= maxCrim) { sol = m; break; }
       }
 
-      const startIdx = Math.floor(rng() * n);
-      let revealedMask = 1 << startIdx;
-      const revealedList: number[] = [startIdx];
+      const startOrder = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
+      const initialRevealed = startOrder.slice(0, startCards);
+      let revealedMask = 0;
+      let knownOne = 0;
+      const revealedList: number[] = [];
+      for (const idx of initialRevealed) {
+        revealedMask |= 1 << idx;
+        if ((sol >>> idx) & 1) knownOne |= 1 << idx;
+        revealedList.push(idx);
+      }
+
       const clues: (ClueSpec | null)[] = new Array(n).fill(null);
       const usedKeys = new Set<string>();
 
       // Maintain surviving worlds in a compact typed array
-      let worlds: Int32Array = new Int32Array(totalWorlds >>> 1);
+      let worlds: Int32Array = new Int32Array(totalWorlds >>> startCards);
       let wLen = 0;
-      const startBit = (sol >>> startIdx) & 1;
       for (let w = 0; w < totalWorlds; w++) {
-        if (((w >>> startIdx) & 1) === startBit) worlds[wLen++] = w;
+        if ((w & revealedMask) === knownOne) worlds[wLen++] = w;
       }
 
-      const pool = PuzzleCore.shuffle(buildCandidatePool(cols, rows, sol), rng);
+      const rawPool = buildCandidatePool(cols, rows, sol);
+      const filteredPool = banExtremes
+        ? rawPool.filter(c => !isExtremeClue(cols, rows, c))
+        : rawPool;
+      const pool = PuzzleCore.shuffle(filteredPool, rng);
       const poolPreds = pool.map(c => makePredicate(cols, rows, c));
 
+      let comboSteps = 0;
       let failed = false;
       while (revealedList.length < n) {
         // Check if any unrevealed card is already forced
@@ -442,6 +498,7 @@ namespace Clues {
           for (const f of already) {
             if (!(revealedMask & (1 << f.index))) {
               revealedMask |= 1 << f.index;
+              if ((sol >>> f.index) & 1) knownOne |= 1 << f.index;
               revealedList.push(f.index);
             }
           }
@@ -452,23 +509,26 @@ namespace Clues {
         const openSlots = revealedList.filter(idx => clues[idx] === null);
         if (openSlots.length === 0) { failed = true; break; }
         const speaker = openSlots[Math.floor(rng() * openSlots.length)]!;
+        const canStageSetupClue = openSlots.length >= 2 && difficulty !== 'easy';
 
-        // Sample up to 60 unused candidate clues and score them
         let bestIdx = -1;
         let bestScore = -1e9;
         let bestFiltered: Int32Array | null = null;
         let bestFilteredLen = 0;
+        let bestWasCombo = false;
         let sampled = 0;
         const startScan = Math.floor(rng() * pool.length);
 
-        for (let step = 0; step < pool.length && sampled < 80; step++) {
+        for (let step = 0; step < pool.length && sampled < 70; step++) {
           const pi = (startScan + step) % pool.length;
           const cand = pool[pi]!;
           const key = clueKey(cand);
           if (usedKeys.has(key)) continue;
-          // Don't give trivial pair_same/pair_diff if BOTH are already revealed
+
+          // Ban trivial 1-hop pair giveaways whenever EITHER person is already revealed!
           if ((cand.kind === 'pair_same' || cand.kind === 'pair_diff')
-            && (revealedMask & (1 << cand.a)) && (revealedMask & (1 << cand.b))) continue;
+            && ((revealedMask & (1 << cand.a)) || (revealedMask & (1 << cand.b)))) continue;
+
           sampled++;
 
           const pred = poolPreds[pi]!;
@@ -484,21 +544,37 @@ namespace Clues {
           const fCount = forced.length;
           const reduction = 1 - nextLen / wLen;
 
-          // Score: prefer clues that force 1..2 cards on hard, 1..4 on easy/medium
           let score = 0;
+          let isCombo = false;
+
           if (fCount > 0) {
-            if (preferHard) {
-              score = 100 - Math.abs(fCount - 1) * 18 + reduction * 15;
-              if (cand.kind === 'more_row' || cand.kind === 'more_col' || cand.kind === 'equal_row'
-                || cand.kind === 'equal_col' || cand.kind === 'row_conn' || cand.kind === 'col_conn') {
-                score += 12;
-              }
+            const alone = countForcedAlone(totalWorlds, revealedMask, knownOne, pred, forced);
+            const comboCount = fCount - alone;
+            isCombo = comboCount > 0 && alone === 0;
+
+            if (isCombo) {
+              // True multi-clue deduction: NONE of the forced cards were given away by this clue alone!
+              score = 120 + multiClueWeight - Math.abs(fCount - 1) * 14 + reduction * 15;
+            } else if (comboCount > 0) {
+              // Mixed: some multi-clue, some direct
+              score = 80 + multiClueWeight * 0.4 - alone * 25;
             } else {
-              score = 100 - Math.abs(fCount - 2) * 10 + reduction * 20;
+              // Pure 1-clue giveaway: heavily penalize on medium/hard
+              score = 60 - multiClueWeight * 0.65 - fCount * 12;
             }
           } else {
-            // Even if it doesn't immediately force, strong reduction helps when combined with next clue
-            score = reduction * 40;
+            // Non-forcing narrowing clue: GREAT when we have another open slot to pair with it!
+            if (canStageSetupClue && reduction >= 0.25 && reduction <= 0.78) {
+              score = 95 + multiClueWeight * 0.55 + reduction * 25;
+            } else {
+              score = reduction * 45;
+            }
+          }
+
+          if (cand.kind === 'more_row' || cand.kind === 'more_col' || cand.kind === 'equal_row'
+            || cand.kind === 'equal_col' || cand.kind === 'row_conn' || cand.kind === 'col_conn'
+            || cand.kind === 'pair_same' || cand.kind === 'pair_diff') {
+            score += difficulty === 'hard' ? 16 : 8;
           }
 
           if (score > bestScore) {
@@ -506,7 +582,8 @@ namespace Clues {
             bestIdx = pi;
             bestFiltered = nextW;
             bestFilteredLen = nextLen;
-            if (fCount === 1 && preferHard && score > 105) break;
+            bestWasCombo = isCombo;
+            if (isCombo && fCount <= 2 && sampled >= 20) break;
           }
         }
 
@@ -516,6 +593,7 @@ namespace Clues {
         usedKeys.add(clueKey(chosen));
         worlds = bestFiltered;
         wLen = bestFilteredLen;
+        if (bestWasCombo) comboSteps++;
       }
 
       if (failed) continue;
@@ -541,12 +619,21 @@ namespace Clues {
         difficulty,
         seed: actualSeed,
         solutionMask: sol,
-        initialRevealed: [startIdx],
+        initialRevealed,
         clues: clues as ClueSpec[],
       };
 
-      if (verifyNoGuess(puzzle)) return puzzle;
+      if (verifyNoGuess(puzzle)) {
+        const minCombo = difficulty === 'hard' ? 4 : difficulty === 'medium' ? 2 : 0;
+        if (comboSteps >= minCombo) return puzzle;
+        if (comboSteps > bestFallbackCombo) {
+          bestFallbackCombo = comboSteps;
+          bestFallback = puzzle;
+        }
+      }
     }
+
+    if (bestFallback) return bestFallback;
 
     // Ultra-safe deterministic fallback (pair chain from cell 0)
     const sol = 0b010110100101 & ((1 << n) - 1);

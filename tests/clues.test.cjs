@@ -17,6 +17,9 @@ test('Clues: generates 100% no-guess logically solvable cases across all difficu
     for (let i = 0; i < p.clues.length; i++) {
       assert.equal(Clues.evalClue(p.cols, p.rows, p.clues[i], p.solutionMask), true, `Clue ${i} must be true`);
     }
+    if (diff !== 'easy') {
+      assert.equal(p.initialRevealed.length, 2, `Expected 2 starting cards for multi-clue synergy on ${diff}`);
+    }
   }
 });
 
