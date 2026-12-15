@@ -111,6 +111,9 @@ function minesGame(): Game {
   let tapTile = -1;
   let tapX = 0;
   let tapY = 0;
+  let lastTouchX = 0;
+  let lastTouchY = 0;
+  let touchDragging = false;
   let suppressClickUntil = 0;
   let suppressMouseUntil = 0;
   let downTile = -1;
@@ -120,54 +123,33 @@ function minesGame(): Game {
   let dragX = 0;
   let dragY = 0;
   let dragging = false;
-  let panX = 0;
-  let panY = 0;
+  let originX = 0;
+  let originY = 0;
+  let cameraReady = false;
+  let pendingCenterCell = -1;
   const dragThreshold = 12;
 
-  function applyPanTransform() {
-    board.style.transform = panX || panY ? `translate(${panX}px, ${panY}px)` : '';
+  function baseBoardSize() {
+    if (isDesktopLayout()) return game.board.side * defaultTile;
+    return Math.min(viewport.clientWidth || 320, viewport.clientHeight || 320);
   }
-
-  function resetPan() {
-    panX = 0;
-    panY = 0;
-    applyPanTransform();
+  function boardPixelSize(z = zoom) {
+    return baseBoardSize() * z;
   }
-
-  function clampBoardPan() {
+  function clampCamera() {
     const vpW = viewport.clientWidth;
     const vpH = viewport.clientHeight;
-    const bW = board.offsetWidth;
-    const bH = board.offsetHeight;
-    if (!vpW || !vpH || !bW || !bH) return;
-    const keepX = Math.min(72, Math.min(bW, vpW) * 0.25);
-    const keepY = Math.min(72, Math.min(bH, vpH) * 0.25);
-    const baseLeft = board.offsetLeft - viewport.scrollLeft;
-    const baseTop = board.offsetTop - viewport.scrollTop;
-    const minPanX = keepX - bW - baseLeft;
-    const maxPanX = vpW - keepX - baseLeft;
-    const minPanY = keepY - bH - baseTop;
-    const maxPanY = vpH - keepY - baseTop;
-    panX = Math.max(minPanX, Math.min(maxPanX, panX));
-    panY = Math.max(minPanY, Math.min(maxPanY, panY));
-    applyPanTransform();
+    const bw = boardPixelSize();
+    if (!vpW || !vpH || !bw) return;
+    const keepX = Math.min(72, bw * 0.3, vpW * 0.3);
+    const keepY = Math.min(72, bw * 0.3, vpH * 0.3);
+    originX = Math.max(keepX - bw, Math.min(vpW - keepX, originX));
+    originY = Math.max(keepY - bw, Math.min(vpH - keepY, originY));
   }
-
   function panBy(dx: number, dy: number) {
-    // Move board by (dx, dy) in screen pixels (positive dx moves board right)
-    const prevSL = viewport.scrollLeft;
-    const prevST = viewport.scrollTop;
-    if (dx !== 0 && panX === 0) viewport.scrollLeft = prevSL - dx;
-    if (dy !== 0 && panY === 0) viewport.scrollTop = prevST - dy;
-    const consumedX = prevSL - viewport.scrollLeft;
-    const consumedY = prevST - viewport.scrollTop;
-    const remX = dx - consumedX;
-    const remY = dy - consumedY;
-    if (remX !== 0 || remY !== 0) {
-      panX += remX;
-      panY += remY;
-      clampBoardPan();
-    }
+    originX += dx;
+    originY += dy;
+    clampCamera();
     scheduleCanvas();
   }
   type TileAnim = { kind: 'reveal' | 'flag' | 'hit'; start: number; duration: number };
@@ -287,11 +269,15 @@ function minesGame(): Game {
   }
 
   function tileAtPoint(clientX: number, clientY: number) {
-    const bRect = board.getBoundingClientRect();
-    if (clientX < bRect.left || clientX >= bRect.right || clientY < bRect.top || clientY >= bRect.bottom) return -1;
+    const vRect = viewport.getBoundingClientRect();
+    const bw = boardPixelSize();
+    if (!bw) return -1;
+    const x = clientX - vRect.left - originX;
+    const y = clientY - vRect.top - originY;
+    if (x < 0 || x >= bw || y < 0 || y >= bw) return -1;
     const { side } = game.board;
-    const col = Math.floor((clientX - bRect.left) / (bRect.width / side));
-    const row = Math.floor((clientY - bRect.top) / (bRect.height / side));
+    const col = Math.floor(x / (bw / side));
+    const row = Math.floor(y / (bw / side));
     if (col < 0 || col >= side || row < 0 || row >= side) return -1;
     return row * side + col;
   }
@@ -431,9 +417,9 @@ function minesGame(): Game {
     const dir = keyToDir[key];
     if (!dir) return;
     event.preventDefault();
-    const canScroll = viewport.scrollWidth > viewport.clientWidth + 1 ||
-      viewport.scrollHeight > viewport.clientHeight + 1;
-    if (canScroll) {
+    const bw = boardPixelSize();
+    const canPan = bw > viewport.clientWidth + 1 || bw > viewport.clientHeight + 1;
+    if (canPan) {
       heldDirs.add(dir);
       if (!panFrame) {
         panLast = performance.now();
@@ -450,17 +436,28 @@ function minesGame(): Game {
   window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
 
   function centerViewport() {
-    resetPan();
-    viewport.scrollLeft = Math.max(0, (board.offsetWidth - viewport.clientWidth) / 2);
-    viewport.scrollTop = Math.max(0, (board.offsetHeight - viewport.clientHeight) / 2);
+    const vpW = viewport.clientWidth;
+    const vpH = viewport.clientHeight;
+    if (!vpW || !vpH) { cameraReady = false; pendingCenterCell = -1; return; }
+    const bw = boardPixelSize();
+    originX = (vpW - bw) / 2;
+    originY = (vpH - bw) / 2;
+    cameraReady = true;
+    pendingCenterCell = -1;
+    clampCamera();
   }
   function centerOnCell(i: number) {
-    resetPan();
+    const vpW = viewport.clientWidth;
+    const vpH = viewport.clientHeight;
+    if (!vpW || !vpH) { cameraReady = false; pendingCenterCell = i; return; }
     const { side } = game.board;
-    const pitch = board.offsetWidth / side;
+    const pitch = boardPixelSize() / side;
     if (!pitch) { centerViewport(); return; }
-    viewport.scrollLeft = Math.max(0, (i % side + 0.5) * pitch - viewport.clientWidth / 2);
-    viewport.scrollTop = Math.max(0, (Math.floor(i / side) + 0.5) * pitch - viewport.clientHeight / 2);
+    originX = vpW / 2 - (i % side + 0.5) * pitch;
+    originY = vpH / 2 - (Math.floor(i / side) + 0.5) * pitch;
+    cameraReady = true;
+    pendingCenterCell = -1;
+    clampCamera();
   }
   function reset(mode: Mines.Mode, side = game.board.side, level = game.board.level, seed?: string, autoOpen = false, startAt?: number) {
     closeModal();
@@ -477,8 +474,6 @@ function minesGame(): Game {
     marking = defaultMarking();
     stopZoom();
     zoom = targetZoom = 1;
-    board.classList.remove('zoomed');
-    board.style.removeProperty('--zoom');
     let startCell = -1;
     if (startAt !== undefined && startAt >= 0 && startAt < game.cellCount) {
       game.reveal(startAt);
@@ -622,33 +617,21 @@ function minesGame(): Game {
   }
   function setZoomImmediate(next: number, clientX?: number, clientY?: number) {
     if (Math.abs(next - zoom) < 0.0005 && (next === 1) === (zoom === 1)) return;
+    const vpW = viewport.clientWidth;
+    const vpH = viewport.clientHeight;
+    if (!vpW || !vpH) { zoom = next; return; }
+    if (!cameraReady) centerViewport();
     const vRect = viewport.getBoundingClientRect();
-    const bRect = board.getBoundingClientRect();
-    const px = clientX !== undefined ? clientX : vRect.left + viewport.clientWidth / 2;
-    const py = clientY !== undefined ? clientY : vRect.top + viewport.clientHeight / 2;
-    const ox = px - vRect.left;
-    const oy = py - vRect.top;
-    const rx = bRect.width > 0 ? (px - bRect.left) / bRect.width : 0.5;
-    const ry = bRect.height > 0 ? (py - bRect.top) / bRect.height : 0.5;
+    const ox = clientX !== undefined ? clientX - vRect.left : vpW / 2;
+    const oy = clientY !== undefined ? clientY - vRect.top : vpH / 2;
+    const oldSize = boardPixelSize(zoom);
+    const rx = oldSize > 0 ? (ox - originX) / oldSize : 0.5;
+    const ry = oldSize > 0 ? (oy - originY) / oldSize : 0.5;
     zoom = next;
-    const zoomed = isDesktopLayout() ? Math.abs(zoom - 1) > 0.001 : zoom > 1;
-    board.classList.toggle('zoomed', zoomed);
-    if (zoom === 1) board.style.removeProperty('--zoom');
-    else board.style.setProperty('--zoom', zoom.toFixed(4));
-    if (!isDesktopLayout() && zoom === 1) {
-      viewport.scrollTo(0, 0);
-      clampBoardPan();
-    } else {
-      const targetSL = rx * board.offsetWidth - ox;
-      const targetST = ry * board.offsetHeight - oy;
-      viewport.scrollLeft = Math.max(0, targetSL);
-      viewport.scrollTop = Math.max(0, targetST);
-      const excessX = viewport.scrollLeft - targetSL;
-      const excessY = viewport.scrollTop - targetST;
-      panX = excessX;
-      panY = excessY;
-      clampBoardPan();
-    }
+    const newSize = boardPixelSize(zoom);
+    originX = ox - rx * newSize;
+    originY = oy - ry * newSize;
+    clampCamera();
     scheduleCanvas();
   }
   function stepZoom(now: number) {
@@ -691,6 +674,8 @@ function minesGame(): Game {
   }, { passive: false });
   let pinchDist = 0;
   let pinchZoom = 1;
+  let pinchMidX = 0;
+  let pinchMidY = 0;
   const touchDist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   viewport.addEventListener('touchstart', event => {
     suppressMouseUntil = performance.now() + 600;
@@ -702,13 +687,18 @@ function minesGame(): Game {
     if (event.touches.length === 2) {
       stopZoom();
       tapTile = -1;
-      pinchDist = touchDist(event.touches[0]!, event.touches[1]!);
+      touchDragging = false;
+      const t0 = event.touches[0]!, t1 = event.touches[1]!;
+      pinchDist = touchDist(t0, t1);
       pinchZoom = zoom;
+      pinchMidX = (t0.clientX + t1.clientX) / 2;
+      pinchMidY = (t0.clientY + t1.clientY) / 2;
     } else if (event.touches.length === 1) {
       const t0 = event.touches[0]!;
       tapTile = tileAtPoint(t0.clientX, t0.clientY);
-      tapX = t0.clientX;
-      tapY = t0.clientY;
+      tapX = lastTouchX = t0.clientX;
+      tapY = lastTouchY = t0.clientY;
+      touchDragging = false;
     }
   }, { passive: true });
   viewport.addEventListener('touchmove', event => {
@@ -716,29 +706,49 @@ function minesGame(): Game {
       event.preventDefault();
       const t0 = event.touches[0]!, t1 = event.touches[1]!;
       const dist = touchDist(t0, t1);
-      applyZoom(pinchZoom * (dist / pinchDist), (t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2, true);
+      const midX = (t0.clientX + t1.clientX) / 2;
+      const midY = (t0.clientY + t1.clientY) / 2;
+      panBy(midX - pinchMidX, midY - pinchMidY);
+      pinchMidX = midX;
+      pinchMidY = midY;
+      applyZoom(pinchZoom * (dist / pinchDist), midX, midY, true);
       suppressClickUntil = performance.now() + 300;
-    } else if (tapTile >= 0 && event.touches.length === 1) {
+    } else if (event.touches.length === 1) {
       const t0 = event.touches[0]!;
-      if (Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 14) tapTile = -1;
+      if (!touchDragging && Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 14) {
+        touchDragging = true;
+        tapTile = -1;
+      }
+      if (touchDragging) {
+        event.preventDefault();
+        panBy(t0.clientX - lastTouchX, t0.clientY - lastTouchY);
+      }
+      lastTouchX = t0.clientX;
+      lastTouchY = t0.clientY;
     }
   }, { passive: false });
   viewport.addEventListener('touchend', event => {
     if (pinchDist > 0 && event.touches.length < 2) {
       pinchDist = 0;
       suppressClickUntil = performance.now() + 300;
-    } else if (tapTile >= 0 && event.touches.length === 0) {
+    } else if (event.touches.length === 0) {
       const i = tapTile;
+      const wasDrag = touchDragging;
       tapTile = -1;
-      if (performance.now() >= suppressClickUntil) {
+      touchDragging = false;
+      if (!wasDrag && i >= 0 && performance.now() >= suppressClickUntil) {
         showFocus = false;
         move(i, marking);
       }
     }
   }, { passive: true });
-  viewport.addEventListener('touchcancel', () => { pinchDist = 0; tapTile = -1; }, { passive: true });
-  viewport.addEventListener('scroll', () => scheduleCanvas(), { passive: true });
-  window.addEventListener('resize', () => { if (!root.hidden) scheduleCanvas(); });
+  viewport.addEventListener('touchcancel', () => { pinchDist = 0; tapTile = -1; touchDragging = false; }, { passive: true });
+  window.addEventListener('resize', () => {
+    if (!root.hidden) {
+      clampCamera();
+      scheduleCanvas();
+    }
+  });
 
   function scheduleCanvas() {
     if (canvasFrame || root.hidden) return;
@@ -770,10 +780,13 @@ function minesGame(): Game {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const vRect = viewport.getBoundingClientRect();
-    const bRect = board.getBoundingClientRect();
     const { side } = game.board;
-    if (!bRect.width) return;
+    if (!cameraReady) {
+      if (pendingCenterCell >= 0) centerOnCell(pendingCenterCell);
+      else centerViewport();
+    }
+    const bw = boardPixelSize();
+    if (!bw) return;
     const animate = canAnimate();
     const dt = Math.min(0.05, Math.max(0.001, (now - lastCanvasTime) / 1000));
     lastCanvasTime = now;
@@ -801,7 +814,7 @@ function minesGame(): Game {
         highlightCells = [];
       }
     }
-    const pitch = bRect.width / side;
+    const pitch = bw / side;
     const rawDetail = pitch <= 9 ? 0 : pitch >= 15 ? 1 : (pitch - 9) / 6;
     const targetDetail = rawDetail * rawDetail * (3 - 2 * rawDetail);
     if (!animate) {
@@ -812,8 +825,8 @@ function minesGame(): Game {
     } else {
       detailVis = targetDetail;
     }
-    const ox = bRect.left - vRect.left + shakeOffset;
-    const oy = bRect.top - vRect.top;
+    const ox = originX + shakeOffset;
+    const oy = originY;
     const c0 = Math.max(0, Math.floor(-ox / pitch));
     const c1 = Math.min(side - 1, Math.ceil((w - ox) / pitch));
     const r0 = Math.max(0, Math.floor(-oy / pitch));
@@ -835,7 +848,7 @@ function minesGame(): Game {
     const radius = pitch >= 14 ? Math.min(4, pitch * 0.09) : 0;
     const lost = game.hit >= 0;
     const bx = Math.max(0, ox), by = Math.max(0, oy);
-    const bx2 = Math.min(w, ox + bRect.width), by2 = Math.min(h, oy + bRect.height);
+    const bx2 = Math.min(w, ox + bw), by2 = Math.min(h, oy + bw);
     if (bx2 > bx && by2 > by) {
       ctx.fillStyle = cLine;
       ctx.globalAlpha = 0.55;
@@ -1308,8 +1321,12 @@ function minesGame(): Game {
     render: () => {
       last = performance.now();
       render();
-      if (!viewport.scrollLeft && !viewport.scrollTop) {
-        requestAnimationFrame(() => { centerViewport(); scheduleCanvas(); });
+      if (!cameraReady) {
+        requestAnimationFrame(() => {
+          if (pendingCenterCell >= 0) centerOnCell(pendingCenterCell);
+          else centerViewport();
+          scheduleCanvas();
+        });
       }
     },
     leave: () => { setPaused(false); stopPan(); stopZoom(); resetMouseState(); tick(); persist(true); if (game.over) start(game.mode); },
