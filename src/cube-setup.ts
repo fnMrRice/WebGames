@@ -423,6 +423,7 @@ namespace Rubik {
             duplicate: c.errDuplicate,
             flip: c.errFlip,
             parity: c.errParity,
+            twist: c.errTwist,
           };
           error.textContent = errMap[res.error ?? 'piece'];
           return;
@@ -439,5 +440,376 @@ namespace Rubik {
     };
     update(draft);
     tab(true);
+  }
+
+  export function makeSkewbNet(host: HTMLElement, paint?: (index: number) => void) {
+    const colors = Twisty.SKEWB.colors;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 360 270');
+    svg.classList.add('pyra-net-svg');
+    const polys: SVGPolygonElement[] = [];
+    // Cross net positions [col, row] for U(0), R(1), F(2), D(3), L(4), B(5)
+    const gridPos: readonly [number, number][] = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [3, 1]];
+    const names = ['U', 'R', 'F', 'D', 'L', 'B'] as const;
+    const sz = 84, pad = 12;
+
+    for (let f = 0; f < 6; f++) {
+      const [gx, gy] = gridPos[f]!;
+      const x0 = pad + gx * sz, y0 = pad + gy * sz;
+      const x1 = x0 + sz - 4, y1 = y0 + sz - 4;
+      const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+      // 0: center diamond, 1: TL, 2: TR, 3: BR, 4: BL
+      const shapes: readonly [number, number][][] = [
+        [[xm, y0], [x1, ym], [xm, y1], [x0, ym]],
+        [[x0, y0], [xm, y0], [x0, ym]],
+        [[xm, y0], [x1, y0], [x1, ym]],
+        [[x1, ym], [x1, y1], [xm, y1]],
+        [[x0, ym], [xm, y1], [x0, y1]],
+      ];
+      shapes.forEach((pts, localIdx) => {
+        const idx = f * 5 + localIdx;
+        const poly = document.createElementNS(NS, 'polygon');
+        poly.setAttribute('points', pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
+        poly.setAttribute('stroke', '#1a2230');
+        poly.setAttribute('stroke-width', '2.5');
+        poly.setAttribute('stroke-linejoin', 'round');
+        poly.dataset.cell = String(idx);
+        if (paint) {
+          poly.style.cursor = 'pointer';
+          poly.onclick = () => paint(idx);
+        }
+        svg.append(poly);
+        polys.push(poly);
+      });
+      const lbl = document.createElementNS(NS, 'text');
+      lbl.setAttribute('x', xm.toFixed(1));
+      lbl.setAttribute('y', (ym + 4).toFixed(1));
+      lbl.setAttribute('text-anchor', 'middle');
+      lbl.setAttribute('font-size', '11');
+      lbl.setAttribute('font-weight', '800');
+      lbl.setAttribute('fill', '#17222e');
+      lbl.setAttribute('pointer-events', 'none');
+      lbl.textContent = names[f]!;
+      svg.append(lbl);
+    }
+
+    host.replaceChildren(svg);
+    if (paint) {
+      const dab = (e: PointerEvent) => {
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        if (target instanceof SVGPolygonElement && target.dataset.cell !== undefined && host.contains(target)) {
+          paint(Number(target.dataset.cell));
+        }
+      };
+      host.onpointerdown = e => { if (e.button === 0) { host.setPointerCapture(e.pointerId); dab(e); } };
+      host.onpointermove = e => { if (host.hasPointerCapture(e.pointerId)) dab(e); };
+    }
+    const drawCell = (vals: readonly number[], i: number) => {
+      const v = vals[i]!;
+      polys[i]!.setAttribute('fill', v >= 0 && v < 6 ? colors[v]! : 'var(--key)');
+    };
+    return (vals: readonly number[], changed?: number) => {
+      if (changed !== undefined) drawCell(vals, changed);
+      else for (let i = 0; i < polys.length; i++) drawCell(vals, i);
+    };
+  }
+
+  export function makeMegaNet(host: HTMLElement, paint?: (index: number) => void) {
+    const colors = Twisty.MEGAMINX.colors;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 460 240');
+    svg.classList.add('pyra-net-svg');
+    const polys: SVGPolygonElement[] = [];
+
+    // Two 6-pentagon flowers: left = U(0) + upper ring(1..5), right = D(6) + lower ring(7..11)
+    const R = 36;
+    const apothem = R * Math.cos(Math.PI / 5);
+    const ringDist = 2 * apothem + 3;
+    const centers: [number, number, number][] = []; // [cx, cy, baseAngle (direction of slot 1 edge)]
+    const leftCx = 115, rightCx = 345, midY = 120;
+    // 0: U center (edge 0 points down toward F=1, angle = +PI/2)
+    centers[0] = [leftCx, midY, Math.PI / 2];
+    for (let k = 0; k < 5; k++) {
+      // Upper ring f = 1..5 arranged around U matching CCW order
+      const a = Math.PI / 2 - (k * 2 * Math.PI) / 5;
+      centers[1 + k] = [leftCx + ringDist * Math.cos(a), midY + ringDist * Math.sin(a), a + Math.PI];
+    }
+    // 6: D center (edge 0 points up toward b=7, angle = -PI/2)
+    centers[6] = [rightCx, midY, -Math.PI / 2];
+    for (let k = 0; k < 5; k++) {
+      const a = -Math.PI / 2 + (k * 2 * Math.PI) / 5;
+      centers[7 + k] = [rightCx + ringDist * Math.cos(a), midY + ringDist * Math.sin(a), a + Math.PI];
+    }
+
+    const rIn = R * 0.44;
+    for (let f = 0; f < 12; f++) {
+      const [cx, cy, baseA] = centers[f]!;
+      const pPt = (r: number, ang: number): [number, number] => [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+      // Outer pentagon vertices lie at baseA + (k ± 0.5) * 72°; edge k faces baseA + k * 72°
+      const step = (2 * Math.PI) / 5;
+      const vOut = Array.from({ length: 5 }, (_, k) => pPt(R, baseA + (k - 0.5) * step));
+      const vIn = Array.from({ length: 5 }, (_, k) => pPt(rIn, baseA + (k - 0.5) * step));
+      const lerp = (a: [number, number], b: [number, number], t: number): [number, number] => [
+        a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t,
+      ];
+      const addPoly = (idx: number, pts: readonly [number, number][]) => {
+        const poly = document.createElementNS(NS, 'polygon');
+        poly.setAttribute('points', pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
+        poly.setAttribute('stroke', '#1a2230');
+        poly.setAttribute('stroke-width', '1.4');
+        poly.setAttribute('stroke-linejoin', 'round');
+        poly.dataset.cell = String(idx);
+        if (paint) {
+          poly.style.cursor = 'pointer';
+          poly.onclick = () => paint(idx);
+        }
+        svg.append(poly);
+        polys[idx] = poly;
+      };
+      // 0: center pentagon
+      addPoly(f * 11, vIn);
+      // 1..5: 5 edges (between vOut[k] and vOut[k+1], middle 44% of each side)
+      for (let k = 0; k < 5; k++) {
+        const kn = (k + 1) % 5;
+        addPoly(f * 11 + 1 + k, [
+          lerp(vIn[k]!, vIn[kn]!, 0.2),
+          lerp(vIn[k]!, vIn[kn]!, 0.8),
+          lerp(vOut[k]!, vOut[kn]!, 0.72),
+          lerp(vOut[k]!, vOut[kn]!, 0.28),
+        ]);
+      }
+      // 6..10: 5 corners (at vertex k+1, between edge k and edge k+1)
+      for (let k = 0; k < 5; k++) {
+        const kn = (k + 1) % 5, knn = (k + 2) % 5;
+        addPoly(f * 11 + 6 + k, [
+          vIn[kn]!,
+          lerp(vOut[k]!, vOut[kn]!, 0.72),
+          vOut[kn]!,
+          lerp(vOut[kn]!, vOut[knn]!, 0.28),
+        ]);
+      }
+    }
+
+    host.replaceChildren(svg);
+    if (paint) {
+      const dab = (e: PointerEvent) => {
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        if (target instanceof SVGPolygonElement && target.dataset.cell !== undefined && host.contains(target)) {
+          paint(Number(target.dataset.cell));
+        }
+      };
+      host.onpointerdown = e => { if (e.button === 0) { host.setPointerCapture(e.pointerId); dab(e); } };
+      host.onpointermove = e => { if (host.hasPointerCapture(e.pointerId)) dab(e); };
+    }
+    const drawCell = (vals: readonly number[], i: number) => {
+      const v = vals[i]!;
+      polys[i]!.setAttribute('fill', v >= 0 && v < 12 ? colors[v]! : 'var(--key)');
+    };
+    return (vals: readonly number[], changed?: number) => {
+      if (changed !== undefined) drawCell(vals, changed);
+      else for (let i = 0; i < polys.length; i++) drawCell(vals, i);
+    };
+  }
+
+  function setupTwistyPainter(opts: {
+    title: string;
+    puzzle: Twisty.PuzzleAdapter;
+    current: Twisty.State;
+    helpText: string;
+    paintHelp: string;
+    stringLabel: string;
+    exampleAlg: string;
+    letters: string;
+    perColor: number;
+    toNet: (s: Twisty.State) => number[];
+    fromNet: (vals: readonly number[]) => { state?: Twisty.State; error?: Twisty.PyraPaintError };
+    mountNet: (host: HTMLElement, paint: (i: number) => void) => (vals: readonly number[], changed?: number) => void;
+    netClass: string;
+    apply: (state: Twisty.State, algorithm: string) => void;
+  }) {
+    const c = text();
+    const { puzzle, current, letters, perColor } = opts;
+    const total = letters.length * perColor;
+    modal(opts.title);
+    content.innerHTML = `
+      <div class="cube-editor">
+        <div class="cube-row"><button id="cubeAlgTab">${c.tabAlg}</button><button id="cubePaintTab">${c.tabPaint}</button></div>
+        <div id="cubeAlgPane">
+          <p>${opts.helpText}</p>
+          <textarea id="cubeAlg" rows="3" maxlength="4000" spellcheck="false" aria-label="${c.tabAlg}" placeholder="${opts.exampleAlg}"></textarea>
+          <button id="cubeRandom">${c.randomAlg}</button>
+        </div>
+        <div id="cubePaintPane" hidden>
+          <p>${opts.paintHelp}</p>
+          <div id="cubePalette" class="cube-row cube-palette-wrap"></div>
+          <div id="cubePaint" class="${opts.netClass}"></div>
+          <div class="cube-row">
+            <button id="cubeLoad">${c.loadCurrent}</button><button id="cubeClear">${c.clearAll}</button>
+            <button id="cubeSolved">${c.solvedPreset}</button>
+          </div>
+          <label for="cubeString">${opts.stringLabel.replace('{count}', String(total))}</label>
+          <textarea id="cubeString" rows="2" spellcheck="false" maxlength="${total + 60}"></textarea>
+        </div>
+        <div class="cube-error" role="alert" id="cubeSetupError"></div>
+        <button id="cubeApply" class="primary">${c.apply}</button>
+      </div>`;
+
+    const alg = get<HTMLTextAreaElement>('#cubeAlg'), raw = get<HTMLTextAreaElement>('#cubeString');
+    const error = get('#cubeSetupError');
+    let painting = false, brush = 0;
+    let draft = opts.toNet(current);
+    const toStr = (arr: readonly number[]) => arr.map(v => v < 0 ? '.' : letters[v]!).join('');
+    const parseStr = (str: string): number[] | null => {
+      const clean = str.replace(/\s+/g, '').toUpperCase();
+      if (clean.length !== total) return null;
+      const out: number[] = [];
+      for (const ch of clean) {
+        if ('.?-'.includes(ch)) out.push(-1);
+        else {
+          const k = letters.indexOf(ch);
+          if (k < 0) return null;
+          out.push(k);
+        }
+      }
+      return out;
+    };
+
+    function tab(paint: boolean) {
+      painting = paint;
+      get('#cubeAlgPane').hidden = paint;
+      get('#cubePaintPane').hidden = !paint;
+      button('cubeAlgTab').setAttribute('aria-pressed', String(!paint));
+      button('cubePaintTab').setAttribute('aria-pressed', String(paint));
+      error.textContent = '';
+    }
+    button('cubeAlgTab').onclick = () => tab(false);
+    button('cubePaintTab').onclick = () => tab(true);
+    button('cubeRandom').onclick = () => { alg.value = puzzle.format(puzzle.scramble()); error.textContent = ''; };
+
+    const palette = get('#cubePalette');
+    const swatches: { color: string; value: number; text: string; ink: string }[] = [
+      ...Array.from({ length: letters.length }, (_, i) => ({
+        color: puzzle.colors[i]!, value: i, text: letters[i]!,
+        ink: i === 0 || puzzle.colors[i] === '#ffdb19' || puzzle.colors[i] === '#bef264' || puzzle.colors[i] === '#fbbf24' ? '#17222e' : '#ffffff',
+      })),
+      { color: 'var(--key)', value: -1, text: c.eraser, ink: 'var(--ink)' },
+    ];
+    for (const item of swatches) {
+      const swatch = document.createElement('button');
+      swatch.textContent = item.text;
+      swatch.style.background = item.color;
+      swatch.style.color = item.ink;
+      swatch.setAttribute('aria-pressed', String(item.value === brush));
+      swatch.onclick = () => {
+        brush = item.value;
+        for (const el of palette.children) el.setAttribute('aria-pressed', String(el === swatch));
+      };
+      palette.append(swatch);
+    }
+
+    const draw = opts.mountNet(get('#cubePaint'), i => {
+      if (draft[i] === brush) return;
+      draft[i] = brush;
+      error.textContent = '';
+      raw.value = toStr(draft);
+      draw(draft, i);
+    });
+
+    function update(vals: number[]) {
+      draft = vals.slice();
+      raw.value = toStr(draft);
+      error.textContent = '';
+      draw(draft);
+    }
+    raw.oninput = () => {
+      const parsed = parseStr(raw.value);
+      error.textContent = parsed ? '' : c.invalidString;
+      if (parsed) { draft = parsed; draw(draft); }
+    };
+    button('cubeLoad').onclick = () => update(opts.toNet(current));
+    button('cubeClear').onclick = () => update(new Array<number>(total).fill(-1));
+    button('cubeSolved').onclick = () => update(opts.toNet(puzzle.solved()));
+    button('cubeApply').onclick = () => {
+      if (painting) {
+        const parsed = parseStr(raw.value);
+        if (!parsed) { error.textContent = c.invalidString; return; }
+        const res = opts.fromNet(parsed);
+        if (res.error || !res.state) {
+          const errMap: Record<Twisty.PyraPaintError, string> = {
+            unpainted: c.errUnpainted,
+            count: c.errCount.replace('{area}', String(perColor)),
+            piece: c.errPiece,
+            duplicate: c.errDuplicate,
+            flip: c.errFlip,
+            parity: c.errParity,
+            twist: c.errTwist,
+          };
+          error.textContent = errMap[res.error ?? 'piece'];
+          return;
+        }
+        opts.apply(res.state, '');
+      } else {
+        const parsed = puzzle.parse(alg.value);
+        if (!parsed.ok) { error.textContent = parseError(parsed); return; }
+        const base = Twisty.tryMoves(puzzle, puzzle.solved(), parsed.moves);
+        if (!base) { error.textContent = c.blocked; return; }
+        opts.apply(base, puzzle.format(parsed.moves));
+      }
+      closeModal();
+    };
+    update(draft);
+    tab(true);
+  }
+
+  export function setupSkewb(
+    current: Twisty.State,
+    helpText: string,
+    exampleAlg: string,
+    apply: (state: Twisty.State, algorithm: string) => void,
+  ) {
+    const c = text();
+    setupTwistyPainter({
+      title: c.setupTitle + ' · ' + cubeTitles.skewb[activeLocale()],
+      puzzle: Twisty.SKEWB,
+      current,
+      helpText,
+      paintHelp: c.skewbPaintHelp,
+      stringLabel: c.skewbString,
+      exampleAlg,
+      letters: 'URFDLB',
+      perColor: 5,
+      toNet: Twisty.skewbNetColors,
+      fromNet: Twisty.skewbFromNetColors,
+      mountNet: makeSkewbNet,
+      netClass: 'skewb-net',
+      apply,
+    });
+  }
+
+  export function setupMegaminx(
+    current: Twisty.State,
+    helpText: string,
+    exampleAlg: string,
+    apply: (state: Twisty.State, algorithm: string) => void,
+  ) {
+    const c = text();
+    setupTwistyPainter({
+      title: c.setupTitle + ' · ' + cubeTitles.megaminx[activeLocale()],
+      puzzle: Twisty.MEGAMINX,
+      current,
+      helpText,
+      paintHelp: c.megaPaintHelp,
+      stringLabel: c.megaString,
+      exampleAlg,
+      letters: 'ABCDEFGHIJKL',
+      perColor: 11,
+      toNet: Twisty.megaNetColors,
+      fromNet: Twisty.megaFromNetColors,
+      mountNet: makeMegaNet,
+      netClass: 'mega-net',
+      apply,
+    });
   }
 }

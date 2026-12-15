@@ -706,6 +706,14 @@ namespace Rubik {
         Rubik.setupPyraminx(pyraOrderOf(p), p, state, help, example, start);
         return;
       }
+      if (p.id === 'skewb') {
+        Rubik.setupSkewb(state, help, example, start);
+        return;
+      }
+      if (p.id === 'megaminx') {
+        Rubik.setupMegaminx(state, help, example, start);
+        return;
+      }
       modal(c.setupTitle + ' · ' + cubeTitles[entryIdOf(p)][activeLocale()]);
       content.innerHTML = `
         <div class="cube-editor">
