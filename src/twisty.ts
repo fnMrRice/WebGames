@@ -1780,9 +1780,9 @@ namespace Twisty {
           ];
           const isEdge = Math.abs(ix) + Math.abs(iy) + Math.abs(iz) === 2;
           if (isEdge) {
-            // Chamfer geared edges into a distinctive toothed-gear profile along their shaft axis!
+            // Recessed gear wheel core along the shaft axis; twisty-view adds 6 protruding 3D gear teeth!
             const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
-            const chamfer = 0.255;
+            const chamfer = 0.215;
             const dirs: Vec3[] = ix === 0
               ? [[0, 1, 1], [0, 1, -1], [0, -1, 1], [0, -1, -1]]
               : iy === 0
@@ -2141,7 +2141,7 @@ namespace Twisty {
     });
   }
 
-  export type PyraPaintError = 'unpainted' | 'count' | 'piece' | 'duplicate' | 'flip' | 'parity';
+  export type PyraPaintError = 'unpainted' | 'count' | 'piece' | 'duplicate' | 'flip' | 'parity' | 'twist';
 
   /** Reconstructs & validates a 3D Pyraminx state from painted 4*N² net colors (order 2 or 3). */
   export function pyraFromNetColors(
@@ -2737,10 +2737,10 @@ namespace Twisty {
     };
   }
 
-  // ---- 12. Square-0 (SQ-0, 2..6 Layers — 4x90° Corners, Never Bandages) ---
+  // ---- 12. Square-0 (SQ-0, 2..6 Layers — 4x90° Oblique 15° Corners) -------
 
-  const SQ0_SLASH_AXIS: Vec3 = [1, 0, 0];
-  const SQ0_SLASH_Q = qFromAxisAngle(SQ0_SLASH_AXIS, Math.PI);
+  const SQ0_SLASH_AXIS: Vec3 = SQ1_SLASH_AXIS;
+  const SQ0_SLASH_Q = SQ1_SLASH_Q;
 
   function normSq0Angle(n: number): number {
     const m = ((n % 4) + 4) % 4;
@@ -2756,7 +2756,12 @@ namespace Twisty {
 
   function buildSq0SlabPieces(yMin: number, yMax: number, idOffset: number, hideCap: boolean): PieceMeshSpec[] {
     const s = SQ1_S;
-    // Built at UFR (+x, +z) corner: [cap, +z wall, +x wall]
+    // Oblique 15° 90° sector [-15°, +75°] (same 15° slash angle as real SQ-0 / SQ-1):
+    //   ray -15° outward normal toward smaller theta: (-cos15, 0, -sin15)
+    //   ray +75° outward normal toward larger theta:  (sin15, 0, -cos15)
+    const nLow: Vec3 = [-Math.cos(Math.PI / 12), 0, -Math.sin(Math.PI / 12)];
+    const nHigh: Vec3 = [Math.sin(Math.PI / 12), 0, -Math.cos(Math.PI / 12)];
+    // Built in U sector 0 [-15°, +75°]: [cap, +z wall (F), +x wall (R)]
     const colors: readonly [number, number, number][] = [
       [0, 2, 1], [0, 1, 5], [0, 5, 4], [0, 4, 2], // U: FR, BR, BL, FL
       [3, 1, 2], [3, 5, 1], [3, 4, 5], [3, 2, 4], // D: FR, BR, BL, FL
@@ -2770,22 +2775,14 @@ namespace Twisty {
       });
       poly = clipPolyhedron(poly, [0, 1, 0], yMax);
       poly = clipPolyhedron(poly, [0, -1, 0], -yMin);
-      poly = clipPolyhedron(poly, [-1, 0, 0], -SQ1_GAP);
-      poly = clipPolyhedron(poly, [0, 0, -1], -SQ1_GAP);
+      poly = clipPolyhedron(poly, nLow, -SQ1_GAP);
+      poly = clipPolyhedron(poly, nHigh, -SQ1_GAP);
       return buildPieceSpec(idOffset + i, poly, 0.036, 0.005)!;
     });
   }
 
   function buildSq0EquatorPieces(yHalf: number, idLeft: number, idRight: number): [PieceMeshSpec, PieceMeshSpec] {
-    const s = SQ1_S;
-    const mk = (id: number, nCut: Vec3) => {
-      let poly = makeCubeSolid(s).map(f => ({ ...f, tag: (f.tag === 0 || f.tag === 3) ? -1 : f.tag }));
-      poly = clipPolyhedron(poly, [0, 1, 0], yHalf - SQ1_GAP);
-      poly = clipPolyhedron(poly, [0, -1, 0], yHalf - SQ1_GAP);
-      poly = clipPolyhedron(poly, nCut, -SQ1_GAP);
-      return buildPieceSpec(id, poly, 0.036, 0.005)!;
-    };
-    return [mk(idLeft, [1, 0, 0]), mk(idRight, [-1, 0, 0])];
+    return buildSqEquatorPieces(yHalf, idLeft, idRight);
   }
 
   function makeSq0Adapter(layers: 2 | 3 | 4 | 5 | 6): PuzzleAdapter {
@@ -3018,21 +3015,22 @@ namespace Twisty {
   // ---- 13. Super Square-1 (奇积圆心 SQ, 2..6 Layers + Spinning Center Circle)
 
   function buildSuperSqDiskPieces(idOffset: number): PieceMeshSpec[] {
-    const r = SQ1_S * 0.43;
-    const y0 = SQ1_S - 0.03, y1 = SQ1_S + 0.022;
+    const r = SQ1_S * 0.44;
+    const y0 = SQ1_S - 0.025, y1 = SQ1_S + 0.034;
     const segs = 16;
     const n15Neg: Vec3 = [-Math.cos(Math.PI / 12), 0, -Math.sin(Math.PI / 12)];
     const mk = (id: number, capC: number): PieceMeshSpec => {
-      // Build a 16-gon cylinder prism then clip to the Right semicircle (dot(SLASH_AXIS, p) >= GAP)
-      let poly = makeCubeSolid(r + 0.05).map(f => ({ ...f, tag: f.tag === 0 ? capC : -1 }));
+      // Base cube must span y1 (> SQ1_S) before clipping to [y0, y1] and the 16-gon cylinder!
+      let poly = makeCubeSolid(SQ1_S + 0.08).map(f => ({ ...f, tag: f.tag === 0 ? capC : -1 }));
       poly = clipPolyhedron(poly, [0, 1, 0], y1);
       poly = clipPolyhedron(poly, [0, -1, 0], -y0);
       for (let i = 0; i < segs; i++) {
         const a = (i * 2 * Math.PI) / segs;
         poly = clipPolyhedron(poly, [Math.cos(a), 0, Math.sin(a)], r);
       }
-      poly = clipPolyhedron(poly, n15Neg, -SQ1_GAP * 1.15);
-      return buildPieceSpec(id, poly, 0.032, 0.004)!;
+      poly = clipPolyhedron(poly, n15Neg, -SQ1_GAP * 1.4);
+      poly = poly.map(f => f.normal[1] > 0.99 ? { ...f, tag: capC } : f);
+      return buildPieceSpec(id, poly, 0.036, 0.005)!;
     };
     // 0,1 = White (top) semicircles; 2,3 = Yellow (bottom) semicircles
     return [mk(idOffset, 0), mk(idOffset + 1, 0), mk(idOffset + 2, 3), mk(idOffset + 3, 3)];
@@ -3362,6 +3360,275 @@ namespace Twisty {
         return arr;
       },
     };
+  }
+
+  // ---- 14. Skewb & Megaminx 2D Net Projection & Paint Validation ----------
+
+  interface NetSlot3D {
+    readonly face: number;
+    readonly pos: Vec3;
+    readonly normal: Vec3;
+  }
+
+  const SKEWB_FACE_BASES: readonly { normal: Vec3; right: Vec3; down: Vec3 }[] = [
+    { normal: [0, 1, 0],  right: [1, 0, 0],  down: [0, 0, 1] },  // 0 U
+    { normal: [1, 0, 0],  right: [0, 0, -1], down: [0, -1, 0] }, // 1 R
+    { normal: [0, 0, 1],  right: [1, 0, 0],  down: [0, -1, 0] }, // 2 F
+    { normal: [0, -1, 0], right: [1, 0, 0],  down: [0, 0, -1] }, // 3 D
+    { normal: [-1, 0, 0], right: [0, 0, 1],  down: [0, -1, 0] }, // 4 L
+    { normal: [0, 0, -1], right: [-1, 0, 0], down: [0, -1, 0] }, // 5 B
+  ];
+
+  const skewbNetSlots: readonly NetSlot3D[] = (() => {
+    const out: NetSlot3D[] = [];
+    // Order per face: 0=center, 1=TL, 2=TR, 3=BR, 4=BL
+    const offsets: readonly [number, number][] = [[0, 0], [-0.72, -0.72], [0.72, -0.72], [0.72, 0.72], [-0.72, 0.72]];
+    for (let f = 0; f < 6; f++) {
+      const { normal, right, down } = SKEWB_FACE_BASES[f]!;
+      for (const [ox, oy] of offsets) {
+        const pos = vAdd(
+          vScale(normal, SKEWB_S),
+          vAdd(vScale(right, ox * SKEWB_S), vScale(down, oy * SKEWB_S)),
+        );
+        out.push({ face: f, pos, normal });
+      }
+    }
+    return out;
+  })();
+
+  export function skewbNetColors(state: State): number[] {
+    const worldStickers: { pos: Vec3; normal: Vec3; color: number }[] = [];
+    for (let i = 0; i < SKEWB.pieces.length; i++) {
+      const q = CUBE_GROUP.quats[state[i]!]!;
+      for (const st of SKEWB.pieces[i]!.stickers) {
+        worldStickers.push({ pos: qRot(q, st.center), normal: qRot(q, st.normal), color: st.color });
+      }
+    }
+    return skewbNetSlots.map(sl => {
+      let bestDist = Infinity, color = sl.face;
+      for (const ws of worldStickers) {
+        if (vDot(ws.normal, sl.normal) < 0.95) continue;
+        const d = vLen(vSub(ws.pos, sl.pos));
+        if (d < bestDist) { bestDist = d; color = ws.color; }
+      }
+      return color;
+    });
+  }
+
+  export function skewbFromNetColors(colors: readonly number[]): { state?: State; error?: PyraPaintError } {
+    if (colors.length !== 30 || colors.some(c => !Number.isInteger(c) || c < 0 || c > 5)) {
+      return { error: 'unpainted' };
+    }
+    const counts = [0, 0, 0, 0, 0, 0];
+    for (const c of colors) counts[c]!++;
+    if (counts.some(n => n !== 5)) return { error: 'count' };
+
+    const sameNormal = (a: Vec3, b: Vec3) => vDot(a, b) > 0.95;
+    const pieceSlotIdx = SKEWB.pieces.map(piece =>
+      piece.stickers.map(st => {
+        let best = 0, bestD = Infinity;
+        for (let k = 0; k < skewbNetSlots.length; k++) {
+          if (vDot(st.normal, skewbNetSlots[k]!.normal) < 0.95) continue;
+          const d = vLen(vSub(st.center, skewbNetSlots[k]!.pos));
+          if (d < bestD) { bestD = d; best = k; }
+        }
+        return best;
+      }),
+    );
+
+    const out = new Array<number>(SKEWB.pieces.length).fill(-1);
+    const centerIds: number[] = [], cornerIds: number[] = [];
+    for (let i = 0; i < SKEWB.pieces.length; i++) {
+      if (SKEWB.pieces[i]!.stickers.length === 1) centerIds.push(i);
+      else cornerIds.push(i);
+    }
+
+    // Match 6 centers
+    const centerPerm: number[] = [];
+    for (let ci = 0; ci < centerIds.length; ci++) {
+      const id = centerIds[ci]!;
+      const homeColor = SKEWB.pieces[id]!.stickers[0]!.color;
+      const targetIdx = centerIds.findIndex(other => colors[pieceSlotIdx[other]![0]!] === homeColor);
+      if (targetIdx < 0) return { error: 'piece' };
+      centerPerm.push(targetIdx);
+      const targetNormal = skewbNetSlots[pieceSlotIdx[centerIds[targetIdx]!]![0]!]!.normal;
+      const r = CUBE_GROUP.quats.findIndex(q => sameNormal(qRot(q, SKEWB.pieces[id]!.stickers[0]!.normal), targetNormal));
+      if (r < 0) return { error: 'piece' };
+      out[id] = r;
+    }
+    if (new Set(centerPerm).size !== 6) return { error: 'duplicate' };
+    if (Rubik.parity(centerPerm) !== 0) return { error: 'parity' };
+
+    // Match 8 corners (each has 3 stickers)
+    const cornerPerm: number[] = [];
+    const orbitPos: number[] = [], orbitNeg: number[] = [];
+    const signOf = (c: Vec3) => (c[0] * c[1] * c[2] >= 0 ? 1 : -1);
+    for (let si = 0; si < cornerIds.length; si++) {
+      const slotId = cornerIds[si]!;
+      const want = pieceSlotIdx[slotId]!.map(idx => ({ normal: skewbNetSlots[idx]!.normal, color: colors[idx]! }));
+      let matchedHome = -1, matchedRot = -1;
+      for (let hi = 0; hi < cornerIds.length; hi++) {
+        const hp = SKEWB.pieces[cornerIds[hi]!]!;
+        const r = CUBE_GROUP.quats.findIndex(q =>
+          hp.stickers.every(st => {
+            const wn = qRot(q, st.normal);
+            return want.some(w => sameNormal(w.normal, wn) && w.color === st.color);
+          }),
+        );
+        if (r >= 0) { matchedHome = hi; matchedRot = r; break; }
+      }
+      if (matchedHome < 0) return { error: 'piece' };
+      if (signOf(SKEWB.pieces[cornerIds[matchedHome]!]!.homeCenter) !== signOf(SKEWB.pieces[slotId]!.homeCenter)) {
+        return { error: 'parity' };
+      }
+      cornerPerm.push(matchedHome);
+      if (signOf(SKEWB.pieces[slotId]!.homeCenter) > 0) orbitPos.push(matchedHome);
+      else orbitNeg.push(matchedHome);
+      out[cornerIds[matchedHome]!] = matchedRot;
+    }
+    if (new Set(cornerPerm).size !== 8) return { error: 'duplicate' };
+    const rankPerm = (arr: number[]) => {
+      const sorted = arr.slice().sort((a, b) => a - b);
+      return arr.map(v => sorted.indexOf(v));
+    };
+    if (Rubik.parity(rankPerm(orbitPos)) !== 0 || Rubik.parity(rankPerm(orbitNeg)) !== 0) {
+      return { error: 'parity' };
+    }
+    return { state: out };
+  }
+
+  // Megaminx 12-face x 11-sticker 2D net slots (0=center, 1..5=edges CCW, 6..10=corners CCW)
+  const megaNetSlots: readonly NetSlot3D[] = (() => {
+    const out: NetSlot3D[] = [];
+    for (let f = 0; f < 12; f++) {
+      const n = MEGA_NORMALS[f]!;
+      const ref: Vec3 = f === 0 ? [0, 0, 1]
+        : f === 6 ? [0, 0, -1]
+          : f <= 5 ? MEGA_NORMALS[0]! : MEGA_NORMALS[6]!;
+      const proj = vSub(ref, vScale(n, vDot(ref, n)));
+      const uAx = vNorm(proj);
+      const vAx = vCross(n, uAx);
+      const neigh = Array.from({ length: 12 }, (_, j) => j)
+        .filter(j => j !== f && vDot(n, MEGA_NORMALS[j]!) > 0.4)
+        .sort((a, b) => {
+          const da = MEGA_NORMALS[a]!, db = MEGA_NORMALS[b]!;
+          const angA = (Math.atan2(vDot(da, vAx), vDot(da, uAx)) + 2 * Math.PI) % (2 * Math.PI);
+          const angB = (Math.atan2(vDot(db, vAx), vDot(db, uAx)) + 2 * Math.PI) % (2 * Math.PI);
+          return angA - angB;
+        });
+      const faceCenter = vScale(n, MEGA_R);
+      out.push({ face: f, pos: faceCenter, normal: n });
+      const edgeDir = (j: number) => {
+        const d = vSub(MEGA_NORMALS[j]!, vScale(n, vDot(MEGA_NORMALS[j]!, n)));
+        return vNorm(d);
+      };
+      // 5 edges (slots 1..5)
+      for (let k = 0; k < 5; k++) {
+        out.push({ face: f, pos: vAdd(faceCenter, vScale(edgeDir(neigh[k]!), 0.56 * MEGA_R)), normal: n });
+      }
+      // 5 corners (slots 6..10) between neigh[k] and neigh[(k+1)%5]
+      for (let k = 0; k < 5; k++) {
+        const cDir = vNorm(vAdd(edgeDir(neigh[k]!), edgeDir(neigh[(k + 1) % 5]!)));
+        out.push({ face: f, pos: vAdd(faceCenter, vScale(cDir, 0.72 * MEGA_R)), normal: n });
+      }
+    }
+    return out;
+  })();
+
+  export function megaNetColors(state: State): number[] {
+    const worldStickers: { pos: Vec3; normal: Vec3; color: number }[] = [];
+    for (let i = 0; i < MEGAMINX.pieces.length; i++) {
+      const q = ICOSA_GROUP.quats[state[i]!]!;
+      for (const st of MEGAMINX.pieces[i]!.stickers) {
+        worldStickers.push({ pos: qRot(q, st.center), normal: qRot(q, st.normal), color: st.color });
+      }
+    }
+    return megaNetSlots.map(sl => {
+      let bestDist = Infinity, color = sl.face;
+      for (const ws of worldStickers) {
+        if (vDot(ws.normal, sl.normal) < 0.95) continue;
+        const d = vLen(vSub(ws.pos, sl.pos));
+        if (d < bestDist) { bestDist = d; color = ws.color; }
+      }
+      return color;
+    });
+  }
+
+  export function megaFromNetColors(colors: readonly number[]): { state?: State; error?: PyraPaintError } {
+    if (colors.length !== 132 || colors.some(c => !Number.isInteger(c) || c < 0 || c > 11)) {
+      return { error: 'unpainted' };
+    }
+    const counts = new Array<number>(12).fill(0);
+    for (const c of colors) counts[c]!++;
+    if (counts.some(n => n !== 11)) return { error: 'count' };
+
+    const sameNormal = (a: Vec3, b: Vec3) => vDot(a, b) > 0.95;
+    const pieceSlotIdx = MEGAMINX.pieces.map(piece =>
+      piece.stickers.map(st => {
+        let best = 0, bestD = Infinity;
+        for (let k = 0; k < megaNetSlots.length; k++) {
+          if (vDot(st.normal, megaNetSlots[k]!.normal) < 0.95) continue;
+          const d = vLen(vSub(st.center, megaNetSlots[k]!.pos));
+          if (d < bestD) { bestD = d; best = k; }
+        }
+        return best;
+      }),
+    );
+
+    // 1. Find global ICOSA_GROUP rotation matching all 12 fixed centers
+    const centerIds: number[] = [], edgeIds: number[] = [], cornerIds: number[] = [];
+    for (let i = 0; i < MEGAMINX.pieces.length; i++) {
+      const len = MEGAMINX.pieces[i]!.stickers.length;
+      if (len === 1) centerIds.push(i);
+      else if (len === 2) edgeIds.push(i);
+      else cornerIds.push(i);
+    }
+    const centerRot = ICOSA_GROUP.quats.findIndex(q =>
+      centerIds.every(id => {
+        const st = MEGAMINX.pieces[id]!.stickers[0]!;
+        const wn = qRot(q, st.normal);
+        const faceIdx = MEGA_NORMALS.findIndex(n => sameNormal(n, wn));
+        return faceIdx >= 0 && colors[faceIdx * 11] === st.color;
+      }),
+    );
+    if (centerRot < 0) return { error: 'piece' };
+
+    const out = new Array<number>(MEGAMINX.pieces.length).fill(-1);
+    for (const id of centerIds) out[id] = centerRot;
+
+    // 2. Match 30 edges (2 stickers each) & 20 corners (3 stickers each)
+    const matchGroup = (ids: readonly number[]): { perm?: number[]; error?: PyraPaintError } => {
+      const perm: number[] = [];
+      for (let si = 0; si < ids.length; si++) {
+        const slotId = ids[si]!;
+        const want = pieceSlotIdx[slotId]!.map(idx => ({ normal: megaNetSlots[idx]!.normal, color: colors[idx]! }));
+        let matchedHome = -1, matchedRot = -1;
+        for (let hi = 0; hi < ids.length; hi++) {
+          const hp = MEGAMINX.pieces[ids[hi]!]!;
+          // Quick color-set filter before scanning ICOSA_GROUP (60 quats)
+          if (!hp.stickers.every(st => want.some(w => w.color === st.color))) continue;
+          const r = ICOSA_GROUP.quats.findIndex(q =>
+            hp.stickers.every(st => {
+              const wn = qRot(q, st.normal);
+              return want.some(w => sameNormal(w.normal, wn) && w.color === st.color);
+            }),
+          );
+          if (r >= 0) { matchedHome = hi; matchedRot = r; break; }
+        }
+        if (matchedHome < 0) return { error: 'piece' };
+        perm.push(matchedHome);
+        out[ids[matchedHome]!] = matchedRot;
+      }
+      if (new Set(perm).size !== ids.length) return { error: 'duplicate' };
+      if (Rubik.parity(perm) !== 0) return { error: 'parity' };
+      return { perm };
+    };
+
+    const eRes = matchGroup(edgeIds);
+    if (eRes.error) return { error: eRes.error };
+    const cRes = matchGroup(cornerIds);
+    if (cRes.error) return { error: cRes.error };
+    return { state: out };
   }
 
   const dynamicCache = new Map<PuzzleId, PuzzleAdapter>();
