@@ -62,11 +62,11 @@ test('cube cards open thirteen games with direct links', () => {
   assert.equal(env.messages['zh-CN'].catCube, '魔方');
   assert.deepEqual(
     Array.from(entries, e => e.id),
-    ['cube', 'mastermorphix', 'pyraminx', 'sq0', 'sq1', 'sq2', 'ssq', 'skewb', 'mirror', 'megaminx', 'gear', 'gearcyl', 'gearball'],
+    ['cube', 'mirror', 'pyraminx', 'megaminx', 'sq0', 'sq1', 'sq2', 'ssq', 'gear', 'gearcyl', 'gearball', 'mastermorphix', 'skewb'],
   );
   assert.deepEqual(
     Array.from(entries, e => e.titles['zh-CN']),
-    ['魔方', '粽子魔方', '金字塔', 'SQ-0', 'SQ-1', 'SQ-2', '圆心 SQ', '斜转', '镜面魔方', '五魔方', '齿轮魔方', '齿轮圆柱', '齿轮球'],
+    ['魔方', '镜面魔方', '金字塔', '五魔方', 'SQ-0', 'SQ-1', 'SQ-2', '圆心 SQ-1', '齿轮魔方', '齿轮圆柱', '齿轮球', '粽子魔方', '斜转'],
   );
   assert.equal(env.parseLaunchQuery('?cat=cube', '').category, 'cube');
   for (const { id } of entries) {

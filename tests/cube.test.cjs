@@ -444,6 +444,7 @@ test('twisty: SQ1/SQ2 2-6 layers, Morphix & Pyraminx 2-5 orders, and Pyraminx 2D
     for (const id of [`sq0_${layers}`, `ssq_${layers}`]) {
       const p = Twisty.getPuzzle(id);
       assert.ok(p, `missing ${id}`);
+      assert.ok(p.pieces.every(pc => pc && pc.body.length > 0), `${id} has null/empty piece mesh`);
       const scr = p.scramble();
       const st = Twisty.tryMoves(p, p.solved(), scr);
       assert.ok(st && !p.isSolved(st), `${id} scramble`);
@@ -471,4 +472,31 @@ test('twisty: SQ1/SQ2 2-6 layers, Morphix & Pyraminx 2-5 orders, and Pyraminx 2D
     const end = Twisty.tryMoves(p, st, sol.moves);
     assert.ok(end && p.isSolved(end), `${id} unsolved after ${reply.solution}`);
   }
+
+  // Skewb 2D net paint round-trip, solve, and invalid state rejection
+  const skewbScr = Twisty.SKEWB.scramble();
+  const skewbSt = Twisty.SKEWB.applyMoves(Twisty.SKEWB.solved(), skewbScr);
+  const skewbColors = Twisty.skewbNetColors(skewbSt);
+  assert.equal(skewbColors.length, 30);
+  const skewbRec = Twisty.skewbFromNetColors(skewbColors);
+  assert.ok(skewbRec.state, `skewb round-trip failed: ${skewbRec.error}`);
+  env.onmessage({ data: { id: 810, puzzle: 'skewb', method: 'fast', state: skewbRec.state } });
+  assert.ok(reply.ok, `skewb painted solve failed: ${reply.error}`);
+  const skewbSol = Twisty.SKEWB.parse(reply.solution, 1000);
+  assert.ok(Twisty.SKEWB.isSolved(Twisty.SKEWB.applyMoves(skewbRec.state, skewbSol.moves)));
+  const badSkewb = skewbColors.slice();
+  badSkewb[0] = -1;
+  assert.equal(Twisty.skewbFromNetColors(badSkewb).error, 'unpainted');
+
+  // Megaminx 2D net paint round-trip and invalid state rejection
+  const megaScr = Twisty.MEGAMINX.scramble();
+  const megaSt = Twisty.MEGAMINX.applyMoves(Twisty.MEGAMINX.solved(), megaScr);
+  const megaColors = Twisty.megaNetColors(megaSt);
+  assert.equal(megaColors.length, 132);
+  const megaRec = Twisty.megaFromNetColors(megaColors);
+  assert.ok(megaRec.state, `megaminx round-trip failed: ${megaRec.error}`);
+  assert.deepEqual(Twisty.megaNetColors(megaRec.state), megaColors);
+  const badMega = megaColors.slice();
+  badMega[0] = (badMega[0] + 1) % 12;
+  assert.equal(Twisty.megaFromNetColors(badMega).error, 'count');
 });
