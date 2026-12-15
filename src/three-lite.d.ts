@@ -13,7 +13,28 @@ declare namespace THREE {
     copy(v: Vector3): this;
     clone(): Vector3;
     add(v: Vector3): this;
+    sub(v: Vector3): this;
+    multiplyScalar(s: number): this;
+    dot(v: Vector3): number;
+    cross(v: Vector3): this;
+    normalize(): this;
+    applyQuaternion(q: Quaternion): this;
     project(camera: Camera): this;
+  }
+  class Quaternion {
+    constructor(x?: number, y?: number, z?: number, w?: number);
+    x: number; y: number; z: number; w: number;
+    set(x: number, y: number, z: number, w: number): this;
+    copy(q: Quaternion): this;
+    clone(): Quaternion;
+    identity(): this;
+    setFromAxisAngle(axis: Vector3, angle: number): this;
+    multiply(q: Quaternion): this;
+    premultiply(q: Quaternion): this;
+  }
+  class Matrix4 {
+    identity(): this;
+    makeRotationAxis(axis: Vector3, angle: number): this;
   }
   class Euler {
     x: number; y: number; z: number;
@@ -26,6 +47,7 @@ declare namespace THREE {
   class Object3D {
     position: Vector3;
     rotation: Euler;
+    quaternion: Quaternion;
     children: Object3D[];
     parent: Object3D | null;
     userData: Record<string, unknown>;
@@ -34,6 +56,7 @@ declare namespace THREE {
     remove(...objects: Object3D[]): this;
     lookAt(x: number, y: number, z: number): void;
     updateMatrixWorld(force?: boolean): void;
+    localToWorld(v: Vector3): Vector3;
   }
   class Group extends Object3D {}
   class Scene extends Object3D {}
@@ -43,7 +66,14 @@ declare namespace THREE {
     fov: number; aspect: number;
     updateProjectionMatrix(): void;
   }
-  class BufferGeometry { dispose(): void }
+  class Float32BufferAttribute {
+    constructor(array: Iterable<number> | ArrayLike<number>, itemSize: number);
+  }
+  class BufferGeometry {
+    setAttribute(name: string, attribute: Float32BufferAttribute): this;
+    computeVertexNormals(): void;
+    dispose(): void;
+  }
   class BoxGeometry extends BufferGeometry { constructor(width: number, height: number, depth: number) }
   class RoundedBoxGeometry extends BoxGeometry {
     constructor(width: number, height: number, depth: number, segments: number, radius: number);

@@ -38,7 +38,7 @@ namespace Rubik {
 
   // ---- Facelet geometry ---------------------------------------------------
 
-  const FACE_FRAMES: readonly { n: Vec; right: Vec; down: Vec }[] = [
+  export const FACE_FRAMES: readonly { n: Vec; right: Vec; down: Vec }[] = [
     { n: [0, 1, 0], right: [1, 0, 0], down: [0, 0, 1] },    // U
     { n: [1, 0, 0], right: [0, 0, -1], down: [0, -1, 0] },  // R
     { n: [0, 0, 1], right: [1, 0, 0], down: [0, -1, 0] },   // F

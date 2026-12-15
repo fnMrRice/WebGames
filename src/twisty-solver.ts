@@ -1,0 +1,599 @@
+// Offline Web Worker solvers for Pyraminx, Skewb, Mastermorphix, and Square-1.
+namespace TwistySolver {
+  type Move = Twisty.Move;
+  type State = Twisty.State;
+  const {
+    PYRAMINX, SKEWB, MASTERMORPHIX, SQ1,
+    CUBE_GROUP, MORPH_SLOTS, SQ1_SOLVED, SQ1_SLASH_MOVE,
+    sq1CanSlash, sq1UdMove, sq1ApplyMove, qRot,
+  } = Twisty;
+
+  // ---- 1. Pyraminx Optimal IDA* Solver (<= 11 body moves + <= 4 tips) -----
+
+  let pyraCache: {
+    tips: { piece: number; moves: [Move | null, Move, Move] }[];
+    centers: number[];
+    edges: number[];
+    layerMoves: { move: Move; nextOf: (s: State) => State }[];
+    pruneC: Map<string, number>;
+    pruneEA: Map<string, number>;
+    pruneEB: Map<string, number>;
+  } | null = null;
+
+  function ensurePyra() {
+    if (pyraCache) return pyraCache;
+    const baseSolved = PYRAMINX.solved();
+    const parse1 = (tok: string) => {
+      const r = PYRAMINX.parse(tok);
+      if (!r.ok || !r.moves[0]) throw Error('Bad pyra token ' + tok);
+      return r.moves[0];
+    };
+
+    const tipLetters = ['u', 'l', 'r', 'b'];
+    const tipPieces = new Set<number>();
+    const tips = tipLetters.map(ch => {
+      const m1 = parse1(ch), m2 = parse1(ch + "'");
+      const after = PYRAMINX.applyMove(baseSolved, m1);
+      const piece = after.findIndex((v, i) => v !== baseSolved[i]);
+      tipPieces.add(piece);
+      return { piece, moves: [null, m1, m2] as [Move | null, Move, Move] };
+    });
+
+    const layerBases = ['U', 'L', 'R', 'B'];
+    const layerMoves = layerBases.flatMap(b => [parse1(b), parse1(b + "'")]).map(move => ({
+      move,
+      nextOf: (s: State) => PYRAMINX.applyMove(s, move),
+    }));
+
+    // Axial centers are moved by exactly 1 layer base; edges are moved by 2 layer bases.
+    const centers: number[] = [], edges: number[] = [];
+    for (let i = 0; i < baseSolved.length; i++) {
+      if (tipPieces.has(i)) continue;
+      let movedBy = 0;
+      for (const b of layerBases) {
+        const after = PYRAMINX.applyMove(baseSolved, parse1(b));
+        if (after[i] !== baseSolved[i]) movedBy++;
+      }
+      if (movedBy === 1) centers.push(i);
+      else edges.push(i);
+    }
+
+    function buildPrune(keyFn: (s: State) => string): Map<string, number> {
+      const dist = new Map<string, number>();
+      const q: State[] = [baseSolved];
+      dist.set(keyFn(baseSolved), 0);
+      for (let h = 0; h < q.length; h++) {
+        const cur = q[h]!;
+        const d = dist.get(keyFn(cur))!;
+        for (const lm of layerMoves) {
+          const nxt = lm.nextOf(cur);
+          const k = keyFn(nxt);
+          if (!dist.has(k)) {
+            dist.set(k, d + 1);
+            q.push(nxt);
+          }
+        }
+      }
+      return dist;
+    }
+
+    const keyC = (s: State) => centers.map(i => s[i]).join(',');
+    const keyEA = (s: State) => edges.slice(0, 3).map(i => s[i]).join(',');
+    const keyEB = (s: State) => edges.slice(3, 6).map(i => s[i]).join(',');
+
+    pyraCache = {
+      tips, centers, edges, layerMoves,
+      pruneC: buildPrune(keyC),
+      pruneEA: buildPrune(keyEA),
+      pruneEB: buildPrune(keyEB),
+    };
+    return pyraCache;
+  }
+
+  export function solvePyraminx(input: State): Move[] {
+    if (PYRAMINX.isSolved(input)) return [];
+    const { tips, centers, edges, layerMoves, pruneC, pruneEA, pruneEB } = ensurePyra();
+    // A body turn carries its tip with it. Solve the body first, then
+    // correct only the relative twists that remain at the four tips.
+    const state = input;
+    const hOf = (s: State) => Math.max(
+      pruneC.get(centers.map(i => s[i]).join(',')) ?? 12,
+      pruneEA.get(edges.slice(0, 3).map(i => s[i]).join(',')) ?? 12,
+      pruneEB.get(edges.slice(3, 6).map(i => s[i]).join(',')) ?? 12,
+    );
+    const bodySolved = (s: State) => centers.every(i => !s[i]) && edges.every(i => !s[i]);
+    const path: Move[] = [];
+
+    function dfs(s: State, g: number, bound: number, lastBase: string): number {
+      const h = hOf(s);
+      if (g + h > bound) return g + h;
+      if (bodySolved(s)) return -1;
+      let min = Infinity;
+      for (const lm of layerMoves) {
+        if (lm.move.base === lastBase) continue;
+        path.push(lm.move);
+        const res = dfs(lm.nextOf(s), g + 1, bound, lm.move.base!);
+        if (res === -1) return -1;
+        if (res < min) min = res;
+        path.pop();
+      }
+      return min;
+    }
+
+    let bound = hOf(state);
+    while (bound <= 11) {
+      const res = dfs(state, 0, bound, '');
+      if (res === -1) {
+        const body = PYRAMINX.applyMoves(state, path);
+        for (const { piece, moves } of tips) {
+          if (body[piece] === 0) continue;
+          const tip = [moves[1], moves[2]].find(m => PYRAMINX.applyMove(body, m)[piece] === 0);
+          if (!tip) throw Error('Invalid tip');
+          path.push(tip);
+        }
+        return path;
+      }
+      bound = res;
+    }
+    throw Error('Unreachable Pyraminx state');
+  }
+
+  // ---- 2. Skewb Optimal IDA* Solver (<= 11 moves) -------------------------
+
+  let skewbCache: {
+    ufrPiece: number;
+    centers: number[];
+    corners: number[];
+    wcaMoves: { move: Move; axis: Twisty.Vec3; turns: number; nextOf: (s: State) => State }[];
+    allByAxis: { move: Move; axis: Twisty.Vec3; turns: number }[];
+    pruneCenters: Map<string, number>;
+    pruneCorners: Map<string, number>;
+  } | null = null;
+
+  function ensureSkewb() {
+    if (skewbCache) return skewbCache;
+    const baseSolved = SKEWB.solved();
+    const parse1 = (tok: string) => {
+      const r = SKEWB.parse(tok);
+      if (!r.ok || !r.moves[0]) throw Error('Bad skewb token ' + tok);
+      return r.moves[0];
+    };
+
+    const centers: number[] = [], corners: number[] = [];
+    let ufrPiece = -1;
+    SKEWB.pieces.forEach((p, idx) => {
+      if (p.stickers.length === 1) centers.push(idx);
+      else {
+        const c = p.homeCenter;
+        if (c[0] > 0 && c[1] > 0 && c[2] > 0) ufrPiece = idx;
+        else corners.push(idx);
+      }
+    });
+
+    const wcaBases = ['R', 'L', 'U', 'B'];
+    const allBases = ['R', 'L', 'U', 'B', 'r', 'l', 'd', 'f'];
+    const allByAxis = allBases.flatMap(b => [1, 2].map(turns => {
+      const move = parse1(b + (turns === 2 ? "'" : ''));
+      const anim = SKEWB.animFor(baseSolved, move);
+      return { move, axis: anim.axis, turns };
+    }));
+    const wcaMoves = wcaBases.flatMap(b => [1, 2].map(turns => {
+      const move = parse1(b + (turns === 2 ? "'" : ''));
+      const anim = SKEWB.animFor(baseSolved, move);
+      return { move, axis: anim.axis, turns, nextOf: (s: State) => SKEWB.applyMove(s, move) };
+    }));
+
+    function buildPrune(keyFn: (s: State) => string): Map<string, number> {
+      const dist = new Map<string, number>();
+      const q: State[] = [baseSolved];
+      dist.set(keyFn(baseSolved), 0);
+      for (let h = 0; h < q.length; h++) {
+        const cur = q[h]!;
+        const d = dist.get(keyFn(cur))!;
+        for (const wm of wcaMoves) {
+          const nxt = wm.nextOf(cur);
+          const k = keyFn(nxt);
+          if (!dist.has(k)) {
+            dist.set(k, d + 1);
+            q.push(nxt);
+          }
+        }
+      }
+      return dist;
+    }
+
+    // Center sticker world normal uniquely identifies its face (independent of 180-deg diamond spin!)
+    const centerFaceKey = (s: State) => centers.map(i => {
+      const n = qRot(CUBE_GROUP.quats[s[i]!]!, SKEWB.pieces[i]!.stickers[0]!.normal);
+      return `${Math.round(n[0])},${Math.round(n[1])},${Math.round(n[2])}`;
+    }).join('|');
+    const cornerKey = (s: State) => corners.map(i => s[i]).join(',');
+
+    skewbCache = {
+      ufrPiece, centers, corners, wcaMoves, allByAxis,
+      pruneCenters: buildPrune(centerFaceKey),
+      pruneCorners: buildPrune(cornerKey),
+    };
+    return skewbCache;
+  }
+
+  export function solveSkewb(input: State): Move[] {
+    if (SKEWB.isSolved(input)) return [];
+    const { ufrPiece, centers, corners, wcaMoves, allByAxis, pruneCenters, pruneCorners } = ensureSkewb();
+
+    // Rotate frame by G^{-1} so UFR corner is at identity rotation 0.
+    const gRot = input[ufrPiece]!;
+    const gInv = CUBE_GROUP.inv[gRot]!;
+    const aligned = input.map(r => CUBE_GROUP.mul[gInv]![r]!);
+
+    const centerFaceKey = (s: State) => centers.map(i => {
+      const n = qRot(CUBE_GROUP.quats[s[i]!]!, SKEWB.pieces[i]!.stickers[0]!.normal);
+      return `${Math.round(n[0])},${Math.round(n[1])},${Math.round(n[2])}`;
+    }).join('|');
+
+    const hOf = (s: State) => Math.max(
+      pruneCenters.get(centerFaceKey(s)) ?? 12,
+      pruneCorners.get(corners.map(i => s[i]).join(',')) ?? 12,
+    );
+
+    const path: { axis: Twisty.Vec3; turns: number; base: string }[] = [];
+    function dfs(s: State, g: number, bound: number, lastBase: string): number {
+      const h = hOf(s);
+      if (g + h > bound) return g + h;
+      if (SKEWB.isSolved(s)) return -1;
+      let min = Infinity;
+      for (const wm of wcaMoves) {
+        if (wm.move.base === lastBase) continue;
+        path.push({ axis: wm.axis, turns: wm.turns, base: wm.move.base! });
+        const res = dfs(wm.nextOf(s), g + 1, bound, wm.move.base!);
+        if (res === -1) return -1;
+        if (res < min) min = res;
+        path.pop();
+      }
+      return min;
+    }
+
+    let bound = hOf(aligned);
+    while (bound <= 11) {
+      if (dfs(aligned, 0, bound, '') === -1) {
+        // Conjugate each WCA move back by gRot into the actual puzzle orientation
+        const gQuat = CUBE_GROUP.quats[gRot]!;
+        return path.map(step => {
+          const worldAxis = qRot(gQuat, step.axis);
+          const match = allByAxis.find(cand =>
+            cand.turns === step.turns &&
+            Twisty.vDot(cand.axis, worldAxis) > 0.99,
+          );
+          if (!match) throw Error('Missing conjugated Skewb axis');
+          return match.move;
+        });
+      }
+      bound++;
+    }
+    throw Error('Unreachable Skewb state');
+  }
+
+  // ---- 3. Mastermorphix Offline Solver (via directed 3x3 Supercube) -------
+
+  function morphToRubikState(state: State): number[] {
+    const faces = Rubik.FACELETS;
+    const slotByPos = new Map<string, number>();
+    for (const sl of MORPH_SLOTS) slotByPos.set(`${sl.ix},${sl.iy},${sl.iz}`, sl.meshId);
+    const faceletByKey = new Map<string, number>();
+    faces.forEach((f, idx) => faceletByKey.set(`${f.pos.join(',')}|${f.normal.join(',')}`, idx));
+
+    const roundVec = (v: Twisty.Vec3): Twisty.Vec3 => [
+      Math.round(v[0]) + 0, Math.round(v[1]) + 0, Math.round(v[2]) + 0,
+    ];
+
+    const out = new Array<number>(54);
+    faces.forEach((f, srcIdx) => {
+      const homeFace = Math.floor(srcIdx / 9);
+      const meshId = slotByPos.get(f.pos.join(','))!;
+      const q = CUBE_GROUP.quats[state[meshId]!]!;
+      const p2 = roundVec(qRot(q, f.pos));
+      const n2 = roundVec(qRot(q, f.normal));
+      const r2 = roundVec(qRot(q, Rubik.FACE_FRAMES[homeFace]!.right));
+      const destIdx = faceletByKey.get(`${p2.join(',')}|${n2.join(',')}`)!;
+      const destFace = Math.floor(destIdx / 9);
+      const { right: dr, down: dd } = Rubik.FACE_FRAMES[destFace]!;
+      const dotR = r2[0] * dr[0] + r2[1] * dr[1] + r2[2] * dr[2];
+      const dotD = r2[0] * dd[0] + r2[1] * dd[1] + r2[2] * dd[2];
+      const spin = dotR === 1 ? 0 : dotD === 1 ? 1 : dotR === -1 ? 2 : 3;
+      out[destIdx] = Rubik.sticker(homeFace, spin);
+    });
+    return out;
+  }
+
+  // Meet in the middle before the longer two-phase solutions. Search at
+  // most two moves from each side, with no knowledge of the scramble.
+  function shortSolution(p: Twisty.PuzzleAdapter, input: State, candidates: Move[]): Move[] | undefined {
+    function* nearby(start: State) {
+      yield { state: start, path: [] as Move[] };
+      for (const first of candidates) {
+        if (p.canApply(start, first)) yield { state: p.applyMove(start, first), path: [first] };
+      }
+      for (const first of candidates) {
+        if (!p.canApply(start, first)) continue;
+        const state = p.applyMove(start, first);
+        for (const second of candidates) {
+          if ((first.kind ?? first.base) === (second.kind ?? second.base)) continue;
+          if (p.canApply(state, second)) yield { state: p.applyMove(state, second), path: [first, second] };
+        }
+      }
+    }
+    const goal = new Map<string, Move[]>();
+    for (const { state, path } of nearby(p.solved())) {
+      const key = p.serialize(state);
+      if (!goal.has(key)) goal.set(key, path);
+    }
+    let best: Move[] | undefined;
+    for (const { state, path } of nearby(input)) {
+      if (best && path.length >= best.length) break;
+      const back = goal.get(p.serialize(state));
+      if (back && (!best || path.length + back.length < best.length)) best = [...path, ...p.invert(back)];
+    }
+    return best;
+  }
+
+  export function solveMastermorphix(input: State): Move[] {
+    if (MASTERMORPHIX.isSolved(input)) return [];
+    const turns = MASTERMORPHIX.parse([...'RLUDFBMESxyz'].map(b => b + ' ' + b + "2 " + b + "'").join(' '));
+    if (!turns.ok) throw Error('Invalid Mastermorphix moves');
+    const short = shortSolution(MASTERMORPHIX, input, turns.moves);
+    if (short) return short;
+    const rubikState = morphToRubikState(input);
+    const rubikMoves = NxSolver.solve(rubikState);
+    const parsed = MASTERMORPHIX.parse(Rubik.format(rubikMoves), 100000);
+    if (!parsed.ok) throw Error('Mastermorphix move translation failed');
+    return MASTERMORPHIX.simplify(parsed.moves);
+  }
+
+  // ---- 4. Square-1 Two-Phase Offline Solver -------------------------------
+
+  function sq1ExtractPieces(s: State): number[] {
+    const list: number[] = [];
+    for (let i = 0; i < 24; i++) if (s[i]! < 16) list.push(s[i]!);
+    return list;
+  }
+
+  const SQ1_HOME_LIST = sq1ExtractPieces(SQ1_SOLVED);
+  const SQ1_HOME_PARITY = Rubik.parity(SQ1_HOME_LIST);
+
+  function sq1RelParity(s: State): number {
+    return Rubik.parity(sq1ExtractPieces(s)) ^ SQ1_HOME_PARITY;
+  }
+
+  function sq1ShapeMask(s: State): number {
+    let m = 0;
+    for (let i = 0; i < 24; i++) if (s[i]! >= 16) m |= (1 << i);
+    return m;
+  }
+
+  function sq1Phase1Key(s: State): number {
+    return sq1ShapeMask(s) * 4 + s[24]! * 2 + sq1RelParity(s);
+  }
+
+  interface Sq1Phase1Node {
+    readonly u: number;
+    readonly d: number;
+    readonly slashAfter: boolean;
+  }
+
+  let sq1Tables: {
+    goalKey: number;
+    phase1: Map<number, Sq1Phase1Node>;
+    corners: PermutationTable;
+    edges: PermutationTable;
+  } | null = null;
+
+  // Cube-shape corner slots (sectors 1, 4, 7, 10 on top & bottom) and edge slots (0, 3, 6, 9 on top & bottom)
+  const SQ1_CORNER_SECTORS = [1, 4, 7, 10, 13, 16, 19, 22] as const;
+  const SQ1_EDGE_SECTORS = [0, 3, 6, 9, 12, 15, 18, 21] as const;
+  const SQ1_HOME_CORNERS = SQ1_CORNER_SECTORS.map(k => SQ1_SOLVED[k]!); // [3, 2, 1, 0, 4, 5, 6, 7]
+  const SQ1_HOME_EDGES = SQ1_EDGE_SECTORS.map(k => SQ1_SOLVED[k]!);     // [8, 11, 10, 9, 12, 13, 14, 15]
+
+  // Eight 3-bit entries encode the source piece at each destination.
+  // Search once from home. Walking back applies the inverse of each macro.
+  function pack(perm: readonly number[]) {
+    return perm.reduce((bits, p, i) => bits | (p << (3 * i)), 0);
+  }
+
+  function permute(bits: number, perm: Uint8Array) {
+    let next = 0;
+    for (let i = 0; i < 8; i++) next |= ((bits >>> (3 * perm[i]!)) & 7) << (3 * i);
+    return next;
+  }
+
+  type PermutationTable = (permutation: number[]) => Move[];
+  function buildTable(macros: { moves: Move[]; perm: Uint8Array }[], count: number): PermutationTable {
+    const home = pack([0,1,2,3,4,5,6,7]);
+    const via = new Map([[home, -1]]);
+    const inverse = macros.map(({ moves, perm }) => {
+      const back = new Uint8Array(8);
+      perm.forEach((p, i) => { back[p] = i; });
+      return { moves: SQ1.invert(moves), perm: back };
+    });
+    // Map iteration visits newly inserted keys in breadth-first order.
+    for (const bits of via.keys()) {
+      for (let m = 0; m < macros.length; m++) {
+        const next = permute(bits, macros[m]!.perm);
+        if (!via.has(next)) via.set(next, m);
+      }
+    }
+    if (via.size !== count) throw Error('Incomplete SQ-1 table');
+    return permutation => {
+      let bits = pack(permutation);
+      const result: Move[] = [];
+      while (bits !== home) {
+        const m = via.get(bits);
+        if (m === undefined) throw Error('Unreachable SQ-1 permutation');
+        result.push(...inverse[m]!.moves);
+        bits = permute(bits, inverse[m]!.perm);
+      }
+      return result;
+    };
+  }
+
+  function ensureSq1() {
+    if (sq1Tables) return sq1Tables;
+    const goalKey = sq1Phase1Key(SQ1_SOLVED);
+    const phase1 = new Map<number, Sq1Phase1Node>();
+    // Seed each slashable alignment of cube shape once.
+    const bfsQueue: State[] = [SQ1_SOLVED];
+    phase1.set(goalKey, { u: 0, d: 0, slashAfter: false });
+    for (let u = -5; u <= 6; u++) {
+      for (let d = -5; d <= 6; d++) {
+        const s = sq1ApplyMove(SQ1_SOLVED, sq1UdMove(u, d));
+        if (!sq1CanSlash(s)) continue;
+        const k = sq1Phase1Key(s);
+        if (phase1.has(k)) continue;
+        phase1.set(k, { u: -u, d: -d, slashAfter: false });
+        bfsQueue.push(s);
+      }
+    }
+
+    for (let head = 0; head < bfsQueue.length; head++) {
+      const cur = bfsQueue[head]!;
+      // Reversing a slice and then rotating by (-u,-d) gives a predecessor.
+      const beforeSlash = sq1ApplyMove(cur, SQ1_SLASH_MOVE);
+      for (let u = -5; u <= 6; u++) {
+        // Quick filter on top ring alone before inner d loop!
+        const uShift = ((-u) % 12 + 12) % 12;
+        if (beforeSlash[uShift]! >= 16 || beforeSlash[(6 + uShift) % 12]! >= 16) continue;
+        for (let d = -5; d <= 6; d++) {
+          const dShift = (d % 12 + 12) % 12; // applying -d to bot uses (k - (-d)) = k + d
+          if (beforeSlash[12 + dShift]! >= 16 || beforeSlash[12 + (6 + dShift) % 12]! >= 16) continue;
+          const pred = sq1ApplyMove(beforeSlash, sq1UdMove(-u, -d));
+          const pKey = sq1Phase1Key(pred);
+          if (!phase1.has(pKey)) {
+            phase1.set(pKey, { u, d, slashAfter: true });
+            bfsQueue.push(pred);
+          }
+        }
+      }
+    }
+
+    // Compile cube-shape macros for Phase 2b (corners) & Phase 2c (pure edges)
+    function parseSq1(str: string): Move[] {
+      const r = SQ1.parse(str);
+      if (!r.ok) throw Error('Bad SQ1 macro: ' + str);
+      return r.moves;
+    }
+
+    function compileCubeMacro(moves: Move[]) {
+      const after = Twisty.tryMoves(SQ1, SQ1_SOLVED, moves);
+      if (!after || sq1Phase1Key(after) !== goalKey) throw Error('Invalid SQ-1 macro');
+      // cPerm[destSlot] = srcSlot (which of the 8 corner slots moved into destSlot)
+      const cPerm = Uint8Array.from(SQ1_CORNER_SECTORS, k => SQ1_HOME_CORNERS.indexOf(after[k]!));
+      const ePerm = Uint8Array.from(SQ1_EDGE_SECTORS, k => SQ1_HOME_EDGES.indexOf(after[k]!));
+      return { moves, cPerm, ePerm };
+    }
+
+    const m2 = parseSq1('(1,0) / (-1,-1) / (0,1)');
+    const mu30 = parseSq1('(1,0) / (3,0) / (-1,0)');
+    const mu03 = parseSq1('(1,0) / (0,3) / (-1,0)');
+    const md30 = parseSq1('(0,-1) / (3,0) / (0,1)');
+    const md03 = parseSq1('(0,-1) / (0,3) / (0,1)');
+
+    const cornerMacroList: Move[][] = [
+      parseSq1('(3,0)'), parseSq1('(-3,0)'), parseSq1('(6,0)'),
+      parseSq1('(0,3)'), parseSq1('(0,-3)'), parseSq1('(0,6)'),
+      mu30, SQ1.invert(mu30),
+      mu03, SQ1.invert(mu03),
+      md30, SQ1.invert(md30),
+      md03, SQ1.invert(md03),
+      m2,
+    ];
+    const cornerMacros = cornerMacroList.map(compileCubeMacro);
+
+    // Pure-edge macros: B + M2 + B^-1 fixes ALL 8 corners for ANY cube-shape sequence B!
+    const conj = (b: Move[]) => SQ1.simplify([...b, ...m2, ...SQ1.invert(b)]);
+    const edgeMacroCandidates: Move[][] = [
+      m2,
+      conj(parseSq1('(3,0)')),
+      conj(parseSq1('(0,3)')),
+      conj([sq1UdMove(3, 3)]),
+      // Break the opposite-pair symmetry to generate all even edge permutations.
+      conj([sq1UdMove(6, 0)]),
+      conj([sq1UdMove(3, 0), ...mu30]),
+      conj(mu30),
+      conj(SQ1.invert(mu30)),
+      conj(md30),
+      conj(SQ1.invert(md30)),
+      conj(mu03),
+      conj(md03),
+    ];
+    const edgeMacros = edgeMacroCandidates.map(moves => {
+      const c = compileCubeMacro(moves);
+      for (let i = 0; i < 8; i++) {
+        if (c.cPerm[i] !== i) throw Error('Edge macro moved corner');
+      }
+      return { moves: c.moves, ePerm: c.ePerm };
+    });
+
+    sq1Tables = { goalKey, phase1,
+      corners: buildTable(cornerMacros.map(m => ({ moves: m.moves, perm: m.cPerm })), 40320),
+      edges: buildTable(edgeMacros.map(m => ({ moves: m.moves, perm: m.ePerm })), 20160),
+    };
+    return sq1Tables;
+  }
+
+  export function solveSq1(input: State): Move[] {
+    if (SQ1.isSolved(input)) return [];
+    const turns = [SQ1_SLASH_MOVE];
+    for (let u = -5; u <= 6; u++) {
+      for (let d = -5; d <= 6; d++) if (u || d) turns.push(sq1UdMove(u, d));
+    }
+    const short = shortSolution(SQ1, input, turns);
+    if (short) return short;
+    const { goalKey, phase1, corners, edges } = ensureSq1();
+    let state: State = input;
+    const out: Move[] = [];
+    const commit = (moves: readonly Move[]) => {
+      for (const m of moves) {
+        state = sq1ApplyMove(state, m);
+        out.push(m);
+      }
+    };
+
+    // Step 0: Ensure slashable if not already at goalKey
+    if (sq1Phase1Key(state) !== goalKey && !sq1CanSlash(state)) {
+      let aligned = false;
+      for (let u = -5; u <= 6 && !aligned; u++) {
+        for (let d = -5; d <= 6 && !aligned; d++) {
+          const mv = sq1UdMove(u, d);
+          const cand = sq1ApplyMove(state, mv);
+          if (sq1CanSlash(cand)) {
+            commit([mv]);
+            aligned = true;
+          }
+        }
+      }
+    }
+
+    // Phase 1: Follow table to Cube Shape + midFlipped===0 + even total parity
+    let guard = 0;
+    while (sq1Phase1Key(state) !== goalKey) {
+      if (++guard > 32) throw Error('SQ-1 Phase 1 loop');
+      const node = phase1.get(sq1Phase1Key(state));
+      if (!node) throw Error('Unreachable SQ-1 shape');
+      if (node.u !== 0 || node.d !== 0) commit([sq1UdMove(node.u, node.d)]);
+      if (node.slashAfter) commit([SQ1_SLASH_MOVE]);
+    }
+
+    commit(corners(SQ1_CORNER_SECTORS.map(k => SQ1_HOME_CORNERS.indexOf(state[k]!))));
+    commit(edges(SQ1_EDGE_SECTORS.map(k => SQ1_HOME_EDGES.indexOf(state[k]!))));
+    if (!SQ1.isSolved(state)) throw Error('SQ-1 unsolved after Phase 2');
+    return SQ1.simplify(out);
+  }
+
+  export function solve(puzzle: Twisty.PuzzleId, state: State): Move[] {
+    switch (puzzle) {
+      case 'pyraminx': return solvePyraminx(state);
+      case 'skewb': return solveSkewb(state);
+      case 'mastermorphix': return solveMastermorphix(state);
+      case 'sq1': return solveSq1(state);
+    }
+  }
+}

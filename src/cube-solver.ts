@@ -562,7 +562,11 @@ namespace NxSolver {
   export function install() {
     self.onmessage = ({ data }) => {
       try {
-        if (data.method === 'formula') {
+        if (data.puzzle) {
+          const puzzle = data.puzzle as Twisty.PuzzleId;
+          const moves = TwistySolver.solve(puzzle, data.state);
+          self.postMessage({ id: data.id, ok: true, solution: Twisty.PUZZLES[puzzle].format(moves) });
+        } else if (data.method === 'formula') {
           const { moves, stages } = solveFormula(data.state);
           self.postMessage({ id: data.id, ok: true, solution: format(moves), stages });
         } else {

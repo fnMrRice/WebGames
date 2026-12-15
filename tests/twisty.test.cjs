@@ -1,0 +1,119 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const read = file => fs.readFileSync(require.resolve('../dist/' + file), 'utf8');
+const t = vm.runInNewContext(read('games/cube.js') + '\nTwisty', { registerBundle() {} });
+const { PYRAMINX, MASTERMORPHIX, SQ1, SKEWB } = t;
+const puzzles = Object.values(t.PUZZLES);
+
+function random(seed) {
+  return () => (seed = seed * 16807 % 2147483647) / 2147483647;
+}
+function parse(p, alg) {
+  const result = p.parse(alg);
+  assert.ok(result.ok, alg);
+  return result.moves;
+}
+
+test('twisty: piece meshes, turns, serialized positions and inverse scrambles agree', () => {
+  const rand = random(511);
+  for (const p of puzzles) {
+    const home = p.solved();
+    assert.ok(p.isSolved(home));
+    assert.equal(p.pieces.length, { pyraminx: 14, mastermorphix: 26, sq1: 18, skewb: 14 }[p.id]);
+    for (const [id, piece] of p.pieces.entries()) {
+      assert.equal(piece.id, id);
+      assert.ok(piece.stickers.length);
+      assert.ok(piece.stickers.every(s => p.colors[s.color] && t.polyArea(s.verts) > 0));
+    }
+    for (const token of p.quickMoves) {
+      const turns = parse(p, token);
+      const after = t.tryMoves(p, home, turns);
+      assert.ok(after && !p.isSolved(after), token);
+      assert.deepEqual(t.tryMoves(p, after, p.invert(turns)), home);
+    }
+    for (let i = 0; i < 12; i++) {
+      const moves = p.scramble(rand);
+      const state = t.tryMoves(p, home, moves);
+      assert.ok(state);
+      assert.deepEqual(p.deserialize(p.serialize(state)), state);
+      assert.deepEqual(parse(p, p.format(moves)), moves);
+      assert.deepEqual(t.tryMoves(p, state, p.invert(moves)), home);
+    }
+  }
+  assert.ok(MASTERMORPHIX.isSolved(t.tryMoves(MASTERMORPHIX, MASTERMORPHIX.solved(), parse(MASTERMORPHIX, 'x y z'))));
+  assert.equal(PYRAMINX.parse('((U R)99)99').ok, false);
+  assert.equal(SQ1.parse('(1,) /').ok, false);
+});
+
+test('twisty: every animated end pose matches the logical state, including both SQ-1 pivots', () => {
+  const rand = random(7381);
+  for (const p of puzzles) {
+    let state = p.solved();
+    for (const move of p.scramble(rand)) {
+      const spec = p.animFor(state, move);
+      const poses = p.poses(state);
+      assert.ok(spec.movingMeshIds.length > 0);
+      state = p.applyMove(state, move);
+      for (const { meshId, quat } of p.poses(state)) {
+        let before = poses[meshId].quat;
+        for (const pivot of [spec, spec.extra]) {
+          if (pivot?.movingMeshIds.includes(meshId)) {
+            before = t.qMul(t.qFromAxisAngle(pivot.axis, pivot.angle), before);
+          }
+        }
+        const dot = quat.reduce((sum, v, i) => sum + v * before[i], 0);
+        assert.ok(Math.abs(dot) > .999999, p.id + ' ' + move.token);
+      }
+    }
+  }
+});
+
+test('twisty: blocked SQ-1 cuts are rejected atomically and wraparound corners survive a save', () => {
+  const home = SQ1.solved();
+  const offset = t.tryMoves(SQ1, home, parse(SQ1, '(-1,1)'));
+  assert.equal(t.sq1CanSlash(offset), false);
+  assert.equal(t.tryMoves(SQ1, home, parse(SQ1, '(-1,1) / (3,0)')), null);
+  assert.deepEqual(SQ1.deserialize(SQ1.serialize(offset)), offset);
+  const corrupt = offset.slice();
+  [corrupt[0], corrupt[12]] = [corrupt[12], corrupt[0]];
+  assert.equal(SQ1.deserialize(SQ1.serialize(corrupt)), null);
+  assert.deepEqual(t.tryMoves(SQ1, offset, parse(SQ1, '(1,-1) / /')), home);
+});
+
+test('twisty: offline worker solves from positions alone and every returned move is legal', () => {
+  let reply, id = 0;
+  const env = { postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + read('vendor/cube-solver.js') +
+    read('games/cube-worker.js') + '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  function check(p, moves, limit = 1000) {
+    const state = t.tryMoves(p, p.solved(), moves);
+    assert.ok(state);
+    env.onmessage({ data: { id: ++id, puzzle: p.id, state } });
+    assert.equal(reply.id, id);
+    assert.ok(reply.ok, reply.error + ' ' + p.format(moves));
+    const solution = parse(p, reply.solution);
+    assert.ok(solution.length <= limit);
+    const end = t.tryMoves(p, state, solution);
+    assert.ok(end && p.isSolved(end), reply.solution);
+  }
+  for (const p of puzzles) check(p, [], 0);
+  check(PYRAMINX, parse(PYRAMINX, 'R'), 1);
+  check(PYRAMINX, parse(PYRAMINX, "u b' l r'"), 4);
+  check(SKEWB, parse(SKEWB, "r L f d' B U l"), 11);
+  check(MASTERMORPHIX, parse(MASTERMORPHIX, 'M'), 1);
+  check(MASTERMORPHIX, parse(MASTERMORPHIX, "M E S' x z R F D B U2"));
+  check(MASTERMORPHIX, parse(MASTERMORPHIX, "(U R L U2 R' L')2"));
+  check(SQ1, parse(SQ1, '/ (1,0)'), 2);
+  const rand = random(6348);
+  for (const p of puzzles) {
+    const count = p === SQ1 ? 36 : p === MASTERMORPHIX ? 2 : 6;
+    for (let i = 0; i < count; i++) {
+      const moves = p.scramble(rand);
+      if (p === SQ1) moves.push(t.sq1UdMove(i % 12, Math.floor(i / 3)));
+      check(p, moves);
+    }
+  }
+});

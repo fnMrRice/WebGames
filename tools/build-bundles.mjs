@@ -20,12 +20,12 @@ const BUNDLES = [
   },
   {
     out: 'dist/games/cube-worker.js',
-    files: ['src/cube.ts', 'src/cube-solver.ts'],
+    files: ['src/cube.ts', 'src/cube-solver.ts', 'src/twisty.ts', 'src/twisty-solver.ts'],
     worker: true,
   },
   {
     out: 'dist/games/cube.js',
-    files: ['src/cube.ts', 'src/cube-i18n.ts', 'src/cube-view.ts', 'src/cube-setup.ts', 'src/cube-ui.ts'],
+    files: ['src/cube.ts', 'src/cube-i18n.ts', 'src/cube-view.ts', 'src/twisty.ts', 'src/twisty-view.ts', 'src/cube-setup.ts', 'src/cube-ui.ts'],
   },
   {
     out: 'dist/games/sudoku.js',
