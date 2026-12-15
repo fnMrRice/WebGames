@@ -438,4 +438,37 @@ test('twisty: SQ1/SQ2 2-6 layers, Morphix & Pyraminx 2-5 orders, and Pyraminx 2D
   [flipped[3], flipped[10]] = [flipped[10], flipped[3]];
   const flipRes = Twisty.pyraFromNetColors(3, flipped);
   assert.equal(flipRes.error, 'flip', 'single flipped edge must fail with flip');
+
+  // SQ-0 (2..6 layers) & Super SQ-1 (2..6 layers with spinning semicircle center disc)
+  for (const layers of [2, 3, 4, 5, 6]) {
+    for (const id of [`sq0_${layers}`, `ssq_${layers}`]) {
+      const p = Twisty.getPuzzle(id);
+      assert.ok(p, `missing ${id}`);
+      const scr = p.scramble();
+      const st = Twisty.tryMoves(p, p.solved(), scr);
+      assert.ok(st && !p.isSolved(st), `${id} scramble`);
+      const back = Twisty.tryMoves(p, st, p.invert(scr));
+      assert.ok(back && p.isSolved(back), `${id} invert`);
+    }
+  }
+  // Super SQ-1 independent semicircle center spin + '/' swap
+  const ssq2 = Twisty.getPuzzle('ssq_2');
+  const ssqParsed = ssq2.parse('<1,0> / <0,1> / <1,0> <0,1>');
+  assert.ok(ssqParsed.ok, 'ssq_2 disk notation parse');
+  const ssqAfter = Twisty.tryMoves(ssq2, ssq2.solved(), ssqParsed.moves);
+  assert.ok(ssqAfter && !ssq2.isSolved(ssqAfter), 'ssq_2 disk mix changes solved state');
+  const ssqBack = Twisty.tryMoves(ssq2, ssqAfter, ssq2.invert(ssqParsed.moves));
+  assert.ok(ssqBack && ssq2.isSolved(ssqBack), 'ssq_2 disk invert restores solved state');
+
+  // SQ-0 offline bidirectional BFS solver (sq0_2 and sq0_3)
+  for (const id of ['sq0_2', 'sq0_3']) {
+    const p = Twisty.getPuzzle(id);
+    const st = p.applyMoves(p.solved(), p.scramble());
+    env.onmessage({ data: { id: 800, puzzle: id, method: 'fast', state: st } });
+    assert.ok(reply.ok, `${id} solve failed: ${reply.error}`);
+    const sol = p.parse(reply.solution, 1000);
+    assert.ok(sol.ok, `${id} bad solution: ${reply.solution}`);
+    const end = Twisty.tryMoves(p, st, sol.moves);
+    assert.ok(end && p.isSolved(end), `${id} unsolved after ${reply.solution}`);
+  }
 });
