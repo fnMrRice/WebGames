@@ -125,7 +125,13 @@ namespace Twisty {
     fill.position.set(-4, -2, -5);
     scene.add(pivotA, pivotB, sun, fill, new THREE.AmbientLight(0xffffff, 1.85));
 
-    const plastic = new THREE.MeshStandardMaterial({ color: '#151a23', roughness: 0.39 });
+    const plastic = new THREE.MeshStandardMaterial({
+      color: '#151a23',
+      roughness: 0.39,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
     let materials: THREE.MeshStandardMaterial[] = [];
     let geometries: THREE.BufferGeometry[] = [];
     let pieceGroups: THREE.Group[] = [];
@@ -148,6 +154,9 @@ namespace Twisty {
 
     function orbit() {
       const r = (fallback && adapter.id === 'mastermorphix' ? 11.4 : adapter.cameraDist) / (Math.min(1, camera.aspect) * zoom);
+      camera.near = Math.max(0.2, r - 4.5);
+      camera.far = r + 12;
+      camera.updateProjectionMatrix();
       camera.position.set(
         r * Math.sin(yaw) * Math.cos(pitch),
         r * Math.sin(pitch),

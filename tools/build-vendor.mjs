@@ -13,9 +13,10 @@ const OUT = path.join(ROOT, 'dist/vendor');
 fs.mkdirSync(OUT, { recursive: true });
 
 const THREE_EXPORTS = [
-  'Vector2', 'Vector3', 'Quaternion', 'Matrix4', 'Color', 'Group', 'Scene', 'PerspectiveCamera',
-  'BufferGeometry', 'Float32BufferAttribute', 'BoxGeometry', 'Shape',
-  'ShapeGeometry', 'MeshStandardMaterial', 'Mesh', 'AmbientLight', 'DirectionalLight', 'Raycaster', 'WebGLRenderer',
+  'Vector2', 'Vector3', 'Euler', 'Quaternion', 'Matrix4', 'Color', 'Group', 'Scene', 'PerspectiveCamera',
+  'BufferGeometry', 'Float32BufferAttribute', 'BoxGeometry', 'PlaneGeometry', 'Shape',
+  'ShapeGeometry', 'MeshStandardMaterial', 'MeshLambertMaterial', 'Mesh', 'InstancedMesh',
+  'AmbientLight', 'DirectionalLight', 'Raycaster', 'WebGLRenderer',
 ];
 const threeVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules/three/package.json'), 'utf8')).version;
 await esbuild.build({

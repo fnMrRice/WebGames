@@ -29,14 +29,21 @@ declare namespace THREE {
     clone(): Quaternion;
     identity(): this;
     setFromAxisAngle(axis: Vector3, angle: number): this;
+    setFromEuler(euler: Euler): this;
     multiply(q: Quaternion): this;
     premultiply(q: Quaternion): this;
   }
   class Matrix4 {
     identity(): this;
+    copy(m: Matrix4): this;
+    compose(position: Vector3, quaternion: Quaternion, scale: Vector3): this;
+    makeTranslation(x: number, y: number, z: number): this;
     makeRotationAxis(axis: Vector3, angle: number): this;
+    makeRotationZ(theta: number): this;
+    multiply(m: Matrix4): this;
   }
   class Euler {
+    constructor(x?: number, y?: number, z?: number);
     x: number; y: number; z: number;
     set(x: number, y: number, z: number): this;
   }
@@ -63,7 +70,7 @@ declare namespace THREE {
   class Camera extends Object3D {}
   class PerspectiveCamera extends Camera {
     constructor(fov: number, aspect: number, near: number, far: number);
-    fov: number; aspect: number;
+    fov: number; aspect: number; near: number; far: number;
     updateProjectionMatrix(): void;
   }
   class Float32BufferAttribute {
@@ -75,6 +82,7 @@ declare namespace THREE {
     dispose(): void;
   }
   class BoxGeometry extends BufferGeometry { constructor(width: number, height: number, depth: number) }
+  class PlaneGeometry extends BufferGeometry { constructor(width?: number, height?: number) }
   class RoundedBoxGeometry extends BoxGeometry {
     constructor(width: number, height: number, depth: number, segments: number, radius: number);
   }
@@ -84,19 +92,41 @@ declare namespace THREE {
     quadraticCurveTo(cpX: number, cpY: number, x: number, y: number): this;
   }
   class ShapeGeometry extends BufferGeometry { constructor(shape: Shape, curveSegments?: number) }
+  interface MaterialParams {
+    color?: number | string;
+    polygonOffset?: boolean;
+    polygonOffsetFactor?: number;
+    polygonOffsetUnits?: number;
+  }
   class Material { dispose(): void }
   class MeshStandardMaterial extends Material {
-    constructor(params?: { color?: number | string; roughness?: number; metalness?: number });
+    constructor(params?: MaterialParams & { roughness?: number; metalness?: number });
+    color: Color;
+  }
+  class MeshLambertMaterial extends Material {
+    constructor(params?: MaterialParams);
     color: Color;
   }
   class Mesh extends Object3D {
     constructor(geometry: BufferGeometry, material: Material);
     geometry: BufferGeometry;
     material: Material;
+    frustumCulled: boolean;
+  }
+  interface InstancedBufferAttribute { needsUpdate: boolean }
+  class InstancedMesh extends Mesh {
+    constructor(geometry: BufferGeometry, material: Material, count: number);
+    count: number;
+    instanceMatrix: InstancedBufferAttribute;
+    instanceColor: InstancedBufferAttribute | null;
+    setMatrixAt(index: number, matrix: Matrix4): void;
+    setColorAt(index: number, color: Color): void;
+    computeBoundingSphere(): void;
+    dispose(): void;
   }
   class AmbientLight extends Object3D { constructor(color?: number, intensity?: number) }
   class DirectionalLight extends Object3D { constructor(color?: number, intensity?: number) }
-  interface Intersection { object: Object3D; point: Vector3 }
+  interface Intersection { object: Object3D; point: Vector3; instanceId?: number }
   class Raycaster {
     setFromCamera(coords: Vector2, camera: Camera): void;
     intersectObjects(objects: Object3D[], recursive?: boolean): Intersection[];
