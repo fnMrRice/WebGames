@@ -54,11 +54,11 @@ namespace Rubik {
         <canvas id="twistyCanvas" role="img" hidden></canvas>
         <canvas id="cubeCanvas" role="img"></canvas>
         <div id="cubeFallback" hidden><div class="cube-net"></div><p></p></div>
-        <button id="cubeView"><svg><use href="#cubeView"/></svg></button>
+        <button id="cubeView"><svg><use href="#cubeViewIcon"/></svg></button>
         <div class="cube-modes">
           <select id="cubeOrder"></select>
-          <button id="cubeLock"><svg><use href="#cubeLock"/></svg><span></span></button>
-          <button id="cubeArrows"><svg><use href="#cubeArrows"/></svg><span></span></button>
+          <button id="cubeLock"><svg><use href="#cubeLockIcon"/></svg><span></span></button>
+          <button id="cubeArrows"><svg><use href="#cubeArrowsIcon"/></svg><span></span></button>
         </div>
         <div id="cubeHistory" dir="ltr"></div>
       </section>
@@ -88,7 +88,7 @@ namespace Rubik {
           <div class="cube-row" id="cubeSolveBar">
             <select id="cubeMethod"></select>
             <button id="cubeSolve"><svg><use href="#bulb"/></svg><span></span></button>
-            <button id="cubeBook"><svg><use href="#cubeBook"/></svg><span></span></button>
+            <button id="cubeBook"><svg><use href="#cubeBookIcon"/></svg><span></span></button>
           </div>
           <div id="cubeSolution" hidden>
             <div class="row"><b></b><button id="cubeClose"><svg><use href="#cross"/></svg></button></div>
