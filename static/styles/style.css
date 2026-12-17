@@ -561,6 +561,22 @@ a { text-decoration:none; color:inherit; touch-action:manipulation }
   background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--muted);font-variant-numeric:tabular-nums
 }
 .lobby-tab[aria-selected=true] small { background:rgb(255 255 255 / .22);color:#fff }
+@media(orientation:portrait) {
+  body:has(#lobby:not([hidden])) header {
+    position:fixed; z-index:10; width:auto; margin:0; padding:0;
+    top:calc(env(safe-area-inset-top) + 10px); right:calc(env(safe-area-inset-right) + 10px);
+  }
+  body:has(#lobby:not([hidden])) nav button { display:none }
+  body:has(#lobby:not([hidden])) #settings { display:flex; box-shadow:var(--shadow-md) }
+  #lobby { padding-top:calc(env(safe-area-inset-top) + 12px) }
+  .lobby-tabs { display:block; text-align:center; margin:-3px }
+  .lobby-tab { vertical-align:top; margin:3px }
+  /* Only the first line of tabs needs to clear the floating settings button. */
+  .lobby-tabs::before {
+    content:""; float:right; height:38px;
+    width:max(0px,calc(50% - 50vw + 60px + env(safe-area-inset-right)));
+  }
+}
 .lobby-grid { width:100%;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:16px }
 .pz-preview-wrap {
   width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;
