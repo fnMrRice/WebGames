@@ -209,6 +209,57 @@ function paragraph(text: string) {
   p.textContent = text;
   content.append(p);
 }
+function touchActions(tap: string, hold: string) {
+  return t.touchActions.replace('{tap}', tap).replace('{hold}', hold);
+}
+function showBoardDetails(rows: [string, string | number][], seed: string, tap: string, hold: string, restart: HTMLButtonElement) {
+  modal(t.boardInfo);
+  const list = document.createElement('dl');
+  list.className = 'board-details';
+  rows.push([t.currentSeed, seed]);
+  for (const [name, value] of rows) {
+    const term = document.createElement('dt');
+    const detail = document.createElement('dd');
+    term.textContent = name;
+    detail.textContent = String(value);
+    list.append(term, detail);
+  }
+  content.append(list);
+  paragraph(touchActions(tap, hold));
+  if (!restart.offsetWidth && !restart.disabled) {
+    action(restart.title, () => restart.click()).className = 'detail-restart';
+  }
+}
+
+// A hold consumes the tap. Dragging or adding a second finger cancels it.
+function onBoardHold(viewport: HTMLElement, hold: (x: number, y: number) => void) {
+  let timeout = 0, x = 0, y = 0;
+  let handled = false;
+  const cancel = () => window.clearTimeout(timeout);
+  viewport.addEventListener('touchstart', event => {
+    cancel();
+    if (event.touches.length !== 1) return;
+    handled = false;
+    if (viewport.closest('.paused')) return;
+    const touch = event.touches[0]!;
+    x = touch.clientX;
+    y = touch.clientY;
+    timeout = window.setTimeout(() => {
+      if (dialog.open || document.hidden || !viewport.clientWidth) return;
+      handled = true;
+      hold(x, y);
+    }, 420);
+  }, { passive: true });
+  viewport.addEventListener('touchmove', event => {
+    const touch = event.touches[0]!;
+    if (Math.hypot(touch.clientX - x, touch.clientY - y) > 12) cancel();
+  }, { passive: true });
+  viewport.addEventListener('touchend', event => {
+    cancel();
+    if (handled && event.cancelable) event.preventDefault();
+  }, { passive: false });
+  viewport.addEventListener('touchcancel', cancel);
+}
 function action(text: string, handler: () => void, active?: boolean) {
   const el = document.createElement('button');
   el.textContent = text;

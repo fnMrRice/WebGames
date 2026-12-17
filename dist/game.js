@@ -37,6 +37,7 @@ const english = {
     limitHelp: 'Choose 1–100. Lowering the limit permanently removes slower times from every board. Totals stay unchanged.',
     completed: '{n} wins', noWins: 'No wins in this category yet.', finishedOn: 'Date', rank: 'Rank',
     ratings: 'Puzzle ratings', time: 'Time',
+    boardInfo: 'Game details', touchActions: 'Tap to {tap}, press and hold to {hold}.',
     jigsaw: 'Jigsaw Sudoku', jigsawIntro: 'Follow the bold borders. Each irregular region needs all nine digits, just like each row and column.',
     jigsawRules: 'Fill each row, column and outlined region with 1–9 exactly once. Each region consists of nine edge-connected cells. Colors may repeat. Regions are numbered by their first cell in reading order.',
     jigsawScoring: 'Ratings use a fixed solver. Easy uses naked singles, Medium also uses hidden singles, and Hard adds trial steps. These counts stay fixed even if interactive hints find other methods.',
@@ -91,6 +92,7 @@ const messages = {
         limitHelp: '可填 1–100。调小后，各榜超出名额的记录将永久移除，累计通关次数不变。',
         completed: '累计通关 {n} 局', noWins: '这个分组还没有通关记录。', finishedOn: '完成日期', rank: '名次',
         ratings: '题目难度评分', time: '用时',
+        boardInfo: '本局详情', touchActions: '轻点{tap}，长按{hold}。',
         jigsaw: '异形数独', jigsawIntro: '沿着粗线找出不规则的宫。每行、每列和每个宫都要填入 1 至 9。',
         jigsawRules: '每行、每列和每个粗线围成的宫都要填入 1–9，数字不能重复。每宫有 9 个上下左右相连的格子。颜色可能重复，请以粗线为界。宫按首格从上到下、从左到右编号。',
         jigsawScoring: '评分按固定顺序统计唯一候选数、唯一位置和反证的次数。评分时，简单只用唯一候选数，中等还用唯一位置，困难会用反证。游戏中的提示可用其他技巧，评分保持不变。',
@@ -143,6 +145,7 @@ const messages = {
         limitHelp: '可填 1–100。調小後，各榜超出名額的紀錄會永久移除，累計通關次數不變。',
         completed: '累計通關 {n} 局', noWins: '這個分組還沒有通關紀錄。', finishedOn: '完成日期', rank: '名次',
         ratings: '題目難度評分', time: '用時',
+        boardInfo: '本局詳情', touchActions: '輕點{tap}，長按{hold}。',
         jigsaw: '異形數獨', jigsawIntro: '沿著粗線找出不規則的宮。每一橫列、直行和宮內都要填入 1 至 9。',
         jigsawRules: '每一橫列、直行和粗線圍成的宮都要填入 1–9，數字不能重複。每宮有 9 個上下左右相連的格子。顏色可能重複，請以粗線為界。宮按首格從上到下、從左到右編號。',
         jigsawScoring: '評分按固定順序統計唯一候選數、唯一位置和反證的次數。評分時，簡單只用唯一候選數，中等還用唯一位置，困難會用反證。遊戲中的提示可用其他技巧，評分保持不變。',
@@ -195,6 +198,7 @@ const messages = {
         limitHelp: '1～100 件。件数を減らすと各部門で上限を超えた遅い記録が削除されます。累計回数は変わりません。',
         completed: '累計 {n} 回クリア', noWins: 'この部門の記録はまだありません。', finishedOn: '日付', rank: '順位',
         ratings: '問題の難易度評価', time: '時間',
+        boardInfo: 'ゲームの詳細', touchActions: 'タップで「{tap}」、長押しで「{hold}」。',
         jigsaw: 'ジグソー数独', jigsawIntro: '太線で囲まれた不規則なブロックと各行、各列に 1 から 9 を一度ずつ入れましょう。',
         jigsawRules: '各行、各列、太線で囲まれた各ブロックに 1–9 を一度ずつ入れます。各ブロックは上下左右につながる 9 マスです。同じ色でも太線で区別し、最初のマスが現れる順に上から左から数えます。',
         jigsawScoring: '固定の手順で唯一の候補、唯一の位置、背理法の回数を数えます。初級は候補だけ、中級は位置も使い、上級では背理法も使います。ヒントで他の解き方を使っても評価は変わりません。',
@@ -33425,6 +33429,61 @@ function paragraph(text) {
     p.textContent = text;
     content.append(p);
 }
+function touchActions(tap, hold) {
+    return t.touchActions.replace('{tap}', tap).replace('{hold}', hold);
+}
+function showBoardDetails(rows, seed, tap, hold, restart) {
+    modal(t.boardInfo);
+    const list = document.createElement('dl');
+    list.className = 'board-details';
+    rows.push([t.currentSeed, seed]);
+    for (const [name, value] of rows) {
+        const term = document.createElement('dt');
+        const detail = document.createElement('dd');
+        term.textContent = name;
+        detail.textContent = String(value);
+        list.append(term, detail);
+    }
+    content.append(list);
+    paragraph(touchActions(tap, hold));
+    if (!restart.offsetWidth && !restart.disabled) {
+        action(restart.title, () => restart.click()).className = 'detail-restart';
+    }
+}
+// A hold consumes the tap. Dragging or adding a second finger cancels it.
+function onBoardHold(viewport, hold) {
+    let timeout = 0, x = 0, y = 0;
+    let handled = false;
+    const cancel = () => window.clearTimeout(timeout);
+    viewport.addEventListener('touchstart', event => {
+        cancel();
+        if (event.touches.length !== 1)
+            return;
+        handled = false;
+        if (viewport.closest('.paused'))
+            return;
+        const touch = event.touches[0];
+        x = touch.clientX;
+        y = touch.clientY;
+        timeout = window.setTimeout(() => {
+            if (dialog.open || document.hidden || !viewport.clientWidth)
+                return;
+            handled = true;
+            hold(x, y);
+        }, 420);
+    }, { passive: true });
+    viewport.addEventListener('touchmove', event => {
+        const touch = event.touches[0];
+        if (Math.hypot(touch.clientX - x, touch.clientY - y) > 12)
+            cancel();
+    }, { passive: true });
+    viewport.addEventListener('touchend', event => {
+        cancel();
+        if (handled && event.cancelable)
+            event.preventDefault();
+    }, { passive: false });
+    viewport.addEventListener('touchcancel', cancel);
+}
 function action(text, handler, active) {
     const el = document.createElement('button');
     el.textContent = text;
@@ -46528,6 +46587,18 @@ function minesGame() {
             reset(game.mode, side, level, typedSeed || undefined, !!typedSeed);
         });
     }
+    button('mineInfo').onclick = () => {
+        const m = text();
+        const { side, level, total } = game.board;
+        const rows = [
+            [m.modeTitle, m[game.mode]], [m.size, side + '×' + side], [t.difficulty, t[level]],
+            [m.density, (100 * total / game.cellCount).toFixed(1) + '%'],
+            [m.progress, game.openCount + ' / ' + (game.cellCount - total)],
+        ];
+        if (game.benchmark)
+            rows.push(['3BV', game.benchmark]);
+        showBoardDetails(rows, game.seed, marking ? m.flag : m.dig, marking ? m.dig : m.flag, button('mineRestart'));
+    };
     button('mineSetup').onclick = button('mineNew').onclick = configure;
     button('mineRestart').onclick = button('mineFloatRestart').onclick = () => reset(game.mode, game.board.side, game.board.level);
     function minZoom() {
@@ -46611,6 +46682,14 @@ function minesGame() {
     let pinchMidX = 0;
     let pinchMidY = 0;
     const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    onBoardHold(viewport, () => {
+        const i = tapTile;
+        tapTile = -1;
+        if (i < 0 || (!marking && (!game.openCount || game.isOpen(i))))
+            return;
+        showFocus = false;
+        move(i, !marking);
+    });
     viewport.addEventListener('touchstart', event => {
         suppressMouseUntil = performance.now() + 600;
         if (paused) {
@@ -46651,7 +46730,7 @@ function minesGame() {
         }
         else if (event.touches.length === 1) {
             const t0 = event.touches[0];
-            if (!touchDragging && Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 14) {
+            if (!touchDragging && Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 12) {
                 touchDragging = true;
                 tapTile = -1;
             }
@@ -47040,9 +47119,11 @@ function minesGame() {
         function sync() {
             digBtn.setAttribute('aria-pressed', String(!tapFlag));
             flagBtn.setAttribute('aria-pressed', String(tapFlag));
-            tapHelp.textContent = m.tapHelp
-                .replace('{l}', tapFlag ? m.flag : m.dig)
-                .replace('{r}', tapFlag ? m.dig : m.flag);
+            tapHelp.textContent = window.matchMedia('(pointer: coarse)').matches
+                ? touchActions(tapFlag ? m.flag : m.dig, tapFlag ? m.dig : m.flag)
+                : m.tapHelp
+                    .replace('{l}', tapFlag ? m.flag : m.dig)
+                    .replace('{r}', tapFlag ? m.dig : m.flag);
         }
         digBtn.onclick = () => { tapFlag = false; marking = false; savePrefs(); sync(); render(); };
         flagBtn.onclick = () => { tapFlag = true; marking = true; savePrefs(); sync(); render(); };
@@ -47098,6 +47179,7 @@ function minesGame() {
         get('#mineSetup span').textContent = t.difficulty + colon;
         get('#mineSetup span:last-child').textContent = setup;
         label('mineSetup', m.setup + colon + setup);
+        label('mineInfo', t.boardInfo);
         label('mineNew', t.newGame);
         label('mineRestart', m.restart);
         label('mineOptions', m.settings);
@@ -48488,6 +48570,13 @@ function hexcellsGame() {
     let pinchDist = 0;
     let pinchZoom = 1;
     const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    onBoardHold(viewport, (x, y) => {
+        const hit = hitTestClient(x, y);
+        if (hit.kind === 'cell')
+            actOnCell(hit.id, game.revealed.has(hit.id) || !modeBlack);
+        if (hit.kind === 'line')
+            actOnLine(hit.id, true);
+    });
     viewport.addEventListener('touchstart', event => {
         suppressMouseUntil = performance.now() + 600;
         if (event.touches.length === 2) {
@@ -48643,9 +48732,11 @@ function hexcellsGame() {
         function syncTap() {
             blueBtn.setAttribute('aria-pressed', String(!tapBlack));
             blackBtn.setAttribute('aria-pressed', String(tapBlack));
-            tapHelp.textContent = h.tapHelp
-                .replace('{l}', tapBlack ? h.black : h.blue)
-                .replace('{r}', tapBlack ? h.blue : h.black);
+            tapHelp.textContent = window.matchMedia('(pointer: coarse)').matches
+                ? touchActions(tapBlack ? h.black : h.blue, tapBlack ? h.blue : h.black)
+                : h.tapHelp
+                    .replace('{l}', tapBlack ? h.black : h.blue)
+                    .replace('{r}', tapBlack ? h.blue : h.black);
         }
         blueBtn.onclick = () => { tapBlack = false; modeBlack = false; savePrefs(); syncTap(); render(); };
         blackBtn.onclick = () => { tapBlack = true; modeBlack = true; savePrefs(); syncTap(); render(); };
@@ -48740,6 +48831,14 @@ function hexcellsGame() {
         persist();
         render();
     }
+    button('hexInfo').onclick = () => {
+        const h = text();
+        const { difficulty, totalBlue, seed } = game.puzzle;
+        showBoardDetails([
+            [t.difficulty, t[difficulty]], [h.remaining, game.remainingBlue + ' / ' + totalBlue],
+            [h.mistakes, game.mistakes], [h.progress, game.progressCount + ' / ' + game.progressTotal],
+        ], seed, modeBlack ? h.black : h.blue, modeBlack ? h.blue : h.black, button('hexRestart'));
+    };
     button('hexSetup').onclick = button('hexNew').onclick = button('hexFloatNew').onclick = configure;
     button('hexHint').onclick = triggerHint;
     button('hexRestart').onclick = resetCurrent;
@@ -48784,6 +48883,7 @@ function hexcellsGame() {
         root.classList.toggle('paused', paused);
         get('#hexSetup span').textContent = t[game.puzzle.difficulty] + ' · ' + game.puzzle.seed;
         label('hexSetup', h.setup);
+        label('hexInfo', t.boardInfo);
         label('hexHint', h.hint + ' (H)');
         button('hexHint').disabled = game.won;
         label('hexRestart', h.reset);

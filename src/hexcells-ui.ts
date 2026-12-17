@@ -1153,6 +1153,11 @@ function hexcellsGame(): Game {
   let pinchDist = 0;
   let pinchZoom = 1;
   const touchDist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  onBoardHold(viewport, (x, y) => {
+    const hit = hitTestClient(x, y);
+    if (hit.kind === 'cell') actOnCell(hit.id, game.revealed.has(hit.id) || !modeBlack);
+    if (hit.kind === 'line') actOnLine(hit.id, true);
+  });
   viewport.addEventListener('touchstart', event => {
     suppressMouseUntil = performance.now() + 600;
     if (event.touches.length === 2) {
@@ -1316,7 +1321,9 @@ function hexcellsGame(): Game {
     function syncTap() {
       blueBtn.setAttribute('aria-pressed', String(!tapBlack));
       blackBtn.setAttribute('aria-pressed', String(tapBlack));
-      tapHelp.textContent = h.tapHelp
+      tapHelp.textContent = window.matchMedia('(pointer: coarse)').matches
+        ? touchActions(tapBlack ? h.black : h.blue, tapBlack ? h.blue : h.black)
+        : h.tapHelp
         .replace('{l}', tapBlack ? h.black : h.blue)
         .replace('{r}', tapBlack ? h.blue : h.black);
     }
@@ -1414,6 +1421,14 @@ function hexcellsGame(): Game {
     render();
   }
 
+  button('hexInfo').onclick = () => {
+    const h = text();
+    const { difficulty, totalBlue, seed } = game.puzzle;
+    showBoardDetails([
+      [t.difficulty, t[difficulty]], [h.remaining, game.remainingBlue + ' / ' + totalBlue],
+      [h.mistakes, game.mistakes], [h.progress, game.progressCount + ' / ' + game.progressTotal],
+    ], seed, modeBlack ? h.black : h.blue, modeBlack ? h.blue : h.black, button('hexRestart'));
+  };
   button('hexSetup').onclick = button('hexNew').onclick = button('hexFloatNew').onclick = configure;
   button('hexHint').onclick = triggerHint;
   button('hexRestart').onclick = resetCurrent;
@@ -1460,6 +1475,7 @@ function hexcellsGame(): Game {
 
     get('#hexSetup span').textContent = t[game.puzzle.difficulty] + ' · ' + game.puzzle.seed;
     label('hexSetup', h.setup);
+    label('hexInfo', t.boardInfo);
     label('hexHint', h.hint + ' (H)');
     button('hexHint').disabled = game.won;
     label('hexRestart', h.reset);

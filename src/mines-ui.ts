@@ -585,6 +585,17 @@ function minesGame(): Game {
       reset(game.mode, side, level, typedSeed || undefined, !!typedSeed);
     });
   }
+  button('mineInfo').onclick = () => {
+    const m = text();
+    const { side, level, total } = game.board;
+    const rows: [string, string | number][] = [
+      [m.modeTitle, m[game.mode]], [m.size, side + '×' + side], [t.difficulty, t[level]],
+      [m.density, (100 * total / game.cellCount).toFixed(1) + '%'],
+      [m.progress, game.openCount + ' / ' + (game.cellCount - total)],
+    ];
+    if (game.benchmark) rows.push(['3BV', game.benchmark]);
+    showBoardDetails(rows, game.seed, marking ? m.flag : m.dig, marking ? m.dig : m.flag, button('mineRestart'));
+  };
   button('mineSetup').onclick = button('mineNew').onclick = configure;
   button('mineRestart').onclick = button('mineFloatRestart').onclick = () =>
     reset(game.mode, game.board.side, game.board.level);
@@ -658,6 +669,13 @@ function minesGame(): Game {
   let pinchMidX = 0;
   let pinchMidY = 0;
   const touchDist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  onBoardHold(viewport, () => {
+    const i = tapTile;
+    tapTile = -1;
+    if (i < 0 || (!marking && (!game.openCount || game.isOpen(i)))) return;
+    showFocus = false;
+    move(i, !marking);
+  });
   viewport.addEventListener('touchstart', event => {
     suppressMouseUntil = performance.now() + 600;
     if (paused) {
@@ -696,7 +714,7 @@ function minesGame(): Game {
       suppressClickUntil = performance.now() + 300;
     } else if (event.touches.length === 1) {
       const t0 = event.touches[0]!;
-      if (!touchDragging && Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 14) {
+      if (!touchDragging && Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 12) {
         touchDragging = true;
         tapTile = -1;
       }
@@ -1042,7 +1060,9 @@ function minesGame(): Game {
     function sync() {
       digBtn.setAttribute('aria-pressed', String(!tapFlag));
       flagBtn.setAttribute('aria-pressed', String(tapFlag));
-      tapHelp.textContent = m.tapHelp
+      tapHelp.textContent = window.matchMedia('(pointer: coarse)').matches
+        ? touchActions(tapFlag ? m.flag : m.dig, tapFlag ? m.dig : m.flag)
+        : m.tapHelp
         .replace('{l}', tapFlag ? m.flag : m.dig)
         .replace('{r}', tapFlag ? m.dig : m.flag);
     }
@@ -1097,6 +1117,7 @@ function minesGame(): Game {
     get('#mineSetup span').textContent = t.difficulty + colon;
     get('#mineSetup span:last-child').textContent = setup;
     label('mineSetup', m.setup + colon + setup);
+    label('mineInfo', t.boardInfo);
     label('mineNew', t.newGame);
     label('mineRestart', m.restart);
     label('mineOptions', m.settings);
