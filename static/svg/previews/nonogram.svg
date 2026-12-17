@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect x="26" y="26" width="84" height="84" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+  <g fill="var(--ink)">
+  <rect x="44" y="30" width="14" height="14" rx="2"/><rect x="76" y="30" width="14" height="14" rx="2"/>
+  <rect x="30" y="46" width="14" height="14" rx="2"/><rect x="44" y="46" width="14" height="14" rx="2"/><rect x="60" y="46" width="14" height="14" rx="2"/><rect x="76" y="46" width="14" height="14" rx="2"/><rect x="92" y="46" width="14" height="14" rx="2"/>
+  <rect x="30" y="62" width="14" height="14" rx="2"/><rect x="44" y="62" width="14" height="14" rx="2"/><rect x="60" y="62" width="14" height="14" rx="2"/><rect x="76" y="62" width="14" height="14" rx="2"/><rect x="92" y="62" width="14" height="14" rx="2"/>
+  <rect x="44" y="78" width="14" height="14" rx="2"/><rect x="60" y="78" width="14" height="14" rx="2"/><rect x="76" y="78" width="14" height="14" rx="2"/>
+  <rect x="60" y="94" width="14" height="14" rx="2"/>
+  </g>
+  <g font-size="10" font-weight="700" fill="var(--muted)" text-anchor="middle" font-family="system-ui,sans-serif">
+  <text x="51" y="20">3</text><text x="67" y="20">4</text><text x="83" y="20">3</text>
+  <text x="16" y="56">5</text><text x="16" y="72">5</text><text x="16" y="88">3</text>
+  </g>
+</svg>

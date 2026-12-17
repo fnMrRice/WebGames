@@ -13,6 +13,7 @@ const BUNDLES = [
     files: [
       'src/i18n.ts',
       'src/theme.ts',
+      'src/svg-assets.ts',
       'src/catalog.ts',
       'src/shell.ts',
       'src/main.ts',

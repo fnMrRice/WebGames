@@ -4,9 +4,10 @@
   "license": "MIT",
   "private": true,
   "scripts": {
+    "svg": "node tools/build-svg.mjs",
     "vendor": "node tools/build-vendor.mjs",
-    "build": "tsc -p tsconfig.json && node tools/build-bundles.mjs",
-    "check": "tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit && tsc -p tools/jigsaw.json --noEmit",
+    "build": "node tools/build-svg.mjs && tsc -p tsconfig.json && node tools/build-bundles.mjs",
+    "check": "node tools/build-svg.mjs && tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit && tsc -p tools/jigsaw.json --noEmit",
     "bank:jigsaw": "tsc -p tools/jigsaw.json && node .cache/build-jigsaw.cjs",
     "bank": "tsc -p tools && node .cache/build-bank.cjs",
     "test": "npm run build && node --test tests/*.test.cjs"

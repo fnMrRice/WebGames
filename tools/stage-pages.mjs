@@ -68,7 +68,8 @@ for (const relPath of localAssets) {
 }
 
 // Copy dynamically loaded game bundles, third-party vendor scripts, and static styles.
-for (const dir of ['dist/games', 'dist/vendor', 'static']) {
+// Source SVGs under static/svg/ are inlined at build time and excluded from release/pages output.
+for (const dir of ['dist/games', 'dist/vendor', 'static/styles']) {
   if (existsSync(dir)) {
     cpSync(dir, join(outDir, dir), { recursive: true });
   }

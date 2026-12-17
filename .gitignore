@@ -3,5 +3,6 @@ node_modules/
 dist/
 pages-dist/
 release-dist/
+src/svg-assets.ts
 AGENTS.md
 /Sudoku9Explainer.json

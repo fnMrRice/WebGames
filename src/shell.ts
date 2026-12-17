@@ -359,6 +359,7 @@ function activeLocale(): Locale {
 }
 
 function launch(entries: readonly GameEntry[]) {
+  mountSvgSprite();
   let current: Game | undefined;
   let currentEntry: GameEntry | undefined;
   let routeToken = 0;
@@ -468,7 +469,7 @@ function launch(entries: readonly GameEntry[]) {
       link.className = 'play';
       link.href = '#' + entry.id;
       link.textContent = isResumable ? t.resume : t.play;
-      link.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>');
+      link.insertAdjacentHTML('beforeend','<svg><use href="#arrowRight"/></svg>');
       copy.append(h2, link);
       const art = document.createElement('a');
       art.className = 'art';

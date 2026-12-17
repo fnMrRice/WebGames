@@ -40,11 +40,7 @@ function flipGame(): Game {
   }
 
   function preview(): HTMLElement {
-    return puzzleShell.svgPreview(`
-      <rect x="8" y="8" width="30" height="30" rx="6" fill="#f5b82e"/><rect x="45" y="8" width="30" height="30" rx="6" fill="#25323d"/><rect x="82" y="8" width="30" height="30" rx="6" fill="#f5b82e"/>
-      <rect x="8" y="45" width="30" height="30" rx="6" fill="#25323d"/><rect x="45" y="45" width="30" height="30" rx="6" fill="#f5b82e"/><rect x="82" y="45" width="30" height="30" rx="6" fill="#25323d"/>
-      <rect x="8" y="82" width="30" height="30" rx="6" fill="#f5b82e"/><rect x="45" y="82" width="30" height="30" rx="6" fill="#f5b82e"/><rect x="82" y="82" width="30" height="30" rx="6" fill="#25323d"/>
-    `);
+    return svgPreviewById('flip');
   }
 
   return puzzleShell.register({

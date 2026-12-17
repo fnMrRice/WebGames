@@ -16,7 +16,7 @@
     "noEmitOnError": true
   },
   "files": [
-    "src/i18n.ts", "src/theme.ts", "src/catalog.ts",
+    "src/i18n.ts", "src/theme.ts", "src/svg-assets.ts", "src/catalog.ts",
     "src/sudoku.ts", "src/bank.ts", "src/jigsaw-bank.ts", "src/techniques.ts", "src/session.ts", "src/records.ts",
     "src/mines.ts", "src/hexcells.ts", "src/nonogram.ts", "src/nonogram-bank.ts",
     "src/puzzle-core.ts", "src/lightup.ts", "src/tents.ts", "src/loopy.ts", "src/bridges.ts",

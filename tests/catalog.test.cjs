@@ -8,8 +8,13 @@ const ROOT = path.resolve(__dirname, '..');
 const coreJs = fs.readFileSync(path.join(ROOT, 'dist/core.js'), 'utf8');
 const saves = new Map();
 const env = vm.runInNewContext(
-  coreJs.split('const prefs =')[0] + '\n({ createCatalog, filterCatalog, paginateCatalog, GAME_CATEGORIES, LOBBY_PAGE_SIZE, locales, messages, parseLaunchQuery, hasLaunchSetup })',
-  { Math, URLSearchParams, localStorage: { getItem: key => saves.get(key) ?? null } }
+  coreJs.split('const prefs =')[0] + '\n({ createCatalog, filterCatalog, paginateCatalog, GAME_CATEGORIES, LOBBY_PAGE_SIZE, locales, messages, parseLaunchQuery, hasLaunchSetup, SVG_ICON_SPRITE, SVG_PREVIEWS })',
+  {
+    Math,
+    URLSearchParams,
+    document: { createElement: tag => ({ tagName: tag, className: '', innerHTML: '' }) },
+    localStorage: { getItem: key => saves.get(key) ?? null },
+  }
 );
 
 test('catalog categories and pagination filter and slice games accurately', () => {
@@ -134,4 +139,39 @@ test('URL launch query parser resolves game, category, difficulty, seed and stat
   assert.deepEqual(parse('', '#cat/numbers'), { category: 'numbers' });
   assert.equal(env.hasLaunchSetup(env.parseLaunchQuery('?game=mines', '')), false);
   assert.equal(env.hasLaunchSetup(env.parseLaunchQuery('?game=sudoku&seed=S-010&state=YWJj', '')), true);
+});
+
+test('all catalog previews and referenced UI icon symbols exist in static/svg', () => {
+  const entries = env.createCatalog();
+  for (const e of entries) {
+    assert.equal(
+      fs.existsSync(path.join(ROOT, 'static', 'svg', 'previews', `${e.id}.svg`)),
+      true,
+      `missing preview svg for ${e.id}`,
+    );
+    const wrap = e.preview();
+    assert.ok(wrap.innerHTML.startsWith('<svg ') && wrap.innerHTML.endsWith('</svg>'), `invalid preview for ${e.id}`);
+  }
+
+  const sources = [
+    fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'),
+    ...fs.readdirSync(path.join(ROOT, 'src'))
+      .filter(f => f.endsWith('.ts') && f !== 'svg-assets.ts')
+      .map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')),
+  ];
+  const referenced = new Set();
+  for (const src of sources) {
+    for (const m of src.matchAll(/<use\s+href="#([A-Za-z0-9_-]+)"/g)) {
+      referenced.add(m[1]);
+    }
+  }
+  assert.ok(referenced.size >= 25);
+  for (const id of referenced) {
+    assert.equal(
+      fs.existsSync(path.join(ROOT, 'static', 'svg', 'icons', `${id}.svg`)),
+      true,
+      `missing icon svg static/svg/icons/${id}.svg`,
+    );
+    assert.ok(env.SVG_ICON_SPRITE.includes(`id="${id}"`), `missing symbol #${id} in SVG_ICON_SPRITE`);
+  }
 });
