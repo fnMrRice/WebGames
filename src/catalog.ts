@@ -1,7 +1,7 @@
-type GameCategory = 'numbers' | 'mines' | 'shading' | 'loops' | 'deduction' | 'cube';
+type GameCategory = 'numbers' | 'mines' | 'cube' | 'shading' | 'loops' | 'deduction';
 type CategoryFilter = 'all' | GameCategory;
 
-const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'shading', 'loops', 'deduction', 'cube'];
+const GAME_CATEGORIES: readonly CategoryFilter[] = ['all', 'numbers', 'mines', 'cube', 'shading', 'loops', 'deduction'];
 const LOBBY_PAGE_SIZE = 6;
 
 interface GameEntry {

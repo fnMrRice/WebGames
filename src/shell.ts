@@ -376,10 +376,10 @@ function launch(entries: readonly GameEntry[]) {
       case 'all': return t.catAll;
       case 'numbers': return t.catNumbers;
       case 'mines': return t.catMines;
+      case 'cube': return t.catCube;
       case 'shading': return t.catShading;
       case 'loops': return t.catLoops;
       case 'deduction': return t.catDeduction;
-      case 'cube': return t.catCube;
     }
   }
 
