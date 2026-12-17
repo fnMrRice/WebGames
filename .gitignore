@@ -3,4 +3,5 @@ node_modules/
 dist/
 pages-dist/
 release-dist/
+AGENTS.md
 /Sudoku9Explainer.json

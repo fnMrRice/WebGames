@@ -1,5 +1,7 @@
 # 逻辑游戏
 
+[English](README.en.md) | 简体中文
+
 从 [GitHub Releases](../../releases) 下载最新离线发布包并解压后，双击 `index.html` 即可打开游戏大厅，无需服务器、Java 或外部网络即可离线运行；若从源码仓库本地运行，需先执行 `npm ci && npm run vendor && npm run build` 生成 `dist/` 构建产物。静态部署时保留 `index.html`、`static/styles/`、`dist/core.js`、`dist/games/` 和 `dist/vendor/` 的相对路径。大厅支持按谜题类型筛选，首屏仅加载轻量核心包 `dist/core.js`，点击进入具体游戏时才按需动态加载对应的脚本与样式。
 
 | 游戏 | 直达链接 | 简介 |

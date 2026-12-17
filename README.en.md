@@ -1,0 +1,280 @@
+# Logic Games
+
+English | [简体中文](README.md)
+
+Download and extract the latest offline package from [GitHub Releases](../../releases), then double-click `index.html` to open the game lobby — no server, Java, or internet connection required. To run locally from source, first run `npm ci && npm run vendor && npm run build` to generate the `dist/` build outputs. For static hosting, keep the relative paths of `index.html`, `static/styles/`, `dist/core.js`, `dist/games/`, and `dist/vendor/`. The lobby supports filtering by puzzle category; the initial load only fetches the lightweight core bundle `dist/core.js`, and each game's scripts and styles are loaded lazily on demand.
+
+| Game | Direct Link | Description |
+| --- | --- | --- |
+| Classic Sudoku | `index.html#sudoku` | Standard 9×9 Sudoku with three difficulty rating metrics and step-by-step logic hints |
+| Jigsaw Sudoku | `index.html#jigsaw` | Irregular 9-region Sudoku with 240 distinct region layouts |
+| No-Guess Minesweeper | `index.html#mines` | Generates a logically solvable board on the first click; supports Normal and Expert modes |
+| Hexcells | `index.html#hexcells` | Hexagonal no-guess logic puzzle with contiguous/non-contiguous line and flower clues |
+| B&W Nonogram | `index.html#nonogram` | Classic black-and-white pixel logic puzzle with curated gallery and random generator |
+| Color Nonogram | `index.html#nonogram-color` | Multi-color pixel logic puzzle where adjacent runs of different colors need no gap |
+| Light Up | `index.html#lightup` | Place bulbs to illuminate all white cells without lighting each other while satisfying wall counts |
+| Tents | `index.html#tents` | Pair each tree with a non-adjacent tent matching row and column totals |
+| Loopy | `index.html#loopy` | Draw a single closed loop along grid edges matching numbered cell edge counts |
+| Bridges | `index.html#bridges` | Connect islands with single or double orthogonal bridges into one non-crossing network |
+| Towers | `index.html#towers` | Latin square of building heights matching visibility counts around the border |
+| Unequal | `index.html#unequal` | Latin square satisfying all inequality signs between adjacent cells |
+| Calcudoku | `index.html#calcudoku` | Latin square where each bold cage satisfies its arithmetic target |
+| Unruly | `index.html#unruly` | Fill two colors with equal counts per row/column and no three consecutive identical cells |
+| Mosaic | `index.html#mosaic` | Shade cells using 3×3 neighborhood black-cell counts to reveal a mosaic |
+| Rectangles | `index.html#rectangles` | Partition the grid into rectangles whose area equals the single number inside each |
+| Pearl | `index.html#pearl` | Draw a single closed loop passing through all black and white pearls by turn rules |
+| Islands | `index.html#islands` | Form a single connected 2×2-free black sea separating numbered white islands of matching area |
+| Singles | `index.html#singles` | Shade duplicate numbers so shaded cells never touch orthogonally and white cells stay connected |
+| Dominosa | `index.html#dominosa` | Pair adjacent numbers into a complete non-repeating set of dominoes |
+| Flip | `index.html#flip` | Toggle a tile and its orthogonal neighbors to light the whole board, with shortest-solution hints |
+| Stars | `index.html#stars` | Place one star per row, column, and region with no two stars touching (including diagonally) |
+| Galaxies | `index.html#galaxies` | Divide the grid along edges into 180°-rotationally symmetric galaxies around each dot |
+| Signpost | `index.html#signpost` | Follow 8-direction arrows to chain the entire board into a unique `1 → N` path |
+| Net | `index.html#net` | Rotate pipe tiles to connect every terminal to the central power source with no loops |
+| Tracks | `index.html#tracks` | Lay a single non-branching track from A to B matching row and column track counts |
+| Magnets | `index.html#magnets` | Place `+/−` magnets in domino slots so like poles never touch and edge counts match |
+| Range | `index.html#range` | Place non-adjacent black walls so each number equals the count of visible white cells in four directions |
+| Filling | `index.html#filling` | Fill numbers so each orthogonally connected region of equal digits has size equal to that digit |
+| Undead | `index.html#undead` | Place ghosts, vampires, and zombies in a 45° mirror grid matching reflected sightline counts |
+| Palisade | `index.html#palisade` | Build walls along grid edges to split the board into equal-area regions matching wall-count clues |
+| Untangle | `index.html#untangle` | Drag planar graph vertices freely until no edges cross |
+| Cross Sums | `index.html#crosssums` | Classic Kakuro: fill white runs with non-repeating digits 1–9 matching horizontal and vertical sums |
+| Map | `index.html#map` | Four-color an irregular planar map so no adjacent regions share a color |
+| Flood | `index.html#flood` | Flood-fill from the top-left corner to unify the board into one color within the move limit |
+| Fifteen | `index.html#fifteen` | Classic 3×3 / 4×4 / 5×5 sliding puzzle with multi-tile sliding and arrow-key support |
+| Clues | `index.html#clues` | Original pure-text deduction game: identify every suspect with zero guessing from statements |
+| Knights & Knaves | `index.html#knights` | Classic truth-teller vs. liar logic paradox: deduce each islander's unique identity |
+| Logic Grid | `index.html#zebra` | Classic Einstein Zebra puzzle: read text clues and eliminate options in an interactive matrix |
+| Cryptarithm | `index.html#cryptarithm` | Classic alphametic arithmetic (including `SEND+MORE=MONEY`): map each letter to a unique digit 0–9 |
+| N×N Cube | `index.html#cube` | 2×2 to 17×17 cubes with arrow mode, sticker editor, and offline step-by-step solver |
+| Mastermorphix | `index.html#mastermorphix` | 3×3 shape-mod tetrahedron solved with 3×3 notation for both color and shape |
+| Pyraminx | `index.html#pyraminx` | Turn full layers and tips independently |
+| Square-1 (SQ-1) | `index.html#sq1` | Rotate top/bottom layers, align the slice, and flip the right half |
+| Skewb | `index.html#skewb` | Turn 120° around the four body diagonals |
+
+Language automatically matches browser preferences in order: Simplified Chinese, Traditional Chinese, English, Japanese (falling back to English). Language, appearance mode (Light / Dark / System / Custom), and accent color can be switched in the top bar. Click the speaker icon or press `M` to toggle sound effects across all games. Progress and settings are stored in the browser's local storage; when browsers restrict `file://` storage, cross-session persistence may be unavailable.
+
+## Cubes
+
+Select any cube variant from the **Cubes** category in the lobby. Each variant saves its own progress and supports random scrambles, custom formula starts, undo, reset, and offline auto-solving. Drag stickers to turn layers, drag empty space to orbit the camera, and toggle **Orbit Only** to prevent accidental turns.
+
+### Twisty Puzzles
+
+| Puzzle | Quick Start | Move Notation |
+| --- | --- | --- |
+| Mastermorphix | [Random](index.html#mastermorphix?fresh=1) | `R L U D F B` for outer layers, `M E S` for middle slices, `x y z` for whole-cube rotations. Restore both 4-face colors and shape. |
+| Pyraminx | [Formula](index.html#pyraminx?start=U%20R%20L%27%20b) | `U L R B` turn full layers, `u l r b` turn tips only. Each turn is 120°; `'` reverses direction. |
+| SQ-1 | [Formula](index.html#sq1?start=%281,0%29%20%2F) | `(1,-2)` turns top clockwise 30° and bottom counterclockwise 60° (each viewed from its face). `/` flips the right half 180°. Unaligned slices cannot flip, and formulas with illegal flips are rejected in full. |
+| Skewb | [Random](index.html#skewb?fresh=1) | `R L U B` turn 120° around the four diagonals; `r l d f` turn the opposite halves. |
+
+Twisty puzzles support formula starts. The offline solver reads only the current state, computes in the background, and verifies each step. Mastermorphix also aligns center orientations, and SQ-1 restores cube shape before permuting corners and edges. Solutions are not guaranteed optimal and support stepping, auto-play, pause, and instant solve.
+
+### N×N Cubes
+
+- Drag a sticker to turn its layer, drag empty space to rotate the view, scroll to zoom, and double-click empty space to reset the camera. When WebGL is unavailable, a 2D net view is shown with button and formula controls.
+- Choose orders from 2×2 to 17×17 in the top-right corner (default 3×3). **Arrow Mode** requires restoring both sticker color and orientation (whole-cube rotation still counts as solved). Progress is saved per order and mode.
+- Click **Scramble** for a random challenge, or use **Custom Start** to enter formulas, paint stickers, or paste a state string. Cubes of order 5+ let you zoom into a single face for editing. State strings follow `URFDLB` face order, reading $N^2$ stickers row by row per face; Arrow Mode appends `0 1 2 3` (`↑ → ↓ ←`) after each color letter.
+- Enter moves such as `R U R' U'` in the command box and press Enter. `2R` turns only the second layer from the right; `3Rw` turns the rightmost three layers together. `M E S` turn the center slice on odd orders or the middle two slices on even orders ≥ 4. Supports whole-cube rotations and parenthesized repetitions (up to 1,000 expanded moves). Undo steps back one move; Reset restores the initial state.
+- Direct URL examples: `#cube?size=5&mode=arrows&fresh=1` starts a random 5×5 arrow cube; `#cube?size=4&mode=plain&start=2R%20U%20F2` starts a 4×4 plain cube with a formula. A `state` parameter is also supported.
+- Offline auto-solving supports step, play, pause, and instant solve. 2×2 and 3×3 offer **Layer-by-Layer** and **Fast Solve**; 4×4 and above also offer **Reduction**:
+  - **Layer-by-Layer**: Solves bottom to top, showing target layer and current algorithm during playback (higher orders may take thousands of moves).
+  - **Reduction**: Builds centers, pairs edges, resolves parity, and finishes as a 3×3.
+  - **Fast Solve**: Uses known short inverse sequences when applicable, or solves corners and middle edges via `cubejs` before finishing remaining pieces.
+- Run `npm run vendor` on first build or after upgrading `three` / `cubejs` to generate the runtime bundles in `dist/vendor/`.
+
+## Classic Sudoku
+
+- Click the difficulty or **New Game** to compare one puzzle per difficulty with SE, HoDoKu, and ratepuzzle ratings. Select a row to start or click **Refresh Set** to roll new puzzles.
+- Entering any number or text in the seed box selects the matching puzzle and difficulty. Click the rating badge beside the board to inspect and copy the current seed.
+- Within the same bank version, identical seeds produce the exact same board, solution, and ratings. IDs `S-001` through `S-480` map 1-to-1 to bank puzzles; other text is trimmed, Unicode NFC-normalized, and hashed with FNV-1a.
+- **Reset** (with confirmation) returns to the initial board while keeping the seed and ratings, clearing entries, notes, timer, and undo history.
+- Select a cell and enter digits; small counters show how many instances of each digit remain.
+- Enable Notes mode to toggle candidate digits. Placing a correct digit clears matching candidates in the same row, column, and box; Undo restores them.
+- **Auto Notes** recomputes all empty-cell candidates from placed digits and applied eliminations (a single Undo restores previous notes).
+- Hints expand step by step. At step 1, click **Another Technique** to choose other techniques applicable to the current board.
+- Shortcuts: Arrow keys to move, digits to fill, `N` for notes, `H` for hint, `Z` or `Ctrl+Z` to undo, `Delete`/`Backspace` to erase, `Space` to pause when focused.
+
+### Puzzle Ratings
+
+The bank contains 480 uniquely solvable puzzles. All three metrics are precomputed when building the bank:
+
+| Metric | Method |
+| --- | --- |
+| [Sudoku Explainer](https://github.com/1to9only/SudokuExplainer) | `serate` ER rating (hardest single step required) |
+| [HoDoKu](https://github.com/starxmaker/Hodoku) | Cumulative step score via TeaVM `hodoku-core-js` |
+| [ratepuzzle](https://www.npmjs.com/package/sudoku) | Average guess-stack depth over 16 runs of `sudoku` 0.0.4 (`0` = pure basic logic) |
+
+Difficulty tiers: Hard (`SE ≥ 4.0` or `HoDoKu ≥ 800`, 64 puzzles), Medium (`SE ≥ 1.5` or `HoDoKu ≥ 300`, 204 puzzles), Easy (remaining 212 puzzles).
+
+## Jigsaw Sudoku
+
+A 9×9 board divided into nine orthogonally connected irregular 9-cell regions. Every row, column, and region must contain 1–9 once. Progress, timer, notes, and undo history are saved separately from Classic Sudoku. The bank includes 240 distinct region layouts (`J-001` to `J-240`, 80 per difficulty), all uniquely solvable.
+
+| Difficulty | Classification Criterion |
+| --- | --- |
+| Easy | Every step has a naked single |
+| Medium | Also requires hidden singles in rows, columns, or irregular regions |
+| Hard | Requires trial-and-error elimination in the baseline grader |
+
+Developers can run `npm run bank:jigsaw` to rebuild `src/jigsaw-bank.ts` and `npm test` to verify and compile (rebuilding changes seed mappings and may invalidate old saves).
+
+## Clear Records
+
+Click the trophy **Records** button beside the board to view local leaderboards for Classic and Jigsaw Sudoku, split by Easy / Medium / Hard and **Clear** vs. **Assisted**.
+
+| Action | Impact on Current Game |
+| --- | --- |
+| Manual notes, undo, pause | Does not mark as assisted |
+| Viewing a hint (even step 1) | Marks as assisted permanently for this run |
+| Auto Notes | Counts as assisted by default (toggleable in **Records → Record Settings**) |
+| Reset or New Game | Resets timer and assisted status; each puzzle counts once on first completion |
+
+Each board keeps the fastest 10 clears by default (configurable from 1 to 100 in Record Settings), sorted by milliseconds.
+
+## Step-by-Step Hints
+
+Both Classic and Jigsaw Sudoku support progressive hints (`H` to open, **Previous** to step back, `Esc` to close):
+
+- **Placement**: Reveals technique → digit → cell, applying only when you click **Place**. Checks errors first if mistakes exist.
+- **Elimination**: Reveals technique → digit → structure cells (green/amber) → eliminated candidates (red strikethrough); click **Eliminate** to apply (`Z` undoes in one step).
+- **Another Technique**: Lists all techniques currently applicable to the board, prioritizing singles and falling back to contradiction only when necessary.
+- **Notes**: Reasoning uses the board and confirmed eliminations. Erasing or replacing a correct digit clears prior elimination records.
+
+Try seed `S-002` in Classic Sudoku and open **Hint → Another Technique** to preview Naked Pair, Swordfish, and Skyscraper on the opening board.
+
+| Technique | Supported Forms |
+| --- | --- |
+| [Locked Candidates](https://hodoku.sourceforge.net/en/tech_intersections.php) | Pointing (box → line), Claiming (line → box) |
+| [Naked](https://hodoku.sourceforge.net/en/tech_naked.php) & [Hidden Subsets](https://hodoku.sourceforge.net/en/tech_hidden.php) | Pairs, Triples, Quads |
+| [Fish](https://hodoku.sourceforge.net/en/tech_fishb.php) | X-Wing, Swordfish, Jellyfish |
+| [Single-Digit Patterns](https://hodoku.sourceforge.net/en/tech_sdp.php) | Skyscraper, 2-String Kite |
+| [Wings](https://hodoku.sourceforge.net/en/tech_wings.php) | XY-Wing, XYZ-Wing, W-Wing |
+| [Simple Coloring](https://hodoku.sourceforge.net/en/tech_col.php) | Color Trap, Color Wrap |
+| Uniqueness | Unique Rectangle Type 1 (only when swapping preserves region constraints) |
+
+## No-Guess Minesweeper
+
+Click board size or **New Game** to choose dimensions and difficulty (default: Small, Medium). Switching Normal/Expert keeps size and difficulty. The first click always opens a safe zero-area. Click the magnifier to zoom and scroll/pan.
+
+| Board | Easy (~12%) | Medium (~16%) | Hard (~20%) |
+| --- | ---: | ---: | ---: |
+| Small 10×10 | 12 mines | 16 mines | 20 mines |
+| Medium 16×16 | 31 mines | 41 mines | 51 mines |
+| Large 20×20 | 48 mines | 64 mines | 80 mines |
+| XL 24×24 | 69 mines | 92 mines | 115 mines |
+| Giant 32×32 | 123 mines | 164 mines | 205 mines |
+
+After the first click, you can inspect the board's [3BV](https://minesweeper.wiki.gg/wiki/3bv).
+
+- **Normal Mode**: Mine positions stay fixed once generated.
+- **Expert Mode**: Starting from the second click, if any valid mine layout consistent with all revealed clues puts a mine on the clicked cell, that cell becomes a mine immediately (flags are visual only).
+- Left-click to reveal, right-click (or switch to Flag mode) to flag. Clicking a satisfied number chords its remaining neighbors.
+- Keyboard: Arrow keys to move, `Enter` to act, `F` to toggle flag.
+
+## Hexcells
+
+100% pure-logic hexagonal no-guess puzzle with deterministic seeds verified by a no-guess solver.
+
+- **Rules & Clues**: Reveal all blue cells and eliminate black cells. Black cell numbers count blue neighbors (6 cells); flower numbers inside blue cells count blue cells within 2 rings (18 cells); border numbers count blue cells along the entire line. `{n}` means contiguous; `-n-` means non-contiguous.
+- **Controls**: Left-click to mark blue, right-click to mark black (mode toggle on mobile); click border clues to dim completed lines; supports zoom/pan, single-step logic hints, and auto-clearing satisfied clues.
+
+## Nonogram (B&W / Color)
+
+Reconstruct hidden pixel art from row and column run-length clues.
+
+- **B&W Nonogram (`#nonogram`)**: Adjacent black runs have at least 1 empty cell between them.
+- **Color Nonogram (`#nonogram-color`)**: Multi-color palette; same-color runs require a gap, while **different colors may touch directly**.
+- **Features**: Curated gallery plus seeded random generator, drag-painting (with optional axis lock), auto-crossing completed lines, undo, error-first hints, and auto-save.
+
+## Extended Logic Puzzles
+
+All 34 extended logic puzzles below feature deterministic seeded generation, unique-solution verification (where applicable), auto-save, progress tracking, and smart hints. Canvas puzzles share shortcuts: `Z` undo, `H` hint, `R` reset, `Space` pause (number puzzles also support `1–9`, `Backspace`, arrow keys, and `N` for notes).
+
+- **Light Up** (`7×7 / 10×10 / 12×12`): Place bulbs to light all white cells without mutual illumination while matching numbered walls (`0–4`).
+- **Tents** (`6×6 / 8×8 / 10×10`): Pair each tree with an orthogonally adjacent tent; tents never touch (even diagonally) and match row/column counts.
+- **Loopy** (`5×5 / 7×7 / 9×9`): Draw a single non-crossing closed loop along grid edges matching numbered cell edge counts (`0–3`).
+- **Bridges** (`7×7 / 9×9 / 11×11`): Connect islands orthogonally with `0/1/2` bridges, no crossings, all islands connected into one graph.
+- **Towers** (`4×4 / 5×5 / 6×6`): Latin square matching visible tower counts from all four sides.
+- **Unequal** (`4×4 / 5×5 / 6×6`): Latin square satisfying all `<`, `>`, `∧`, `∨` inequalities.
+- **Calcudoku** (`4×4 / 5×5 / 6×6`): Latin square satisfying `+`, `−`, `×`, `÷` cage targets.
+- **Unruly** (`6×6 / 8×8 / 10×10`): Two-color grid with equal row/column counts and no three in a row.
+- **Mosaic** (`6×6 / 8×8 / 10×10`): Fill black/white cells matching 3×3 neighborhood counts (`0–9`).
+- **Rectangles** (`6×6 / 8×8 / 10×10`): Drag to partition the grid into rectangles matching each contained area number.
+- **Pearl** (`5×5 / 6×6 / 6×6 sparse`): Single closed loop obeying white-pearl (straight through, turn before/after) and black-pearl (90° turn with ≥2 straight segments on both arms) rules.
+- **Islands** (`5×5 / 6×6 / 7×7`): Single connected 2×2-free black sea separating white islands whose areas equal their numbers.
+- **Singles** (`5×5 / 6×6 / 7×7`): Shade duplicate digits so shaded cells never touch orthogonally and white cells stay connected.
+- **Dominosa** (`4×5 / 5×6 / 6×7`): Pair adjacent cells into every domino from `0–0` to `N–N` exactly once.
+- **Flip** (`4×4 / 5×5 / 6×6`): $\mathbb{F}_2$ Lights Out puzzle with Gaussian-elimination shortest-solution hints.
+- **Stars** (`5×5 / 6×6 / 7×7`): Place 1 star per row, column, and colored region with no 8-way adjacency.
+- **Galaxies** (`5×5 / 6×6 / 7×7`): Draw edges dividing the board into 180°-symmetric regions around each dot.
+- **Signpost** (`4×4 / 5×5 / 5×5 sparse`): Drag along 8-way arrow rays to form a continuous `1 → N` path.
+- **Net** (`5×5 / 7×7 / 9×9`): Rotate pipes so all nodes connect to the center power source with no loops.
+- **Tracks** (`5×5 / 6×6 / 7×7`): Lay a single track from A to B matching row/column counts.
+- **Magnets** (`4×5 / 5×6 / 6×6`): Place `+/−` magnets in domino slots so like poles never touch and edge counts match.
+- **Range** (`5×5 / 6×6 / 7×7`): Non-adjacent black walls, connected white cells, numbers equal visible white cells in 4 directions (including self).
+- **Filling** (`5×5 / 6×6 / 7×7`): Connected same-digit polyominoes whose area equals their digit.
+- **Undead** (`4×4 / 4×4 / 5×5`): Place Ghosts (visible only in mirrors), Vampires (direct only), and Zombies (both) in a 45° mirror grid.
+- **Palisade** (`4×4 / 5×4 / 6×5`): Build walls along edges to partition into equal-area regions matching wall-count clues.
+- **Untangle** (`8 / 12 / 16` nodes): Drag planar graph nodes until all crossings disappear.
+- **Cross Sums** (`5×5 / 6×6 / 7×7`): Classic Kakuro with digits 1–9 and no repeats within a run.
+- **Map** (`10 / 16 / 22` regions): Four-color a planar map so adjacent regions differ.
+- **Flood** (`8×8 5-color / 10×10 6-color / 12×12 6-color`): Unify the board color from top-left within the move limit.
+- **Fifteen** (`3×3 / 4×4 / 5×5`): Solvable sliding tile puzzle with row/column slide and arrow keys.
+- **Clues** (`3×4 / 4×4 / 4×4`): Pure-text deduction with an exact $2^N$ bitmask solver guaranteeing 100% no-guess play; guesses are blocked automatically.
+- **Knights & Knaves** (`4 / 5 / 6` islanders): Truth-tellers vs. liars with exact enumeration and live consistency checks.
+- **Logic Grid** (`3×3 / 4×3 / 4×4`): Interactive elimination matrix with synchronized house summary cards and strikethrough clues.
+- **Cryptarithm** (3-digit, 4-digit, and classics — seed `MONEY` opens `SEND + MORE = MONEY`): Assign unique digits `0–9` with no leading zeros.
+
+## Development
+
+Requires Node.js 22.13+ and npm. TypeScript is configured with `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes`.
+
+```sh
+npm ci
+npm run vendor
+npm run check
+npm test
+npm run build
+```
+
+`npm test` builds the project (producing the full type-checked bundle `dist/game.js` as well as lazy-loaded `dist/core.js` + `dist/games/*.js`) and runs the full unit test suite (catalog & bundle checks, Sudoku/Jigsaw banks & hints, Minesweeper, Hexcells, Nonogram, and deterministic generation, unique-solution, hint, save round-trip, and 4-locale checks across all extended puzzles). `dist/` is a build artifact listed in `.gitignore` and is not committed to source control.
+
+### Releases
+
+- **GitHub Pages**: Automatically built and deployed on pushes to `main` via `.github/workflows/deploy-pages.yml`.
+- **GitHub Release**: Manually bump `version` in `package.json` (and `package-lock.json`), commit and push, then manually trigger the **Build and Publish GitHub Release** workflow in GitHub Actions to package and publish the versioned offline zip archive.
+
+### Adding a New Game
+
+1. For standard canvas puzzles, reuse `src/puzzle-core.ts` and `src/puzzle-shell.ts` (sharing `#puzzleView` and `static/styles/puzzles.css`); for custom layouts, add a `<main id="..." hidden>` element to `index.html`.
+2. Implement the `Game` interface from `src/shell.ts` and call `registerBundle('<name>', ...)` at the end of the module.
+3. Register game metadata (`id`, category, titles, preview, lazy `scripts` & `styles`) in `src/catalog.ts`, and add the bundle entry in `tools/build-bundles.mjs` and `tsconfig.json`.
+4. Add unit tests under `tests/`, then run `npm run check` and `npm test`.
+
+### Optional Sudoku Bank Rebuild
+
+Normal builds use the committed `src/bank.ts`. Run `npm run bank` only if you want to regenerate the puzzle bank (note: this changes seed mappings and may invalidate existing saves).
+
+Rebuilding requires a JDK and Sudoku Explainer's `serate` class ([commit b1f9ed4](https://github.com/1to9only/SudokuExplainer/tree/b1f9ed4dd28dc3a7ad51975d4a8b9dd1d74d6a0e)). On Windows, extract the source to `.cache/SudokuExplainer-main`, place `json-simple` 1.1.1 and `FlatLaf` 3.5.4 at `.cache/json.jar` and `.cache/flatlaf.jar`, then run:
+
+```powershell
+Push-Location .cache/SudokuExplainer-main
+javac -encoding windows-1252 -cp ".;../json.jar;../flatlaf.jar" diuf/sudoku/test/serate.java
+Pop-Location
+npm run bank
+npm test
+```
+
+If `serate` is already compiled, point `SE_CLASSPATH` to it and its dependencies.
+
+## Credits & References
+
+All game engines, solvers, UI, and puzzle banks in this repository are original TypeScript implementations; puzzle rules and generic English names take inspiration from:
+
+- **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)** (MIT License): `Light Up`, `Tents`, `Loopy`, `Bridges`, `Towers`, `Unequal`, `Calcudoku`, `Unruly`, `Mosaic`, `Rectangles`, `Pearl`, `Islands`, `Singles`, `Dominosa`, `Flip`, `Galaxies`, `Signpost`, `Net`, `Tracks`, `Magnets`, `Range`, `Filling`, `Undead`, `Palisade`, `Untangle`, `Map`, `Flood`, `Fifteen`.
+- **Public-domain & community classics**: Classic & Jigsaw Sudoku, No-Guess Minesweeper, Hexcells-style hexagonal mines, B&W & Color Nonogram, Star Battle, Cross Sums (Kakuro), Clues, Knights & Knaves, Logic Grid (Zebra Puzzle), and Cryptarithm.
+- **Sudoku rating & technique references**: [Sudoku Explainer](https://github.com/1to9only/SudokuExplainer), [HoDoKu](https://github.com/starxmaker/Hodoku) ([hodoku-core-js](https://www.npmjs.com/package/hodoku-core-js)), and [sudoku / ratepuzzle](https://www.npmjs.com/package/sudoku).
+
+## License
+
+Licensed under the [MIT License](LICENSE).
