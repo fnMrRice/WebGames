@@ -12,7 +12,6 @@ function nonogramGames(): Game[] {
   const canvas = get<HTMLCanvasElement>('#nonoCanvas');
   const ctx = canvas.getContext('2d')!;
   const overlay = get('#nonoOverlay');
-  const progress = get<HTMLProgressElement>('#nonogram progress');
   const paletteWrap = get('#nonoPaletteWrap');
   const paletteEl = get('#nonoPalette');
 
@@ -927,7 +926,7 @@ function nonogramGames(): Game[] {
     const isColor = currentMode === 'color';
     paletteWrap.hidden = !isColor;
     if (!isColor) return;
-    get('#nonoPaletteLabel').textContent = text().palette;
+    paletteEl.setAttribute('aria-label', text().palette);
     paletteEl.replaceChildren();
     game.puzzle.palette.forEach((c, idx) => {
       const colorNum = idx + 1;
@@ -1259,16 +1258,8 @@ function nonogramGames(): Game[] {
     label('nonoReset', m.reset);
     label('nonoOptions', m.settings);
 
-    get('.nono-message h2').textContent = game.won ? m.winTitle : (isColor ? m.color : m.mono) + ` · ${p.size}×${p.size}`;
-    get('.nono-message p').textContent = game.won
-      ? m.winDesc.replace('{name}', p.names[loc])
-      : (isColor ? m.colorRule : m.monoRule);
-
-    progress.max = Math.max(1, game.totalColored);
-    progress.value = Math.min(game.totalColored, filled);
-    get('.nono-progress span').textContent = m.progress;
-    get('.nono-progress b').textContent = `${filled} / ${game.totalColored}`;
-
+    label('nonoRandomBtn', m.random);
+    label('nonoNext', nextLabel);
     get('#nonoFill span').textContent = m.fill;
     get('#nonoCross span').textContent = m.cross;
     button('nonoFill').setAttribute('aria-pressed', String(tool === 'fill'));
