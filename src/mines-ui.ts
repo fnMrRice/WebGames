@@ -1124,7 +1124,7 @@ function minesGame(): Game {
     const lost = game.hit >= 0;
     const remaining = game.board.total - game.flagCount;
     showTime();
-    label('mineBoard', m.title);
+    board.setAttribute('aria-label', m.title);
     label('minePause', paused ? t.resume : t.pause);
     button('minePause').setAttribute('aria-pressed', String(paused));
     button('minePause').disabled = !game.openCount || game.over;

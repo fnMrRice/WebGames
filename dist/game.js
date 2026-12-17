@@ -47186,7 +47186,7 @@ function minesGame() {
         const lost = game.hit >= 0;
         const remaining = game.board.total - game.flagCount;
         showTime();
-        label('mineBoard', m.title);
+        board.setAttribute('aria-label', m.title);
         label('minePause', paused ? t.resume : t.pause);
         button('minePause').setAttribute('aria-pressed', String(paused));
         button('minePause').disabled = !game.openCount || game.over;
@@ -50608,7 +50608,7 @@ function sudokuGames() {
         const frame = suggestion && hintFrame(suggestion, stage, t, locationText);
         const pattern = frame?.pattern;
         drawRegions(board, game.entry[4]);
-        label('board', variant === 'jigsaw' ? t.jigsaw : t.board);
+        board.setAttribute('aria-label', variant === 'jigsaw' ? t.jigsaw : t.board);
         label('difficulty', t.difficulty + ' · ' + t[levels[level()]]);
         label('pause', t.pause);
         label('records', t.standings);
