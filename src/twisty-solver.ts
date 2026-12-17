@@ -759,7 +759,8 @@ namespace TwistySolver {
       return out;
     };
 
-    for (let depth = 0; depth < 8; depth++) {
+    // Each expansion adds one turn to the combined search radius.
+    for (let depth = 0; depth < Twisty.GEAR_SCRAMBLE_LENGTH; depth++) {
       const expandFwd = fFront.length <= bFront.length;
       const src = expandFwd ? fwd : bwd;
       const dst = expandFwd ? bwd : fwd;
@@ -783,8 +784,55 @@ namespace TwistySolver {
       if (expandFwd) fFront = nextFront;
       else bFront = nextFront;
     }
-    throw Error('Unreachable Gear Cube state');
+    throw Error('Gear Cube search limit reached');
   }
+
+  // ---- 6. Megaminx -------------------------------------------------------
+
+  function megaOrbit(width: 2 | 3, turns: Move[], formula: string) {
+    const { MEGA_NORMALS: normals, ICOSA_GROUP, vCross, vDot } = Twisty;
+    const faces = ICOSA_GROUP.quats.map(q => normals.map(n => {
+      const rotated = qRot(q, n);
+      return normals.findIndex(f => vDot(f, rotated) > 0.999);
+    }));
+    // An ordered pair of adjacent faces identifies one edge sticker, or
+    // one corner sticker when all corners follow the same winding.
+    const pieces = MEGAMINX.pieces.filter(p => p.stickers.length === width);
+    const slots = pieces.flatMap(p => {
+      const colors = p.stickers.map(s => s.color);
+      const [x, y, z] = p.stickers;
+      if (z && vDot(vCross(x!.normal, y!.normal), z.normal) < 0) colors.reverse();
+      return colors.map((a, i) => ({ id: p.id, a, b: colors[(i + 1) % width]! }));
+    });
+    const key = (a: number, b: number) => a * normals.length + b;
+    const home = new Map(slots.map(({ a, b }, i) => [key(a, b), i]));
+    function permutation(state: State) {
+      return slots.map(({ id, a, b }) => {
+        const rotation = faces[state[id]!]!;
+        return home.get(key(rotation[a]!, rotation[b]!))!;
+      });
+    }
+
+    const seed = MEGAMINX.parse(formula);
+    if (!seed.ok) throw Error('Invalid Megaminx cycle');
+    const solved = MEGAMINX.solved();
+    const cycle = permutation(MEGAMINX.applyMoves(solved, seed.moves));
+    const first = cycle.findIndex((to, i) => to !== i), second = cycle[first]!, third = cycle[second]!;
+    const generators = turns.map(move => ({ move, dest: permutation(MEGAMINX.applyMove(solved, move)) }));
+    const plan = NxSolver.triplePlanner(slots.length, { moves: seed.moves, first, second, third }, generators, MEGAMINX.invert);
+    const order = pieces.map((_, i) => i * width);
+    return (state: State) => {
+      const dest = new Array<number>(slots.length).fill(-1);
+      permutation(state).forEach((to, i) => { dest[to] = i; });
+      if (dest.includes(-1)) throw Error('Invalid Megaminx position');
+      const moves: Move[] = [];
+      NxSolver.planCycles(dest, width, order, () => plan, (_, sequence) => moves.push(...sequence));
+      return moves;
+    };
+  }
+
+  let megaEdges: ReturnType<typeof megaOrbit> | undefined;
+  let megaCorners: ReturnType<typeof megaOrbit> | undefined;
 
   export function solveMegaminx(input: State): Move[] {
     if (MEGAMINX.isSolved(input)) return [];
@@ -792,7 +840,15 @@ namespace TwistySolver {
     const turns = bases.flatMap(b => [b, b + "'", b + '2', b + "2'"]).map(t => MEGAMINX.parse(t)).flatMap(r => r.ok ? r.moves : []);
     const short = shortSolution(MEGAMINX, input, turns);
     if (short) return short;
-    throw Error('Megaminx deep state requires history');
+    // The first commutator cycles three edges and can disturb corners.
+    // The second cycles only corners, so it preserves every solved edge.
+    megaEdges ??= megaOrbit(2, turns, "U F U' F'");
+    megaCorners ??= megaOrbit(3, turns, "U F' r F U' F' r' F");
+    const edges = megaEdges(input);
+    const corners = megaCorners(MEGAMINX.applyMoves(input, edges));
+    const moves = MEGAMINX.simplify([...edges, ...corners]);
+    if (!MEGAMINX.isSolved(MEGAMINX.applyMoves(input, moves))) throw Error('Invalid Megaminx state');
+    return moves;
   }
 
   export function solvePyra2(input: State): Move[] {

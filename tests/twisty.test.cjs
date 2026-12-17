@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const read = file => fs.readFileSync(require.resolve('../dist/' + file), 'utf8');
 const t = vm.runInNewContext(read('games/cube.js') + '\nTwisty', { registerBundle() {} });
-const { PYRAMINX, MASTERMORPHIX, SQ1, SKEWB } = t;
+const { PYRAMINX, MASTERMORPHIX, SQ1, SKEWB, MEGAMINX, GEAR } = t;
 const puzzles = Object.values(t.PUZZLES);
 
 function random(seed) {
@@ -19,10 +19,14 @@ function parse(p, alg) {
 
 test('twisty: piece meshes, turns, serialized positions and inverse scrambles agree', () => {
   const rand = random(511);
+  const pieceCounts = {
+    pyraminx: 14, mastermorphix: 26, skewb: 14, sq1: 18, sq2: 16, sq4: 32,
+    mirror: 26, megaminx: 62, gear: 26, gearcyl: 26, gearball: 26,
+  };
   for (const p of puzzles) {
     const home = p.solved();
     assert.ok(p.isSolved(home));
-    assert.equal(p.pieces.length, { pyraminx: 14, mastermorphix: 26, sq1: 18, skewb: 14 }[p.id]);
+    assert.equal(p.pieces.length, pieceCounts[p.id], p.id);
     for (const [id, piece] of p.pieces.entries()) {
       assert.equal(piece.id, id);
       assert.ok(piece.stickers.length);
@@ -107,6 +111,9 @@ test('twisty: offline worker solves from positions alone and every returned move
   check(MASTERMORPHIX, parse(MASTERMORPHIX, "M E S' x z R F D B U2"));
   check(MASTERMORPHIX, parse(MASTERMORPHIX, "(U R L U2 R' L')2"));
   check(SQ1, parse(SQ1, '/ (1,0)'), 2);
+  check(MEGAMINX, parse(MEGAMINX, "U F' r2"), 3);
+  check(MEGAMINX, parse(MEGAMINX, "D2' b2 E' D' U2 l' r b' e L' E2 L e2' C2 c D' b2' C' L b C2 D E2 L2'"));
+  check(GEAR, parse(GEAR, "R U F U R U R F' R' F' U' R"), 12);
   const rand = random(6348);
   for (const p of puzzles) {
     const count = p === SQ1 ? 36 : p === MASTERMORPHIX ? 2 : 6;

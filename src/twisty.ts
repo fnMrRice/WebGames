@@ -1756,6 +1756,7 @@ namespace Twisty {
   const GEAR_S = 1.08;
   const GEAR_SPLIT = 0.36;
   const GEAR_GAP = 0.018;
+  export const GEAR_SCRAMBLE_LENGTH = 12;
 
   export const GEAR_SLOTS: MorphCubieSlot[] = [];
   export const GEAR_EDGE_INDICES: number[] = [];
@@ -1894,7 +1895,7 @@ namespace Twisty {
       scramble(rand = Math.random) {
         const out: Move[] = [];
         let prev = '';
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < GEAR_SCRAMBLE_LENGTH; i++) {
           const choices = ['R', 'U', 'F'].filter(b => b !== prev);
           const b = choices[Math.floor(rand() * choices.length)]!;
           prev = b;

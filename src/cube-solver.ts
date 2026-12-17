@@ -45,8 +45,6 @@ namespace NxSolver {
     throw Error('Missing cycle');
   }
 
-  // Locate a short setup for any ordered triple by breadth-first search.
-  // The graph has 24*23*22 vertices. Each edge is a single layer turn.
   function cyclePlanner(orbit: Orbit, n: number, width: number) {
     const { slots } = orbit;
     // For corners and central edges the 24 slots are individual stickers,
@@ -72,17 +70,26 @@ namespace NxSolver {
         }
       }
     }
-    const id = (a: number, b: number, c: number) => (a * 24 + b) * 24 + c;
+    return triplePlanner(slots.length, seed, generators, invert);
+  }
+
+  // Conjugate a known three-cycle onto any ordered triple of sticker slots.
+  // Search lazily and reuse the same tree for all cycles in the orbit.
+  export function triplePlanner<T>(
+    size: number, seed: { moves: T[]; first: number; second: number; third: number },
+    generators: { move: T; dest: number[] }[], inverse: (moves: T[]) => T[],
+  ) {
+    const id = (a: number, b: number, c: number) => (a * size + b) * size + c;
     const root = id(seed.first, seed.second, seed.third);
-    const prev = new Int16Array(24 ** 3).fill(-1), via = new Uint8Array(prev.length);
+    const prev = new Int32Array(size ** 3).fill(-1), via = new Uint8Array(prev.length);
     const frontier = [root];
     prev[root] = root;
     let head = 0;
-    return (a: number, b: number, c: number): Move[] => {
+    return (a: number, b: number, c: number): T[] => {
       const goal = id(a, b, c);
       while (prev[goal] === -1 && head < frontier.length) {
         const here = frontier[head++]!;
-        const x = Math.floor(here / 576), y = Math.floor(here / 24) % 24, z = here % 24;
+        const x = Math.floor(here / (size * size)), y = Math.floor(here / size) % size, z = here % size;
         for (let k = 0; k < generators.length; k++) {
           const p = generators[k]!.dest;
           const next = id(p[x]!, p[y]!, p[z]!);
@@ -93,10 +100,10 @@ namespace NxSolver {
         }
       }
       if (prev[goal] === -1) throw Error('Unreachable cycle');
-      const setup: Move[] = [];
+      const setup: T[] = [];
       for (let i = goal; i !== root; i = prev[i]!) setup.push(generators[via[i]!]!.move);
       setup.reverse();
-      return [...invert(setup), ...seed.moves, ...setup];
+      return [...inverse(setup), ...seed.moves, ...setup];
     };
   }
 
@@ -217,15 +224,25 @@ namespace NxSolver {
   // physical height preserves every completed layer at formula boundaries.
   function planLayers(orbit: Orbit, n: number, dest: number[], width: 1 | 2 | 3,
                       emit: (layer: number, sequence: Move[]) => void) {
-    if (pieceParity(dest, width)) throw Error('Invalid permutation parity');
-    const piece = (i: number) => Math.floor(i / width);
-    const shift = (i: number, d: number) => piece(i) * width + (i + d + width) % width;
     const faces = Rubik.facelets(n);
     const height = (i: number) => faces[orbit.slots[i]!]!.pos[1] + (n + 1) / 2;
     const order = dest.map((_, i) => i).filter(i => i % width === 0).sort((a, b) => height(a) - height(b));
-    let plan: ReturnType<typeof cyclePlanner> | undefined;
+    planCycles(dest, width, order, () => cyclePlanner(orbit, n, width), (i, moves) => emit(height(i), moves));
+  }
+
+  // Each piece occupies 'width' consecutive slots in cyclic sticker order.
+  // dest[slot] is the home slot of the sticker currently occupying it.
+  export function planCycles<T>(
+    dest: number[], width: 1 | 2 | 3, order: number[],
+    makePlan: () => (a: number, b: number, c: number) => T[],
+    emit: (slot: number, sequence: T[]) => void,
+  ) {
+    if (pieceParity(dest, width)) throw Error('Invalid permutation parity');
+    const piece = (i: number) => Math.floor(i / width);
+    const shift = (i: number, d: number) => piece(i) * width + (i + d + width) % width;
+    let plan: ReturnType<typeof makePlan> | undefined;
     function cycle(a: number, b: number, c: number) {
-      plan ??= cyclePlanner(orbit, n, width);
+      plan ??= makePlan();
       const moves = plan(a, b, c);
       for (let j = 0; j < width; j++) {
         const x = shift(a, j), y = shift(b, j), z = shift(c, j);
@@ -241,14 +258,14 @@ namespace NxSolver {
         const c = piece(dest[b]!) !== piece(a) ? dest[b]! :
           order.find(i => piece(i) !== piece(a) && i !== b && piece(dest[i]!) !== piece(i));
         if (c === undefined) throw Error('Unpaired swap');
-        emit(height(b), cycle(a, b, c));
+        emit(b, cycle(a, b, c));
       } else {
         // Twist a pair in place. The spare is restored by the second cycle.
         const other = order.find(i => i !== b && dest[i] !== i);
         if (other === undefined) throw Error('Unpaired orientation');
         const spare = order.slice().reverse().find(i => i !== b && i !== other)!;
         const target = shift(other, b - dest[b]!);
-        emit(height(b), [...cycle(b, other, spare), ...cycle(b, spare, target)]);
+        emit(b, [...cycle(b, other, spare), ...cycle(b, spare, target)]);
       }
     }
   }
