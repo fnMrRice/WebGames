@@ -16,7 +16,8 @@ function resolveCommit() {
 }
 
 const commit = resolveCommit();
-const version = process.env.APP_VERSION?.trim() || `${commit}-${timestamp}`;
+const pkgVersion = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const version = process.env.APP_VERSION?.trim() || `${pkgVersion}-${commit}-${timestamp}`;
 
 const rawHtml = readFileSync('index.html', 'utf8');
 const localAssets = new Set();

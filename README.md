@@ -1,6 +1,6 @@
 # 逻辑游戏
 
-双击 `index.html` 打开游戏大厅，无需服务器、Java 或外部网络即可离线运行。静态部署时保留 `index.html`、`static/styles/`、`dist/core.js`、`dist/games/` 和 `dist/vendor/` 的相对路径。大厅支持按谜题类型筛选，首屏仅加载轻量核心包 `dist/core.js`，点击进入具体游戏时才按需动态加载对应的脚本与样式。
+从 [GitHub Releases](../../releases) 下载最新离线发布包并解压后，双击 `index.html` 即可打开游戏大厅，无需服务器、Java 或外部网络即可离线运行；若从源码仓库本地运行，需先执行 `npm ci && npm run vendor && npm run build` 生成 `dist/` 构建产物。静态部署时保留 `index.html`、`static/styles/`、`dist/core.js`、`dist/games/` 和 `dist/vendor/` 的相对路径。大厅支持按谜题类型筛选，首屏仅加载轻量核心包 `dist/core.js`，点击进入具体游戏时才按需动态加载对应的脚本与样式。
 
 | 游戏 | 直达链接 | 简介 |
 | --- | --- | --- |
@@ -78,7 +78,7 @@
   - **层先公式**从底层向顶层逐层还原。二阶先还原底层角块，三阶从底层十字开始。四阶及以上先调整奇偶性和固定中心方向，再按层用三循环归位各块。播放时显示目标层及当前公式，高阶可能需要数千步。
   - **降阶**先拼中心、合并棱块并处理奇偶情况，再按三阶层先法还原。
   - **快速求解**会在适用时优先尝试已知的短逆序列。也可以用 cubejs 求解角块和中棱，再处理其余块。
-- 升级 Three.js 或 cubejs 后运行 `npm run vendor` 重建随游戏分发的库文件。
+- 首次构建或升级 Three.js / cubejs 后运行 `npm run vendor` 生成 `dist/vendor/` 下的运行时库文件。
 
 ## 经典数独
 
@@ -416,12 +416,18 @@
 
 ```sh
 npm ci
+npm run vendor
 npm run check
 npm test
 npm run build
 ```
 
-`npm test` 会先编译（生成完整类型校验包 `dist/game.js` 与按游戏拆分的 `dist/core.js` + `dist/games/*.js`），然后运行全部单元测试（涵盖目录分类与分包校验、数独/异形数独题库校验与分步提示、无猜扫雷、蜂巢扫雷、黑白/彩色数织，以及全部 18 款扩展逻辑谜题的确定性生成、唯一解验证、提示求解、存档往返与四语翻译完整性检查）。提交源文件改动时一并更新 `dist/` 目录，便于直接离线打开。
+`npm test` 会先编译（生成完整类型校验包 `dist/game.js` 与按游戏拆分的 `dist/core.js` + `dist/games/*.js`），然后运行全部单元测试（涵盖目录分类与分包校验、数独/异形数独题库校验与分步提示、无猜扫雷、蜂巢扫雷、黑白/彩色数织，以及全部扩展逻辑谜题的确定性生成、唯一解验证、提示求解、存档往返与四语翻译完整性检查）。`dist/` 为构建产物并已加入 `.gitignore`，不再随源码提交。
+
+### 发布
+
+- **GitHub Pages**：推送到 `main` 分支后由 `.github/workflows/deploy-pages.yml` 自动构建并部署。
+- **GitHub Release**：手动更新 `package.json`（及 `package-lock.json`）中的 `version` 字段并提交推送后，在 GitHub Actions 中手动触发 **Build and Publish GitHub Release** 工作流，自动生成带版本号的离线压缩包并发布 Release。
 
 ### 添加游戏
 

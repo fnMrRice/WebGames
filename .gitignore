@@ -1,4 +1,6 @@
 node_modules/
 .cache/
+dist/
 pages-dist/
+release-dist/
 /Sudoku9Explainer.json
