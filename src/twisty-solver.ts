@@ -978,107 +978,333 @@ namespace TwistySolver {
     return allowFormula ? { moves: allMoves, stages } : { moves: p.simplify(allMoves), stages: [] };
   }
 
-  export function solveSq0(id: 'sq0_2' | 'sq0_3', input: State): Move[] {
+  // ---- SQ-2 (30° wedges, 2..6 layers): slab-by-slab ring solver ----------
+
+  type Sq2Id = 'sq2_2' | 'sq2_3' | 'sq2_4' | 'sq2_5' | 'sq2_6';
+  const sq2Mod = (x: number) => ((x % 12) + 12) % 12;
+  function sq2RingP(s: number[]): number[] {
+    const n = s.slice();
+    for (let k = 0; k < 6; k++) {
+      n[k] = s[12 + 5 - k]!;
+      n[12 + k] = s[5 - k]!;
+    }
+    return n;
+  }
+  function sq2RingR(s: number[], u: number, d: number): number[] {
+    const n = new Array<number>(24);
+    for (let k = 0; k < 12; k++) {
+      n[k] = s[sq2Mod(k + u)]!;
+      n[12 + k] = s[12 + sq2Mod(k - d)]!;
+    }
+    return n;
+  }
+  function sq2ConjA(s: number[], u: number, d: number): number[] {
+    s = sq2RingR(s, u, d);
+    s = sq2RingP(s);
+    s = sq2RingR(s, -1, 0);
+    s = sq2RingP(s);
+    s = sq2RingR(s, -1, 0);
+    s = sq2RingP(s);
+    s = sq2RingR(s, 1, 0);
+    s = sq2RingP(s);
+    return sq2RingR(s, -u, -d);
+  }
+
+  export function solveSq2Fast(id: Sq2Id, input: State): Move[] {
     const p = Twisty.getPuzzle(id);
     if (p.isSolved(input)) return [];
-    const hasMid = id === 'sq0_3';
-    const keyOf = (s: State) => hasMid ? s.join(',') : s.slice(0, 8).join(',');
-    const allUd: Move[] = [];
-    for (const u of [0, 1, -1, 2]) {
-      for (const d of [0, 1, -1, 2]) {
-        if (u || d) allUd.push(Twisty.sq0PairMove(0, u, d));
+    const layers = Number(id.slice(4));
+    const pairs = Math.floor(layers / 2);
+    const hasMid = layers % 2 === 1;
+    const moves: Move[] = [];
+    const slash = () => { moves.push(SQ1_SLASH_MOVE); };
+    const pairMove = (pair: number, u: number, d: number) => {
+      const uu = sq2Mod(u);
+      const dd = sq2Mod(d);
+      if (uu || dd) moves.push(Twisty.sqMultiPairMove(pair, uu > 6 ? uu - 12 : uu, dd > 6 ? dd - 12 : dd));
+    };
+    const emitA = (plans: [number, number][]) => {
+      for (let i = 0; i < pairs; i++) {
+        const [u, d] = plans[i]!;
+        pairMove(i, u, d);
       }
-    }
-    // Check 0-slash alignment first
-    for (const m of allUd) {
-      if (p.isSolved(p.applyMove(input, m))) return [m];
-    }
-    // Bidirectional BFS over slash-steps: each step is optional (u,d) followed by '/'
-    type Node = { state: State; prev?: string; step: Move[] };
-    const fwd = new Map<string, Node>();
-    const bwd = new Map<string, Node>();
-    const goal = p.solved();
-    const startKey = keyOf(input), goalKey = keyOf(goal);
-    fwd.set(startKey, { state: input, step: [] });
-    bwd.set(goalKey, { state: goal, step: [] });
-    // Also seed goal with all 0-slash (u,d) twists for fast meeting
-    let fq: string[] = [startKey], bq: string[] = [goalKey];
-
-    const trace = (map: Map<string, Node>, k: string): Move[] => {
-      const chunks: Move[][] = [];
-      let cur: string | undefined = k;
-      while (cur) {
-        const node: Node = map.get(cur)!;
-        if (node.step.length) chunks.push(node.step);
-        cur = node.prev;
+      slash();
+      for (let i = 0; i < pairs; i++) pairMove(i, -1, 0);
+      slash();
+      for (let i = 0; i < pairs; i++) pairMove(i, -1, 0);
+      slash();
+      for (let i = 0; i < pairs; i++) pairMove(i, 1, 0);
+      slash();
+      for (let i = 0; i < pairs; i++) {
+        const [u, d] = plans[i]!;
+        pairMove(i, -u, -d);
       }
-      chunks.reverse();
-      return chunks.flat();
+      for (let i = 0; i < pairs; i++) {
+        const [u, d] = plans[i]!;
+        rings[i] = sq2ConjA(rings[i]!, sq2Mod(u), sq2Mod(d));
+      }
+    };
+    let rings: number[][] = Array.from({ length: pairs }, (_, i) => input.slice(i * 24, i * 24 + 24));
+    let mid = hasMid ? (input[pairs * 24] ?? 0) : 0;
+    if (mid === 1) {
+      slash();
+      rings = rings.map(sq2RingP);
+      mid = 0;
+    }
+    const choose = (s: number[]) => ({
+      tw: s.findIndex(v => v >= 12),
+      bw: s.slice(12).findIndex(v => v < 12),
+      bc: s.slice(12).findIndex(v => v >= 12),
+    });
+    const plan = (s: number[]): [[number, number], [number, number]] => {
+      const c = choose(s);
+      const k = s.slice(0, 12).filter(v => v >= 12).length;
+      if (k === 0) {
+        const c1 = choose(sq2ConjA(s, 0, 0));
+        if (c1.tw < 0 || c1.bw < 0) throw Error('SQ-2 neutral A failed');
+        return [[0, 0], [sq2Mod(c1.tw - 5), sq2Mod(-c1.bw)]];
+      }
+      if (k === 1) {
+        const b = c.bc >= 0 ? c.bc : 0;
+        const u = sq2Mod(c.tw - 5), d = sq2Mod(-b);
+        const c1 = choose(sq2ConjA(s, u, d));
+        if (c1.tw < 0 || c1.bw < 0) throw Error('SQ-2 k=1 A failed');
+        return [[u, d], [sq2Mod(c1.tw - 5), sq2Mod(-c1.bw)]];
+      }
+      const u = sq2Mod(c.tw - 5), d = sq2Mod(-c.bw);
+      const c1 = choose(sq2ConjA(s, u, d));
+      if (c1.tw < 0 || c1.bw < 0) throw Error('SQ-2 second wrong pair missing');
+      return [[u, d], [sq2Mod(c1.tw - 5), sq2Mod(-c1.bw)]];
     };
 
-    const expand = (
-      queue: string[],
-      mine: Map<string, Node>,
-      other: Map<string, Node>,
-      isFwd: boolean,
-    ): Move[] | null => {
-      const nextQ: string[] = [];
-      for (const k of queue) {
-        const s = mine.get(k)!.state;
-        for (const u of [0, 1, -1, 2]) {
-          for (const d of [0, 1, -1, 2]) {
-            const step: Move[] = [];
-            let ns = s;
-            if (u || d) { const m = Twisty.sq0PairMove(0, u, d); step.push(m); ns = p.applyMove(ns, m); }
-            step.push(SQ1_SLASH_MOVE);
-            ns = p.applyMove(ns, SQ1_SLASH_MOVE);
-            const nk = keyOf(ns);
-            if (other.has(nk)) {
-              const a = isFwd ? [...trace(mine, k), ...step] : [...trace(other, nk), ...p.invert([...trace(mine, k), ...step])];
-              const b = isFwd ? p.invert(trace(other, nk)) : [];
-              return p.simplify([...a, ...b]);
-            }
-            // Also check if a final (u,d) reaches any state in `other`
-            for (const endM of allUd) {
-              const es = p.applyMove(ns, endM);
-              const ek = keyOf(es);
-              if (other.has(ek)) {
-                const full = [...trace(mine, k), ...step, endM];
-                return isFwd
-                  ? p.simplify([...full, ...p.invert(trace(other, ek))])
-                  : p.simplify([...trace(other, ek), ...p.invert(full)]);
-              }
-            }
-            if (!mine.has(nk)) {
-              mine.set(nk, { state: ns, prev: k, step });
-              nextQ.push(nk);
-            }
+    let guard = 0;
+    while (rings.some(s => s.slice(0, 12).some(v => v >= 12))) {
+      if (++guard > 8) throw Error('SQ-2 colour phase did not converge');
+      const plans = rings.map(plan);
+      emitA(plans.map(x => x[0]));
+      emitA(plans.map(x => x[1]));
+    }
+
+    function ringPlan(a: number[], base: number, wantedParity: number) {
+      let best: { c: number; inv: number } | null = null;
+      for (let c = 0; c < 12; c++) {
+        const ord = a.map(v => sq2Mod(v - base - c));
+        let inv = 0;
+        for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) if (ord[i]! > ord[j]!) inv++;
+        if ((inv & 1) !== wantedParity) continue;
+        if (!best || inv < best.inv) best = { c, inv };
+      }
+      if (!best) throw Error('SQ-2 no rotated target parity');
+      const arr = a.slice();
+      const seq: number[] = [];
+      for (let i = 0; i < 12; i++) {
+        const target = base + sq2Mod(i + best.c);
+        let q = arr.indexOf(target, i);
+        if (q < 0) throw Error('SQ-2 ring target missing');
+        while (q > i) {
+          const t = arr[q - 1]!;
+          arr[q - 1] = arr[q]!;
+          arr[q] = t;
+          seq.push(q);
+          q--;
+        }
+      }
+      return { c: best.c, inv: best.inv, seq };
+    }
+
+    let best: { parity: number; tops: ReturnType<typeof ringPlan>[]; bots: ReturnType<typeof ringPlan>[]; Rlen: number } | null = null;
+    for (let parity = 0; parity < 2; parity++) {
+      const tops = rings.map(s => ringPlan(s.slice(0, 12), 0, parity));
+      const bots = rings.map(s => ringPlan(s.slice(12), 12, parity));
+      const Rlen = Math.max(...tops.map(x => x.inv), ...bots.map(x => x.inv));
+      if (!best || Rlen < best.Rlen) best = { parity, tops, bots, Rlen };
+    }
+    for (const seq of [...best!.tops.map(x => x.seq), ...best!.bots.map(x => x.seq)]) {
+      while (seq.length < best!.Rlen) seq.push(1, 1);
+    }
+    for (let r = 0; r < best!.Rlen; r++) {
+      const us = best!.tops.map(x => sq2Mod(x.seq[r]!));
+      const ds = best!.bots.map(x => sq2Mod(12 - x.seq[r]!));
+      for (let i = 0; i < pairs; i++) pairMove(i, us[i]!, ds[i]!);
+      slash();
+      for (let i = 0; i < pairs; i++) pairMove(i, -1, 0);
+      slash();
+      for (let i = 0; i < pairs; i++) pairMove(i, 1, 1);
+      slash();
+      for (let i = 0; i < pairs; i++) pairMove(i, 0, -1);
+      slash();
+      for (let i = 0; i < pairs; i++) pairMove(i, -us[i]!, -ds[i]!);
+    }
+    for (let i = 0; i < pairs; i++) {
+      pairMove(i, -best!.tops[i]!.c, best!.bots[i]!.c);
+    }
+    if (!p.isSolved(p.applyMoves(input, moves))) throw Error(id + ' unsolved');
+    return moves;
+  }
+
+  type Sq0Id = 'sq0_2' | 'sq0_3' | 'sq0_4' | 'sq0_5' | 'sq0_6';
+  const SQ0_N = 40320;
+  const SQ0_FACT = [1, 1, 2, 6, 24, 120, 720, 5040];
+
+  function sq0Rank(p: readonly number[]): number {
+    let r = 0;
+    for (let i = 0; i < 8; i++) {
+      let c = 0;
+      for (let j = i + 1; j < 8; j++) if (p[j]! < p[i]!) c++;
+      r += c * SQ0_FACT[7 - i]!;
+    }
+    return r;
+  }
+
+  function sq0Perms(): number[][] {
+    const out: number[][] = [];
+    for (let idx = 0; idx < SQ0_N; idx++) {
+      let x = idx;
+      const avail = [0, 1, 2, 3, 4, 5, 6, 7];
+      const p: number[] = [];
+      for (let i = 0; i < 8; i++) {
+        const f = SQ0_FACT[7 - i]!;
+        p.push(avail.splice(Math.floor(x / f), 1)[0]!);
+        x %= f;
+      }
+      out.push(p);
+    }
+    return out;
+  }
+
+  let sq0TablesCache: { rot: Uint16Array; slash: Uint16Array } | null = null;
+  function sq0Tables() {
+    if (sq0TablesCache) return sq0TablesCache;
+    const rot = new Uint16Array(SQ0_N * 16);
+    const slash = new Uint16Array(SQ0_N);
+    const perms = sq0Perms();
+    for (let i = 0; i < SQ0_N; i++) {
+      const p = perms[i]!;
+      for (let u = 0; u < 4; u++) {
+        for (let d = 0; d < 4; d++) {
+          const q = p.slice();
+          for (let k = 0; k < 4; k++) {
+            q[k] = p[(k + u) & 3]!;
+            q[4 + k] = p[4 + ((k - d + 4) & 3)]!;
+          }
+          rot[i * 16 + u * 4 + d] = sq0Rank(q);
+        }
+      }
+      const q = p.slice();
+      q[0] = p[5]!; q[1] = p[4]!; q[4] = p[1]!; q[5] = p[0]!;
+      slash[i] = sq0Rank(q);
+    }
+    sq0TablesCache = { rot, slash };
+    return sq0TablesCache;
+  }
+
+  type Sq0Layer = { cost: number; pre: Uint16Array; choice: Uint8Array };
+
+  function sq0Layers(start: number, maxK: number): Sq0Layer[] {
+    const { rot, slash } = sq0Tables();
+    let frontier = new Uint8Array(SQ0_N).fill(255);
+    frontier[start] = 0;
+    const layers: Sq0Layer[] = [];
+    const goal = sq0Rank([0, 1, 2, 3, 4, 5, 6, 7]);
+    for (let g = 0; g <= maxK; g++) {
+      const best = new Uint8Array(SQ0_N).fill(255);
+      const pre = new Uint16Array(SQ0_N);
+      const choice = new Uint8Array(SQ0_N);
+      for (let x = 0; x < SQ0_N; x++) {
+        const base = frontier[x]!;
+        if (base === 255) continue;
+        const off = x * 16;
+        for (let r = 0; r < 16; r++) {
+          const y = rot[off + r]!;
+          const c = base + (r ? 1 : 0);
+          if (c < best[y]!) {
+            best[y] = c;
+            pre[y] = x;
+            choice[y] = r;
           }
         }
       }
-      queue.length = 0;
-      queue.push(...nextQ);
-      return null;
-    };
-
-    for (let depth = 0; depth < 6; depth++) {
-      const res = fq.length <= bq.length
-        ? expand(fq, fwd, bwd, true)
-        : expand(bq, bwd, fwd, false);
-      if (res) return res;
+      layers.push({ cost: best[goal]!, pre, choice });
+      if (g === maxK) break;
+      const next = new Uint8Array(SQ0_N).fill(255);
+      for (let x = 0; x < SQ0_N; x++) {
+        const c = best[x]!;
+        if (c === 255) continue;
+        const y = slash[x]!;
+        if (c < next[y]!) next[y] = c;
+      }
+      frontier = next;
     }
-    throw Error(id + ' search limit reached');
+    return layers;
+  }
+
+  export function solveSq0(id: Sq0Id, input: State): Move[] {
+    const p = Twisty.getPuzzle(id);
+    if (p.isSolved(input)) return [];
+    const layers = Number(id.slice(4));
+    const pairs = Math.floor(layers / 2);
+    const hasMid = layers % 2 === 1;
+    const mid = input[pairs * 8] ?? 0;
+    const maxK = 16;
+    const perPair = Array.from({ length: pairs }, (_, pair) => {
+      const start = input.slice(pair * 8, pair * 8 + 8).map(v => v - pair * 8);
+      return { start: sq0Rank(start), layers: sq0Layers(sq0Rank(start), maxK) };
+    });
+    let best: { k: number; total: number } | null = null;
+    for (let k = 0; k <= maxK; k++) {
+      if (hasMid && ((mid + k) & 1) !== 0) continue;
+      let total = k;
+      let ok = true;
+      for (const pair of perPair) {
+        const cost = pair.layers[k]!.cost;
+        if (cost === 255) { ok = false; break; }
+        total += cost;
+      }
+      if (ok && (!best || total < best.total)) best = { k, total };
+    }
+    if (!best) throw Error(id + ' search limit reached');
+
+    const { slash } = sq0Tables();
+    const gap: (Move | null)[][] = Array.from({ length: best.k + 1 }, () => new Array<Move | null>(pairs).fill(null));
+    for (let pair = 0; pair < pairs; pair++) {
+      const { start, layers: pairLayers } = perPair[pair]!;
+      let s = sq0Rank([0, 1, 2, 3, 4, 5, 6, 7]);
+      for (let g = best.k; g >= 0; g--) {
+        const layer = pairLayers[g]!;
+        const r = layer.choice[s]!;
+        const a = layer.pre[s]!;
+        if (r) {
+          const u = r >> 2;
+          const d = r & 3;
+          gap[g]![pair] = Twisty.sq0PairMove(pair, u === 3 ? -1 : u, d === 3 ? -1 : d);
+        }
+        if (g > 0) s = slash[a]!;
+        else if (a !== start) throw Error(id + ' bad DP path');
+      }
+    }
+    const moves: Move[] = [];
+    for (let g = 0; g <= best.k; g++) {
+      for (let pair = 0; pair < pairs; pair++) {
+        const mv = gap[g]![pair];
+        if (mv) moves.push(mv);
+      }
+      if (g < best.k) moves.push(SQ1_SLASH_MOVE);
+    }
+    if (!p.isSolved(p.applyMoves(input, moves))) throw Error(id + ' unsolved');
+    return moves;
   }
 
   export function solveSq0Staged(
-    id: 'sq0_2' | 'sq0_3',
+    id: Sq0Id,
     input: State,
     allowFormula = true,
   ): { moves: Move[]; stages: NxSolver.StageInfo[] } {
     const p = Twisty.getPuzzle(id);
     if (p.isSolved(input)) return { moves: [], stages: [] };
-    if (!allowFormula) return { moves: solveSq0(id, input), stages: [] };
-    // Stage 1: solve all 8 corners (ignoring equator parity)
+    if (!allowFormula || id === 'sq0_4' || id === 'sq0_5' || id === 'sq0_6') {
+      return { moves: solveSq0(id, input), stages: [] };
+    }
+    // Stage 1: solve the eight corners of one layer (ignoring equator parity)
     const cMoves = solveSq0('sq0_2', input);
     const allMoves: Move[] = [...cMoves];
     const stages: NxSolver.StageInfo[] = [];
@@ -1152,7 +1378,15 @@ namespace TwistySolver {
       case 'morph2': return { moves: solveMorph2(state), stages: [] };
       case 'mastermorphix': return { moves: solveMastermorphix(state), stages: [] };
       case 'sq0_2':
-      case 'sq0_3': return solveSq0Staged(puzzle, state, formula);
+      case 'sq0_3':
+      case 'sq0_4':
+      case 'sq0_5':
+      case 'sq0_6': return solveSq0Staged(puzzle, state, formula);
+      case 'sq2_2':
+      case 'sq2_3':
+      case 'sq2_4':
+      case 'sq2_5':
+      case 'sq2_6': return { moves: solveSq2Fast(puzzle, state), stages: [] };
       case 'sq1': return solveSq1Staged(state, formula);
       case 'sq2':
       case 'sq1_2': return solveSq2Staged(state, formula);

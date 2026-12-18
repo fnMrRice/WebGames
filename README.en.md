@@ -67,7 +67,7 @@ Select any cube variant from the **Cubes** category in the lobby. Each variant s
 | SQ-1 | [Formula](index.html#sq1?start=%281,0%29%20%2F) | `(1,-2)` turns top clockwise 30° and bottom counterclockwise 60° (each viewed from its face). `/` flips the right half 180°. Unaligned slices cannot flip, and formulas with illegal flips are rejected in full. |
 | Skewb | [Random](index.html#skewb?fresh=1) | `R L U B` turn 120° around the four diagonals; `r l d f` turn the opposite halves. |
 
-Twisty puzzles support formula starts. The offline solver reads only the current state, computes in the background, and verifies each step. Mastermorphix also aligns center orientations. SQ-1 offers **Formula solve** (the Vandenbergh method: restore the square, then permute corners and edges) and **Minimum steps** (a short solution computed by the inlined TNoodle WASM two-phase engine, counted in WCA moves — simultaneous top/bottom turns count as one move). No method is guaranteed to be strictly shortest. Solutions support stepping, auto-play, pause, and instant solve.
+Twisty puzzles support formula starts. The offline solver reads only the current state, computes in the background, and verifies each step. Mastermorphix also aligns center orientations. SQ-1 offers **Formula solve** (the Vandenbergh method: restore the square, then permute corners and edges) and **Minimum steps** (a short solution computed by the inlined TNoodle WASM two-phase engine, counted in WCA moves — simultaneous top/bottom turns count as one move). SQ-0, SQ-2, and Super SQ also offer **Minimum steps**; models without staged formulas show only that option. No method is guaranteed to be strictly shortest. Solutions support stepping, auto-play, pause, and instant solve.
 
 ### N×N Cubes
 

@@ -179,6 +179,35 @@ test('twisty: SQ-1 TNoodle WASM solver handles random and off-slice states', () 
   assert.ok(best.length > 0);
 });
 
+test('twisty: SQ-0, SQ-2 and super-SQ fast solvers return working solutions', () => {
+  let reply, seq = 0;
+  const env = { postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + read('vendor/cube-solver.js') +
+    read('games/cube-worker.js') + '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const ids = [
+    'sq0_2', 'sq0_3', 'sq0_4', 'sq0_5', 'sq0_6',
+    'sq2_2', 'sq2_3', 'sq2_4', 'sq2_5', 'sq2_6',
+    'ssq_2', 'ssq_3', 'ssq_4', 'ssq_5', 'ssq_6',
+  ];
+  const rand = random(8751);
+  for (const id of ids) {
+    const p = t.getPuzzle(id);
+    const states = [t.tryMoves(p, p.solved(), p.scramble(rand))];
+    // Odd-layer SQ puzzles also have an equator parity slot.
+    if (Number(id.slice(-1)) % 2 === 1) {
+      states.push(p.applyMove(p.solved(), parse(p, '/')[0]));
+    }
+    for (const state of states) {
+      env.onmessage({ data: { id: ++seq, puzzle: id, method: 'fast', state } });
+      assert.ok(reply.ok, id + ': ' + reply.error);
+      assert.equal(reply.stages.length, 0);
+      const solution = parse(p, reply.solution);
+      const end = t.tryMoves(p, state, solution);
+      assert.ok(end && p.isSolved(end), id + ': ' + reply.solution);
+    }
+  }
+});
+
 test('twisty: offline worker solves from positions alone and every returned move is legal', () => {
   let reply, id = 0;
   const env = { postMessage: value => { reply = value; } };
