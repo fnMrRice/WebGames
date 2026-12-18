@@ -67,45 +67,45 @@ namespace Twisty {
     return geo;
   }
 
-  // Keep the two cube-face normals for solved checks. The visible wheel
-  // instead has six sloped sectors around the outward edge bisector.
+  // Fold the six-tooth outline along the cube edge. Each color occupies
+  // one continuous plane parallel to its cube face, including all three tips.
   function gearWheel(piece: PieceMeshSpec): PieceMeshSpec {
-    const { vNorm, vSub, vCross, vAdd, vDot, vScale } = Twisty;
+    const { vNorm, vSub, vCross, vAdd, vScale } = Twisty;
     const { homeCenter, stickers } = piece;
     const axis = vNorm(homeCenter);
-    const u = vNorm(vSub(stickers[0]!.normal, stickers[1]!.normal));
-    const v = vCross(axis, u);
-    const body: PolyFace[] = [], caps: StickerSpec[] = [];
-    function face(verts: Vec3[]) {
-      const normal = vNorm(vCross(vSub(verts[1]!, verts[0]!), vSub(verts[2]!, verts[0]!)));
-      body.push({ verts, normal, tag: -1 });
-    }
-    const apex = vAdd(homeCenter, vScale(axis, 0.46));
+    const ridge = vAdd(homeCenter, vScale(axis, 0.484));
     const back = vAdd(homeCenter, vScale(axis, -0.21));
-    for (let k = 0; k < 6; k++) {
-      const a = k * Math.PI / 3;
-      const radial = vAdd(vScale(u, Math.cos(a)), vScale(v, Math.sin(a)));
-      const tangent = vCross(axis, radial);
-      const point = (x: number, y: number, lift = 0) =>
-        vAdd(vAdd(apex, vScale(axis, lift - 0.78 * x)), vAdd(vScale(radial, x), vScale(tangent, y)));
-      const half = 0.21 / Math.sqrt(3);
-      const rim = [point(0.21, -half), point(0.21, -0.098), point(0.38, -0.083),
-        point(0.38, 0.083), point(0.21, 0.098), point(0.21, half)];
-      const base = rim.map(p => vAdd(p, vScale(axis, vDot(vSub(back, p), axis))));
-      for (let j = 1; j < rim.length; j++) {
-        face([apex, rim[j-1]!, rim[j]!]);
-        face([back, base[j]!, base[j-1]!]);
-        face([rim[j-1]!, base[j-1]!, base[j]!, rim[j]!]);
+    const body: PolyFace[] = [], caps: StickerSpec[] = [];
+    const half = 0.21 / Math.sqrt(3);
+    const tooth: GearPoint[] = [
+      [0.21, -half], [0.224, -0.1], [0.33, -0.087], [0.37, -0.069],
+      [0.38, -0.045], [0.38, 0.045], [0.37, 0.069], [0.33, 0.087], [0.224, 0.1],
+    ];
+    const outline: GearPoint[] = [];
+    for (const angle of [-Math.PI / 3, 0, Math.PI / 3]) {
+      for (const [r, t] of tooth) {
+        outline.push([r * Math.cos(angle) - t * Math.sin(angle),
+          r * Math.sin(angle) + t * Math.cos(angle)]);
       }
-      const color = stickers[Math.cos(a) > 0 ? 0 : 1]!.color;
-      const normal = vNorm(vAdd(axis, vScale(radial, 0.78)));
-      function cap(x0: number, w0: number, x1: number, w1: number) {
-        const verts = [point(x0, -w0, 0.006), point(x1, -w1, 0.006),
-          point(x1, w1, 0.006), point(x0, w0, 0.006)];
-        caps.push({ verts, normal, color, center: point((x0+x1)/2, 0, 0.006) });
+    }
+    outline.push([0, 2 * half]);
+    for (const { normal, color } of stickers) {
+      const u = vNorm(vSub(normal, vScale(axis, Math.SQRT1_2)));
+      const v = vCross(axis, u);
+      const across = vSub(u, axis);
+      const hub = vAdd(ridge, vScale(across, 0.015));
+      const ink = vAdd(hub, vScale(normal, 0.006));
+      const top = outline.map(([x, y]) => vAdd(ridge, vAdd(vScale(across, x), vScale(v, y))));
+      const base = outline.map(([x, y]) => vAdd(back, vAdd(vScale(u, x), vScale(v, y))));
+      const paint = outline.map(([x, y]) => vAdd(ink, vAdd(vScale(across, x * 0.9), vScale(v, y * 0.92))));
+      for (let i = 1; i < top.length; i++) {
+        const a = top[i-1]!, b = top[i]!, c = base[i-1]!, d = base[i]!;
+        body.push({ verts: [ridge, a, b], normal, tag: -1 });
+        body.push({ verts: [back, d, c], normal: vScale(axis, -1), tag: -1 });
+        body.push({ verts: [a, c, d, b], normal: vNorm(vCross(vSub(c, a), vSub(b, a))), tag: -1 });
+        const p = paint[i-1]!, q = paint[i]!;
+        caps.push({ verts: [ink, p, q], normal, color, center: vScale(vAdd(ink, vAdd(p, q)), 1 / 3) });
       }
-      cap(0.065, 0.029, 0.19, 0.101);
-      cap(0.19, 0.081, 0.36, 0.065);
     }
     return { id: piece.id, homeCenter, body, stickers: caps };
   }
