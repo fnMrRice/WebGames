@@ -459,6 +459,10 @@ function launch(entries: readonly GameEntry[]) {
   const loadedGames = new Map<string, Game>();
   const bundlePromises = new Map<string, Promise<void>>();
   const lobby = get('#lobby');
+  document.addEventListener('pointerdown', event => {
+    const open = lobby.querySelector('.feature.is-open');
+    if (open && !open.contains(event.target as Node)) open.classList.remove('is-open');
+  });
 
   const allViews = new Set(entries.map(e => e.view));
 
@@ -551,21 +555,48 @@ function launch(entries: readonly GameEntry[]) {
 
       const card = document.createElement('article');
       card.className = 'feature panel';
+      card.dataset.game = entry.id;
       const copy = document.createElement('div');
       copy.className = 'copy';
       const h2 = document.createElement('h2');
       h2.textContent = titleText;
-      const link = document.createElement('a');
-      link.className = 'play';
-      link.href = '#' + entry.id;
-      link.textContent = isResumable ? t.resume : t.play;
-      link.insertAdjacentHTML('beforeend','<svg><use href="#arrowRight"/></svg>');
-      copy.append(h2, link);
-      const art = document.createElement('a');
+      const controls = document.createElement('div');
+      controls.className = 'lobby-actions';
+      const play = document.createElement('a');
+      play.href = '#' + entry.id;
+      play.className = 'play';
+      play.textContent = isResumable ? t.resume : t.play;
+      play.setAttribute('aria-label', titleText + ' · ' + play.textContent);
+      play.insertAdjacentHTML('beforeend','<svg><use href="#arrowRight"/></svg>');
+      controls.append(play);
+      if (isResumable) {
+        const start = document.createElement('button');
+        start.type = 'button';
+        start.className = 'play';
+        start.textContent = t.play;
+        start.setAttribute('aria-label', titleText + ' · ' + t.play);
+        start.onclick = () => {
+          modal(titleText + ' · ' + t.newGame);
+          paragraph(t.abandonGame);
+          action(t.cancel, closeModal).className = 'choice';
+          action(t.start, () => {
+            history.pushState(null, '', play.hash);
+            route(true);
+          });
+        };
+        controls.append(start);
+      }
+      card.onclick = event => {
+        if (controls.contains(event.target as Node)) return;
+        const pointer = (event as PointerEvent).pointerType;
+        const mouse = pointer ? pointer === 'mouse' : matchMedia('(hover: hover)').matches;
+        if (mouse || card.classList.contains('is-open')) play.click();
+        else card.classList.add('is-open');
+      };
+      copy.append(h2, controls);
+      const art = document.createElement('div');
       art.className = 'art';
-      art.href = link.href;
-      art.setAttribute('aria-label', titleText);
-      art.tabIndex = -1;
+      art.setAttribute('aria-hidden', 'true');
       art.append(loaded ? loaded.preview() : entry.preview());
       card.append(copy, art);
       grid.append(card);
@@ -630,7 +661,7 @@ function launch(entries: readonly GameEntry[]) {
     lastLaunchKey = launchKey;
     game.launch?.(options);
   }
-  function route() {
+  function route(startNew = false) {
     const token = ++routeToken;
     closeModal();
     current?.leave();
@@ -657,15 +688,20 @@ function launch(entries: readonly GameEntry[]) {
       return;
     }
 
-    const cached = loadedGames.get(entry.id);
-    if (cached) {
+    function showGame(game: Game) {
       notice.hidden = true;
-      current = cached;
-      applyLaunchIfNeeded(cached, launchOptions, launchKey);
-      const view = cached.view ?? cached.id;
+      current = game;
+      if (!startNew) applyLaunchIfNeeded(game, launchOptions, launchKey);
+      const view = game.view ?? game.id;
       for (const id of allViews) get('#' + id).hidden = id !== view;
       render();
       window.scrollTo(0, 0);
+      if (startNew) game.newGame?.();
+    }
+
+    const cached = loadedGames.get(entry.id);
+    if (cached) {
+      showGame(cached);
       return;
     }
 
@@ -676,13 +712,7 @@ function launch(entries: readonly GameEntry[]) {
 
     void ensureEntryLoaded(entry).then(game => {
       if (token !== routeToken) return;
-      notice.hidden = true;
-      current = game;
-      applyLaunchIfNeeded(game, launchOptions, launchKey);
-      const view = game.view ?? game.id;
-      for (const id of allViews) get('#' + id).hidden = id !== view;
-      render();
-      window.scrollTo(0, 0);
+      showGame(game);
     }).catch(() => {
       if (token !== routeToken) return;
       currentEntry = undefined;
@@ -1085,8 +1115,8 @@ function launch(entries: readonly GameEntry[]) {
   };
   window.addEventListener('languagechange', () => { if (language === 'auto') { closeModal(); render(); } });
   colorScheme?.addEventListener?.('change', () => { if (themePrefs.mode === 'auto') syncTheme(); });
-  window.addEventListener('hashchange', route);
-  window.addEventListener('popstate', route);
+  window.addEventListener('hashchange', () => route());
+  window.addEventListener('popstate', () => route());
   setupVersionCheck();
   route();
 }
