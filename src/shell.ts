@@ -249,6 +249,7 @@ portrait.addEventListener('change', () => {
 
 function roundControls(root: HTMLElement, options: {
   level: string; time: string; restart: () => void; details: () => void;
+  newGame?: () => void;
   finished: boolean; sync?: () => void; toggle?: () => void; paused?: boolean;
 }) {
   if (root.hidden) return;
@@ -271,13 +272,23 @@ function roundControls(root: HTMLElement, options: {
     if (root.inert) toggle();
     options.restart();
   };
+  const newGame = button('roundNew');
+  newGame.hidden = !options.newGame;
+  if (options.newGame) {
+    label('roundNew', t.newGame);
+    get('#roundNew span').textContent = t.newGame;
+    newGame.onclick = options.newGame;
+  } else {
+    newGame.onclick = null;
+  }
   updateRoundTimer(options.paused ?? root.inert);
 }
 
 function deductionControls(root: HTMLElement, stats: HTMLElement, level: string, seed: string,
-  time: string, finished: boolean, sync: () => void, restart: () => void, setup: () => void) {
+  time: string, finished: boolean, sync: () => void, restart: () => void, setup: () => void,
+  newGame: () => void) {
   roundControls(root, {
-    level, time, finished, sync, restart,
+    level, time, finished, sync, restart, newGame,
     details: () => roundDetails(level, seed, setup, () => {
       for (const item of stats.querySelectorAll('.cl-stat-item')) {
         paragraph(item.lastElementChild!.textContent + ' · ' + item.firstElementChild!.textContent);

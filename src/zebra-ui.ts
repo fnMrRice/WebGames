@@ -432,7 +432,7 @@ const zebraGame = (): Game => {
     deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), v.solved,
       () => { lastTick = performance.now(); },
       () => { initFor(puzzle); persist(); renderView(); },
-      openSetupDialog);
+      openSetupDialog, () => newBtn.click());
   }
 
   return {

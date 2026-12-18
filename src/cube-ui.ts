@@ -424,6 +424,7 @@ namespace Rubik {
       if (active) roundControls(host, {
         level: order.hidden ? '' : order.selectedOptions[0]?.text ?? n + '×' + n, time: clock(elapsedMs()),
         finished: done || busy || solving, sync: syncClock,
+        newGame: chooseScramble,
         restart: () => start(initial, algorithm),
         details: () => {
           modal(document.title + ' · ' + t.boardInfo);

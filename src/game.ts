@@ -204,6 +204,7 @@ function sudokuGames(): Game[] {
     const difficulty = t[levels[level()]];
     roundControls(root, {
       level: difficulty, time: clockText(), finished: game.won,
+      newGame: chooseGame,
       sync: () => { last = performance.now(); },
       restart: () => startPuzzle(game.reset()),
       details: () => roundDetails(difficulty, '', chooseGame, () => {

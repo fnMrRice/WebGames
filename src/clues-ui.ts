@@ -403,7 +403,7 @@ const cluesGame = (): Game => {
     deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), won,
       () => { lastTick = performance.now(); },
       () => { initForPuzzle(puzzle); persist(); renderView(); },
-      openSetupDialog);
+      openSetupDialog, () => newBtn.click());
     shakeIdx = -1;
   }
 
