@@ -221,6 +221,10 @@ function sudokuGames(): Game[] {
     for (const id of ['notes','autoNotes','undo','erase','hint','newGame','reset'] as const) get('#'+id+' span').textContent = t[id];
     button('autoNotes').title = t.autoHelp;
     button('autoNotes').disabled = notes.every((mask,i) => mask === game.candidateMask(i));
+    const remaining = new Uint8Array(10).fill(9);
+    values.forEach((n, i) => {
+      if (n && n === game.solution[i]) remaining[n]!--;
+    });
     for (const [i, cell] of cells.entries()) {
       const n = values[i];
       const fixed = game.clues[i];
@@ -240,6 +244,7 @@ function sudokuGames(): Game[] {
       if (!pattern && n && activeDigit === n) classes.push('match');
       if (!pattern && selected === i) classes.push('selected');
       if (!fixed && n) classes.push(n === game.solution[i] ? 'entered' : 'bad');
+      if (n && remaining[n] === 0) classes.push('digit-complete');
       cell.className = classes.join(' ');
       cell.tabIndex = i === selected ? 0 : -1;
       cell.setAttribute('aria-pressed',String(i === selected));
@@ -260,7 +265,8 @@ function sudokuGames(): Game[] {
     }
     for (const n of Sudoku.digits) {
       const el = keys[n-1]!;
-      const count = 9 - values.filter((v, i) => v === n && v === game.solution[i]).length;
+      const count = remaining[n]!;
+      el.classList.toggle('digit-complete', count === 0);
       el.querySelector('small')!.textContent = String(count);
       el.setAttribute('aria-label', n + ' · ' + t.left + ' ' + count);
       el.classList.toggle('marked', game.pencil && !!(notes[selected]! & (1<<n)));
