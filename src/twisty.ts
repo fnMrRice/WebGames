@@ -1771,7 +1771,7 @@ namespace Twisty {
           const x0 = bounds[ix + 1]! + GEAR_GAP, x1 = bounds[ix + 2]! - GEAR_GAP;
           const y0 = bounds[iy + 1]! + GEAR_GAP, y1 = bounds[iy + 2]! - GEAR_GAP;
           const z0 = bounds[iz + 1]! + GEAR_GAP, z1 = bounds[iz + 2]! - GEAR_GAP;
-          let faces: PolyFace[] = [
+          const faces: PolyFace[] = [
             { normal: [0, 1, 0],  tag: iy === 1 ? 0 : -1,  verts: [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]] },
             { normal: [1, 0, 0],  tag: ix === 1 ? 1 : -1,  verts: [[x1, y1, z1], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0]] },
             { normal: [0, 0, 1],  tag: iz === 1 ? 2 : -1,  verts: [[x0, y1, z1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1]] },
@@ -1780,23 +1780,8 @@ namespace Twisty {
             { normal: [0, 0, -1], tag: iz === -1 ? 5 : -1, verts: [[x1, y1, z0], [x1, y0, z0], [x0, y0, z0], [x0, y1, z0]] },
           ];
           const isEdge = Math.abs(ix) + Math.abs(iy) + Math.abs(iz) === 2;
-          if (isEdge) {
-            // Recessed gear wheel core along the shaft axis; twisty-view adds 6 protruding 3D gear teeth!
-            const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
-            const chamfer = 0.30;
-            const dirs: Vec3[] = ix === 0
-              ? [[0, 1, 1], [0, 1, -1], [0, -1, 1], [0, -1, -1]]
-              : iy === 0
-                ? [[1, 0, 1], [1, 0, -1], [-1, 0, 1], [-1, 0, -1]]
-                : [[1, 1, 0], [1, -1, 0], [-1, 1, 0], [-1, -1, 0]];
-            for (const d of dirs) {
-              const u = vNorm(d);
-              const limit = vDot(u, [cx, cy, cz]) + chamfer;
-              faces = clipPolyhedron(faces, u, limit);
-            }
-            GEAR_EDGE_INDICES.push(out.length);
-          }
-          const spec = buildPieceSpec(out.length, faces, isEdge ? 0.044 : 0.048, 0.005)!;
+          if (isEdge) GEAR_EDGE_INDICES.push(out.length);
+          const spec = buildPieceSpec(out.length, faces)!;
           GEAR_SLOTS.push({ meshId: out.length, ix, iy, iz });
           out.push(spec);
         }
@@ -1806,6 +1791,7 @@ namespace Twisty {
   })();
 
   const GEAR_EDGE_SLOT_OF = new Map<number, number>(GEAR_EDGE_INDICES.map((m, i) => [m, i]));
+  const GEAR_STEP = Math.PI / 3;
   const GEAR_AXES: readonly { base: string; axis: Vec3; coord: 0 | 1 | 2 }[] = [
     { base: 'R', axis: [1, 0, 0], coord: 0 },
     { base: 'U', axis: [0, 1, 0], coord: 1 },
@@ -1908,9 +1894,7 @@ namespace Twisty {
           const orbitQ = CUBE_GROUP.quats[state[i]!]!;
           const eIdx = GEAR_EDGE_SLOT_OF.get(i);
           if (eIdx === undefined || state[26 + eIdx] === 0) return { meshId: i, quat: orbitQ };
-          const sl = GEAR_SLOTS[i]!;
-          const shaft: Vec3 = sl.ix === 0 ? [1, 0, 0] : sl.iy === 0 ? [0, 1, 0] : [0, 0, 1];
-          const spinQ = qFromAxisAngle(shaft, -state[26 + eIdx]! * (Math.PI / 3));
+          const spinQ = qFromAxisAngle(vNorm(gearPieces[i]!.homeCenter), -state[26 + eIdx]! * GEAR_STEP);
           return { meshId: i, quat: orbitQ, spin: spinQ };
         });
       },
@@ -1928,6 +1912,9 @@ namespace Twisty {
           axis: def.axis,
           angle: -dir * Math.PI,
           movingMeshIds: outerIds,
+          spins: midIds.filter(id => GEAR_EDGE_SLOT_OF.has(id)).map(meshId => ({
+            meshId, axis: vNorm(gearPieces[meshId]!.homeCenter), angle: -dir * GEAR_STEP,
+          })),
           extra: { axis: def.axis, angle: -dir * (Math.PI / 2), movingMeshIds: midIds },
         };
       },

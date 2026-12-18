@@ -63,8 +63,51 @@ namespace Twisty {
     return geo;
   }
 
+  // Keep the two cube-face normals for solved checks. The visible wheel
+  // instead has six sloped sectors around the outward edge bisector.
+  function gearWheel(piece: PieceMeshSpec): PieceMeshSpec {
+    const { vNorm, vSub, vCross, vAdd, vDot, vScale } = Twisty;
+    const { homeCenter, stickers } = piece;
+    const axis = vNorm(homeCenter);
+    const u = vNorm(vSub(stickers[0]!.normal, stickers[1]!.normal));
+    const v = vCross(axis, u);
+    const body: PolyFace[] = [], caps: StickerSpec[] = [];
+    function face(verts: Vec3[]) {
+      const normal = vNorm(vCross(vSub(verts[1]!, verts[0]!), vSub(verts[2]!, verts[0]!)));
+      body.push({ verts, normal, tag: -1 });
+    }
+    const apex = vAdd(homeCenter, vScale(axis, 0.46));
+    const back = vAdd(homeCenter, vScale(axis, -0.21));
+    for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI / 3;
+      const radial = vAdd(vScale(u, Math.cos(a)), vScale(v, Math.sin(a)));
+      const tangent = vCross(axis, radial);
+      const point = (x: number, y: number, lift = 0) =>
+        vAdd(vAdd(apex, vScale(axis, lift - 0.78 * x)), vAdd(vScale(radial, x), vScale(tangent, y)));
+      const half = 0.21 / Math.sqrt(3);
+      const rim = [point(0.21, -half), point(0.21, -0.089), point(0.34, -0.065),
+        point(0.34, 0.065), point(0.21, 0.089), point(0.21, half)];
+      const base = rim.map(p => vAdd(p, vScale(axis, vDot(vSub(back, p), axis))));
+      for (let j = 1; j < rim.length; j++) {
+        face([apex, rim[j-1]!, rim[j]!]);
+        face([back, base[j]!, base[j-1]!]);
+        face([rim[j-1]!, base[j-1]!, base[j]!, rim[j]!]);
+      }
+      const color = stickers[Math.cos(a) > 0 ? 0 : 1]!.color;
+      const normal = vNorm(vAdd(axis, vScale(radial, 0.78)));
+      function cap(x0: number, w0: number, x1: number, w1: number) {
+        const verts = [point(x0, -w0, 0.006), point(x1, -w1, 0.006),
+          point(x1, w1, 0.006), point(x0, w0, 0.006)];
+        caps.push({ verts, normal, color, center: point((x0+x1)/2, 0, 0.006) });
+      }
+      cap(0.065, 0.029, 0.19, 0.101);
+      cap(0.19, 0.073, 0.319, 0.048);
+    }
+    return { id: piece.id, homeCenter, body, stickers: caps };
+  }
+
   // Canvas fallback uses the same scene transforms, ray picking and animation.
-  function drawProjection(ctx: CanvasRenderingContext2D, camera: THREE.Camera, puzzle: PuzzleAdapter, groups: THREE.Group[]) {
+  function drawProjection(ctx: CanvasRenderingContext2D, camera: THREE.Camera, puzzle: PuzzleAdapter, pieces: readonly PieceMeshSpec[], groups: THREE.Group[], spins: (THREE.Group | undefined)[]) {
     const { width, height } = ctx.canvas;
     const image = ctx.createImageData(width, height);
     const depth = new Float32Array(width * height).fill(Infinity);
@@ -96,10 +139,12 @@ namespace Twisty {
       }
     }
     for (const [id, group] of groups.entries()) {
-      const piece = puzzle.pieces[id]!;
+      const piece = pieces[id]!;
       for (const face of [...piece.body, ...piece.stickers]) {
         const points = face.verts.map(v => {
-          const p = group.localToWorld(new THREE.Vector3(...v)).project(camera);
+          const spin = spins[id];
+          const local = spin ? Twisty.vSub(v, piece.homeCenter) : v;
+          const p = (spin ?? group).localToWorld(new THREE.Vector3(...local)).project(camera);
           p.x = (1+p.x)*width/2;
           p.y = (1-p.y)*height/2;
           return p;
@@ -134,6 +179,7 @@ namespace Twisty {
     });
     let materials: THREE.MeshStandardMaterial[] = [];
     let geometries: THREE.BufferGeometry[] = [];
+    let meshes: readonly PieceMeshSpec[] = [];
     let pieceGroups: THREE.Group[] = [];
     let spinGroups: (THREE.Group | undefined)[] = [];
     let stickerMeshes: THREE.Mesh[] = [];
@@ -148,7 +194,7 @@ namespace Twisty {
       else if (fallback) {
         scene.updateMatrixWorld(true);
         camera.updateMatrixWorld(true);
-        drawProjection(fallback, camera, adapter, pieceGroups);
+        drawProjection(fallback, camera, adapter, meshes, pieceGroups, spinGroups);
       }
     }
 
@@ -210,7 +256,10 @@ namespace Twisty {
           : adapter.id === 'gearcyl' ? 'cyl'
             : adapter.id === 'gearball' ? 'ball'
               : 'none';
-      for (const spec of adapter.pieces) {
+      meshes = isGear
+        ? adapter.pieces.map(p => Twisty.GEAR_EDGE_INDICES.includes(p.id) ? gearWheel(p) : p)
+        : adapter.pieces;
+      for (const spec of meshes) {
         const group = new THREE.Group();
         const shift: Vec3 = isGear ? spec.homeCenter : [0, 0, 0];
         const target = isGear ? new THREE.Group() : group;
@@ -222,10 +271,21 @@ namespace Twisty {
         geometries.push(bodyGeo);
         const bodyMesh = new THREE.Mesh(bodyGeo, plastic);
         target.add(bodyMesh);
+        if (isGear && Twisty.GEAR_EDGE_INDICES.includes(spec.id)) {
+          bodyMesh.userData.meshId = spec.id;
+          stickerMeshes.push(bodyMesh);
+        }
+        // Batch the six facets of each wheel color into a single draw call.
+        const byColor = new Map<number, StickerSpec[]>();
         for (const st of spec.stickers) {
-          const stGeo = polyGeometry([st], warp, shift);
+          const faces = byColor.get(st.color);
+          if (faces) faces.push(st);
+          else byColor.set(st.color, [st]);
+        }
+        for (const [color, faces] of byColor) {
+          const stGeo = polyGeometry(faces, warp, shift);
           geometries.push(stGeo);
-          const stMesh = new THREE.Mesh(stGeo, materials[st.color]!);
+          const stMesh = new THREE.Mesh(stGeo, materials[color]!);
           stMesh.userData.meshId = spec.id;
           target.add(stMesh);
           stickerMeshes.push(stMesh);
@@ -234,89 +294,7 @@ namespace Twisty {
           const sl = Twisty.GEAR_SLOTS[spec.id];
           if (sl) {
             const absSum = Math.abs(sl.ix) + Math.abs(sl.iy) + Math.abs(sl.iz);
-            if (absSum === 2 && spec.stickers.length >= 2) {
-              // Build 6 protruding trapezoidal 3D gear teeth around the edge's shaft axis,
-              // aligned to the edge's two outward sticker normals so outward tooth tips carry bright sticker colors!
-              const st0 = spec.stickers[0]!, st1 = spec.stickers[1]!;
-              const n0 = st0.normal, n1 = st1.normal;
-              const shaft = Twisty.vNorm(Twisty.vCross(n0, n1));
-              const halfW = 0.30, rIn = 0.20, rOut = 0.352;
-              const baseAng = 0.27, tipAng = 0.145;
-              const toothBody: { verts: Vec3[]; normal: Vec3 }[] = [];
-              const toothCaps: Map<number, { verts: Vec3[]; normal: Vec3 }[]> = new Map();
-              const pt = (r: number, ang: number, w: number): Vec3 => [
-                shift[0] + shaft[0] * w + (n0[0] * Math.cos(ang) + n1[0] * Math.sin(ang)) * r,
-                shift[1] + shaft[1] * w + (n0[1] * Math.cos(ang) + n1[1] * Math.sin(ang)) * r,
-                shift[2] + shaft[2] * w + (n0[2] * Math.cos(ang) + n1[2] * Math.sin(ang)) * r,
-              ];
-              const pushOriented = (
-                dst: { verts: Vec3[]; normal: Vec3 }[],
-                a: Vec3, b: Vec3, c: Vec3, d: Vec3,
-                outRef: Vec3,
-              ) => {
-                let n = Twisty.vNorm(Twisty.vCross(Twisty.vSub(b, a), Twisty.vSub(c, a)));
-                if (Twisty.vDot(n, outRef) < 0) {
-                  n = Twisty.vScale(n, -1);
-                  dst.push({ verts: [a, d, c, b], normal: n });
-                } else {
-                  dst.push({ verts: [a, b, c, d], normal: n });
-                }
-              };
-              for (let t = 0; t < 6; t++) {
-                // 15° offset places two teeth cleanly facing n0 (-45°, +15°) and two facing n1 (+75°, +135°)
-                const a = Math.PI / 12 + t * (Math.PI / 3);
-                const radDir: Vec3 = [
-                  n0[0] * Math.cos(a) + n1[0] * Math.sin(a),
-                  n0[1] * Math.cos(a) + n1[1] * Math.sin(a),
-                  n0[2] * Math.cos(a) + n1[2] * Math.sin(a),
-                ];
-                const tanLow: Vec3 = [
-                  -n0[0] * Math.sin(a - baseAng) + n1[0] * Math.cos(a - baseAng),
-                  -n0[1] * Math.sin(a - baseAng) + n1[1] * Math.cos(a - baseAng),
-                  -n0[2] * Math.sin(a - baseAng) + n1[2] * Math.cos(a - baseAng),
-                ];
-                const tanHigh: Vec3 = [
-                  -n0[0] * Math.sin(a + baseAng) + n1[0] * Math.cos(a + baseAng),
-                  -n0[1] * Math.sin(a + baseAng) + n1[1] * Math.cos(a + baseAng),
-                  -n0[2] * Math.sin(a + baseAng) + n1[2] * Math.cos(a + baseAng),
-                ];
-                const p0 = pt(rIn, a - baseAng, -halfW), p1 = pt(rOut, a - tipAng, -halfW);
-                const p2 = pt(rOut, a + tipAng, -halfW), p3 = pt(rIn, a + baseAng, -halfW);
-                const q0 = pt(rIn, a - baseAng, halfW),  q1 = pt(rOut, a - tipAng, halfW);
-                const q2 = pt(rOut, a + tipAng, halfW),  q3 = pt(rIn, a + baseAng, halfW);
-                pushOriented(toothBody, p1, q1, q2, p2, radDir);
-                pushOriented(toothBody, p0, q0, q1, p1, Twisty.vScale(tanLow, -1));
-                pushOriented(toothBody, p2, q2, q3, p3, tanHigh);
-                pushOriented(toothBody, p0, p1, p2, p3, Twisty.vScale(shaft, -1));
-                pushOriented(toothBody, q0, q1, q2, q3, shaft);
-
-                // Add bright colored sticker cap on outward-facing tooth tips!
-                const d0 = Twisty.vDot(radDir, n0), d1 = Twisty.vDot(radDir, n1);
-                if (d0 > 0.35 || d1 > 0.35) {
-                  const col = d0 >= d1 ? st0.color : st1.color;
-                  const capW = halfW - 0.032, capA = tipAng * 0.78, capR = rOut + 0.008;
-                  const s0 = pt(capR, a - capA, -capW), s1 = pt(capR, a - capA, capW);
-                  const s2 = pt(capR, a + capA, capW),  s3 = pt(capR, a + capA, -capW);
-                  let arr = toothCaps.get(col);
-                  if (!arr) { arr = []; toothCaps.set(col, arr); }
-                  pushOriented(arr, s0, s1, s2, s3, radDir);
-                }
-              }
-              const toothGeo = polyGeometry(toothBody, warp, shift);
-              geometries.push(toothGeo);
-              const toothMesh = new THREE.Mesh(toothGeo, plastic);
-              toothMesh.userData.meshId = spec.id;
-              target.add(toothMesh);
-              stickerMeshes.push(toothMesh);
-              for (const [col, capFaces] of toothCaps) {
-                const capGeo = polyGeometry(capFaces, warp, shift);
-                geometries.push(capGeo);
-                const capMesh = new THREE.Mesh(capGeo, materials[col]!);
-                capMesh.userData.meshId = spec.id;
-                target.add(capMesh);
-                stickerMeshes.push(capMesh);
-              }
-            } else if (absSum === 1 && spec.stickers[0]) {
+            if (absSum === 1 && spec.stickers[0]) {
               // Iconic X-shaped dark gear cross on each center face (both bars strictly front-facing)
               const st = spec.stickers[0];
               const n = st.normal;
@@ -392,6 +370,16 @@ namespace Twisty {
       if (anim.extra && anim.extra.movingMeshIds.length) {
         tmpAxisB.set(anim.extra.axis[0], anim.extra.axis[1], anim.extra.axis[2]).normalize();
         pivotB.quaternion.setFromAxisAngle(tmpAxisB, anim.extra.angle * ease);
+      }
+      if (anim.spins?.length) {
+        const poses = adapter.poses(currentState);
+        for (const { meshId, axis, angle } of anim.spins) {
+          const group = spinGroups[meshId];
+          if (!group) continue;
+          const start = poses[meshId]?.spin;
+          const delta = Twisty.qFromAxisAngle(axis, angle * ease);
+          group.quaternion.set(...(start ? Twisty.qMul(start, delta) : delta));
+        }
       }
       draw();
     }

@@ -52,6 +52,57 @@ test('twisty: piece meshes, turns, serialized positions and inverse scrambles ag
   assert.equal(SQ1.parse('(1,) /').ok, false);
 });
 
+test('gear wheels spin around their outward shafts and land on the next pose', () => {
+  let state = GEAR.solved();
+  const identity = [0, 0, 0, 1];
+  for (const move of parse(GEAR, "R' R U U F' R U' F")) {
+    const { spins, extra } = GEAR.animFor(state, move);
+    const before = GEAR.poses(state);
+    state = GEAR.applyMove(state, move);
+    const after = GEAR.poses(state);
+    assert.equal(spins.length, 4);
+    for (const { meshId, axis, angle } of spins) {
+      assert.ok(extra.movingMeshIds.includes(meshId));
+      assert.ok(t.vDot(axis, t.vNorm(GEAR.pieces[meshId].homeCenter)) > 0.999999);
+      const end = t.qMul(before[meshId].spin ?? identity, t.qFromAxisAngle(axis, angle));
+      const expected = after[meshId].spin ?? identity;
+      const dot = end.reduce((sum, v, i) => sum + v * expected[i], 0);
+      assert.ok(Math.abs(Math.abs(dot) - 1) < 1e-8);
+    }
+  }
+});
+
+test('gear view renders a reversible turn without snapping at the last frame', async () => {
+  const twisty = vm.runInNewContext(read('games/cube.js') + '\nTwisty', {
+    registerBundle() {}, THREE: await import('three'), ResizeObserver: class { observe() {} },
+  });
+  let pixels;
+  const canvas = {
+    clientWidth: 200, clientHeight: 200, addEventListener() {},
+    getContext(type) {
+      return type === '2d' ? {
+        canvas: this,
+        createImageData: (w, h) => ({ data: Buffer.alloc(w * h * 4) }),
+        putImageData(image) { pixels = image.data; },
+      } : null;
+    },
+  };
+  const view = twisty.createTwistyView(canvas, () => {});
+  let state = GEAR.solved();
+  view.show(GEAR, state);
+  const home = pixels;
+  for (const move of parse(GEAR, "R' R")) {
+    view.animate(move, 0.5);
+    assert.ok(!pixels.equals(home));
+    view.animate(move, 1);
+    const lastFrame = pixels;
+    state = GEAR.applyMove(state, move);
+    view.show(GEAR, state);
+    assert.ok(pixels.equals(lastFrame));
+  }
+  assert.ok(pixels.equals(home));
+});
+
 test('twisty: every animated end pose matches the logical state, including both SQ-1 pivots', () => {
   const rand = random(7381);
   for (const p of puzzles) {
