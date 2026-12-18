@@ -49,7 +49,7 @@ test('assistance is per attempt and survives undo and reload in both variants', 
 });
 
 test('only a first win counts, also after undo and replaying the final move', () => {
-  const s = Session.fromSeed('S-001');
+  const s = Session.fresh(0);
   const book = new SudokuRecords();
   assert.equal(book.finish(s),undefined);
   assert.equal(book.finish(solve(s,19503)).rank,1);

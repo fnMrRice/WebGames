@@ -56,16 +56,16 @@ function createSudoku(regions?: string) {
   const bits = Array.from({ length: 1024 }, (_, mask) =>
     digits.filter(n => mask & (1 << n)));
 
-  function shuffle<T>(list: T[]) {
+  function shuffle<T>(list: T[], rng = Math.random) {
     for (let i = list.length - 1; i > 0; --i) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(rng() * (i + 1));
       [list[i], list[j]] = [list[j]!, list[i]!];
     }
     return list;
   }
 
   // Stop at two solutions for uniqueness checks, or one for generation/proofs.
-  function search(values: Grid, limit = 2, random = false, maxVisits = Infinity) {
+  function search(values: Grid, limit = 2, random: boolean | (() => number) = false, maxVisits = Infinity) {
     const grid = values.slice(), used = Array<number>(27).fill(0);
     let count = 0, solution: Digit[] | undefined;
     for (const i of indices) {
@@ -96,7 +96,7 @@ function createSudoku(regions?: string) {
         return;
       }
       const [r, c, b] = groups[index]!;
-      for (const n of random ? shuffle(options.slice()) : options) {
+      for (const n of random ? shuffle(options.slice(), random === true ? Math.random : random) : options) {
         const bit = 1 << n;
         grid[index] = n;
         used[r]! |= bit;

@@ -1,8 +1,3 @@
-type Entry = typeof bank[number] | JigsawEntry;
-type Variant = 'sudoku' | 'jigsaw';
-function puzzleBank(variant: Variant): readonly Entry[] {
-  return variant === 'jigsaw' ? jigsawBank : bank;
-}
 function variantOf(entry: Entry): Variant {
   return entry.length === 5 ? 'jigsaw' : 'sudoku';
 }
@@ -15,24 +10,6 @@ interface Step {
   colors?: number[];
 }
 
-function difficultyOf(entry: Entry): Level {
-  if (entry.length === 5) return entry[3] ? 2 : entry[2] ? 1 : 0;
-  return entry[1] >= 4 || entry[2] >= 800 ? 2 : entry[1] >= 1.5 || entry[2] >= 300 ? 1 : 0;
-}
-
-// Numbered seeds address a bank row. Other strings use FNV-1a over UTF-8.
-// Neither the active difficulty nor the previous game participates in the lookup.
-function seededEntry(seed: string, variant: Variant): Entry {
-  const entries = puzzleBank(variant);
-  const numbered = (variant === 'jigsaw' ? /^J-(\d+)$/i : /^S-(\d+)$/i).exec(seed);
-  const entry = numbered && entries[Number(numbered[1]) - 1];
-  if (entry) return entry;
-  let hash = 2166136261;
-  for (const byte of new TextEncoder().encode(seed)) {
-    hash = Math.imul(hash ^ byte, 16777619);
-  }
-  return entries[(hash >>> 0) % entries.length]!;
-}
 function validMasks(data: unknown): data is number[] {
   return Array.isArray(data) && data.length === 81 && data.every((n: unknown) =>
     typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1022 && n % 2 === 0);
@@ -68,12 +45,10 @@ class Session {
   assisted = false;
   recorded = false;
 
-  constructor(entry: Entry, seed?: string) {
+  constructor(entry: Entry, seed: string) {
     this.entry = entry;
-    const variant = variantOf(entry);
     this.rules = entry.length === 5 ? createSudoku(entry[4]) : Sudoku;
-    const prefix = variant === 'jigsaw' ? 'J-' : 'S-';
-    this.seed = seed ?? prefix + String(puzzleBank(variant).indexOf(entry) + 1).padStart(3, '0');
+    this.seed = seed;
     this.clues = Array.from(entry[0], n => Number(n) as Cell);
     const result = this.rules.search(this.clues);
     if (result.count !== 1 || !result.solution) throw new Error('Invalid puzzle');
@@ -85,8 +60,17 @@ class Session {
   }
 
   static fresh(level: Level, current?: Entry, variant: Variant = current ? variantOf(current) : 'sudoku') {
-    const choices = puzzleBank(variant).filter(e => difficultyOf(e) === level && e !== current);
-    return new Session(choices[Math.floor(Math.random() * choices.length)]!);
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let prefix = '';
+    for (let i = 0; i < 5; i++) prefix += alphabet[Math.floor(Math.random() * alphabet.length)];
+    // Select a suffix that reproduces the requested level without extra URL parameters.
+    for (const suffix of Sudoku.shuffle([...alphabet])) {
+      const seed = prefix + suffix;
+      if (seedLevel(sudokuHash(seed)) !== level) continue;
+      const entry = seededEntry(seed, variant);
+      if (entry[0] !== current?.[0]) return new Session(entry, seed);
+    }
+    throw new Error('No matching Sudoku seed');
   }
 
   static fromSeed(raw: string, variant: Variant = 'sudoku'): Session | undefined {
@@ -97,10 +81,9 @@ class Session {
 
   static restore(data: unknown, variant: Variant = 'sudoku') {
     if (!isObject(data)) return;
-    const entry = puzzleBank(variant).find(e => e[0] === data.id && e[4] === data.regions);
-    if (!entry) return;
-    const seeded = typeof data.seed === 'string' ? Session.fromSeed(data.seed, variant) : undefined;
-    const session = seeded?.entry === entry ? seeded : new Session(entry);
+    if (typeof data.seed !== 'string') return;
+    const session = Session.fromSeed(data.seed, variant);
+    if (!session || session.entry[0] !== data.id || session.entry[4] !== data.regions) return;
     if (!validStep(data.step, session.clues, session.solution) || !Array.isArray(data.history) ||
         !data.history.every((x: unknown) => validStep(x, session.clues, session.solution))) return;
     session.step = data.step;

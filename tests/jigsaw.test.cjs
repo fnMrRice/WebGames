@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const code = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
+const code = require('./sudoku-fixtures.cjs') + fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const {jigsawBank, createSudoku, Session, Sudoku, difficultyOf} = vm.runInNewContext(
   code.split('const prefs =')[0] + '\n({jigsawBank,createSudoku,Session,Sudoku,difficultyOf})', {TextEncoder});
 const indices = Array.from({length:81}, (_,i) => i);
@@ -52,11 +52,17 @@ test('every jigsaw has its own connected partition, unique solution and reproduc
   assert.equal(new Set(jigsawBank.map(e => e[0])).size,jigsawBank.length);
   const counts = [0,0,0];
   let total = 0;
-  for (const entry of jigsawBank) {
+  const generated = Array.from({length: 18}, (_, i) => Session.fromSeed('sample-' + i, 'jigsaw'));
+  const layouts = new Set(jigsawBank.map(e => e[4]));
+  for (const game of generated) {
+    assert.ok(!layouts.has(game.entry[4]));
+    layouts.add(game.entry[4]);
+    assert.deepEqual(Session.fromSeed(game.seed, 'jigsaw').entry, game.entry);
+  }
+  for (const entry of [...jigsawBank, ...generated.map(g => g.entry)]) {
     const [clues,singles,hidden,trials,map] = entry;
     const game = new Session(entry);
-    assert.equal(Session.fromSeed(game.seed,'jigsaw').entry,entry);
-    counts[difficultyOf(entry)]++;
+    if (jigsawBank.includes(entry)) counts[difficultyOf(entry)]++;
     assert.equal(Sudoku.search(game.clues,1).count,0);
     assert.equal(countSolutions(Array.from(clues,Number),map),1);
     for (let id = 0; id < 9; id++) {
@@ -84,7 +90,7 @@ test('every jigsaw has its own connected partition, unique solution and reproduc
     assert.deepEqual(steps,[singles,hidden,trials]);
   }
   assert.deepEqual(counts,[80,80,80]);
-  console.log('Verified',total,'jigsaw steps across',jigsawBank.length,'puzzles');
+  console.log('Verified',total,'jigsaw steps across',layouts.size,'puzzles');
 });
 
 test('jigsaw notes, undo, reset and storage use the correct regions', () => {
@@ -116,7 +122,7 @@ test('jigsaw notes, undo, reset and storage use the correct regions', () => {
   const resumed = Session.restore(data,'jigsaw');
   resumed.undo();
   assert.equal(resumed.step.notes[i],1 << n);
-  assert.equal(resumed.reset().entry,game.entry);
+  assert.deepEqual(resumed.reset().entry,game.entry);
   assert.equal(resumed.seed,'异形🌿');
   assert.equal(resumed.reset().history.length,0);
 });

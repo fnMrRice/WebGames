@@ -7,7 +7,7 @@ Download and extract the latest offline package from [GitHub Releases](../../rel
 | Game | Direct Link | Description |
 | --- | --- | --- |
 | Classic Sudoku | `index.html#sudoku` | Standard 9×9 Sudoku with three difficulty rating metrics and step-by-step logic hints |
-| Jigsaw Sudoku | `index.html#jigsaw` | Irregular 9-region Sudoku with 240 distinct region layouts |
+| Jigsaw Sudoku | `index.html#jigsaw` | Nine connected irregular regions generated from a seed |
 | No-Guess Minesweeper | `index.html#mines` | Generates a logically solvable board on the first click; supports Normal and Expert modes |
 | Hexcells | `index.html#hexcells` | Hexagonal no-guess logic puzzle with contiguous/non-contiguous line and flower clues |
 | B&W Nonogram | `index.html#nonogram` | Classic black-and-white pixel logic puzzle with curated gallery and random generator |
@@ -84,9 +84,9 @@ Twisty puzzles support formula starts. The offline solver reads only the current
 
 ## Classic Sudoku
 
-- Click the difficulty or **New Game** to compare one puzzle per difficulty with SE, HoDoKu, and ratepuzzle ratings. Select a row to start or click **Refresh Set** to roll new puzzles.
-- Entering any number or text in the seed box selects the matching puzzle and difficulty. Click the rating badge beside the board to inspect and copy the current seed.
-- Within the same bank version, identical seeds produce the exact same board, solution, and ratings. IDs `S-001` through `S-480` map 1-to-1 to bank puzzles; other text is trimmed, Unicode NFC-normalized, and hashed with FNV-1a.
+- Click the difficulty or **New Game** to compare one puzzle per difficulty using solution step counts. Select a row to start or click **Refresh Set** to roll new puzzles.
+- Classic and Jigsaw Sudoku generate random six-character seeds using uppercase letters and digits for new games and refreshed puzzles. Entering any number or text in the seed box selects the matching puzzle and difficulty. Click the rating badge beside the board to inspect and copy the current seed.
+- Both variants generate a solved grid locally and remove clues in random order, checking uniqueness after each removal. The same variant and seed reproduce the board, solution and difficulty. Saves and links from the bank-based version are unsupported.
 - **Reset** (with confirmation) returns to the initial board while keeping the seed and ratings, clearing entries, notes, timer, and undo history.
 - Select a cell and enter digits; small counters show how many instances of each digit remain.
 - Enable Notes mode to toggle candidate digits. Placing a correct digit clears matching candidates in the same row, column, and box; Undo restores them.
@@ -96,19 +96,11 @@ Twisty puzzles support formula starts. The offline solver reads only the current
 
 ### Puzzle Ratings
 
-The bank contains 480 uniquely solvable puzzles. All three metrics are precomputed when building the bank:
-
-| Metric | Method |
-| --- | --- |
-| [Sudoku Explainer](https://github.com/1to9only/SudokuExplainer) | `serate` ER rating (hardest single step required) |
-| [HoDoKu](https://github.com/starxmaker/Hodoku) | Cumulative step score via TeaVM `hodoku-core-js` |
-| [ratepuzzle](https://www.npmjs.com/package/sudoku) | Average guess-stack depth over 16 runs of `sudoku` 0.0.4 (`0` = pure basic logic) |
-
-Difficulty tiers: Hard (`SE ≥ 4.0` or `HoDoKu ≥ 800`, 64 puzzles), Medium (`SE ≥ 1.5` or `HoDoKu ≥ 300`, 204 puzzles), Easy (remaining 212 puzzles).
+Both variants count naked singles, hidden singles and trial steps in a fixed solver order. The table below shows how these counts determine difficulty. Ratings stay fixed throughout play.
 
 ## Jigsaw Sudoku
 
-A 9×9 board divided into nine orthogonally connected irregular 9-cell regions. Every row, column, and region must contain 1–9 once. Progress, timer, notes, and undo history are saved separately from Classic Sudoku. The bank includes 240 distinct region layouts (`J-001` to `J-240`, 80 per difficulty), all uniquely solvable.
+A 9×9 board divided into nine orthogonally connected irregular 9-cell regions. Every row, column, and region must contain 1–9 once. Progress, timer, notes, and undo history are saved separately from Classic Sudoku. The generator swaps boundary cells while keeping all regions connected and equal in size. The same seed reproduces both clues and boundaries.
 
 | Difficulty | Classification Criterion |
 | --- | --- |
@@ -116,7 +108,7 @@ A 9×9 board divided into nine orthogonally connected irregular 9-cell regions. 
 | Medium | Also requires hidden singles in rows, columns, or irregular regions |
 | Hard | Requires trial-and-error elimination in the baseline grader |
 
-Developers can run `npm run bank:jigsaw` to rebuild `src/jigsaw-bank.ts` and `npm test` to verify and compile (rebuilding changes seed mappings and may invalidate old saves).
+Tests independently verify region sizes, connectivity, unique solutions and step counts.
 
 ## Clear Records
 
@@ -140,7 +132,7 @@ Both Classic and Jigsaw Sudoku support progressive hints (`H` to open, **Previou
 - **Another Technique**: Lists all techniques currently applicable to the board, prioritizing singles and falling back to contradiction only when necessary.
 - **Notes**: Reasoning uses the board and confirmed eliminations. Erasing or replacing a correct digit clears prior elimination records.
 
-Try seed `S-002` in Classic Sudoku and open **Hint → Another Technique** to preview Naked Pair, Swordfish, and Skyscraper on the opening board.
+Try seed `demo1` in Classic Sudoku and open **Hint → Another Technique** to preview Naked Pair, Swordfish, and Skyscraper on the opening board.
 
 | Technique | Supported Forms |
 | --- | --- |
@@ -237,7 +229,7 @@ npm test
 npm run build
 ```
 
-`npm test` builds the project (producing the full type-checked bundle `dist/game.js` as well as lazy-loaded `dist/core.js` + `dist/games/*.js`) and runs the full unit test suite (catalog & bundle checks, Sudoku/Jigsaw banks & hints, Minesweeper, Hexcells, Nonogram, and deterministic generation, unique-solution, hint, save round-trip, and 4-locale checks across all extended puzzles). `dist/` is a build artifact listed in `.gitignore` and is not committed to source control.
+`npm test` builds the project (producing the full type-checked bundle `dist/game.js` as well as lazy-loaded `dist/core.js` + `dist/games/*.js`) and runs the full unit test suite (catalog & bundle checks, Sudoku/Jigsaw generation & hints, Minesweeper, Hexcells, Nonogram, and deterministic generation, unique-solution, hint, save round-trip, and 4-locale checks across all extended puzzles). `dist/` is a build artifact listed in `.gitignore` and is not committed to source control.
 
 ### Releases
 
@@ -251,9 +243,9 @@ npm run build
 3. Register game metadata (`id`, category, titles, preview, lazy `scripts` & `styles`) in `src/catalog.ts`, and add the bundle entry in `tools/build-bundles.mjs` and `tsconfig.json`.
 4. Add unit tests under `tests/`, then run `npm run check` and `npm test`.
 
-### Optional Sudoku Bank Rebuild
+### Sudoku test fixtures
 
-Normal builds use the committed `src/bank.ts`. Run `npm run bank` only if you want to regenerate the puzzle bank (note: this changes seed mappings and may invalidate existing saves).
+Fixed test positions cover specific hint techniques and stay out of the game bundle. Only run `npm run bank` or `npm run bank:jigsaw` to refresh these fixtures, then update tests that rely on specific boards.
 
 Rebuilding requires a JDK and Sudoku Explainer's `serate` class ([commit b1f9ed4](https://github.com/1to9only/SudokuExplainer/tree/b1f9ed4dd28dc3a7ad51975d4a8b9dd1d74d6a0e)). On Windows, extract the source to `.cache/SudokuExplainer-main`, place `json-simple` 1.1.1 and `FlatLaf` 3.5.4 at `.cache/json.jar` and `.cache/flatlaf.jar`, then run:
 

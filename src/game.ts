@@ -35,7 +35,7 @@ function sudokuGames(): Game[] {
   const timer = get('#sudoku time');
   const variants = ['sudoku', 'jigsaw'] as const;
   function loadGame(id: Variant) {
-    return Session.restore(read(id + '.v1'), id) ?? Session.fresh(1, undefined, id);
+    return Session.restore(read(id + '.v2'), id) ?? Session.fresh(1, undefined, id);
   }
   const sessions = { sudoku: loadGame('sudoku'), jigsaw: loadGame('jigsaw') };
   let variant: Variant = 'sudoku';
@@ -50,7 +50,7 @@ function sudokuGames(): Game[] {
   }
   let active = false;
   let last = performance.now();
-  const persist = () => save(variant + '.v1', game);
+  const persist = () => save(variant + '.v2', game);
   const level = () => difficultyOf(game.entry);
   const clockText = () => formatDuration(game.elapsed);
   function tick() {
@@ -302,10 +302,10 @@ function sudokuGames(): Game[] {
   }
 
   function ratingNames() {
-    return variant === 'sudoku' ? ['SE','HoDoKu','ratepuzzle'] : [t.singlesCount,t.hiddenCount,t.trialsCount];
+    return [t.singlesCount,t.hiddenCount,t.trialsCount];
   }
   function ratingValues(entry: Entry) {
-    return [entry.length === 4 ? entry[1].toFixed(1) : String(entry[1]), String(entry[2]), String(entry[3])];
+    return [String(entry[1]), String(entry[2]), String(entry[3])];
   }
   function ratingText() {
     const scores = ratingValues(game.entry);
@@ -444,7 +444,7 @@ function sudokuGames(): Game[] {
     modal(t.ratings);
     showSeed();
     paragraph(ratingText());
-    paragraph(variant === 'jigsaw' ? t.jigsawScoring : t.scoring);
+    paragraph(t.scoring);
   };
   button('pause').onclick = () => {
     modal(t.paused, true);
@@ -578,7 +578,7 @@ function sudokuGames(): Game[] {
       suggestion = null;
       highlightedNote = 0;
       lastNoteClick = null;
-      save(id + '.v1', next);
+      save(id + '.v2', next);
     },
     render: () => {
       variant = id;
@@ -594,7 +594,7 @@ function sudokuGames(): Game[] {
     help: () => {
       modal(t.help);
       const jigsaw = id === 'jigsaw';
-      [jigsaw ? t.jigsawRules : t.rules,t.pencil,t.autoHelp,hintLanguage(t)(hintLabels.help),jigsaw ? t.jigsawScoring : t.scoring,t.keys].forEach(paragraph);
+      [jigsaw ? t.jigsawRules : t.rules,t.pencil,t.autoHelp,hintLanguage(t)(hintLabels.help),t.scoring,t.keys].forEach(paragraph);
     }
   }));
 }

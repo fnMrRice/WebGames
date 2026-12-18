@@ -17,6 +17,17 @@ const env = vm.runInNewContext(
   }
 );
 
+test('Sudoku lobby resumes only generated games', t => {
+  t.after(() => saves.clear());
+  for (const entry of env.createCatalog().filter(e => ['sudoku', 'jigsaw'].includes(e.id))) {
+    const save = JSON.stringify({started: true});
+    saves.set('mountain.' + entry.id + '.v1', save);
+    assert.equal(entry.resumable(), false);
+    saves.set('mountain.' + entry.id + '.v2', save);
+    assert.equal(entry.resumable(), true);
+  }
+});
+
 test('catalog categories and pagination filter and slice games accurately', () => {
   const entries = env.createCatalog();
   assert.ok(entries.length >= 10);

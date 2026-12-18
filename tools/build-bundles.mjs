@@ -32,8 +32,8 @@ const BUNDLES = [
     out: 'dist/games/sudoku.js',
     files: [
       'src/sudoku.ts',
-      'src/bank.ts',
-      'src/jigsaw-bank.ts',
+      'src/sudoku-regions.ts',
+      'src/sudoku-generator.ts',
       'src/techniques.ts',
       'src/session.ts',
       'src/records.ts',

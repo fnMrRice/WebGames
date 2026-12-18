@@ -4,18 +4,48 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const library = require('sudoku');
 
-const code = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
+const code = require('./sudoku-fixtures.cjs') + fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const { Sudoku, Session, bank, difficultyOf, detectLanguage, messages } =
   vm.runInNewContext(code.split('const prefs =')[0] +
     '\n({Sudoku, Session, bank, difficultyOf, detectLanguage, messages})', { TextEncoder });
 
-test('numbered seeds round-trip every rating and grid, including old saves', () => {
-  for (const entry of bank) {
-    const game = new Session(entry);
-    assert.equal(Session.fromSeed(game.seed).entry, entry);
-    const old = JSON.parse(JSON.stringify(game));
-    delete old.seed;
-    assert.equal(Session.restore(old).seed, game.seed);
+test('generated puzzles have unique solutions and reproducible ratings beyond the old bank', () => {
+  const grids = new Set(bank.map(e => e[0]));
+  const levels = new Set();
+  for (let i = 0; i < 36; i++) {
+    const game = Session.fromSeed('sample-' + i);
+    assert.ok(!grids.has(game.entry[0]));
+    grids.add(game.entry[0]);
+    levels.add(difficultyOf(game.entry));
+    const grid = game.clues.slice(), steps = [0,0,0];
+    const independent = library.solvepuzzle(Array.from(grid,n => n ? n - 1 : null));
+    assert.equal(independent.map(n => n + 1).join(''),game.solution.join(''));
+    while (grid.includes(0)) {
+      const h = Sudoku.hint(grid, game.solution, 0);
+      steps[h.type === 'trial' ? 2 : h.type === 'single' ? 0 : 1]++;
+      grid[h.i] = h.n;
+    }
+    assert.deepEqual(steps, Array.from(game.entry.slice(1)));
+  }
+  assert.deepEqual(levels, new Set([0,1,2]));
+  const old = new Session(bank[0], 'S-001');
+  assert.notEqual(Session.fromSeed(old.seed).entry[0], old.entry[0]);
+  assert.equal(Session.restore(JSON.parse(JSON.stringify(old))), undefined);
+});
+
+test('automatic seeds reproduce the requested difficulty and skip the current puzzle', () => {
+  for (const variant of ['sudoku', 'jigsaw']) {
+    for (const level of [0, 1, 2]) {
+      const first = Session.fresh(level, undefined, variant);
+      const next = Session.fresh(level, first.entry);
+      assert.notEqual(first.entry[0], next.entry[0]);
+      for (const game of [first, next]) {
+        assert.match(game.seed, /^[A-HJ-NP-Z2-9]{6}$/);
+        assert.equal(difficultyOf(game.entry), level);
+        assert.deepEqual(Session.fromSeed(game.seed, variant).entry, game.entry);
+        assert.equal(Session.restore(JSON.parse(JSON.stringify(game)), variant).seed, game.seed);
+      }
+    }
   }
 });
 
@@ -27,11 +57,11 @@ test('custom seeds reproduce clues, solution and difficulty independent of progr
     const restored = Session.restore(JSON.parse(JSON.stringify(first)));
     assert.equal(restored.seed, seed);
     const second = Session.fromSeed('  ' + seed + '  ');
-    assert.equal(first.entry,second.entry);
+    assert.deepEqual(first.entry,second.entry);
     assert.deepEqual(first.solution,second.solution);
     assert.deepEqual(second.step.values,first.clues);
   }
-  assert.equal(Session.fromSeed('é').entry,Session.fromSeed('e\u0301').entry);
+  assert.deepEqual(Session.fromSeed('é').entry,Session.fromSeed('e\u0301').entry);
 });
 
 test('reset returns a pristine session with the same seed, clues and ratings', () => {
@@ -51,7 +81,6 @@ test('reset returns a pristine session with the same seed, clues and ratings', (
 test('all rated puzzles are unique, solvable and consistent with the independent solver', () => {
   assert.ok(bank.length >= 3);
   assert.equal(new Set(bank.map(p => p[0])).size, bank.length);
-  assert.deepEqual(new Set(bank.map(difficultyOf)),new Set([0,1,2]));
   for (const entry of bank) {
     const [grid,se,hd,rp] = entry;
     assert.match(grid,/^[0-9]{81}$/);
@@ -128,7 +157,7 @@ test('one-click notes use only visible digits, undo in one step and skip redunda
 });
 
 test('notes, peer cleanup, full undo and persisted history', () => {
-  const s = new Session(bank[0]);
+  const s = Session.fromSeed('notes');
   const i = s.step.selected, n = s.solution[i];
   const j = Sudoku.peers[i].find(p => !s.clues[p]);
   s.pencil = true;
@@ -173,7 +202,7 @@ test('invalid entries trigger a correction before deductions', () => {
 });
 
 test('cell coloring supports setting, clearing, undo, restore and reset', () => {
-  const s = new Session(bank[0]);
+  const s = Session.fromSeed('notes');
   const clueIdx = s.clues.findIndex(Boolean);
   const blankIdx = s.clues.indexOf(0);
   assert.equal(s.hasColors(), false);
@@ -212,7 +241,7 @@ test('cell coloring supports setting, clearing, undo, restore and reset', () => 
 });
 
 test('forceValue fills a cell directly even while pencil mode is active without marking assisted', () => {
-  const s = new Session(bank[0]);
+  const s = Session.fromSeed('notes');
   const i = s.step.selected;
   const n = s.solution[i];
   s.pencil = true;

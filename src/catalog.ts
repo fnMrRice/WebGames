@@ -120,7 +120,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/sudoku.js'],
       styles: [],
       titles: { 'zh-CN': '经典数独', 'zh-TW': '經典數獨', en: 'Classic Sudoku', ja: '数独' },
-      resumable: sudokuResumable('sudoku.v1'),
+      resumable: sudokuResumable('sudoku.v2'),
       preview: () => svgPreviewById('sudoku'),
     },
     {
@@ -131,7 +131,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/sudoku.js'],
       styles: [],
       titles: { 'zh-CN': '异形数独', 'zh-TW': '異形數獨', en: 'Jigsaw Sudoku', ja: 'ジグソー数独' },
-      resumable: sudokuResumable('jigsaw.v1'),
+      resumable: sudokuResumable('jigsaw.v2'),
       preview: () => svgPreviewById('jigsaw'),
     },
     {
