@@ -456,17 +456,43 @@ test('twisty: SQ1/SQ2 2-6 layers, Morphix & Pyraminx 2-5 orders, and Pyraminx 2D
       assert.ok(back && p.isSolved(back), `${id} invert`);
     }
   }
-  // Super SQ-1 independent semicircle center spin + '/' swap
-  const ssq2 = Twisty.getPuzzle('ssq_2');
-  const ssqParsed = ssq2.parse('<1,0> / <0,1> / <1,0> <0,1>');
-  assert.ok(ssqParsed.ok, 'ssq_2 disk notation parse');
-  const ssqAfter = Twisty.tryMoves(ssq2, ssq2.solved(), ssqParsed.moves);
-  assert.ok(ssqAfter && !ssq2.isSolved(ssqAfter), 'ssq_2 disk mix changes solved state');
-  const ssqBack = Twisty.tryMoves(ssq2, ssqAfter, ssq2.invert(ssqParsed.moves));
-  assert.ok(ssqBack && ssq2.isSolved(ssqBack), 'ssq_2 disk invert restores solved state');
+  for (const id of ['sq0_2', 'sq1_2', 'sq2_2', 'ssq_2']) {
+    const p = Twisty.getPuzzle(id);
+    const slabs = id === 'ssq_2' ? p.pieces.slice(0, -4) : p.pieces;
+    const verts = slabs.flatMap(pc => pc.body.flatMap(face => face.verts));
+    const extent = axis => Math.max(...verts.map(v => Math.abs(v[axis])));
+    assert.ok(Math.abs(2 * extent(1) - extent(0)) < 1e-6, id);
+    assert.ok(slabs.every(pc => pc.stickers.some(st => st.normal[1] > 0.99)), id);
+  }
+
+  for (const id of ['ssq_2', 'ssq_3', 'ssq_4', 'ssq_5', 'ssq_6']) {
+    const p = Twisty.getPuzzle(id);
+    const home = p.solved();
+    const turn = p.parse('<1,1>').moves[0];
+    assert.equal(p.parse('<1,0>').ok, false);
+    assert.equal(p.parse('<0,1>').ok, false);
+    assert.deepEqual(Array.from(p.applyMove(home, turn).slice(-4)), [1, 0, 3, 2]);
+    assert.equal(p.simplify([turn, turn]).length, 0);
+    const anim = p.animFor(home, turn);
+    assert.equal(anim.movingMeshIds.length, 4);
+    for (const mesh of anim.movingMeshIds) {
+      assert.ok(p.swipeCandidates(home, mesh).some(c => c.move.token === '<1,1>'));
+    }
+    // Three repetitions restore every ring with an odd number of slashes.
+    const halfTurns = ['(6,0)', '[6,0]', '{6,0}'].slice(0, Math.floor(Number(id.slice(4)) / 2));
+    const centerOnly = ('/ ' + halfTurns.join(' ') + ' ').repeat(3);
+    for (const sequence of ['/', '/ <1,1>', '/ <1,1> /', centerOnly]) {
+      const state = p.applyMoves(home, p.parse(sequence).moves);
+      assert.ok(!p.isSolved(state));
+      env.onmessage({ data: { id: 801, puzzle: id, method: 'layer', state } });
+      assert.ok(reply.ok, id + ' ' + sequence + ' ' + reply.error);
+      const solution = p.parse(reply.solution, 10000);
+      assert.ok(solution.ok && p.isSolved(Twisty.tryMoves(p, state, solution.moves)), id);
+    }
+  }
 
   // SQ-0 & Super SQ-1 offline solves (both layer formula and fast modes)
-  for (const id of ['sq0_2', 'sq0_3', 'ssq_2', 'ssq_3']) {
+  for (const id of ['sq0_2', 'sq0_3', 'ssq_2', 'ssq_3', 'ssq_4', 'ssq_5', 'ssq_6']) {
     const p = Twisty.getPuzzle(id);
     const st = p.applyMoves(p.solved(), p.scramble());
     for (const method of ['layer', 'fast']) {

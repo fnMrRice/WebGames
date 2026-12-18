@@ -17,7 +17,7 @@ namespace Rubik {
     if (id === 'pyraminx' || id.startsWith('pyra')) return { help: c.pyraHelp, example: id === 'pyra2' ? "U L' R B" : "R U L' B u r'" };
     if (id === 'skewb') return { help: c.skewbHelp, example: "R U R' B L'" };
     if (id.startsWith('sq0_')) return { help: c.sq0Help, example: id === 'sq0_2' || id === 'sq0_3' ? '(1,0) / (0,1) / (-1,2)' : '(1,0) [1,0] / (-1,0)' };
-    if (id.startsWith('ssq_')) return { help: c.ssqHelp, example: id === 'ssq_2' || id === 'ssq_3' ? '(1,0) <1,0> / (-1,0) <0,1> /' : '(1,0) [1,0] <1,0> / (-1,0)' };
+    if (id.startsWith('ssq_')) return { help: c.ssqHelp, example: id === 'ssq_2' || id === 'ssq_3' ? '(1,0) / <1,1> /' : '(1,0) [1,0] / <1,1> /' };
     if (id.startsWith('sq2_')) return { help: c.sq2TypeHelp, example: id === 'sq2_2' || id === 'sq2_3' ? '(1,0) / (3,0) / (-1,0)' : '(1,0) [1,0] / (-1,0)' };
     if (id === 'sq1' || id.startsWith('sq1_') || id === 'sq2' || id === 'sq4') {
       if (id === 'sq2' || id === 'sq1_2') return { help: c.sq2Help, example: '(1,0) / (-1,-1) / (0,1)' };

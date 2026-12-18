@@ -908,10 +908,9 @@ namespace TwistySolver {
     return p.simplify(parsed.moves);
   }
 
-  export function solveSqMultiStaged(id: 'sq1_5' | 'sq1_6', input: State, allowFormula = true): { moves: Move[]; stages: NxSolver.StageInfo[] } {
+  export function solveSqMultiStaged(id: 'sq1_4' | 'sq1_5' | 'sq1_6', input: State, allowFormula = true, slashParity = 0): { moves: Move[]; stages: NxSolver.StageInfo[] } {
     const p = Twisty.getPuzzle(id);
-    if (p.isSolved(input)) return { moves: [], stages: [] };
-    const pairs = id === 'sq1_5' ? 2 : 3;
+    const pairs = id === 'sq1_6' ? 3 : 2;
     const hasMid = id === 'sq1_5';
     let state: State = input;
     const allMoves: Move[] = [];
@@ -919,8 +918,8 @@ namespace TwistySolver {
 
     for (let pairIdx = 0; pairIdx < pairs; pairIdx++) {
       const off = pairIdx * 24;
-      const isLast = pairIdx === pairs - 1;
-      const targetMid = isLast && hasMid ? state[pairs * 24]! : 0;
+      // Later pairs need even slash counts to preserve the solved outer rings.
+      const targetMid = pairIdx === 0 ? (hasMid ? state[pairs * 24]! : slashParity) : 0;
       const plan = solveSq1Staged([...state.slice(off, off + 24), targetMid], false).moves;
       const pairOut: Move[] = [];
       let cur = state;
@@ -1095,84 +1094,32 @@ namespace TwistySolver {
     const p = Twisty.getPuzzle(id);
     if (p.isSolved(input)) return { moves: [], stages: [] };
     const layers = Number(id.slice(4)) as 2 | 3 | 4 | 5 | 6;
-    const sqId = (layers === 3 ? 'sq1' : `sq1_${layers}`) as Twisty.PuzzleId;
     const midIdx = Math.floor(layers / 2) * 24;
-    const outerState = input.slice(0, midIdx + 1);
-    const diskStart = input.slice(midIdx + 1, midIdx + 5).map(v => (v < 2 ? 0 : 1)); // 0=White, 1=Yellow
+    const rings = input.slice(0, midIdx + 1);
+    // Each vertical pair contains one white and one yellow semicircle.
+    // A slash flips the right pair, while a disk turn exchanges the pairs.
+    const leftYellow = input[midIdx + 1]! >= 2;
+    const rightYellow = input[midIdx + 2]! >= 2;
+    const parity = leftYellow !== rightYellow ? 1 : 0;
+    const plan = layers <= 3
+      ? solveSq1Staged([...rings.slice(0, 24), parity], allowFormula)
+      : solveSqMultiStaged(layers === 4 ? 'sq1_4' : layers === 5 ? 'sq1_5' : 'sq1_6', rings, allowFormula, parity);
 
-    // Solve outer/inner SQ-1 rings first (with staged CS -> CO+CP -> EO+EP)
-    const outerRes = solveWithStages(sqId, outerState, allowFormula ? 'layer' : 'fast');
-    const baseMoves = outerRes.moves;
-
-    // 6-state DP over the existing '/' slashes in baseMoves to steer the 4 semicircle center discs
-    // into [0,0,1,1] (top 2 White, bottom 2 Yellow) by inserting minimal <u,d> moves before slashes!
-    const slashIndices: number[] = [];
-    baseMoves.forEach((m, i) => { if (m.kind === 'slash' || m.token === '/') slashIndices.push(i); });
-
-    const enc = (d: readonly number[]) => d[0]! * 8 + d[1]! * 4 + d[2]! * 2 + d[3]!;
-    const dec = (k: number) => [(k >> 3) & 1, (k >> 2) & 1, (k >> 1) & 1, k & 1];
-    const applyDisk = (k: number, u: number, d: number, slash: boolean) => {
-      const a = dec(k);
-      if (u) { const t = a[0]!; a[0] = a[1]!; a[1] = t; }
-      if (d) { const t = a[2]!; a[2] = a[3]!; a[3] = t; }
-      if (slash) { const t = a[1]!; a[1] = a[3]!; a[3] = t; }
-      return enc(a);
-    };
-
-    const startK = enc(diskStart);
-    const K = slashIndices.length;
-    type Step = { prev: number; u: number; d: number; cost: number };
-    const dp: Map<number, Step>[] = [new Map([[startK, { prev: -1, u: 0, d: 0, cost: 0 }]])];
-    for (let s = 0; s < K; s++) {
-      const nextMap = new Map<number, Step>();
-      for (const [curK, info] of dp[s]!) {
-        for (const [u, d] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
-          const nk = applyDisk(curK, u, d, true);
-          const cost = info.cost + (u || d ? 1 : 0);
-          const prev = nextMap.get(nk);
-          if (!prev || cost < prev.cost) nextMap.set(nk, { prev: curK, u, d, cost });
+    const outMoves = plan.moves.slice();
+    const stages = plan.stages.map(st => ({ ...st }));
+    if (leftYellow) {
+      // Move the yellow left half to the right before the last slash.
+      const lastSlash = outMoves.map(m => m.token).lastIndexOf('/');
+      if (lastSlash >= 0) {
+        outMoves.splice(lastSlash, 0, Twisty.SQ_DISK_MOVE);
+        for (const st of stages) {
+          if (st.start > lastSlash) st.start++;
+          else if (st.start + st.count > lastSlash) st.count++;
         }
-      }
-      dp.push(nextMap);
-    }
-
-    const insertBefore = new Map<number, Move>();
-    let tailMoves: Move[] = [];
-    let endK = 3; // [0,0,1,1]
-    if (!dp[K]!.has(3)) {
-      // Try landing on [1,1,0,0] (enc=12) and appending 4-move / <1,0> <0,1> / (preserves outer rings!)
-      if (dp[K]!.has(12)) {
-        endK = 12;
-        tailMoves = [SQ1_SLASH_MOVE, Twisty.sqDiskMove(1, 1), SQ1_SLASH_MOVE];
       } else {
-        throw Error('Super SQ-1 center parity requires opposite outer slash parity');
+        stages.push({ phase: 'sqEdges', formula: 'sqMidAlg', start: outMoves.length, count: 3 });
+        outMoves.push(SQ1_SLASH_MOVE, Twisty.SQ_DISK_MOVE, SQ1_SLASH_MOVE);
       }
-    }
-    let traceK = endK;
-    for (let s = K; s >= 1; s--) {
-      const step = dp[s]!.get(traceK)!;
-      if (step.u || step.d) insertBefore.set(slashIndices[s - 1]!, Twisty.sqDiskMove(step.u, step.d));
-      traceK = step.prev;
-    }
-
-    // Splice <u,d> moves into baseMoves while keeping stage boundaries accurate
-    const outMoves: Move[] = [];
-    const oldToNew = new Array<number>(baseMoves.length + 1);
-    for (let i = 0; i < baseMoves.length; i++) {
-      oldToNew[i] = outMoves.length;
-      const ins = insertBefore.get(i);
-      if (ins) outMoves.push(ins);
-      outMoves.push(baseMoves[i]!);
-    }
-    oldToNew[baseMoves.length] = outMoves.length;
-    const stages: NxSolver.StageInfo[] = outerRes.stages.map(st => ({
-      ...st,
-      start: oldToNew[st.start]!,
-      count: oldToNew[st.start + st.count]! - oldToNew[st.start]!,
-    })).filter(st => st.count > 0);
-    if (tailMoves.length) {
-      stages.push({ phase: 'sqEdges', formula: 'sqMidAlg', start: outMoves.length, count: tailMoves.length });
-      outMoves.push(...tailMoves);
     }
     const endState = Twisty.tryMoves(p, input, outMoves);
     if (!endState || !p.isSolved(endState)) throw Error(id + ' unsolved');
