@@ -54,7 +54,11 @@ namespace Twisty {
       for (let i = 1; i + 1 < verts.length; i++) {
         const b = verts[i]!, c = verts[i+1]!;
         const span = Math.max(vLen(vSub(a,b)), vLen(vSub(a,c)), vLen(vSub(b,c)));
-        triangle(a, b, c, normal, subdiv ? Math.max(0, Math.min(3, Math.ceil(Math.log2(span / 0.14)))) : 0);
+        // Adjacent gear sectors must share the same samples along their
+        // radial seams, otherwise the curved projection opens pinholes.
+        const depth = warp === 'ball' || warp === 'cyl' ? 2
+          : subdiv ? Math.max(0, Math.min(3, Math.ceil(Math.log2(span / 0.14)))) : 0;
+        triangle(a, b, c, normal, depth);
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -85,8 +89,8 @@ namespace Twisty {
       const point = (x: number, y: number, lift = 0) =>
         vAdd(vAdd(apex, vScale(axis, lift - 0.78 * x)), vAdd(vScale(radial, x), vScale(tangent, y)));
       const half = 0.21 / Math.sqrt(3);
-      const rim = [point(0.21, -half), point(0.21, -0.089), point(0.34, -0.065),
-        point(0.34, 0.065), point(0.21, 0.089), point(0.21, half)];
+      const rim = [point(0.21, -half), point(0.21, -0.098), point(0.38, -0.083),
+        point(0.38, 0.083), point(0.21, 0.098), point(0.21, half)];
       const base = rim.map(p => vAdd(p, vScale(axis, vDot(vSub(back, p), axis))));
       for (let j = 1; j < rim.length; j++) {
         face([apex, rim[j-1]!, rim[j]!]);
@@ -101,9 +105,58 @@ namespace Twisty {
         caps.push({ verts, normal, color, center: point((x0+x1)/2, 0, 0.006) });
       }
       cap(0.065, 0.029, 0.19, 0.101);
-      cap(0.19, 0.073, 0.319, 0.048);
+      cap(0.19, 0.081, 0.36, 0.065);
     }
     return { id: piece.id, homeCenter, body, stickers: caps };
+  }
+
+  type GearPoint = readonly [number, number];
+
+  // One side of the corner, from the outer tip through the socket to the
+  // tooth next to the center. Reflect it to meet the other edge wheel.
+  const cornerSide: GearPoint[] = [
+    [0.304, 0.304], [-0.178, 0.304], [-0.197, 0.273], [-0.186, 0.222],
+    [-0.131, 0.181], [-0.119, 0.125], [-0.14, 0.06], [-0.202, 0.017],
+    [-0.31, -0.01], [-0.424, -0.078], [-0.438, -0.144], [-0.41, -0.187],
+    [-0.31, -0.21], [-0.205, -0.205],
+  ];
+  const cornerRim = cornerSide.concat(cornerSide.slice(1, -1).reverse().map(([x, y]) => [y, x] as const));
+  const centerRim: GearPoint[] = Array.from({ length: 64 }, (_, i) => {
+    const a = i * Math.PI / 32;
+    const r = 0.09 + 0.29 * Math.abs(Math.sin(2 * a)) ** 2.8;
+    return [r * Math.cos(a), r * Math.sin(a)];
+  });
+
+  function gearMesh(piece: PieceMeshSpec): PieceMeshSpec {
+    if (piece.stickers.length === 2) return gearWheel(piece);
+    const { vAdd, vScale, vCross, vDot, vSub, vNorm } = Twisty;
+    const corner = piece.stickers.length === 3;
+    const rim = corner ? cornerRim : centerRim;
+    const body = piece.body.slice(), stickers: StickerSpec[] = [];
+    for (const { normal, color, center } of piece.stickers) {
+      // Orient both positive axes toward the outside corner on every face.
+      let u: Vec3 = normal[0] === 0 ? [1, 0, 0] : [0, 1, 0];
+      let v = vCross(normal, u);
+      if (corner) {
+        if (vDot(u, center) < 0) u = vScale(u, -1);
+        if (vDot(v, center) < 0) v = vScale(v, -1);
+        if (vDot(vCross(u, v), normal) < 0) [u, v] = [v, u];
+      }
+      const point = (x: number, y: number, z: number) =>
+        vAdd(center, vAdd(vAdd(vScale(u, x), vScale(v, y)), vScale(normal, z)));
+      // The offset fan origin keeps all triangles inside the concave socket.
+      const offset = corner ? 0.08 : 0;
+      const hub = point(offset, offset, 0.018);
+      const top = rim.map(([x, y]) => point(x, y, 0.018));
+      const base = rim.map(([x, y]) => point(x * 1.08, y * 1.08, -0.045));
+      for (let i = 0; i < rim.length; i++) {
+        const j = (i + 1) % rim.length;
+        const a = top[i]!, b = top[j]!, c = base[i]!, d = base[j]!;
+        stickers.push({ verts: [hub, a, b], normal, color, center: vScale(vAdd(hub, vAdd(a, b)), 1 / 3) });
+        body.push({ verts: [a, c, d, b], normal: vNorm(vCross(vSub(c, a), vSub(b, a))), tag: -1 });
+      }
+    }
+    return { ...piece, body, stickers };
   }
 
   // Canvas fallback uses the same scene transforms, ray picking and animation.
@@ -257,7 +310,7 @@ namespace Twisty {
             : adapter.id === 'gearball' ? 'ball'
               : 'none';
       meshes = isGear
-        ? adapter.pieces.map(p => Twisty.GEAR_EDGE_INDICES.includes(p.id) ? gearWheel(p) : p)
+        ? adapter.pieces.map(gearMesh)
         : adapter.pieces;
       for (const spec of meshes) {
         const group = new THREE.Group();
@@ -271,11 +324,11 @@ namespace Twisty {
         geometries.push(bodyGeo);
         const bodyMesh = new THREE.Mesh(bodyGeo, plastic);
         target.add(bodyMesh);
-        if (isGear && Twisty.GEAR_EDGE_INDICES.includes(spec.id)) {
+        if (isGear) {
           bodyMesh.userData.meshId = spec.id;
           stickerMeshes.push(bodyMesh);
         }
-        // Batch the six facets of each wheel color into a single draw call.
+        // Batch each color into a single draw call.
         const byColor = new Map<number, StickerSpec[]>();
         for (const st of spec.stickers) {
           const faces = byColor.get(st.color);
@@ -289,38 +342,6 @@ namespace Twisty {
           stMesh.userData.meshId = spec.id;
           target.add(stMesh);
           stickerMeshes.push(stMesh);
-        }
-        if (isGear) {
-          const sl = Twisty.GEAR_SLOTS[spec.id];
-          if (sl) {
-            const absSum = Math.abs(sl.ix) + Math.abs(sl.iy) + Math.abs(sl.iz);
-            if (absSum === 1 && spec.stickers[0]) {
-              // Iconic X-shaped dark gear cross on each center face (both bars strictly front-facing)
-              const st = spec.stickers[0];
-              const n = st.normal;
-              const uAx: Vec3 = Math.abs(n[0]) < 0.5 ? [1, 0, 0] : [0, 1, 0];
-              const vAx: Vec3 = Twisty.vCross(n, uAx);
-              const d1 = Twisty.vNorm(Twisty.vAdd(uAx, vAx));
-              const d2 = Twisty.vNorm(Twisty.vSub(uAx, vAx));
-              const crossFaces: { verts: Vec3[]; normal: Vec3 }[] = [];
-              const len = 0.25, wid = 0.055, lift = 0.022;
-              for (const [ax, perp] of [[d1, d2], [d2, d1]] as const) {
-                const base = Twisty.vAdd(st.center, Twisty.vScale(n, lift));
-                const c0 = Twisty.vAdd(base, Twisty.vAdd(Twisty.vScale(ax, -len), Twisty.vScale(perp, -wid)));
-                const c1 = Twisty.vAdd(base, Twisty.vAdd(Twisty.vScale(ax, len), Twisty.vScale(perp, -wid)));
-                const c2 = Twisty.vAdd(base, Twisty.vAdd(Twisty.vScale(ax, len), Twisty.vScale(perp, wid)));
-                const c3 = Twisty.vAdd(base, Twisty.vAdd(Twisty.vScale(ax, -len), Twisty.vScale(perp, wid)));
-                const fn = Twisty.vCross(Twisty.vSub(c1, c0), Twisty.vSub(c2, c0));
-                crossFaces.push({
-                  verts: Twisty.vDot(fn, n) >= 0 ? [c0, c1, c2, c3] : [c0, c3, c2, c1],
-                  normal: n,
-                });
-              }
-              const crossGeo = polyGeometry(crossFaces, warp, shift);
-              geometries.push(crossGeo);
-              target.add(new THREE.Mesh(crossGeo, plastic));
-            }
-          }
         }
         pieceGroups.push(group);
         spinGroups.push(isGear ? target : undefined);
