@@ -649,3 +649,67 @@ a { text-decoration:none; color:inherit; touch-action:manipulation }
   #sudoku #ratings span {font-size:9px}
 }
 
+
+.compact-level { display:none }
+/* The header reserves one touch row. Game controls share its middle slot. */
+@media (orientation:portrait) {
+  body:has(#back:not([hidden])) #brand, .full-level { display:none }
+  .compact-level { display:inline }
+  body:has(main:not([hidden],.canvas-game,#lobby)) {
+    --bar-width:min(96vw,560px);
+    --bar-top:calc(env(safe-area-inset-top) + 8px);
+    --bar-start:calc((100% - var(--bar-width)) / 2 + 46px);
+    --level-width:clamp(64px,20vw,92px);
+    align-content:start;
+    grid-template-rows:auto auto;
+    padding-top:var(--bar-top);
+  }
+  body:has(main:not([hidden],.canvas-game,#lobby)) header {
+    width:var(--bar-width); padding:0; height:40px; margin:0 auto 10px;
+  }
+  body:has(#back:not([hidden])) nav button { display:none }
+  body:has(#back:not([hidden])) #settings { display:flex }
+  body:has(main:not([hidden],.canvas-game,#lobby)) :is(.back-btn,#settings) {
+    width:40px; min-width:40px; height:40px;
+  }
+  #sudoku .status,#cube .cube-status,#puzzleView .pz-stat-row,main .cl-stats {
+    position:absolute; top:var(--bar-top); inset-inline:var(--bar-start);
+    display:flex; align-items:center; justify-content:space-between; height:40px;
+    background:none; border:none; box-shadow:none; padding:0; gap:5px; white-space:nowrap;
+  }
+  @media (max-width:860px) { #sudoku .paper,#cube .cube-stage { grid-row:1 } }
+  #sudoku .status>.row:first-child { display:contents }
+  #sudoku .timer { order:3; gap:2px }
+  #sudoku #difficulty { height:40px; padding:0 6px; font-size:13px }
+  #sudoku #pause { width:34px; height:40px; margin:0 }
+  #sudoku #ratings { border:0; padding:0; min-width:0; height:40px; gap:0 }
+  #sudoku #ratings span { padding:0 2px; font-size:10px }
+  #sudoku #ratings b { font-size:13px; margin:0 }
+  #sudoku .timer,#cube .timer { font-size:15px }
+  #cube .cube-status .row { gap:4px }
+  #cube .cube-status button { width:36px; height:38px }
+  #cube .timer { order:0 }
+  #cubeCount { font-size:17px }
+  @media (min-width:861px) { #cube .cube-side { grid-template-rows:1fr } }
+
+  body:has(.sweeper:not([hidden])) {
+    grid-template-areas:"back setup play tools nav" "board board board board board";
+    grid-template-columns:auto auto minmax(0,1fr) auto auto;
+  }
+  .sweeper .game-setup { display:flex; height:38px; padding:0 7px; font-size:13px }
+  #mineSetup>span:first-child,.sweeper .game-tools .primary { display:none }
+  .sweeper .game-options { display:none }
+  #mines .paper { overflow:hidden }
+}
+@media (orientation:portrait) and (max-width:480px) {
+  #sudoku #difficulty svg,#sudoku .timer>svg,#cube .timer>svg { display:none }
+  @media (max-width:365px) { #sudoku #ratings span:not(:first-child) { display:none } }
+  #cubeMoves { display:none }
+  #mineRestart,#hexRestart { display:none }
+}
+@media (orientation:portrait) and (max-width:360px) {
+  #cube .cube-status button { width:32px }
+  #cube .cube-status .row { gap:2px }
+  #cube .timer { font-size:13px }
+  .sweeper .game-setup { padding:0 4px; font-size:12px }
+}

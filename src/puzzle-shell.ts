@@ -132,7 +132,7 @@ const puzzleShell = (() => {
     root().classList.toggle('paused', paused);
 
     const diffLabel = info.difficulty === 'easy' ? m.easy : info.difficulty === 'medium' ? m.medium : m.hard;
-    get('#pzSetup span').textContent = `${diffLabel} · ${info.seed}`;
+    setDifficultyLabel(get('#pzSetup span'), diffLabel, diffLabel + ' · ' + info.seed);
 
     button('pzUndo').disabled = !info.canUndo || paused;
     label('pzUndo', m.undo);
@@ -145,6 +145,7 @@ const puzzleShell = (() => {
 
     const errBox = get('#pzErrBox');
     errBox.hidden = info.errorCount === 0;
+    errBox.dataset.count = String(info.errorCount);
     errBox.classList.toggle('has-error', info.errorCount > 0);
     get('#pzErrValue').textContent = (info.errorCount === 1 ? m.errors : m.errorsPlural).replace('{n}', String(info.errorCount));
 

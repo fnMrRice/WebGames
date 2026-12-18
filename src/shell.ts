@@ -5,6 +5,16 @@ function get<E extends HTMLElement = HTMLElement>(selector: string): E {
 }
 const button = (id: string) => get<HTMLButtonElement>('#' + id);
 
+function setDifficultyLabel(element: HTMLElement, level: string, full: string) {
+  const compact = document.createElement('span');
+  compact.className = 'compact-level';
+  compact.textContent = level;
+  const detail = document.createElement('span');
+  detail.className = 'full-level';
+  detail.textContent = full;
+  element.replaceChildren(compact, detail);
+}
+
 function read(key: string): unknown {
   try { return JSON.parse(localStorage.getItem('mountain.' + key) ?? 'null'); }
   catch { return null; }

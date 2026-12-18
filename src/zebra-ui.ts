@@ -304,7 +304,7 @@ const zebraGame = (): Game => {
     const setupBtn = document.createElement('button');
     setupBtn.type = 'button';
     const dLbl = puzzle.difficulty === 'easy' ? m.easy : puzzle.difficulty === 'medium' ? m.medium : m.hard;
-    setupBtn.textContent = `${dLbl} · ${puzzle.seed}`;
+    setDifficultyLabel(setupBtn, t[puzzle.difficulty], dLbl + ' · ' + puzzle.seed);
     setupBtn.onclick = openSetupDialog;
     cfgRow.appendChild(setupBtn);
 
