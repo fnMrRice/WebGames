@@ -113,6 +113,17 @@ function minesGame(): Game {
   let lastTouchX = 0;
   let lastTouchY = 0;
   let touchDragging = false;
+  // Double tap zooms in; a third tap zooms back out from the same base zoom.
+  const multiTapDelay = 300;
+  const multiTapSlop = 24;
+  const multiTapZoom = 2;
+  let pendingTap: { tile: number; flag: boolean; x: number; y: number; timer: number } | null = null;
+  let tapChain = 0;
+  let tapChainBaseZoom = 1;
+  let tapChainTimer = 0;
+  let lastTapAt = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
   let suppressClickUntil = 0;
   let suppressMouseUntil = 0;
   let downTile = -1;
@@ -126,6 +137,16 @@ function minesGame(): Game {
   let centerX = 0.5;
   let centerY = 0.5;
   const dragThreshold = 12;
+  // Momentum panning after a touch drag: velocity decays exponentially (1/s).
+  const inertiaFriction = 4.2;
+  const inertiaMinReleaseSpeed = 0.1; // px/ms
+  const inertiaMinSpeed = 0.02; // px/ms
+  const inertiaMaxSpeed = 3.5; // px/ms
+  let inertiaFrame = 0;
+  let inertiaLast = 0;
+  let inertiaVx = 0;
+  let inertiaVy = 0;
+  let inertiaSamples: { x: number; y: number; t: number }[] = [];
 
   function baseBoardSize() {
     if (isDesktopLayout()) return game.board.side * defaultTile;
@@ -153,6 +174,78 @@ function minesGame(): Game {
     centerY -= dy / size;
     clampCamera();
     scheduleCanvas();
+  }
+  function stopInertia() {
+    inertiaSamples = [];
+    inertiaVx = 0;
+    inertiaVy = 0;
+    if (inertiaFrame) {
+      cancelAnimationFrame(inertiaFrame);
+      inertiaFrame = 0;
+    }
+  }
+  function addInertiaSample(x: number, y: number) {
+    const now = performance.now();
+    inertiaSamples.push({ x, y, t: now });
+    while (inertiaSamples.length > 2 && now - inertiaSamples[0]!.t > 110) inertiaSamples.shift();
+  }
+  function releaseInertia() {
+    const now = performance.now();
+    const samples = inertiaSamples;
+    inertiaSamples = [];
+    if (!canAnimate() || samples.length < 2) return;
+    const last = samples[samples.length - 1]!;
+    if (now - last.t > 80) return; // The finger rested before lifting.
+    while (samples.length > 1 && last.t - samples[0]!.t > 110) samples.shift();
+    if (samples.length < 2) return;
+    const first = samples[0]!;
+    const dt = last.t - first.t;
+    if (dt < 8) return;
+    let vx = (last.x - first.x) / dt;
+    let vy = (last.y - first.y) / dt;
+    const speed = Math.hypot(vx, vy);
+    if (speed < inertiaMinReleaseSpeed) return;
+    if (speed > inertiaMaxSpeed) {
+      vx *= inertiaMaxSpeed / speed;
+      vy *= inertiaMaxSpeed / speed;
+    }
+    inertiaVx = vx;
+    inertiaVy = vy;
+    inertiaLast = now;
+    inertiaFrame = requestAnimationFrame(stepInertia);
+  }
+  function stepInertia(now: number) {
+    inertiaFrame = 0;
+    if (paused || dialog.open) {
+      inertiaVx = 0;
+      inertiaVy = 0;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0, (now - inertiaLast) / 1000));
+    inertiaLast = now;
+    if (dt <= 0) {
+      inertiaFrame = requestAnimationFrame(stepInertia);
+      return;
+    }
+    const beforeX = centerX;
+    const beforeY = centerY;
+    const size = boardPixelSize();
+    const decay = Math.exp(-inertiaFriction * dt);
+    // Integral of v * exp(-friction * t) over this frame, in px.
+    const travel = ((1 - decay) / inertiaFriction) * 1000;
+    const dx = inertiaVx * travel;
+    const dy = inertiaVy * travel;
+    panBy(dx, dy);
+    if (Math.abs((beforeX - centerX) * size - dx) > 0.01) inertiaVx = 0;
+    if (Math.abs((beforeY - centerY) * size - dy) > 0.01) inertiaVy = 0;
+    inertiaVx *= decay;
+    inertiaVy *= decay;
+    if (Math.hypot(inertiaVx, inertiaVy) < inertiaMinSpeed) {
+      inertiaVx = 0;
+      inertiaVy = 0;
+      return;
+    }
+    inertiaFrame = requestAnimationFrame(stepInertia);
   }
   type TileAnim = { kind: 'reveal' | 'flag' | 'hit'; start: number; duration: number };
   const animItems = new Map<number, TileAnim>();
@@ -186,7 +279,7 @@ function minesGame(): Game {
     root.classList.toggle('paused', paused);
     button('minePause').setAttribute('aria-pressed', String(paused));
     label('minePause', paused ? t.resume : t.pause);
-    if (paused) { stopPan(); resetMouseState(); }
+    if (paused) { stopPan(); stopInertia(); resetMouseState(); cancelMultiTap(); }
   }
   function tick() {
     const now = performance.now();
@@ -199,6 +292,7 @@ function minesGame(): Game {
   window.setInterval(tick, 500);
   document.addEventListener('visibilitychange', () => {
     last = performance.now();
+    if (document.hidden) stopInertia();
     if (!root.hidden) persist(true);
   });
   window.addEventListener('pagehide', () => { if (!root.hidden) persist(true); });
@@ -303,6 +397,7 @@ function minesGame(): Game {
       suppressClickUntil = performance.now() + 150;
       return;
     }
+    stopInertia();
     downButton = event.button;
     downTile = tileIndex(event);
     downX = dragX = event.clientX;
@@ -422,6 +517,7 @@ function minesGame(): Game {
     const bw = boardPixelSize();
     const canPan = bw > viewport.clientWidth + 1 || bw > viewport.clientHeight + 1;
     if (canPan) {
+      stopInertia();
       heldDirs.add(dir);
       if (!panFrame) {
         panLast = performance.now();
@@ -435,7 +531,7 @@ function minesGame(): Game {
     const dir = keyToDir[event.key.toLowerCase()];
     if (dir) heldDirs.delete(dir);
   });
-  window.addEventListener('blur', () => { resetMouseState(); stopPan(); });
+  window.addEventListener('blur', () => { resetMouseState(); stopPan(); stopInertia(); });
 
   function centerViewport() {
     centerX = centerY = 0.5;
@@ -463,6 +559,8 @@ function minesGame(): Game {
     shakeStart = winStart = 0;
     marking = defaultMarking();
     stopZoom();
+    stopInertia();
+    cancelMultiTap();
     zoom = targetZoom = 1;
     let startCell = -1;
     if (startAt !== undefined && startAt >= 0 && startAt < game.cellCount) {
@@ -652,6 +750,7 @@ function minesGame(): Game {
     zoomFrame = requestAnimationFrame(stepZoom);
   }
   function applyZoom(next: number, clientX?: number, clientY?: number, immediate = false) {
+    stopInertia();
     const low = minZoom();
     const clamped = Math.min(maxZoom(), Math.max(low, next));
     const target = Math.abs(clamped - 1) < 0.02 ? 1 : clamped;
@@ -668,6 +767,73 @@ function minesGame(): Game {
       zoomFrame = requestAnimationFrame(stepZoom);
     }
   }
+  function clearPendingTap() {
+    if (!pendingTap) return;
+    clearTimeout(pendingTap.timer);
+    pendingTap = null;
+  }
+  function flushPendingTap() {
+    if (!pendingTap) return;
+    const tap = pendingTap;
+    clearTimeout(tap.timer);
+    pendingTap = null;
+    showFocus = false;
+    move(tap.tile, tap.flag);
+  }
+  function resetTapChain() {
+    if (tapChainTimer) { clearTimeout(tapChainTimer); tapChainTimer = 0; }
+    tapChain = 0;
+  }
+  function settlePendingTap() {
+    flushPendingTap();
+    resetTapChain();
+  }
+  function cancelMultiTap() {
+    clearPendingTap();
+    resetTapChain();
+  }
+  function armTapChain() {
+    if (tapChainTimer) clearTimeout(tapChainTimer);
+    tapChainTimer = window.setTimeout(() => { tapChainTimer = 0; tapChain = 0; }, multiTapDelay);
+  }
+  function queueTap(tile: number, x: number, y: number) {
+    const now = performance.now();
+    const chained = tapChain > 0 && now - lastTapAt <= multiTapDelay &&
+      Math.hypot(x - lastTapX, y - lastTapY) <= multiTapSlop;
+    if (chained && tapChain === 1 && pendingTap) {
+      clearPendingTap();
+      tapChain = 2;
+      lastTapAt = now;
+      lastTapX = x;
+      lastTapY = y;
+      applyZoom(tapChainBaseZoom * multiTapZoom, x, y);
+      armTapChain();
+      return;
+    }
+    if (chained && tapChain === 2) {
+      resetTapChain();
+      lastTapAt = now;
+      lastTapX = x;
+      lastTapY = y;
+      applyZoom(tapChainBaseZoom / multiTapZoom, x, y);
+      return;
+    }
+    settlePendingTap();
+    tapChain = 1;
+    tapChainBaseZoom = targetZoom;
+    lastTapAt = now;
+    lastTapX = x;
+    lastTapY = y;
+    const flag = marking;
+    const timer = window.setTimeout(() => {
+      if (!pendingTap || pendingTap.timer !== timer) return;
+      pendingTap = null;
+      tapChain = 0;
+      showFocus = false;
+      move(tile, flag);
+    }, multiTapDelay);
+    pendingTap = { tile, flag, x, y, timer };
+  }
   viewport.addEventListener('wheel', event => {
     if (dialog.open) return;
     event.preventDefault();
@@ -677,11 +843,51 @@ function minesGame(): Game {
     const factor = Math.min(1.35, Math.max(0.74, Math.exp(-delta * 0.002)));
     applyZoom(targetZoom * factor, event.clientX, event.clientY);
   }, { passive: false });
+  let pinchIds: number[] = [];
   let pinchDist = 0;
   let pinchZoom = 1;
   let pinchMidX = 0;
   let pinchMidY = 0;
   const touchDist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const touchMidX = (a: Touch, b: Touch) => (a.clientX + b.clientX) / 2;
+  const touchMidY = (a: Touch, b: Touch) => (a.clientY + b.clientY) / 2;
+  function trackedPinchTouches(touches: TouchList): [Touch, Touch] | undefined {
+    const first = pinchIds[0];
+    const second = pinchIds[1];
+    let a: Touch | undefined;
+    let b: Touch | undefined;
+    for (let i = 0; i < touches.length; i++) {
+      const touch = touches[i]!;
+      if (touch.identifier === first) a = touch;
+      else if (touch.identifier === second) b = touch;
+    }
+    return a && b ? [a, b] : undefined;
+  }
+  function startPinch(touches: TouchList) {
+    const t0 = touches[0]!, t1 = touches[1]!;
+    stopZoom();
+    stopInertia();
+    settlePendingTap();
+    tapTile = -1;
+    touchDragging = false;
+    pinchIds = [t0.identifier, t1.identifier];
+    pinchDist = touchDist(t0, t1);
+    pinchZoom = zoom;
+    pinchMidX = touchMidX(t0, t1);
+    pinchMidY = touchMidY(t0, t1);
+  }
+  function stopPinch(remaining?: Touch) {
+    pinchIds = [];
+    pinchDist = 0;
+    if (!remaining) return;
+    // The remaining finger is not the one the touch began with, so rebase
+    // panning on its current position instead of a stale one.
+    tapTile = -1;
+    touchDragging = false;
+    tapX = lastTouchX = remaining.clientX;
+    tapY = lastTouchY = remaining.clientY;
+    suppressClickUntil = performance.now() + 300;
+  }
   onBoardHold(viewport, () => {
     const i = tapTile;
     tapTile = -1;
@@ -696,65 +902,88 @@ function minesGame(): Game {
       suppressClickUntil = performance.now() + 200;
       return;
     }
-    if (event.touches.length === 2) {
-      stopZoom();
-      tapTile = -1;
-      touchDragging = false;
-      const t0 = event.touches[0]!, t1 = event.touches[1]!;
-      pinchDist = touchDist(t0, t1);
-      pinchZoom = zoom;
-      pinchMidX = (t0.clientX + t1.clientX) / 2;
-      pinchMidY = (t0.clientY + t1.clientY) / 2;
+    if (event.touches.length >= 2) {
+      startPinch(event.touches);
     } else if (event.touches.length === 1) {
       const t0 = event.touches[0]!;
-      tapTile = tileAtPoint(t0.clientX, t0.clientY);
+      const stoppedInertia = inertiaFrame !== 0;
+      if (stoppedInertia) {
+        // A press that catches the gliding board only stops it; it must not
+        // flag, reveal, long-press or count as one of the multi-taps.
+        stopInertia();
+        cancelMultiTap();
+      }
+      if (pendingTap && (performance.now() - lastTapAt > multiTapDelay ||
+        Math.hypot(t0.clientX - pendingTap.x, t0.clientY - pendingTap.y) > multiTapSlop)) {
+        settlePendingTap();
+      }
+      inertiaSamples = [];
+      tapTile = stoppedInertia ? -1 : tileAtPoint(t0.clientX, t0.clientY);
       tapX = lastTouchX = t0.clientX;
       tapY = lastTouchY = t0.clientY;
       touchDragging = false;
     }
   }, { passive: true });
   viewport.addEventListener('touchmove', event => {
-    if (event.touches.length === 2 && pinchDist > 0) {
+    if (event.touches.length >= 2) {
+      let pair = trackedPinchTouches(event.touches);
+      if (!pair) {
+        startPinch(event.touches);
+        pair = trackedPinchTouches(event.touches);
+      }
+      if (!pair) return;
       event.preventDefault();
-      const t0 = event.touches[0]!, t1 = event.touches[1]!;
+      const [t0, t1] = pair;
       const dist = touchDist(t0, t1);
-      const midX = (t0.clientX + t1.clientX) / 2;
-      const midY = (t0.clientY + t1.clientY) / 2;
+      const midX = touchMidX(t0, t1);
+      const midY = touchMidY(t0, t1);
       panBy(midX - pinchMidX, midY - pinchMidY);
       pinchMidX = midX;
       pinchMidY = midY;
-      applyZoom(pinchZoom * (dist / pinchDist), midX, midY, true);
+      if (pinchDist > 0) applyZoom(pinchZoom * (dist / pinchDist), midX, midY, true);
+      else { pinchDist = dist; pinchZoom = zoom; }
       suppressClickUntil = performance.now() + 300;
     } else if (event.touches.length === 1) {
       const t0 = event.touches[0]!;
-      if (!touchDragging && Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > 12) {
+      if (!touchDragging && Math.hypot(t0.clientX - tapX, t0.clientY - tapY) > dragThreshold) {
         touchDragging = true;
         tapTile = -1;
+        settlePendingTap();
       }
       if (touchDragging) {
         event.preventDefault();
         panBy(t0.clientX - lastTouchX, t0.clientY - lastTouchY);
+        addInertiaSample(t0.clientX, t0.clientY);
       }
       lastTouchX = t0.clientX;
       lastTouchY = t0.clientY;
     }
   }, { passive: false });
   viewport.addEventListener('touchend', event => {
-    if (pinchDist > 0 && event.touches.length < 2) {
-      pinchDist = 0;
-      suppressClickUntil = performance.now() + 300;
-    } else if (event.touches.length === 0) {
+    if (pinchIds.length) {
+      if (event.touches.length >= 2) startPinch(event.touches);
+      else stopPinch(event.touches[0]);
+      return;
+    }
+    if (event.touches.length === 0) {
       const i = tapTile;
       const wasDrag = touchDragging;
       tapTile = -1;
       touchDragging = false;
-      if (!wasDrag && i >= 0 && performance.now() >= suppressClickUntil) {
-        showFocus = false;
-        move(i, marking);
+      if (wasDrag) releaseInertia();
+      else if (i >= 0 && performance.now() >= suppressClickUntil) {
+        queueTap(i, tapX, tapY);
       }
     }
   }, { passive: true });
-  viewport.addEventListener('touchcancel', () => { pinchDist = 0; tapTile = -1; touchDragging = false; }, { passive: true });
+  viewport.addEventListener('touchcancel', () => {
+    pinchIds = [];
+    pinchDist = 0;
+    tapTile = -1;
+    touchDragging = false;
+    stopInertia();
+    settlePendingTap();
+  }, { passive: true });
   new ResizeObserver(() => {
     if (root.hidden) return;
     stopZoom();
@@ -1322,7 +1551,7 @@ function minesGame(): Game {
       last = performance.now();
       render();
     },
-    leave: () => { setPaused(false); stopPan(); stopZoom(); resetMouseState(); tick(); persist(true); if (game.over) start(game.mode); },
+    leave: () => { setPaused(false); stopPan(); stopZoom(); stopInertia(); resetMouseState(); cancelMultiTap(); tick(); persist(true); if (game.over) start(game.mode); },
     help: () => {
       modal(t.help);
       const m = text();
