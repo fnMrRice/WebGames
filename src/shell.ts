@@ -222,8 +222,87 @@ function paragraph(text: string) {
 function touchActions(tap: string, hold: string) {
   return t.touchActions.replace('{tap}', tap).replace('{hold}', hold);
 }
+const portrait = matchMedia('(orientation: portrait)');
+const roundBar = get('#roundBar');
+const roundTime = get('#roundTimer time');
+
+function displayTime(el: HTMLElement, text: string) {
+  if (el.textContent !== text) el.textContent = text;
+  if (roundTime.textContent !== text && !el.closest('[hidden]')) roundTime.textContent = text;
+}
+
+function updateRoundTimer(paused: boolean) {
+  label('roundTimer', paused ? t.resume : t.pause);
+  button('roundTimer').setAttribute('aria-pressed', String(paused));
+  get('#roundTimer use').setAttribute('href', paused ? '#resumeIcon' : '#pauseIcon');
+}
+
+function pauseRound(root: HTMLElement, paused: boolean) {
+  root.inert = paused;
+  root.classList.toggle('round-paused', paused);
+  updateRoundTimer(paused);
+}
+
+portrait.addEventListener('change', () => {
+  if (!portrait.matches && document.querySelector('main.round-paused')) button('roundTimer').click();
+});
+
+function roundControls(root: HTMLElement, options: {
+  level: string; time: string; restart: () => void; details: () => void;
+  finished: boolean; sync?: () => void; toggle?: () => void; paused?: boolean;
+}) {
+  if (root.hidden) return;
+  roundBar.hidden = false;
+  const details = button('roundDetails');
+  if (options.level) details.textContent = options.level;
+  else details.innerHTML = '<svg><use href="#infoIcon"/></svg>';
+  label('roundDetails', options.level ? t.boardInfo + ' · ' + options.level : t.boardInfo);
+  details.onclick = options.details;
+  roundTime.textContent = options.time;
+  button('roundTimer').disabled = options.finished;
+  const toggle = () => {
+    if (options.toggle) return options.toggle();
+    pauseRound(root, !root.inert);
+    options.sync?.();
+  };
+  button('roundTimer').onclick = toggle;
+  label('roundRestart', t.restart);
+  button('roundRestart').onclick = () => {
+    if (root.inert) toggle();
+    options.restart();
+  };
+  updateRoundTimer(options.paused ?? root.inert);
+}
+
+function deductionControls(root: HTMLElement, stats: HTMLElement, level: string, seed: string,
+  time: string, finished: boolean, sync: () => void, restart: () => void, setup: () => void) {
+  roundControls(root, {
+    level, time, finished, sync, restart,
+    details: () => roundDetails(level, seed, setup, () => {
+      for (const item of stats.querySelectorAll('.cl-stat-item')) {
+        paragraph(item.lastElementChild!.textContent + ' · ' + item.firstElementChild!.textContent);
+      }
+    }),
+  });
+}
+
+function roundDetails(level: string, seed: string, setup: () => void, extra?: () => void) {
+  modal(document.title + ' · ' + t.boardInfo);
+  paragraph(t.difficulty + ' · ' + level + '　' + t.time + ' · ' + roundTime.textContent);
+  if (seed) {
+    const code = document.createElement('code');
+    code.textContent = seed;
+    const row = document.createElement('div');
+    row.className = 'current-seed';
+    row.append(t.currentSeed, code);
+    content.append(row);
+  }
+  extra?.();
+  action(t.newGame, setup);
+}
+
 function showBoardDetails(rows: [string, string | number][], seed: string, tap: string, hold: string, restart: HTMLButtonElement) {
-  modal(t.boardInfo);
+  modal(document.title + ' · ' + t.boardInfo);
   const list = document.createElement('dl');
   list.className = 'board-details';
   rows.push([t.currentSeed, seed]);
@@ -300,6 +379,7 @@ interface Game {
   render: () => void;
   leave: () => void;
   help: () => void;
+  newGame?: () => void;
   settings?: (container: HTMLElement) => void;
 }
 
@@ -554,6 +634,8 @@ function launch(entries: readonly GameEntry[]) {
     const token = ++routeToken;
     closeModal();
     current?.leave();
+    roundBar.hidden = true;
+    document.querySelectorAll<HTMLElement>('main.round-paused').forEach(root => pauseRound(root, false));
     current = undefined;
     const launchOptions = parseLaunchQuery(location.search, location.hash);
     const launchKey = location.search + '|' + location.hash;
@@ -882,6 +964,10 @@ function launch(entries: readonly GameEntry[]) {
   }
   function openSettings() {
     modal(t.settings);
+    if (current?.newGame) {
+      const start = action(t.newGame, current.newGame);
+      start.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true"><use href="#plus"/></svg>');
+    }
     if (current?.settings) {
       current.settings(content);
       const divider = document.createElement('hr');

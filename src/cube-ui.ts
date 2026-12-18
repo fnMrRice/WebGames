@@ -206,9 +206,9 @@ namespace Rubik {
     const turn = (s: State, move: Turn) => 'token' in move ? puzzle!.applyMove(s, move) : applyMove(s, move);
     const currentView = () => puzzle ? twistyView : view;
     const elapsedMs = () => elapsed + (since === undefined ? 0 : performance.now() - since);
-    function tick() { get('#cubeTime').textContent = clock(elapsedMs()); }
+    function tick() { displayTime(get('#cubeTime'), clock(elapsedMs())); }
     function syncClock() {
-      if (active && !document.hidden && (playing() || queue.length)) {
+      if (active && !host.inert && !dialog.open && !document.hidden && (playing() || queue.length)) {
         since ??= performance.now();
         if (!timer) timer = window.setInterval(tick, 500);
       } else {
@@ -219,6 +219,7 @@ namespace Rubik {
       }
       tick();
     }
+    dialog.addEventListener('toggle', () => { if (active) syncClock(); });
     function slot() { return cubeSlot(puzzle?.id ?? 'cube', { n, arrows }); }
     function persist() {
       save(slot(), { initial: puzzle ? puzzle.serialize(initial) : toColorString(initial),
@@ -415,6 +416,18 @@ namespace Rubik {
       button('cubeLock').setAttribute('aria-pressed', String(viewOnly));
       button('cubeArrows').setAttribute('aria-pressed', String(arrows));
       get('#cubeCount').textContent = String(history.length);
+      if (active) roundControls(host, {
+        level: order.hidden ? '' : order.selectedOptions[0]?.text ?? n + '×' + n, time: clock(elapsedMs()),
+        finished: done || busy || solving, sync: syncClock,
+        restart: () => start(initial, algorithm),
+        details: () => {
+          modal(document.title + ' · ' + t.boardInfo);
+          if (!order.hidden) paragraph(c.order + ' · ' + order.selectedOptions[0]?.text);
+          paragraph(c.moves + ' · ' + history.length + '　' + t.time + ' · ' + clock(elapsedMs()));
+          if (algorithm) paragraph(c.scrambleDesc.replace('{alg}', algorithm));
+          action(t.newGame, chooseScramble);
+        },
+      });
       get('#cubeHistory').textContent = describe(history.slice(isSq ? -5 : -10));
       get('#cubeMessage h2').textContent = done ? c.wonTitle :
         !puzzle && playing() ? c.playingTitle : cubeTitles[entryIdOf(puzzle)][activeLocale()];
@@ -505,6 +518,26 @@ namespace Rubik {
       stop();
       status();
       persist();
+    }
+    function chooseScramble() {
+      modal(t.newGame);
+      const select = document.createElement('select');
+      if (!order.hidden) {
+        select.setAttribute('aria-label', text().order);
+        select.className = 'round-order';
+        for (const option of order.options) select.add(new Option(option.text, option.value));
+        select.value = order.value;
+        content.append(select);
+      }
+      action(text().scramble, () => {
+        closeModal();
+        if (host.inert) pauseRound(host, false);
+        if (!order.hidden && order.value !== select.value) {
+          order.value = select.value;
+          order.dispatchEvent(new Event('change'));
+        }
+        scramble();
+      });
     }
     function scramble() {
       if (puzzle) {
@@ -987,7 +1020,7 @@ namespace Rubik {
       const select = () => changeMode(n, arrows, resolveAdapter());
       const title = () => titles[activeLocale()];
       return {
-        id, view, title, preview, resumable,
+        id, view, title, preview, resumable, newGame: chooseScramble,
         category: () => t.catCube,
         description: () => {
           const ad = resolveAdapter();

@@ -1183,7 +1183,7 @@ function hexcellsGame(): Game {
   viewport.addEventListener('touchcancel', () => { pinchDist = 0; }, { passive: true });
 
   function setPaused(next: boolean) {
-    if (next && (!game.started || game.won)) return;
+    if (next && game.won) return;
     tick();
     paused = next;
     root.classList.toggle('paused', paused);
@@ -1428,8 +1428,13 @@ function hexcellsGame(): Game {
       [t.difficulty, t[difficulty]], [h.remaining, game.remainingBlue + ' / ' + totalBlue],
       [h.mistakes, game.mistakes], [h.progress, game.progressCount + ' / ' + game.progressTotal],
     ], seed, modeBlack ? h.black : h.blue, modeBlack ? h.blue : h.black, button('hexRestart'));
+    if (portrait.matches) action(t.newGame, configure);
   };
-  button('hexSetup').onclick = button('hexNew').onclick = button('hexFloatNew').onclick = configure;
+  button('hexSetup').onclick = () => {
+    if (portrait.matches) button('hexInfo').click();
+    else configure();
+  };
+  button('hexNew').onclick = button('hexFloatNew').onclick = configure;
   button('hexHint').onclick = triggerHint;
   button('hexRestart').onclick = resetCurrent;
   button('hexOptions').onclick = () => {
@@ -1497,7 +1502,7 @@ function hexcellsGame(): Game {
     get('#hexNew span').textContent = t.newGame;
     get('#hexFloatNew span').textContent = t.newGame;
     label('hexPause', paused ? t.resume : t.pause);
-    button('hexPause').disabled = !game.started || game.won;
+    button('hexPause').disabled = game.won;
 
     updateMessage();
 
@@ -1603,6 +1608,7 @@ function hexcellsGame(): Game {
 
       content.append(sec1, sec2);
     },
+    newGame: configure,
     settings: renderSettings,
   };
 }

@@ -446,10 +446,14 @@ function minesGame(): Game {
     centerY = (Math.floor(i / side) + 0.5) / side;
   }
   function reset(mode: Mines.Mode, side = game.board.side, level = game.board.level, seed?: string, autoOpen = false, startAt?: number) {
+    resetBoard(Mines.create(mode, side, level, seed), autoOpen, startAt);
+  }
+  function resetBoard(next: Mines.AnyGame, autoOpen = false, startAt?: number) {
     closeModal();
     setPaused(false);
     gameEpoch++;
-    game = Mines.create(mode, side, level, seed);
+    game = next;
+    last = performance.now();
     elapsed = focus = 0;
     hoverTile = -1;
     showFocus = false;
@@ -595,10 +599,19 @@ function minesGame(): Game {
     ];
     if (game.benchmark) rows.push(['3BV', game.benchmark]);
     showBoardDetails(rows, game.seed, marking ? m.flag : m.dig, marking ? m.dig : m.flag, button('mineRestart'));
+    if (portrait.matches) action(t.newGame, configure);
   };
-  button('mineSetup').onclick = button('mineNew').onclick = configure;
-  button('mineRestart').onclick = button('mineFloatRestart').onclick = () =>
-    reset(game.mode, game.board.side, game.board.level);
+  button('mineSetup').onclick = () => {
+    if (portrait.matches) button('mineInfo').click();
+    else configure();
+  };
+  button('mineNew').onclick = configure;
+  button('mineRestart').onclick = () => {
+    if (!portrait.matches) return reset(game.mode);
+    game.restart();
+    resetBoard(game);
+  };
+  button('mineFloatRestart').onclick = () => reset(game.mode);
   function minZoom() {
     if (!isDesktopLayout()) return 1;
     const fit = Math.min(viewport.clientWidth || 320, viewport.clientHeight || 320) / (game.board.side * defaultTile);
@@ -1095,7 +1108,7 @@ function minesGame(): Game {
   button('mineDig').onclick = () => { marking = false; render(); };
   button('mineFlag').onclick = () => { marking = true; render(); };
   button('minePause').onclick = () => {
-    if (!game.openCount || game.over) return;
+    if (game.over) return;
     setPaused(!paused);
   };
 
@@ -1127,7 +1140,7 @@ function minesGame(): Game {
     board.setAttribute('aria-label', m.title);
     label('minePause', paused ? t.resume : t.pause);
     button('minePause').setAttribute('aria-pressed', String(paused));
-    button('minePause').disabled = !game.openCount || game.over;
+    button('minePause').disabled = game.over;
     get('.mine-count b').textContent = String(remaining);
     get('.mine-count span').textContent = m.flags;
     get('.mine-count').title = m.flags;
@@ -1329,6 +1342,7 @@ function minesGame(): Game {
       section(m.gameplayTitle, [m.rules, m.modes]);
       section(m.controlsTitle, [m.controls, m.keyControls]);
     },
+    newGame: configure,
     settings: renderSettings
   };
 }

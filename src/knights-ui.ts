@@ -21,6 +21,9 @@ const knightsGame = (): Game => {
     guesses = new Array(p.count).fill(0);
     history = [];
     elapsed = 0;
+    lastTick = performance.now();
+    const view = get('#knightsView');
+    if (view.inert) pauseRound(view, false);
     hintIdx = -1;
     banner = null;
   }
@@ -58,10 +61,11 @@ const knightsGame = (): Game => {
     timerHandle = window.setInterval(() => {
       if (!mounted || Knights.validate(puzzle, guesses).solved) return;
       const now = performance.now();
+      if (dialog.open || get('#knightsView').inert) { lastTick = now; return; }
       elapsed += Math.min(2000, now - lastTick);
       lastTick = now;
       const el = document.getElementById('knTime');
-      if (el) el.textContent = formatTime(elapsed);
+      if (el) displayTime(el, formatTime(elapsed));
     }, 500);
   }
 
@@ -107,7 +111,7 @@ const knightsGame = (): Game => {
     seedRow.className = 'pz-seed-row';
     const input = document.createElement('input');
     input.type = 'text';
-    input.value = puzzle.seed;
+    input.value = portrait.matches ? PuzzleCore.randomSeed() : puzzle.seed;
     input.placeholder = m.seedPlaceholder;
     const shuf = document.createElement('button');
     shuf.type = 'button';
@@ -329,10 +333,14 @@ const knightsGame = (): Game => {
 
     side.appendChild(msgPanel);
     root.appendChild(side);
+    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), v.solved,
+      () => { lastTick = performance.now(); },
+      () => { initFor(puzzle); persist(); renderView(); },
+      openSetupDialog);
   }
 
   return {
-    id: 'knights',
+    id: 'knights', newGame: openSetupDialog,
     view: 'knightsView',
     title: () => tx().title,
     category: () => t.catDeduction,

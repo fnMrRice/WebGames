@@ -236,6 +236,14 @@ namespace Mines {
       this.useSeedRng = seed !== undefined && seed.trim().length > 0;
       this.seed = this.useSeedRng ? seed!.trim() : randomSeed();
     }
+    restart() {
+      const first = this.open.values().next().value;
+      this.open.clear();
+      this.flags.clear();
+      this.hit = -1;
+      this.guessed = false;
+      if (first !== undefined) this.reveal(first);
+    }
     fresh() { return new Game(this.mode, this.board.side, this.board.level); }
     benchmark = 0;
     readonly open = new Set<number>();
@@ -371,6 +379,14 @@ namespace Mines {
       this.clues = new Uint8Array(this.cellCount);
       this.opened = new Uint8Array(this.cellCount);
       this.flagged = new Uint8Array(this.cellCount);
+    }
+    restart() {
+      this.opened.fill(0);
+      this.flagged.fill(0);
+      this.openCount = this.flagCount = 0;
+      this.hit = -1;
+      this.guessed = false;
+      this.lastOpened = [];
     }
     fresh() { return new LargeGame(this.mode, this.board.side, this.board.level); }
     get won() { return this.openCount === this.cellCount - this.board.total; }

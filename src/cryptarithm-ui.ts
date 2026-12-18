@@ -23,6 +23,9 @@ const cryptarithmGame = (): Game => {
     history = [];
     selectedLetter = p.letters[0] ?? '';
     elapsed = 0;
+    lastTick = performance.now();
+    const view = get('#cryptarithmView');
+    if (view.inert) pauseRound(view, false);
     hintLetter = '';
     banner = null;
   }
@@ -64,10 +67,11 @@ const cryptarithmGame = (): Game => {
     timerHandle = window.setInterval(() => {
       if (!mounted || Cryptarithm.validate(puzzle, mapping).solved) return;
       const now = performance.now();
+      if (dialog.open || get('#cryptarithmView').inert) { lastTick = now; return; }
       elapsed += Math.min(2000, now - lastTick);
       lastTick = now;
       const el = document.getElementById('crTime');
-      if (el) el.textContent = formatTime(elapsed);
+      if (el) displayTime(el, formatTime(elapsed));
     }, 500);
   }
 
@@ -99,7 +103,7 @@ const cryptarithmGame = (): Game => {
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (!mounted) return;
+    if (!mounted || dialog.open || get('#cryptarithmView').inert) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.key >= '0' && e.key <= '9') {
       e.preventDefault();
@@ -151,7 +155,7 @@ const cryptarithmGame = (): Game => {
     seedRow.className = 'pz-seed-row';
     const input = document.createElement('input');
     input.type = 'text';
-    input.value = puzzle.seed;
+    input.value = portrait.matches ? PuzzleCore.randomSeed() : puzzle.seed;
     input.placeholder = m.seedPlaceholder;
     const shuf = document.createElement('button');
     shuf.type = 'button';
@@ -393,10 +397,14 @@ const cryptarithmGame = (): Game => {
 
     side.appendChild(msgPanel);
     root.appendChild(side);
+    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), v.solved,
+      () => { lastTick = performance.now(); },
+      () => { initFor(puzzle); persist(); renderView(); },
+      openSetupDialog);
   }
 
   return {
-    id: 'cryptarithm',
+    id: 'cryptarithm', newGame: openSetupDialog,
     view: 'cryptarithmView',
     title: () => tx().title,
     category: () => t.catDeduction,

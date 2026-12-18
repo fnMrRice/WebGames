@@ -26,6 +26,9 @@ const cluesGame = (): Game => {
     for (const idx of p.initialRevealed) revealed[idx] = true;
     mistakes = 0;
     elapsed = 0;
+    lastTick = performance.now();
+    const view = get('#cluesView');
+    if (view.inert) pauseRound(view, false);
     feedback = null;
     hintIdx = -1;
     shakeIdx = -1;
@@ -81,10 +84,11 @@ const cluesGame = (): Game => {
     timerHandle = window.setInterval(() => {
       if (!mounted || isWon()) return;
       const now = performance.now();
+      if (dialog.open || get('#cluesView').inert) { lastTick = now; return; }
       elapsed += Math.min(2000, now - lastTick);
       lastTick = now;
       const el = document.getElementById('clTime');
-      if (el) el.textContent = formatTime(elapsed);
+      if (el) displayTime(el, formatTime(elapsed));
     }, 500);
   }
 
@@ -130,7 +134,7 @@ const cluesGame = (): Game => {
     seedRow.className = 'pz-seed-row';
     const input = document.createElement('input');
     input.type = 'text';
-    input.value = puzzle.seed;
+    input.value = portrait.matches ? PuzzleCore.randomSeed() : puzzle.seed;
     input.placeholder = m.seedPlaceholder;
     const shuf = document.createElement('button');
     shuf.type = 'button';
@@ -396,11 +400,15 @@ const cluesGame = (): Game => {
 
     side.appendChild(msgPanel);
     root.appendChild(side);
+    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), won,
+      () => { lastTick = performance.now(); },
+      () => { initForPuzzle(puzzle); persist(); renderView(); },
+      openSetupDialog);
     shakeIdx = -1;
   }
 
   return {
-    id: 'clues',
+    id: 'clues', newGame: openSetupDialog,
     view: 'cluesView',
     title: () => tx().title,
     category: () => t.catDeduction,

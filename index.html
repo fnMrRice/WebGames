@@ -13,6 +13,11 @@
       <span class="back-btn" aria-hidden="true"><svg><use href="#backIcon"/></svg></span>
       <h1 id="brand"></h1>
     </a>
+    <div id="roundBar" hidden>
+      <button id="roundDetails"></button>
+      <button id="roundTimer"><svg aria-hidden="true"><use href="#pauseIcon"/></svg><time>00:00</time></button>
+      <button id="roundRestart"><svg><use href="#restart"/></svg></button>
+    </div>
     <nav>
       <button id="audio" aria-keyshortcuts="M"><svg><use href="#volume"/></svg></button>
       <button id="help" hidden><svg><use href="#question"/></svg></button>
@@ -75,6 +80,8 @@
         <div class="row">
           <div class="mine-count"><svg><use href="#mineIcon"/></svg><b></b><span class="stat-label"></span></div>
           <button class="timer" id="minePause">
+            <svg class="portrait-pause"><use href="#pauseIcon"/></svg>
+            <svg class="portrait-resume"><use href="#resumeIcon"/></svg>
             <svg class="clock-icon"><use href="#clock"/></svg>
             <svg class="pause-icon"><use href="#pauseIcon"/></svg>
             <time>00:00</time>
@@ -111,6 +118,8 @@
             <div class="hex-stat hex-mistakes"><svg><use href="#cross"/></svg><b id="hexMistakes"></b><span class="stat-label" id="hexMistakesLabel"></span></div>
           </div>
           <button class="timer" id="hexPause">
+            <svg class="portrait-pause"><use href="#pauseIcon"/></svg>
+            <svg class="portrait-resume"><use href="#resumeIcon"/></svg>
             <svg class="clock-icon"><use href="#clock"/></svg>
             <svg class="pause-icon"><use href="#pauseIcon"/></svg>
             <time>00:00</time>

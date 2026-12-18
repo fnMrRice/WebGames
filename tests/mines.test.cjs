@@ -7,6 +7,22 @@ const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const rng = Object.create(Math);
 const M = vm.runInNewContext(js.split('const prefs =')[0] + '\nMines', { Math: rng });
 const base = new M.Game('normal').board;
+
+test('restarting a minefield preserves its layout and seed and clears player flags', () => {
+  for (const side of [10, 100]) {
+    const game = M.create('normal', side, 'medium', 'restart');
+    M.openSeeded(game);
+    const before = game instanceof M.Game ? [...game.layout] : game.snapshot().mines;
+    const covered = Array.from({ length: game.cellCount }, (_, i) => i).find(i => !game.isOpen(i));
+    game.flag(covered);
+    assert.equal(game.flagCount, 1);
+    game.restart();
+    assert.equal(game.flagCount, 0);
+    assert.equal(game.seed, 'restart');
+    assert.equal(game.over, false);
+    assert.deepEqual(game instanceof M.Game ? [...game.layout] : game.snapshot().mines, before);
+  }
+});
 function neighbors(cells, side) {
   return cells.map(i => cells.filter(j => i !== j &&
     Math.abs(i % side - j % side) <= 1 &&

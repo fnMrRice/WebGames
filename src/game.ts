@@ -55,9 +55,9 @@ function sudokuGames(): Game[] {
   const clockText = () => formatDuration(game.elapsed);
   function tick() {
     const now = performance.now();
-    if (!root.hidden && game.started && !game.won && !dialog.open && !document.hidden) {
+    if (!root.hidden && !root.inert && game.started && !game.won && !dialog.open && !document.hidden) {
       game.elapsed += now - last;
-      timer.textContent = clockText();
+      displayTime(timer, clockText());
     }
     last = now;
   }
@@ -201,13 +201,24 @@ function sudokuGames(): Game[] {
     board.setAttribute('aria-label', variant === 'jigsaw' ? t.jigsaw : t.board);
     label('difficulty', t.difficulty + ' · ' + t[levels[level()]]);
     label('pause', t.pause);
+    const difficulty = t[levels[level()]];
+    roundControls(root, {
+      level: difficulty, time: clockText(), finished: game.won,
+      sync: () => { last = performance.now(); },
+      restart: () => startPuzzle(game.reset()),
+      details: () => roundDetails(difficulty, '', chooseGame, () => {
+        showSeed();
+        paragraph(ratingText());
+        paragraph(t.scoring);
+      }),
+    });
     label('records', t.standings);
     get('#records span').textContent = t.records;
     button('records').classList.toggle('assisted', game.assisted);
     label('dismiss', t.close);
     label('ratings', t.ratings + ' · ' + ratingText());
     get('#difficulty span').textContent = t[levels[level()]];
-    timer.textContent = clockText();
+    displayTime(timer, clockText());
     const names = ratingNames();
     const scores = ratingValues(game.entry);
     const stats = get('#ratings');
@@ -347,6 +358,7 @@ function sudokuGames(): Game[] {
     content.append(row);
   }
   function startPuzzle(next: Session) {
+    if (root.inert) pauseRound(root, false);
     game = sessions[variant] = next;
     suggestion = null;
     highlightedNote = 0;
@@ -447,6 +459,7 @@ function sudokuGames(): Game[] {
     paragraph(t.scoring);
   };
   button('pause').onclick = () => {
+    if (portrait.matches) return button('roundTimer').click();
     modal(t.paused, true);
     paragraph(t.time + '  ' + clockText());
     action(t.resume, closeModal);
@@ -513,7 +526,12 @@ function sudokuGames(): Game[] {
   };
   button('erase').onclick = () => input(0);
   document.addEventListener('keydown', event => {
-    if (root.hidden || dialog.open || event.altKey || event.isComposing) return;
+    if (root.inert && event.key === ' ' && !dialog.open && !event.repeat) {
+      event.preventDefault();
+      button('roundTimer').click();
+      return;
+    }
+    if (root.hidden || root.inert || dialog.open || event.altKey || event.isComposing) return;
     const k = event.key.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && (k !== 'z' || event.shiftKey)) return;
     const i = selectedCell();
@@ -551,7 +569,7 @@ function sudokuGames(): Game[] {
     return sample;
   }
   return variants.map(id => ({
-    id, view: 'sudoku', title: () => id === 'jigsaw' ? t.jigsaw : t.title, category: () => t.category,
+    id, view: 'sudoku', newGame: chooseGame, title: () => id === 'jigsaw' ? t.jigsaw : t.title, category: () => t.category,
     description: () => id === 'jigsaw' ? t.jigsawIntro : t.intro,
     resumable: () => sessions[id].started && !sessions[id].won,
     preview: () => preview(sessions[id]),

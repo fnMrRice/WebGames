@@ -31,6 +31,9 @@ const zebraGame = (): Game => {
     crossedClues = new Array<boolean>(p.clues.length).fill(false);
     history = [];
     elapsed = 0;
+    lastTick = performance.now();
+    const view = get('#zebraView');
+    if (view.inert) pauseRound(view, false);
     hintTarget = null;
     banner = null;
   }
@@ -83,10 +86,11 @@ const zebraGame = (): Game => {
     timerHandle = window.setInterval(() => {
       if (!mounted || Zebra.validate(puzzle, grid).solved) return;
       const now = performance.now();
+      if (dialog.open || get('#zebraView').inert) { lastTick = now; return; }
       elapsed += Math.min(2000, now - lastTick);
       lastTick = now;
       const el = document.getElementById('zbTime');
-      if (el) el.textContent = formatTime(elapsed);
+      if (el) displayTime(el, formatTime(elapsed));
     }, 500);
   }
 
@@ -132,7 +136,7 @@ const zebraGame = (): Game => {
     seedRow.className = 'pz-seed-row';
     const input = document.createElement('input');
     input.type = 'text';
-    input.value = puzzle.seed;
+    input.value = portrait.matches ? PuzzleCore.randomSeed() : puzzle.seed;
     input.placeholder = m.seedPlaceholder;
     const shuf = document.createElement('button');
     shuf.type = 'button';
@@ -425,10 +429,14 @@ const zebraGame = (): Game => {
     side.appendChild(cluesPanel);
 
     root.appendChild(side);
+    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), v.solved,
+      () => { lastTick = performance.now(); },
+      () => { initFor(puzzle); persist(); renderView(); },
+      openSetupDialog);
   }
 
   return {
-    id: 'zebra',
+    id: 'zebra', newGame: openSetupDialog,
     view: 'zebraView',
     title: () => tx().title,
     category: () => t.catDeduction,
