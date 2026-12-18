@@ -590,8 +590,7 @@ function launch(entries: readonly GameEntry[]) {
         if (controls.contains(event.target as Node)) return;
         const pointer = (event as PointerEvent).pointerType;
         const mouse = pointer ? pointer === 'mouse' : matchMedia('(hover: hover)').matches;
-        if (mouse || card.classList.contains('is-open')) play.click();
-        else card.classList.add('is-open');
+        if (!mouse) card.classList.add('is-open');
       };
       copy.append(h2, controls);
       const art = document.createElement('div');
