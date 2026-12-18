@@ -1801,6 +1801,12 @@ namespace Twisty {
 
   const GEAR_EDGE_SLOT_OF = new Map<number, number>(GEAR_EDGE_INDICES.map((m, i) => [m, i]));
   const GEAR_STEP = Math.PI / 3;
+  // A four-tooth center turns one tooth opposite its six-tooth neighbors.
+  // Its local quarter turn fits in the existing cubie rotation index.
+  const GEAR_CENTER_STEP = Math.PI / 2;
+  const gearCenterTurns = gearPieces.map(p => p.stickers.length === 1
+    ? [1, -1].map(dir => CUBE_GROUP.find(qFromAxisAngle(p.stickers[0]!.normal, dir * GEAR_CENTER_STEP)))
+    : undefined);
   const GEAR_AXES: readonly { base: string; axis: Vec3; coord: 0 | 1 | 2 }[] = [
     { base: 'R', axis: [1, 0, 0], coord: 0 },
     { base: 'U', axis: [0, 1, 0], coord: 1 },
@@ -1825,6 +1831,9 @@ namespace Twisty {
         const eIdx = GEAR_EDGE_SLOT_OF.get(i);
         if (eIdx !== undefined) {
           next[26 + eIdx] = (state[26 + eIdx]! + (dir === 1 ? 1 : 5)) % 6;
+        } else {
+          const local = gearCenterTurns[i]![dir === 1 ? 0 : 1]!;
+          next[i] = CUBE_GROUP.mul[next[i]!]![local]!;
         }
       }
     }
@@ -1921,8 +1930,9 @@ namespace Twisty {
           axis: def.axis,
           angle: -dir * Math.PI,
           movingMeshIds: outerIds,
-          spins: midIds.filter(id => GEAR_EDGE_SLOT_OF.has(id)).map(meshId => ({
-            meshId, axis: vNorm(gearPieces[meshId]!.homeCenter), angle: -dir * GEAR_STEP,
+          spins: midIds.map(meshId => ({
+            meshId, axis: vNorm(gearPieces[meshId]!.homeCenter),
+            angle: dir * (gearCenterTurns[meshId] ? GEAR_CENTER_STEP : -GEAR_STEP),
           })),
           extra: { axis: def.axis, angle: -dir * (Math.PI / 2), movingMeshIds: midIds },
         };

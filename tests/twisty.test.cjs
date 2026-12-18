@@ -60,10 +60,21 @@ test('gear wheels spin around their outward shafts and land on the next pose', (
     const before = GEAR.poses(state);
     state = GEAR.applyMove(state, move);
     const after = GEAR.poses(state);
-    assert.equal(spins.length, 4);
+    const centers = spins.filter(s => GEAR.pieces[s.meshId].stickers.length === 1);
+    assert.equal(centers.length, 4);
+    assert.equal(spins.length, 8);
     for (const { meshId, axis, angle } of spins) {
       assert.ok(extra.movingMeshIds.includes(meshId));
       assert.ok(t.vDot(axis, t.vNorm(GEAR.pieces[meshId].homeCenter)) > 0.999999);
+      if (GEAR.pieces[meshId].stickers.length === 1) {
+        assert.equal(angle, -extra.angle);
+        const orbit = t.qMul(t.qFromAxisAngle(extra.axis, extra.angle), before[meshId].quat);
+        const end = t.qMul(orbit, t.qFromAxisAngle(axis, angle));
+        const dot = end.reduce((sum, v, i) => sum + v * after[meshId].quat[i], 0);
+        assert.ok(Math.abs(Math.abs(dot) - 1) < 1e-8);
+        continue;
+      }
+      assert.equal(angle, Math.sign(extra.angle) * Math.PI / 3);
       const end = t.qMul(before[meshId].spin ?? identity, t.qFromAxisAngle(axis, angle));
       const expected = after[meshId].spin ?? identity;
       const dot = end.reduce((sum, v, i) => sum + v * expected[i], 0);
@@ -118,6 +129,10 @@ test('twisty: every animated end pose matches the logical state, including both 
           if (pivot?.movingMeshIds.includes(meshId)) {
             before = t.qMul(t.qFromAxisAngle(pivot.axis, pivot.angle), before);
           }
+        }
+        const spin = spec.spins?.find(s => s.meshId === meshId);
+        if (spin && p.pieces[meshId].stickers.length === 1) {
+          before = t.qMul(before, t.qFromAxisAngle(spin.axis, spin.angle));
         }
         const dot = quat.reduce((sum, v, i) => sum + v * before[i], 0);
         assert.ok(Math.abs(dot) > .999999, p.id + ' ' + move.token);
@@ -191,6 +206,17 @@ test('twisty: offline worker solves from positions alone and every returned move
   check(MEGAMINX, parse(MEGAMINX, "U F' r2"), 3);
   check(MEGAMINX, parse(MEGAMINX, "D2' b2 E' D' U2 l' r b' e L' E2 L e2' C2 c D' b2' C' L b C2 D E2 L2'"));
   check(GEAR, parse(GEAR, "R U F U R U R F' R' F' U' R"), 12);
+  // Older saves recorded the middle orbit but no roll on the four centers.
+  const [right] = parse(GEAR, 'R');
+  const legacy = GEAR.applyMove(GEAR.solved(), right);
+  const middle = GEAR.animFor(GEAR.solved(), right).extra.movingMeshIds;
+  const orbit = legacy[middle.find(i => GEAR.pieces[i].stickers.length === 2)];
+  for (const i of middle) {
+    if (GEAR.pieces[i].stickers.length === 1) legacy[i] = orbit;
+  }
+  env.onmessage({ data: { id: ++id, puzzle: GEAR.id, state: legacy } });
+  assert.ok(reply.ok, reply.error);
+  assert.ok(GEAR.isSolved(t.tryMoves(GEAR, legacy, parse(GEAR, reply.solution))));
   const rand = random(6348);
   for (const p of puzzles) {
     const count = p === SQ1 ? 36 : p === MASTERMORPHIX ? 2 : 6;

@@ -132,7 +132,11 @@ namespace Twisty {
     const { vAdd, vScale, vCross, vDot, vSub, vNorm } = Twisty;
     const corner = piece.stickers.length === 3;
     const rim = corner ? cornerRim : centerRim;
-    const body = piece.body.slice(), stickers: StickerSpec[] = [];
+    const body: PolyFace[] = [], stickers: StickerSpec[] = [];
+    function side(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+      const normal = vNorm(vCross(vSub(b, a), vSub(c, a)));
+      body.push({ verts: [a, b, c, d], normal, tag: -1 });
+    }
     for (const { normal, color, center } of piece.stickers) {
       // Orient both positive axes toward the outside corner on every face.
       let u: Vec3 = normal[0] === 0 ? [1, 0, 0] : [0, 1, 0];
@@ -148,12 +152,38 @@ namespace Twisty {
       const offset = corner ? 0.08 : 0;
       const hub = point(offset, offset, 0.018);
       const top = rim.map(([x, y]) => point(x, y, 0.018));
-      const base = rim.map(([x, y]) => point(x * 1.08, y * 1.08, -0.045));
+      // Build a closed tooth profile instead of leaving a box behind the paint.
+      // The three corner faces meet along their outer edges. Center teeth
+      // taper to a round shaft, leaving clearance between the lobes.
+      const outer = cornerSide[0]![0];
+      const depth = vDot(vSub(center, piece.homeCenter), normal);
+      const lip = rim.map(([x, y]) => {
+        const scale = corner ? depth / outer : 1 + 0.044 / Math.hypot(x, y);
+        return point(x * scale, y * scale, 0);
+      });
+      const shoulder = lip.map(p => corner
+        ? vAdd(piece.homeCenter, vScale(vSub(p, piece.homeCenter), 0.72))
+        : vSub(p, vScale(normal, 0.19)));
+      const root = corner ? vScale(piece.homeCenter, 0.67) : point(0, 0, -0.67);
+      const shaft = corner ? [] : rim.map(([x, y]) => {
+        const scale = 0.135 / Math.hypot(x, y);
+        return point(x * scale, y * scale, -0.67);
+      });
       for (let i = 0; i < rim.length; i++) {
         const j = (i + 1) % rim.length;
-        const a = top[i]!, b = top[j]!, c = base[i]!, d = base[j]!;
+        const a = top[i]!, b = top[j]!, c = lip[i]!, d = lip[j]!;
         stickers.push({ verts: [hub, a, b], normal, color, center: vScale(vAdd(hub, vAdd(a, b)), 1 / 3) });
-        body.push({ verts: [a, c, d, b], normal: vNorm(vCross(vSub(c, a), vSub(b, a))), tag: -1 });
+        side(a, c, d, b);
+        const e = shoulder[i]!, f = shoulder[j]!;
+        // Adjacent panels already meet here. Avoid internal walls at the seam.
+        if (corner && rim[i]!.some((x, k) => x === outer && rim[j]![k] === outer)) continue;
+        side(c, e, f, d);
+        if (corner) {
+          body.push({ verts: [e, root, f], normal: vNorm(vCross(vSub(root, e), vSub(f, e))), tag: -1 });
+        } else {
+          side(e, shaft[i]!, shaft[j]!, f);
+          body.push({ verts: [root, shaft[j]!, shaft[i]!], normal: vScale(normal, -1), tag: -1 });
+        }
       }
     }
     return { ...piece, body, stickers };

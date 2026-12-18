@@ -739,7 +739,20 @@ namespace TwistySolver {
       if (!p.ok || !p.moves[0]) throw Error('Bad gear token');
       return p.moves[0];
     });
-    const keyOf = (s: State) => s.join(',');
+    // Four center orientations show the same color on the same face.
+    // Ignore their roll so older saved positions still meet the solved search.
+    const centers = GEAR.pieces.filter(p => p.stickers.length === 1).map(p => ({
+      id: p.id,
+      faces: Twisty.CUBE_GROUP.quats.map(q => {
+        const [x, y, z] = Twisty.qRot(q, p.stickers[0]!.normal);
+        return Math.round(x + 2 * y + 3 * z);
+      }),
+    }));
+    const keyOf = (s: State) => {
+      const key = s.slice();
+      for (const { id, faces } of centers) key[id] = faces[s[id]!]!;
+      return key.join(',');
+    };
     const startKey = keyOf(input), goal = GEAR.solved(), goalKey = keyOf(goal);
 
     interface Node { readonly prev: string | null; readonly move: Move | null; readonly state: State }
