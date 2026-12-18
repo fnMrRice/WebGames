@@ -3,6 +3,7 @@ node_modules/
 dist/
 pages-dist/
 release-dist/
+wasm/sq1-tnoodle/target/
 src/svg-assets.ts
 AGENTS.md
 /Sudoku9Explainer.json

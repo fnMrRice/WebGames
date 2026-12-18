@@ -49,6 +49,12 @@ test('cube: notation, orientation and malformed or excessive input', () => {
   assert.deepEqual(cube.parseColorString(cube.toColorString(state)), state);
   assert.deepEqual(cube.applyMoves(state, cube.invert(scramble)), solved);
   for (const loc of Object.values(cubeText)) assert.deepEqual(Object.keys(loc), Object.keys(cubeText.en));
+  assert.equal([cubeText['zh-CN'].methodLayer, cubeText['zh-CN'].methodSqFormula,
+    cubeText['zh-CN'].methodReduction, cubeText['zh-CN'].methodFast].join('|'), '层先法|公式解法|降阶法|最少步骤');
+  assert.equal(cubeText['zh-TW'].methodFast, '最少步數');
+  assert.equal(cubeText.en.methodSqFormula, 'Formula solve');
+  assert.equal(cubeText.en.methodFast, 'Minimum steps');
+  assert.equal(cubeText.ja.methodFast, '最短手順');
 });
 
 test('cube: reject impossible painted layouts before invoking solver', () => {

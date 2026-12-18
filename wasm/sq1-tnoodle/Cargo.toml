@@ -1,0 +1,17 @@
+[package]
+name = "sq1-tnoodle"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Square-1 two-phase solver from TNoodle (sq12phase), compiled to WebAssembly"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -721,6 +721,11 @@ namespace NxSolver {
       try {
         if (data.puzzle) {
           const puzzle = data.puzzle as Twisty.PuzzleId;
+          if (puzzle === 'sq1' && data.method === 'fast') {
+            const moves = Sq1Tnoodle.solve(data.state);
+            self.postMessage({ id: data.id, ok: true, solution: Twisty.getPuzzle(puzzle).format(moves), stages: [] });
+            return;
+          }
           const { moves, stages } = TwistySolver.solveWithStages(puzzle, data.state, data.method);
           self.postMessage({ id: data.id, ok: true, solution: Twisty.getPuzzle(puzzle).format(moves), stages });
         } else {

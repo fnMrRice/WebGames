@@ -67,7 +67,7 @@ Select any cube variant from the **Cubes** category in the lobby. Each variant s
 | SQ-1 | [Formula](index.html#sq1?start=%281,0%29%20%2F) | `(1,-2)` turns top clockwise 30° and bottom counterclockwise 60° (each viewed from its face). `/` flips the right half 180°. Unaligned slices cannot flip, and formulas with illegal flips are rejected in full. |
 | Skewb | [Random](index.html#skewb?fresh=1) | `R L U B` turn 120° around the four diagonals; `r l d f` turn the opposite halves. |
 
-Twisty puzzles support formula starts. The offline solver reads only the current state, computes in the background, and verifies each step. Mastermorphix also aligns center orientations, and SQ-1 restores cube shape before permuting corners and edges. Solutions are not guaranteed optimal and support stepping, auto-play, pause, and instant solve.
+Twisty puzzles support formula starts. The offline solver reads only the current state, computes in the background, and verifies each step. Mastermorphix also aligns center orientations. SQ-1 offers **Formula solve** (the Vandenbergh method: restore the square, then permute corners and edges) and **Minimum steps** (a short solution computed by the inlined TNoodle WASM two-phase engine, counted in WCA moves — simultaneous top/bottom turns count as one move). No method is guaranteed to be strictly shortest. Solutions support stepping, auto-play, pause, and instant solve.
 
 ### N×N Cubes
 
@@ -76,10 +76,10 @@ Twisty puzzles support formula starts. The offline solver reads only the current
 - Click **Scramble** for a random challenge, or use **Custom Start** to enter formulas, paint stickers, or paste a state string. Cubes of order 5+ let you zoom into a single face for editing. State strings follow `URFDLB` face order, reading $N^2$ stickers row by row per face; Arrow Mode appends `0 1 2 3` (`↑ → ↓ ←`) after each color letter.
 - Enter moves such as `R U R' U'` in the command box and press Enter. `2R` turns only the second layer from the right; `3Rw` turns the rightmost three layers together. `M E S` turn the center slice on odd orders or the middle two slices on even orders ≥ 4. Supports whole-cube rotations and parenthesized repetitions (up to 1,000 expanded moves). Undo steps back one move; Reset restores the initial state.
 - Direct URL examples: `#cube?size=5&mode=arrows&fresh=1` starts a random 5×5 arrow cube; `#cube?size=4&mode=plain&start=2R%20U%20F2` starts a 4×4 plain cube with a formula. A `state` parameter is also supported.
-- Offline auto-solving supports step, play, pause, and instant solve. 2×2 and 3×3 offer **Layer-by-Layer** and **Fast Solve**; 4×4 and above also offer **Reduction**:
-  - **Layer-by-Layer**: Solves bottom to top, showing target layer and current algorithm during playback (higher orders may take thousands of moves).
+- Offline auto-solving supports step, play, pause, and instant solve. 2×2 and 3×3 offer **Layer by layer** and **Minimum steps**; 4×4 and above also offer **Reduction**:
+  - **Layer by layer**: Solves bottom to top, showing target layer and current algorithm during playback (higher orders may take thousands of moves).
   - **Reduction**: Builds centers, pairs edges, resolves parity, and finishes as a 3×3.
-  - **Fast Solve**: Uses known short inverse sequences when applicable, or solves corners and middle edges via `cubejs` before finishing remaining pieces.
+  - **Minimum steps**: Uses known short inverse sequences when applicable, or solves corners and middle edges via `cubejs` before finishing remaining pieces.
 - Run `npm run vendor` on first build or after upgrading `three` / `cubejs` to generate the runtime bundles in `dist/vendor/`.
 
 ## Classic Sudoku
@@ -219,9 +219,12 @@ All 34 extended logic puzzles below feature deterministic seeded generation, uni
 
 ## Development
 
-Requires Node.js 22.13+ and npm. TypeScript is configured with `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes`.
+Requires Node.js 22.13+, npm, and a Rust toolchain with the `wasm32-unknown-unknown` target. TypeScript is configured with `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes`.
+
+The SQ-1 minimum-step solver comes from the Git submodule `third_party/tnoodle-rs` (TNoodle's sq12phase, GPL-3.0-or-later). Clone with `--recurse-submodules`. `npm run build` automatically compiles the WASM and inlines it into `dist/games/cube-worker.js`; no manual copy into `dist/` is needed.
 
 ```sh
+rustup target add wasm32-unknown-unknown
 npm ci
 npm run vendor
 npm run check

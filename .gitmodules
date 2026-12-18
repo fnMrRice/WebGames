@@ -1,0 +1,3 @@
+[submodule "third_party/tnoodle-rs"]
+	path = third_party/tnoodle-rs
+	url = https://github.com/enekocm7/cube-tui.git

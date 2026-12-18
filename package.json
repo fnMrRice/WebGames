@@ -6,7 +6,8 @@
   "scripts": {
     "svg": "node tools/build-svg.mjs",
     "vendor": "node tools/build-vendor.mjs",
-    "build": "node tools/build-svg.mjs && tsc -p tsconfig.json && node tools/build-bundles.mjs",
+    "build:wasm": "node tools/build-sq1-wasm.mjs",
+    "build": "node tools/build-svg.mjs && npm run build:wasm && tsc -p tsconfig.json && node tools/build-bundles.mjs",
     "check": "node tools/build-svg.mjs && tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit && tsc -p tools/jigsaw.json --noEmit",
     "bank:jigsaw": "tsc -p tools/jigsaw.json && node .cache/build-jigsaw.cjs",
     "bank": "tsc -p tools && node .cache/build-bank.cjs",

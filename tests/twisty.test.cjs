@@ -138,6 +138,32 @@ test('twisty: blocked SQ-1 cuts are rejected atomically and wraparound corners s
   assert.deepEqual(t.tryMoves(SQ1, offset, parse(SQ1, '(1,-1) / /')), home);
 });
 
+test('twisty: SQ-1 TNoodle WASM solver handles random and off-slice states', () => {
+  let reply;
+  const env = { postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + read('vendor/cube-solver.js') +
+    read('games/cube-worker.js') + '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  function solve(state) {
+    env.onmessage({ data: { id: 1, puzzle: 'sq1', method: 'fast', state } });
+    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.stages.length, 0);
+    const solution = parse(SQ1, reply.solution);
+    const end = t.tryMoves(SQ1, state, solution);
+    assert.ok(end && SQ1.isSolved(end), reply.solution);
+    return solution;
+  }
+
+  // A 30° top/bottom offset leaves the slice unaligned; the shortest solution is to undo it.
+  const offset = t.tryMoves(SQ1, SQ1.solved(), parse(SQ1, '(-1,1)'));
+  assert.equal(t.sq1CanSlash(offset), false);
+  assert.equal(solve(offset).length, 1);
+
+  const scrambled = t.tryMoves(SQ1, SQ1.solved(), SQ1.scramble(random(2026)));
+  assert.ok(scrambled && !SQ1.isSolved(scrambled));
+  const best = solve(scrambled);
+  assert.ok(best.length > 0);
+});
+
 test('twisty: offline worker solves from positions alone and every returned move is legal', () => {
   let reply, id = 0;
   const env = { postMessage: value => { reply = value; } };
