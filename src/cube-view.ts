@@ -1,6 +1,45 @@
 namespace Rubik {
   export const colors = ['#f8fafc', '#ef3344', '#08bc76', '#ffdb19', '#ff8217', '#1874ee'];
 
+  // Pointer events often arrive faster than the display refreshes. A turn
+  // rendered in the meantime also consumes the latest camera position.
+  export function viewport(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer | undefined,
+    camera: THREE.PerspectiveCamera, position: () => void, render: () => void) {
+    let frame = 0, width = 0, height = 0, ratio = 0;
+    function draw() {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        position();
+      }
+      render();
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    function resize() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      const scale = renderer ? Math.min(devicePixelRatio, 2) : Math.min(1, 800 / Math.max(w, h));
+      if (width === w && height === h && ratio === scale) return;
+      width = w;
+      height = h;
+      ratio = scale;
+      if (renderer) renderer.setDrawingBufferSize(w, h, scale);
+      else {
+        canvas.width = Math.floor(w * scale);
+        canvas.height = Math.floor(h * scale);
+      }
+      camera.aspect = w / h;
+      position();
+      draw();
+    }
+    new ResizeObserver(resize).observe(canvas);
+    resize();
+    canvas.addEventListener('webglcontextrestored', () => { width = 0; resize(); });
+    return { draw, schedule };
+  }
+
   function stickerShape(curveSegments: number) {
     const path = new THREE.Shape();
     const r = .453, k = .335;
@@ -172,7 +211,9 @@ namespace Rubik {
     }
 
     let yaw = .62, pitch = .49, zoom = 1;
-    function draw() { renderer.render(scene, camera); }
+    const { draw, schedule } = viewport(canvas, renderer, camera, orbit, () => {
+      if (n) renderer.render(scene, camera);
+    });
     function orbit() {
       const order = n || 3;
       const r = 10.9 * order / 3 / (Math.min(1, camera.aspect) * zoom);
@@ -183,20 +224,8 @@ namespace Rubik {
       camera.position.set(r * Math.sin(yaw) * Math.cos(pitch), r * Math.sin(pitch),
         r * Math.cos(yaw) * Math.cos(pitch));
       camera.lookAt(0, 0, 0);
-      draw();
     }
-    function reset() { yaw = .62; pitch = .49; zoom = 1; orbit(); }
-    function resize() {
-      const w = canvas.clientWidth, h = canvas.clientHeight;
-      if (!w || !h) return;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      orbit();
-    }
-    new ResizeObserver(resize).observe(canvas);
-    resize();
-    canvas.addEventListener('webglcontextrestored', resize);
+    function reset() { yaw = .62; pitch = .49; zoom = 1; orbit(); draw(); }
 
     // Only the temporary pivot moves. Recolor fixed slots after each turn
     // so the rendered cube never accumulates floating-point rotations.
@@ -241,14 +270,17 @@ namespace Rubik {
           if (staticArrows.instanceColor) staticArrows.instanceColor.needsUpdate = true;
         }
       }
-      if (changed) orbit(); else draw();
+      if (changed) orbit();
+      draw();
     }
 
+    let rotationKey: 'x' | 'y' | 'z' = 'x', rotationAngle = 0;
     function animate(move: Move, progress: number) {
       if (!staticBodies || !movingBodies || !staticStickers || !movingStickers || !staticArrows || !movingArrows) return;
-      const { axis, layers } = moveAxis(move, n);
-      const key = (['x', 'y', 'z'] as const)[axis];
       if (!animating) {
+        const { axis, layers } = moveAxis(move, n);
+        rotationKey = (['x', 'y', 'z'] as const)[axis];
+        rotationAngle = quarterTurns(move) * Math.PI / 2;
         animating = true;
         const movingLayer = new Set(layers);
         let sb = 0, mb = 0;
@@ -299,18 +331,39 @@ namespace Rubik {
           if (movingArrows.instanceColor) movingArrows.instanceColor.needsUpdate = true;
         }
       }
-      pivot.rotation[key] = quarterTurns(move) * Math.PI / 2 * progress * progress * (3 - 2 * progress);
+      pivot.rotation[rotationKey] = rotationAngle * progress * progress * (3 - 2 * progress);
       draw();
     }
 
     const ray = new THREE.Raycaster();
+    const candidate = new THREE.Mesh(stickerGeos[0]!, stickerMat);
+    const point = new THREE.Vector3();
     function pick(e: MouseEvent) {
       if (animating || !staticStickers) return undefined;
       const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return undefined;
       ray.setFromCamera(new THREE.Vector2(2 * (e.clientX - rect.left) / rect.width - 1,
         1 - 2 * (e.clientY - rect.top) / rect.height), camera);
-      const hit = ray.intersectObjects([staticStickers], false)[0];
-      return hit && hit.instanceId !== undefined ? hit : undefined;
+      // Intersect the six face planes, then test just the candidate sticker
+      // against its actual rounded geometry (including the gaps between tiles).
+      const { origin, direction } = ray.ray;
+      const dot = (v: THREE.Vector3, axis: Vec) => v.x * axis[0] + v.y * axis[1] + v.z * axis[2];
+      for (const [face, frame] of Rubik.FACE_FRAMES.entries()) {
+        const speed = dot(direction, frame.n);
+        if (speed >= 0) continue;
+        const t = (n / 2 - .0025 - dot(origin, frame.n)) / speed;
+        if (t <= 0) continue;
+        point.copy(direction).multiplyScalar(t).add(origin);
+        const col = Math.floor(dot(point, frame.right) + n / 2);
+        const row = Math.floor(dot(point, frame.down) + n / 2);
+        if (row < 0 || row >= n || col < 0 || col >= n) continue;
+        const instanceId = (face * n + row) * n + col;
+        candidate.geometry = staticStickers.geometry;
+        candidate.matrixWorld.copy(stickerMatrices[instanceId]!);
+        const hit = ray.intersectObjects([candidate], false)[0];
+        if (hit) return { ...hit, instanceId };
+      }
+      return undefined;
     }
     // Compare the swipe with the two possible positive rotation tangents
     // projected at the actual hit point, including perspective foreshortening.
@@ -350,7 +403,7 @@ namespace Rubik {
         drag.x = e.clientX; drag.y = e.clientY;
         yaw -= dx * .009;
         pitch = Math.max(-1.56, Math.min(1.56, pitch + dy * .009));
-        orbit();
+        schedule();
       }
     };
     canvas.onlostpointercapture = e => { if (drag?.id === e.pointerId) drag = undefined; };
@@ -358,7 +411,7 @@ namespace Rubik {
     canvas.onwheel = e => {
       e.preventDefault();
       zoom = Math.max(.72, Math.min(n > 5 ? 2.5 : 1.48, zoom * Math.exp(-e.deltaY * .001)));
-      orbit();
+      schedule();
     };
     return { show, animate, reset, lock };
   }

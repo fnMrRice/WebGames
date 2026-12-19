@@ -18,6 +18,7 @@ declare namespace THREE {
     dot(v: Vector3): number;
     cross(v: Vector3): this;
     normalize(): this;
+    applyMatrix4(matrix: Matrix4): this;
     applyQuaternion(q: Quaternion): this;
     project(camera: Camera): this;
   }
@@ -52,6 +53,7 @@ declare namespace THREE {
     set(color: number | string): this;
   }
   class Object3D {
+    matrixWorld: Matrix4;
     position: Vector3;
     rotation: Euler;
     quaternion: Quaternion;
@@ -74,9 +76,11 @@ declare namespace THREE {
     updateProjectionMatrix(): void;
   }
   class Float32BufferAttribute {
+    count: number;
     constructor(array: Iterable<number> | ArrayLike<number>, itemSize: number);
   }
   class BufferGeometry {
+    getAttribute(name: string): Float32BufferAttribute;
     setAttribute(name: string, attribute: Float32BufferAttribute): this;
     computeVertexNormals(): void;
     dispose(): void;
@@ -124,17 +128,27 @@ declare namespace THREE {
     computeBoundingSphere(): void;
     dispose(): void;
   }
+  class BatchedMesh extends Mesh {
+    constructor(instances: number, vertices: number, indices: number, material: Material);
+    perObjectFrustumCulled: boolean;
+    sortObjects: boolean;
+    addGeometry(geometry: BufferGeometry): number;
+    addInstance(geometryId: number): number;
+    setMatrixAt(id: number, matrix: Matrix4): void;
+    setColorAt(id: number, color: Color): void;
+    dispose(): void;
+  }
   class AmbientLight extends Object3D { constructor(color?: number, intensity?: number) }
   class DirectionalLight extends Object3D { constructor(color?: number, intensity?: number) }
-  interface Intersection { object: Object3D; point: Vector3; instanceId?: number }
+  interface Intersection { object: Object3D; point: Vector3; instanceId?: number; batchId?: number }
   class Raycaster {
+    ray: { origin: Vector3; direction: Vector3 };
     setFromCamera(coords: Vector2, camera: Camera): void;
     intersectObjects(objects: Object3D[], recursive?: boolean): Intersection[];
   }
   class WebGLRenderer {
     constructor(params?: { canvas?: HTMLCanvasElement; antialias?: boolean; alpha?: boolean });
-    setPixelRatio(ratio: number): void;
-    setSize(width: number, height: number, updateStyle?: boolean): void;
+    setDrawingBufferSize(width: number, height: number, pixelRatio: number): void;
     setClearColor(color: number, alpha?: number): void;
     render(scene: Scene, camera: Camera): void;
   }

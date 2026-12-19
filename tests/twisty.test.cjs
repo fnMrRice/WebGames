@@ -93,8 +93,8 @@ test('gear view renders a reversible turn without snapping at the last frame', a
     getContext(type) {
       return type === '2d' ? {
         canvas: this,
-        createImageData: (w, h) => ({ data: Buffer.alloc(w * h * 4) }),
-        putImageData(image) { pixels = image.data; },
+        createImageData: (w, h) => ({ width: w, height: h, data: Buffer.alloc(w * h * 4) }),
+        putImageData(image) { pixels = Buffer.from(image.data); },
       } : null;
     },
   };

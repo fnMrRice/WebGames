@@ -529,7 +529,8 @@ namespace Rubik {
         else if (won()) { tone(660); tone(880, .12); }
         else if (duration) tone(320);
       }
-      renderTurn(startTime);
+      if (duration) frame = requestAnimationFrame(renderTurn);
+      else renderTurn(startTime);
     }
     function execute(moves: Turn[], undo = false) {
       if (!moves.length || solving || undoing || (queue.length && (solution.length || puzzle))) return;

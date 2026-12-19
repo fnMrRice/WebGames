@@ -56,7 +56,7 @@ namespace Twisty {
         const span = Math.max(vLen(vSub(a,b)), vLen(vSub(a,c)), vLen(vSub(b,c)));
         // Adjacent gear sectors must share the same samples along their
         // radial seams, otherwise the curved projection opens pinholes.
-        const depth = warp === 'ball' || warp === 'cyl' ? 2
+        const depth = warp === 'ball' || warp === 'cyl' ? 1
           : subdiv ? Math.max(0, Math.min(3, Math.ceil(Math.log2(span / 0.14)))) : 0;
         triangle(a, b, c, normal, depth);
       }
@@ -190,10 +190,10 @@ namespace Twisty {
   }
 
   // Canvas fallback uses the same scene transforms, ray picking and animation.
-  function drawProjection(ctx: CanvasRenderingContext2D, camera: THREE.Camera, puzzle: PuzzleAdapter, pieces: readonly PieceMeshSpec[], groups: THREE.Group[], spins: (THREE.Group | undefined)[]) {
+  function drawProjection(ctx: CanvasRenderingContext2D, camera: THREE.Camera, puzzle: PuzzleAdapter, pieces: readonly PieceMeshSpec[], groups: THREE.Group[], spins: (THREE.Group | undefined)[], image: ImageData, depth: Float32Array) {
     const { width, height } = ctx.canvas;
-    const image = ctx.createImageData(width, height);
-    const depth = new Float32Array(width * height).fill(Infinity);
+    image.data.fill(0);
+    depth.fill(Infinity);
     const colors = puzzle.colors.map(hex => Number.parseInt(hex.slice(1), 16));
     // Average face depth is ambiguous for overlapping cuts. Interpolate
     // projected depth per pixel instead, including the unpainted plastic.
@@ -221,19 +221,26 @@ namespace Twisty {
         }
       }
     }
+    const points: THREE.Vector3[] = [];
     for (const [id, group] of groups.entries()) {
       const piece = pieces[id]!;
+      const spin = spins[id];
+      const transform = (spin ?? group).matrixWorld;
       for (const face of [...piece.body, ...piece.stickers]) {
-        const points = face.verts.map(v => {
-          const spin = spins[id];
-          const local = spin ? Twisty.vSub(v, piece.homeCenter) : v;
-          const p = (spin ?? group).localToWorld(new THREE.Vector3(...local)).project(camera);
+        for (let i = 0; i < face.verts.length; i++) {
+          const p = points[i] ??= new THREE.Vector3();
+          p.set(...face.verts[i]!);
+          if (spin) {
+            p.x -= piece.homeCenter[0];
+            p.y -= piece.homeCenter[1];
+            p.z -= piece.homeCenter[2];
+          }
+          p.applyMatrix4(transform).project(camera);
           p.x = (1+p.x)*width/2;
           p.y = (1-p.y)*height/2;
-          return p;
-        });
+        }
         const color = 'color' in face ? colors[face.color]! : 0x151a23;
-        for (let i = 2; i < points.length; i++) triangle(points[0]!, points[i-1]!, points[i]!, color);
+        for (let i = 2; i < face.verts.length; i++) triangle(points[0]!, points[i-1]!, points[i]!, color);
       }
     }
     ctx.putImageData(image, 0, 0);
@@ -260,8 +267,12 @@ namespace Twisty {
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
     });
-    let materials: THREE.MeshStandardMaterial[] = [];
-    let geometries: THREE.BufferGeometry[] = [];
+    let paint: THREE.MeshStandardMaterial | undefined;
+    type Part = { geometry: THREE.BufferGeometry; id: number; color?: THREE.Color };
+    const batches: { mesh: THREE.BatchedMesh; ids: number[] }[] = [];
+    let image: ImageData | undefined, depth = new Float32Array(0);
+    let anim: AnimSpec | undefined;
+    let poses: readonly PiecePose[] = [];
     let meshes: readonly PieceMeshSpec[] = [];
     let pieceGroups: THREE.Group[] = [];
     let spinGroups: (THREE.Group | undefined)[] = [];
@@ -272,12 +283,17 @@ namespace Twisty {
 
     let yaw = 0.58, pitch = 0.46, zoom = 1;
 
-    function draw() {
+    function render() {
+      if (!meshes.length) return;
       if (renderer) renderer.render(scene, camera);
       else if (fallback) {
         scene.updateMatrixWorld(true);
         camera.updateMatrixWorld(true);
-        drawProjection(fallback, camera, adapter, meshes, pieceGroups, spinGroups);
+        if (!image || image.width !== canvas.width || image.height !== canvas.height) {
+          image = fallback.createImageData(canvas.width, canvas.height);
+          depth = new Float32Array(canvas.width * canvas.height);
+        }
+        drawProjection(fallback, camera, adapter, meshes, pieceGroups, spinGroups, image, depth);
       }
     }
 
@@ -292,10 +308,10 @@ namespace Twisty {
         r * Math.cos(yaw) * Math.cos(pitch),
       );
       camera.lookAt(0, 0, 0);
-      draw();
     }
 
-    function reset() {
+    const { draw, schedule } = Rubik.viewport(canvas, renderer, camera, orbit, render);
+    function resetCamera() {
       const isPyra = adapter.id === 'pyraminx' || adapter.id.startsWith('pyra');
       const isMorph = adapter.id === 'mastermorphix' || adapter.id.startsWith('morph');
       yaw = isPyra ? 0.93 : isMorph ? 0.75 : 0.62;
@@ -304,7 +320,40 @@ namespace Twisty {
       orbit();
     }
 
+    function reset() { resetCamera(); draw(); }
+
+    // Group all plastic and all paint into two batches. Instance transforms
+    // follow the existing piece pivots, including independently spinning gears.
+    function batch(parts: Part[], material: THREE.Material, pickable: boolean) {
+      if (!parts.length) return;
+      const vertices = parts.reduce((sum, p) => sum + p.geometry.getAttribute('position').count, 0);
+      const mesh = new THREE.BatchedMesh(parts.length, vertices, 0, material);
+      mesh.frustumCulled = mesh.perObjectFrustumCulled = mesh.sortObjects = false;
+      const ids: number[] = [];
+      for (const part of parts) {
+        const index = mesh.addInstance(mesh.addGeometry(part.geometry));
+        ids[index] = part.id;
+        if (part.color) mesh.setColorAt(index, part.color);
+        part.geometry.dispose();
+      }
+      mesh.userData.ids = ids;
+      batches.push({ mesh, ids });
+      if (pickable) stickerMeshes.push(mesh);
+      scene.add(mesh);
+    }
+
+    function updateBatches() {
+      scene.updateMatrixWorld(true);
+      for (const { mesh, ids } of batches) {
+        for (let i = 0; i < ids.length; i++) {
+          const id = ids[i]!;
+          mesh.setMatrixAt(i, (spinGroups[id] ?? pieceGroups[id]!).matrixWorld);
+        }
+      }
+    }
+
     function detachPivots() {
+      anim = undefined;
       pivotA.quaternion.identity();
       pivotB.quaternion.identity();
       if (pivotA.children.length) scene.add(...pivotA.children);
@@ -314,10 +363,12 @@ namespace Twisty {
     function clearMeshes() {
       detachPivots();
       if (pieceGroups.length) scene.remove(...pieceGroups);
-      for (const g of geometries) g.dispose();
-      for (const m of materials) m.dispose();
-      geometries = [];
-      materials = [];
+      for (const { mesh } of batches) {
+        scene.remove(mesh);
+        mesh.dispose();
+      }
+      batches.length = 0;
+      paint?.dispose();
       pieceGroups = [];
       spinGroups = [];
       stickerMeshes = [];
@@ -328,11 +379,12 @@ namespace Twisty {
       adapter = nextAdapter;
       const isMirror = adapter.id === 'mirror';
       const isGear = adapter.id === 'gear' || adapter.id === 'gearcyl' || adapter.id === 'gearball';
-      materials = adapter.colors.map(color => new THREE.MeshStandardMaterial({
-        color,
+      const palette = adapter.colors.map(color => new THREE.Color(color));
+      const bodies: Part[] = [], stickers: Part[] = [];
+      paint = new THREE.MeshStandardMaterial({
         roughness: isMirror ? 0.24 : 0.52,
         metalness: isMirror ? 0.56 : 0,
-      }));
+      });
       const isMorph = adapter.id === 'mastermorphix' || adapter.id.startsWith('morph');
       const warp: WarpMode = !renderer ? 'none'
         : isMorph ? 'morph'
@@ -350,15 +402,9 @@ namespace Twisty {
           target.position.set(shift[0], shift[1], shift[2]);
           group.add(target);
         }
-        const bodyGeo = polyGeometry(spec.body, warp, shift);
-        geometries.push(bodyGeo);
-        const bodyMesh = new THREE.Mesh(bodyGeo, plastic);
-        target.add(bodyMesh);
-        if (isGear) {
-          bodyMesh.userData.meshId = spec.id;
-          stickerMeshes.push(bodyMesh);
+        if (spec.body.length && (renderer || isGear)) {
+          bodies.push({ geometry: polyGeometry(spec.body, warp, shift), id: spec.id });
         }
-        // Batch each color into a single draw call.
         const byColor = new Map<number, StickerSpec[]>();
         for (const st of spec.stickers) {
           const faces = byColor.get(st.color);
@@ -366,18 +412,15 @@ namespace Twisty {
           else byColor.set(st.color, [st]);
         }
         for (const [color, faces] of byColor) {
-          const stGeo = polyGeometry(faces, warp, shift);
-          geometries.push(stGeo);
-          const stMesh = new THREE.Mesh(stGeo, materials[color]!);
-          stMesh.userData.meshId = spec.id;
-          target.add(stMesh);
-          stickerMeshes.push(stMesh);
+          stickers.push({ geometry: polyGeometry(faces, warp, shift), id: spec.id, color: palette[color]! });
         }
         pieceGroups.push(group);
         spinGroups.push(isGear ? target : undefined);
         scene.add(group);
       }
-      reset();
+      batch(bodies, plastic, isGear);
+      batch(stickers, paint, true);
+      resetCamera();
     }
 
     function show(nextAdapter: PuzzleAdapter, state: State) {
@@ -385,7 +428,8 @@ namespace Twisty {
       if (changed) rebuild(nextAdapter);
       else detachPivots();
       currentState = state;
-      for (const pose of adapter.poses(state)) {
+      poses = adapter.poses(state);
+      for (const pose of poses) {
         const grp = pieceGroups[pose.meshId];
         if (grp) grp.quaternion.set(pose.quat[0], pose.quat[1], pose.quat[2], pose.quat[3]);
         const sg = spinGroups[pose.meshId];
@@ -394,14 +438,16 @@ namespace Twisty {
           else sg.quaternion.identity();
         }
       }
-      if (changed) orbit();
-      else draw();
+      updateBatches();
+      draw();
     }
 
     const tmpAxisA = new THREE.Vector3(), tmpAxisB = new THREE.Vector3();
     function animate(move: Move, progress: number) {
-      const anim = adapter.animFor(currentState, move);
-      if (!pivotA.children.length && anim.movingMeshIds.length) {
+      if (!anim) {
+        anim = adapter.animFor(currentState, move);
+        tmpAxisA.set(...anim.axis).normalize();
+        if (anim.extra) tmpAxisB.set(...anim.extra.axis).normalize();
         for (const id of anim.movingMeshIds) {
           const grp = pieceGroups[id];
           if (grp) pivotA.add(grp);
@@ -415,15 +461,12 @@ namespace Twisty {
       }
       const ease = progress * progress * (3 - 2 * progress);
       if (anim.movingMeshIds.length) {
-        tmpAxisA.set(anim.axis[0], anim.axis[1], anim.axis[2]).normalize();
         pivotA.quaternion.setFromAxisAngle(tmpAxisA, anim.angle * ease);
       }
       if (anim.extra && anim.extra.movingMeshIds.length) {
-        tmpAxisB.set(anim.extra.axis[0], anim.extra.axis[1], anim.extra.axis[2]).normalize();
         pivotB.quaternion.setFromAxisAngle(tmpAxisB, anim.extra.angle * ease);
       }
       if (anim.spins?.length) {
-        const poses = adapter.poses(currentState);
         for (const { meshId, axis, angle } of anim.spins) {
           const group = spinGroups[meshId];
           if (!group) continue;
@@ -432,27 +475,9 @@ namespace Twisty {
           group.quaternion.set(...(start ? Twisty.qMul(start, delta) : delta));
         }
       }
+      updateBatches();
       draw();
     }
-
-    function resize() {
-      const w = canvas.clientWidth, h = canvas.clientHeight;
-      if (!w || !h) return;
-      const scale = renderer ? Math.min(devicePixelRatio, 2) : Math.min(1, 800 / Math.max(w, h));
-      if (renderer) {
-        renderer.setPixelRatio(scale);
-        renderer.setSize(w, h, false);
-      } else {
-        canvas.width = w * scale;
-        canvas.height = h * scale;
-      }
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      orbit();
-    }
-    new ResizeObserver(resize).observe(canvas);
-    resize();
-    canvas.addEventListener('webglcontextrestored', resize);
 
     const ray = new THREE.Raycaster();
     function pick(e: MouseEvent) {
@@ -470,7 +495,7 @@ namespace Twisty {
     }
 
     function swipe(hit: THREE.Intersection, dx: number, dy: number) {
-      const meshId = hit.object.userData.meshId as number;
+      const meshId = (hit.object.userData.ids as number[])[hit.batchId!]!;
       const candidates = adapter.swipeCandidates(currentState, meshId);
       if (!candidates.length) return;
       const p: Vec3 = [hit.point.x, hit.point.y, hit.point.z];
@@ -516,7 +541,7 @@ namespace Twisty {
         drag.y = e.clientY;
         yaw -= dx * 0.009;
         pitch = Math.max(-1.56, Math.min(1.56, pitch + dy * 0.009));
-        orbit();
+        schedule();
       }
     };
     canvas.onlostpointercapture = e => { if (drag?.id === e.pointerId) drag = undefined; };
@@ -524,7 +549,7 @@ namespace Twisty {
     canvas.onwheel = e => {
       e.preventDefault();
       zoom = Math.max(0.72, Math.min(1.65, zoom * Math.exp(-e.deltaY * 0.001)));
-      orbit();
+      schedule();
     };
 
     function lock(value: boolean) {

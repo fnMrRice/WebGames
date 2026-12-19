@@ -15,7 +15,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const THREE_EXPORTS = [
   'Vector2', 'Vector3', 'Euler', 'Quaternion', 'Matrix4', 'Color', 'Group', 'Scene', 'PerspectiveCamera',
   'BufferGeometry', 'Float32BufferAttribute', 'BoxGeometry', 'PlaneGeometry', 'Shape',
-  'ShapeGeometry', 'MeshStandardMaterial', 'MeshLambertMaterial', 'Mesh', 'InstancedMesh',
+  'ShapeGeometry', 'MeshStandardMaterial', 'MeshLambertMaterial', 'Mesh', 'InstancedMesh', 'BatchedMesh',
   'AmbientLight', 'DirectionalLight', 'Raycaster', 'WebGLRenderer',
 ];
 const threeVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules/three/package.json'), 'utf8')).version;
