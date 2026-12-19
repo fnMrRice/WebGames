@@ -141,10 +141,11 @@ namespace Mines {
       return search(state);
     }
 
-    function expand(layout: Set<number>, open: Set<number>, queue: number[], flags?: Set<number>) {
+    function expand(layout: Set<number>, open: Set<number>, queue: number[], flags?: Set<number>, opened?: number[]) {
       for (const i of queue) {
         if (open.has(i) || flags?.has(i)) continue;
         open.add(i);
+        opened?.push(i);
         if (count(layout, i) === 0) queue.push(...around[i]!);
       }
     }
@@ -239,15 +240,17 @@ namespace Mines {
     restart() {
       const first = this.open.values().next().value;
       this.open.clear();
+      this.lastOpened.length = 0;
       this.flags.clear();
       this.hit = -1;
       this.guessed = false;
       // Replaying the original opening is not a guess against an empty board.
-      if (first !== undefined) this.board.expand(this.layout, this.open, [first]);
+      if (first !== undefined) this.board.expand(this.layout, this.open, [first], this.flags, this.lastOpened);
     }
     fresh() { return new Game(this.mode, this.board.side, this.board.level); }
     benchmark = 0;
     readonly open = new Set<number>();
+    readonly lastOpened: number[] = [];
     readonly flags = new Set<number>();
     layout = new Set<number>();
     hit = -1;
@@ -291,6 +294,7 @@ namespace Mines {
     }
 
     reveal(i: number) {
+      this.lastOpened.length = 0;
       if (this.over || this.flags.has(i)) return;
       const { count, around, generate, expand, withMine } = this.board;
       let targets = [i];
@@ -314,7 +318,7 @@ namespace Mines {
           }
         }
       }
-      expand(this.layout, this.open, targets, this.flags);
+      expand(this.layout, this.open, targets, this.flags, this.lastOpened);
       if (this.won) for (const j of this.layout) this.flags.add(j);
     }
     get cellCount() { return this.board.cells.length; }
@@ -336,19 +340,25 @@ namespace Mines {
     flagged: Uint8Array;
   }
 
-  function packBits(src: Uint8Array) {
-    const out = new Uint8Array((src.length + 7) >> 3);
-    for (let i = 0; i < src.length; i++) {
-      if (src[i]) out[i >> 3] = out[i >> 3]! | (1 << (i & 7));
-    }
-    return out;
+  // Keep live boards in the snapshot format so saving only copies the bytes.
+  function hasBit(bits: Uint8Array, i: number) {
+    return (bits[i >> 3]! & (1 << (i & 7))) !== 0;
   }
 
-  function unpackBits(src: Uint8Array, len: number, dst: Uint8Array) {
+  function setBit(bits: Uint8Array, i: number, on = true) {
+    const mask = 1 << (i & 7);
+    if (on) bits[i >> 3]! |= mask;
+    else bits[i >> 3]! &= ~mask;
+  }
+
+  function loadBits(src: Uint8Array, len: number, dst: Uint8Array) {
+    dst.set(src);
+    // Ignore unused bits in the final byte of a custom-sized board.
+    if (len & 7) dst[dst.length - 1]! &= (1 << (len & 7)) - 1;
     let count = 0;
-    for (let i = 0; i < len; i++) {
-      if ((src[i >> 3]! >> (i & 7)) & 1) {
-        dst[i] = 1;
+    for (let byte of dst) {
+      while (byte) {
+        byte &= byte - 1;
         count++;
       }
     }
@@ -370,17 +380,18 @@ namespace Mines {
     flagCount = 0;
     hit = -1;
     guessed = false;
-    lastOpened: number[] = [];
+    readonly lastOpened: number[] = [];
 
     constructor(readonly mode: Mode, side: number, level: Difficulty = 'medium', seed?: string) {
       const total = mineCount(side, level);
       this.board = { side, level, total };
       this.cellCount = side * side;
       this.seed = seed !== undefined && seed.trim().length > 0 ? seed.trim() : randomSeed();
-      this.mines = new Uint8Array(this.cellCount);
+      const bytes = (this.cellCount + 7) >> 3;
+      this.mines = new Uint8Array(bytes);
       this.clues = new Uint8Array(this.cellCount);
-      this.opened = new Uint8Array(this.cellCount);
-      this.flagged = new Uint8Array(this.cellCount);
+      this.opened = new Uint8Array(bytes);
+      this.flagged = new Uint8Array(bytes);
     }
     restart() {
       this.opened.fill(0);
@@ -394,9 +405,9 @@ namespace Mines {
     fresh() { return new LargeGame(this.mode, this.board.side, this.board.level); }
     get won() { return this.openCount === this.cellCount - this.board.total; }
     get over() { return this.hit >= 0 || this.won; }
-    isOpen(i: number) { return this.opened[i] === 1; }
-    isFlag(i: number) { return this.flagged[i] === 1; }
-    isMine(i: number) { return this.mines[i] === 1; }
+    isOpen(i: number) { return hasBit(this.opened, i); }
+    isFlag(i: number) { return hasBit(this.flagged, i); }
+    isMine(i: number) { return hasBit(this.mines, i); }
     clue(i: number) { return this.clues[i] ?? 0; }
 
     private generate(first: number) {
@@ -409,10 +420,10 @@ namespace Mines {
       // Fast rejection sampling avoids allocating a 1M-element pool array.
       while (placed < total) {
         const idx = Math.floor(rng() * n);
-        if (this.mines[idx]) continue;
+        if (this.isMine(idx)) continue;
         const x = idx % side, y = Math.floor(idx / side);
         if (Math.abs(x - fx) <= 1 && Math.abs(y - fy) <= 1) continue;
-        this.mines[idx] = 1;
+        setBit(this.mines, idx);
         placed++;
         const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
         const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
@@ -428,21 +439,22 @@ namespace Mines {
     }
 
     flag(i: number) {
-      if (this.over || i < 0 || i >= this.cellCount || this.opened[i]) return;
-      if (this.flagged[i]) {
-        this.flagged[i] = 0;
+      if (this.over || i < 0 || i >= this.cellCount || this.isOpen(i)) return;
+      if (this.isFlag(i)) {
+        setBit(this.flagged, i, false);
         this.flagCount--;
       } else if (this.flagCount < this.board.total) {
-        this.flagged[i] = 1;
+        setBit(this.flagged, i);
         this.flagCount++;
       }
     }
 
     reveal(i: number) {
-      if (this.over || i < 0 || i >= this.cellCount || this.flagged[i]) return;
+      this.lastOpened.length = 0;
+      if (this.over || i < 0 || i >= this.cellCount || this.isFlag(i)) return;
       const { side } = this.board;
       const targets: number[] = [];
-      if (this.opened[i]) {
+      if (this.isOpen(i)) {
         const x = i % side, y = Math.floor(i / side);
         const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
         const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
@@ -451,7 +463,7 @@ namespace Mines {
           const row = r * side;
           for (let c = c0; c <= c1; c++) {
             const j = row + c;
-            if (j !== i && this.flagged[j]) flagsAround++;
+            if (j !== i && this.isFlag(j)) flagsAround++;
           }
         }
         if (flagsAround !== this.clues[i]) return;
@@ -459,7 +471,7 @@ namespace Mines {
           const row = r * side;
           for (let c = c0; c <= c1; c++) {
             const j = row + c;
-            if (j !== i && !this.opened[j] && !this.flagged[j]) targets.push(j);
+            if (j !== i && !this.isOpen(j) && !this.isFlag(j)) targets.push(j);
           }
         }
       } else {
@@ -467,16 +479,15 @@ namespace Mines {
       }
       if (!this.generated) this.generate(i);
       for (const j of targets) {
-        if (this.mines[j]) {
+        if (this.isMine(j)) {
           this.hit = j;
           return;
         }
       }
       const queue: number[] = [];
-      this.lastOpened = [];
       for (const j of targets) {
-        if (!this.opened[j] && !this.flagged[j]) {
-          this.opened[j] = 1;
+        if (!this.isOpen(j) && !this.isFlag(j)) {
+          setBit(this.opened, j);
           this.openCount++;
           if (this.lastOpened.length < 600) this.lastOpened.push(j);
           if (this.clues[j] === 0) queue.push(j);
@@ -491,8 +502,8 @@ namespace Mines {
           const row = r * side;
           for (let c = c0; c <= c1; c++) {
             const j = row + c;
-            if (!this.opened[j] && !this.flagged[j] && !this.mines[j]) {
-              this.opened[j] = 1;
+            if (!this.isOpen(j) && !this.isFlag(j) && !this.isMine(j)) {
+              setBit(this.opened, j);
               this.openCount++;
               if (this.lastOpened.length < 600) this.lastOpened.push(j);
               if (this.clues[j] === 0) queue.push(j);
@@ -501,12 +512,8 @@ namespace Mines {
         }
       }
       if (this.won) {
-        for (let j = 0; j < this.cellCount; j++) {
-          if (this.mines[j] && !this.flagged[j]) {
-            this.flagged[j] = 1;
-            this.flagCount++;
-          }
-        }
+        this.flagged.set(this.mines);
+        this.flagCount = this.board.total;
       }
     }
 
@@ -517,9 +524,9 @@ namespace Mines {
         level: this.board.level,
         seed: this.seed,
         generated: this.generated,
-        mines: packBits(this.mines),
-        opened: packBits(this.opened),
-        flagged: packBits(this.flagged)
+        mines: this.mines.slice(),
+        opened: this.opened.slice(),
+        flagged: this.flagged.slice()
       };
     }
 
@@ -533,14 +540,14 @@ namespace Mines {
       if (data.mines.length !== expectedBytes || data.opened.length !== expectedBytes || data.flagged.length !== expectedBytes) return;
       const savedSeed = typeof data.seed === 'string' && data.seed.trim() ? data.seed.trim() : undefined;
       const game = new LargeGame(data.mode, data.side, level, savedSeed);
-      const mineCountLoaded = unpackBits(data.mines, game.cellCount, game.mines);
-      const openCount = unpackBits(data.opened, game.cellCount, game.opened);
-      const flagCount = unpackBits(data.flagged, game.cellCount, game.flagged);
+      const mineCountLoaded = loadBits(data.mines, game.cellCount, game.mines);
+      const openCount = loadBits(data.opened, game.cellCount, game.opened);
+      const flagCount = loadBits(data.flagged, game.cellCount, game.flagged);
       if (data.generated && mineCountLoaded !== game.board.total) return;
       if (!data.generated && (mineCountLoaded !== 0 || openCount !== 0)) return;
       if (flagCount > game.board.total) return;
-      for (let i = 0; i < game.cellCount; i++) {
-        if (game.opened[i] && (game.mines[i] || game.flagged[i])) return;
+      for (let i = 0; i < expectedBytes; i++) {
+        if (game.opened[i]! & (game.mines[i]! | game.flagged[i]!)) return;
       }
       if (openCount >= game.cellCount - game.board.total) return;
       game.generated = data.generated;
@@ -549,7 +556,7 @@ namespace Mines {
       if (data.generated) {
         const { side } = game.board;
         for (let idx = 0; idx < game.cellCount; idx++) {
-          if (!game.mines[idx]) continue;
+          if (!game.isMine(idx)) continue;
           const x = idx % side, y = Math.floor(idx / side);
           const r0 = Math.max(0, y - 1), r1 = Math.min(side - 1, y + 1);
           const c0 = Math.max(0, x - 1), c1 = Math.min(side - 1, x + 1);
@@ -589,51 +596,62 @@ namespace Mines {
   export function findHint(game: VisibleBoard): Hint | null {
     if (!game.openCount || game.over) return null;
     const { side, total } = game.board;
-    const read = (i: number): VisibleClue => {
-      const hidden: number[] = [];
+    const scanHidden = (i: number, out: number[]) => {
+      let size = 0;
       const y = Math.floor(i / side), x = i % side;
       for (let r = Math.max(0, y - 1); r <= Math.min(side - 1, y + 1); r++) {
         for (let c = Math.max(0, x - 1); c <= Math.min(side - 1, x + 1); c++) {
           const j = r * side + c;
-          if (!game.isOpen(j)) hidden.push(j);
+          if (!game.isOpen(j)) out[size++] = j;
         }
       }
+      return size;
+    };
+    const read = (i: number): VisibleClue => {
+      const hidden: number[] = [];
+      scanHidden(i, hidden);
       return { index: i, count: game.clue(i), hidden };
     };
-    // Store a visible witness for each mine, avoiding an object per tile on 1000² boards.
-    const witness = new Int32Array(game.cellCount).fill(-1);
+    // Store the proving clue's index plus one. Zero means no proof yet.
+    const witness = new Int32Array(game.cellCount);
+    const candidates: number[] = [];
+    // Reuse the same neighbor buffer for every clue in the first pass.
+    const hidden: number[] = [];
     let proven = 0;
     const canFlag = game.flagCount < total;
     for (let i = 0; i < game.cellCount; i++) {
       if (!game.isOpen(i)) continue;
-      const clue = read(i);
-      if (!clue.hidden.length) continue;
-      if (!clue.count) return {
-        target: clue.hidden[0]!, mine: false, reason: { kind: 'local', clue, confirmed: [] },
+      const size = scanHidden(i, hidden);
+      if (!size) continue;
+      const count = game.clue(i);
+      if (!count) return {
+        target: hidden[0]!, mine: false, reason: { kind: 'local', clue: read(i), confirmed: [] },
       };
-      if (clue.count !== clue.hidden.length) continue;
-      for (const j of clue.hidden) {
+      if (count !== size) {
+        if (count < size) candidates.push(i);
+        continue;
+      }
+      for (let k = 0; k < size; k++) {
+        const j = hidden[k]!;
         if (canFlag && !game.isFlag(j)) return {
-          target: j, mine: true, reason: { kind: 'local', clue, confirmed: [] },
+          target: j, mine: true, reason: { kind: 'local', clue: read(i), confirmed: [] },
         };
-        if (witness[j] === -1) {
-          witness[j] = i;
+        if (!witness[j]) {
+          witness[j] = i + 1;
           proven++;
         }
       }
     }
 
-    // Once a safe cell is opened we can repeat the process with its new visible clue.
+    // Only clues with more hidden cells than mines can yield a safe move.
     const frontier = new Map<number, VisibleClue>();
-    for (let i = 0; i < game.cellCount; i++) {
-      if (!game.isOpen(i)) continue;
+    for (const i of candidates) {
       const clue = read(i);
-      if (clue.hidden.length <= clue.count) continue;
-      const confirmed = clue.hidden.filter(j => witness[j] !== -1);
+      const confirmed = clue.hidden.filter(j => witness[j] !== 0);
       if (confirmed.length === clue.count) {
-        const sources = new Set(confirmed.map(j => witness[j]!));
+        const sources = new Set(confirmed.map(j => witness[j]! - 1));
         return {
-          target: clue.hidden.find(j => witness[j] === -1)!, mine: false,
+          target: clue.hidden.find(j => !witness[j])!, mine: false,
           reason: { kind: 'local', clue, confirmed: Array.from(sources, read) },
         };
       }
@@ -642,7 +660,7 @@ namespace Mines {
     }
     if (proven === total) {
       for (let i = 0; i < game.cellCount; i++) {
-        if (!game.isOpen(i) && witness[i] === -1)
+        if (!game.isOpen(i) && !witness[i])
           return { target: i, mine: false, reason: { kind: 'total', proven } };
       }
     }

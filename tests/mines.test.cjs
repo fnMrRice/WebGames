@@ -332,3 +332,33 @@ test('seeded mines games reproduce identical start cell and layout for small and
     assert.ok(diffs > 0);
   }
 });
+
+test('large snapshots isolate live state and preserve flags across byte boundaries', () => {
+  const game = M.create('normal', 33, 'medium', 'bits');
+  for (const i of [0, 7, 8, 1088]) game.flag(i);
+  const snap = game.snapshot();
+  game.flag(7);
+  assert.equal(snap.flagged[0], 0x81);
+  assert.equal(snap.flagged[1], 1);
+  assert.equal(snap.flagged.at(-1), 1);
+  snap.flagged[136] = 0xff; // Only one bit of the last byte belongs to the board.
+  const restored = M.LargeGame.restoreSnapshot(snap);
+  snap.flagged.fill(0);
+  assert.equal(restored.flagCount, 4);
+  assert.equal(restored.snapshot().flagged.at(-1), 1);
+  for (const i of [0, 7, 8, 1088]) assert.ok(restored.isFlag(i));
+  assert.ok(!game.isFlag(7) && game.isFlag(0));
+});
+
+test('large snapshots reject conflicting cells and winning marks every mine', () => {
+  const game = M.create('normal', 33, 'hard', 'bits');
+  game.reveal(544);
+  const snap = game.snapshot();
+  assert.equal(M.LargeGame.restoreSnapshot({ ...snap, opened: snap.mines }), undefined);
+  snap.flagged[544 >> 3] = 1;
+  assert.equal(M.LargeGame.restoreSnapshot(snap), undefined);
+  for (let i = 0; i < game.cellCount; i++) if (!game.isMine(i) && !game.isOpen(i)) game.reveal(i);
+  assert.ok(game.won);
+  assert.equal(game.flagCount, game.board.total);
+  assert.deepEqual(game.snapshot().flagged, snap.mines);
+});

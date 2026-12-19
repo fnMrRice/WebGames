@@ -15,7 +15,8 @@ function minesGame(): Game {
     : false;
   let animations = !isObject(savedPrefs) || savedPrefs.animations !== false;
   const savePrefs = () => save(prefsKey, { tapFlag, animations });
-  const isDesktopLayout = () => window.matchMedia('(min-width: 861px)').matches;
+  const desktop = window.matchMedia('(min-width: 861px)');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const defaultTile = 38;
   const defaultMarking = () => tapFlag;
   const restored = isObject(saved) && Mines.Game.restore(saved.game);
@@ -106,6 +107,10 @@ function minesGame(): Game {
   let zoomX: number | undefined;
   let zoomY: number | undefined;
   let canvasFrame = 0;
+  let redrawAll = true;
+  let dirtyTiles = new Set<number>();
+  let palette: ReturnType<typeof readPalette> | undefined;
+  let overview: ReturnType<typeof createOverview> | undefined;
   let hoverTile = -1;
   let showFocus = false;
   let tapTile = -1;
@@ -150,7 +155,7 @@ function minesGame(): Game {
   let inertiaSamples: { x: number; y: number; t: number }[] = [];
 
   function baseBoardSize() {
-    if (isDesktopLayout()) return game.board.side * defaultTile;
+    if (desktop.matches) return game.board.side * defaultTile;
     const available = Math.min(viewport.clientWidth || 320, viewport.clientHeight || 320);
     return Math.max(1, available - 24);
   }
@@ -266,15 +271,17 @@ function minesGame(): Game {
     restoringLarge = false;
     if (game instanceof Mines.Game) {
       save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
-      scheduleLargeSave(true);
     } else {
       const config = { mode: game.mode, side: game.board.side, level: game.board.level };
       save(key, { config, resumable: resumable() });
       scheduleLargeSave(immediate);
     }
   }
+  let displayedSeconds = -1;
   function showTime() {
     const seconds = Math.floor(elapsed / 1000);
+    if (seconds === displayedSeconds) return;
+    displayedSeconds = seconds;
     timer.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
   }
   function setPaused(next: boolean) {
@@ -304,7 +311,7 @@ function minesGame(): Game {
   window.addEventListener('pagehide', () => { if (!root.hidden) persist(true); });
 
   function canAnimate() {
-    return animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return animations && !reducedMotion.matches;
   }
   function move(i: number, flag: boolean) {
     if (game.over || paused || dialog.open || i < 0 || i >= game.cellCount) return;
@@ -312,11 +319,6 @@ function minesGame(): Game {
     focus = i;
     const animate = canAnimate();
     const wasOpen = game.isOpen(i);
-    const domGame = game instanceof Mines.Game ? game : undefined;
-    const prevOpen = animate && domGame ? new Set(domGame.open) : undefined;
-    const prevFlagged = game.isFlag(i);
-    const prevWon = game.won;
-    const prevHit = game.hit;
     const before = game.openCount, flags = game.flagCount;
     if (flag && !wasOpen && game.openCount > 0) game.flag(i);
     else game.reveal(i);
@@ -335,38 +337,46 @@ function minesGame(): Game {
         highlightStart = performance.now();
       }
     }
+    const opened = game.openCount - before;
+    if (!opened && game.flagCount === flags && !game.over) {
+      scheduleTiles();
+      return;
+    }
     if (animate) {
       const now = performance.now();
       const { side } = game.board;
       const ox = i % side, oy = Math.floor(i / side);
-      if (domGame && prevOpen) {
-        for (const cell of domGame.open) {
-          if (!prevOpen.has(cell)) {
-            const dist = Math.hypot((cell % side) - ox, Math.floor(cell / side) - oy);
-            animItems.set(cell, { kind: 'reveal', start: now + Math.min(180, Math.round(dist * 16)), duration: 180 });
-          }
-        }
-      } else if (game instanceof Mines.LargeGame && game.lastOpened.length) {
+      if (opened) {
         for (const cell of game.lastOpened) {
           const dist = Math.hypot((cell % side) - ox, Math.floor(cell / side) - oy);
           animItems.set(cell, { kind: 'reveal', start: now + Math.min(180, Math.round(dist * 16)), duration: 180 });
         }
-        game.lastOpened = [];
-      }
-      if (!prevFlagged && game.isFlag(i)) {
+      } else if (game.flagCount > flags) {
         animItems.set(i, { kind: 'flag', start: now, duration: 200 });
       }
-      if (prevHit < 0 && game.hit >= 0) {
+      if (game.hit >= 0) {
         shakeStart = now;
         animItems.set(game.hit, { kind: 'hit', start: now, duration: 240 });
       }
-      if (!prevWon && game.won) winStart = now;
+      if (game.won) winStart = now;
     }
     if (game.hit >= 0) tone(135);
     else if (game.won) { tone(660); tone(880, .13); }
     else if (game.openCount !== before) tone(520);
     else if (game.flagCount !== flags) tone(360);
-    render();
+    // A large flood can exceed the bounded list of animated cells.
+    if (game.over || opened > game.lastOpened.length) {
+      overview = undefined;
+      scheduleCanvas();
+    } else {
+      for (const cell of opened ? game.lastOpened : [i]) {
+        dirtyTiles.add(cell);
+        overview?.update(cell);
+      }
+      scheduleTiles();
+    }
+    if (!before || game.over) renderStatus();
+    else if (game.flagCount !== flags) showRemaining();
     persist();
   }
 
@@ -428,16 +438,18 @@ function minesGame(): Game {
       dragY = event.clientY;
       return;
     }
-    if (!root.hidden && !dialog.open) {
-      const next = tileAtPoint(event.clientX, event.clientY);
-      if (next !== hoverTile) {
-        hoverTile = next;
-        scheduleCanvas();
-      }
+  });
+  viewport.addEventListener('mousemove', event => {
+    if (downButton >= 0 || dialog.open || paused || game.over) return;
+    const tile = tileIndex(event);
+    const next = tile >= 0 && !game.isOpen(tile) ? tile : -1;
+    if (next !== hoverTile) {
+      hoverTile = next;
+      scheduleTiles();
     }
   });
   viewport.addEventListener('mouseleave', () => {
-    if (hoverTile !== -1) { hoverTile = -1; scheduleCanvas(); }
+    if (hoverTile !== -1) { hoverTile = -1; scheduleTiles(); }
   });
   window.addEventListener('mouseup', event => {
     if (performance.now() < suppressMouseUntil) return;
@@ -479,7 +491,7 @@ function minesGame(): Game {
     const delta = { left: -1, right: 1, up: -game.board.side, down: game.board.side }[dir];
     focus = (focus + delta + game.cellCount) % game.cellCount;
     showFocus = true;
-    scheduleCanvas();
+    scheduleTiles();
   }
   const keyToDir: Record<string, 'left' | 'right' | 'up' | 'down'> = {
     w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down',
@@ -559,7 +571,9 @@ function minesGame(): Game {
     closeModal();
     setPaused(false);
     restoringLarge = false;
+    const leavingLarge = game instanceof Mines.LargeGame && next instanceof Mines.Game;
     game = next;
+    if (leavingLarge) scheduleLargeSave(true);
     last = performance.now();
     elapsed = focus = 0;
     hoverTile = -1;
@@ -750,12 +764,12 @@ function minesGame(): Game {
   };
   button('mineFloatRestart').onclick = () => reset(game.mode);
   function minZoom() {
-    if (!isDesktopLayout()) return 1;
+    if (!desktop.matches) return 1;
     const fit = Math.min(viewport.clientWidth || 320, viewport.clientHeight || 320) / (game.board.side * defaultTile);
     return Math.min(1, Math.max(game.board.side > Mines.maxNoGuessSide ? 0.12 : 0.35, fit));
   }
   function maxZoom() {
-    if (isDesktopLayout()) return 3;
+    if (desktop.matches) return 3;
     return Math.min(game.board.side > Mines.maxNoGuessSide ? 80 : 6, Math.max(3, (game.board.side * 48) / baseBoardSize()));
   }
   function stopZoom() {
@@ -796,7 +810,7 @@ function minesGame(): Game {
     targetZoom = target;
     zoomX = clientX;
     zoomY = clientY;
-    if (immediate || !animations || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (immediate || !canAnimate()) {
       stopZoom();
       setZoomImmediate(target, clientX, clientY);
       return;
@@ -1030,8 +1044,16 @@ function minesGame(): Game {
     clampCamera();
     scheduleCanvas();
   }).observe(viewport);
+  new MutationObserver(() => {
+    palette = overview = undefined;
+    scheduleCanvas();
+  }).observe(document.body, { attributes: true, attributeFilter: ['style', 'data-mode'] });
 
   function scheduleCanvas() {
+    redrawAll = true;
+    scheduleTiles();
+  }
+  function scheduleTiles() {
     if (canvasFrame || root.hidden) return;
     canvasFrame = requestAnimationFrame(now => {
       canvasFrame = 0;
@@ -1044,23 +1066,76 @@ function minesGame(): Game {
     c.roundRect(x, y, w, h, r);
     c.fill();
   }
+  function readPalette() {
+    const style = getComputedStyle(document.body);
+    const cMatch = style.getPropertyValue('--match').trim() || '#c2e7d4';
+    const cSelected = style.getPropertyValue('--selected').trim() || '#99dbbe';
+    const cSurface = style.getPropertyValue('--surface').trim() || '#fffffc';
+    const cLine = style.getPropertyValue('--line').trim() || '#acc2b9';
+    const cPink = style.getPropertyValue('--pink').trim() || '#ffe4db';
+    const cRed = style.getPropertyValue('--red').trim() || '#d14e4a';
+    const cAccent = style.getPropertyValue('--accent').trim() || '#18765f';
+    const cInk = style.getPropertyValue('--ink').trim() || '#1a3934';
+    const dark = document.body.dataset.mode === 'dark';
+    const numColors = dark
+      ? ['', '#91caff', '#92edc3', '#ffa591', '#d8b6ff', '#ffbed4', '#7beaf5', cInk, cInk]
+      : ['', '#2866bd', '#137750', '#c14730', '#7351b5', '#973750', '#04748b', cInk, cInk];
+    return { cMatch, cSelected, cSurface, cLine, cPink, cRed, cAccent, cInk, numColors };
+  }
+
+  // At this scale there are no gaps or glyphs. Keep one pixel per tile so
+  // moving the camera doesn't replay up to a million canvas commands.
+  function createOverview({ cMatch, cSurface, cPink, numColors }: ReturnType<typeof readPalette>) {
+    const { side } = game.board;
+    const bitmap = new OffscreenCanvas(side, side);
+    const context = bitmap.getContext('2d')!;
+    const color = (css: string) => ({
+      css, pixel: new Uint32Array(Uint8Array.of(...hexToRgb(css), 255).buffer)[0]!,
+    });
+    const covered = color(cMatch), surface = color(cSurface);
+    const flag = color(mixHex(cMatch, '#f76145', 0.42));
+    const flaggedMine = color(mixHex(cSurface, '#f76145', 0.42));
+    const wrong = color(cPink), hit = color('#e45a45');
+    const numbers = numColors.map(c => c ? color(mixHex(cSurface, c, 0.45)) : surface);
+    function at(i: number) {
+      if (game.isOpen(i)) return numbers[game.clue(i)]!;
+      if (game.hit >= 0) {
+        if (i === game.hit) return hit;
+        if (game.isMine(i)) return game.isFlag(i) ? flaggedMine : surface;
+        return game.isFlag(i) ? wrong : covered;
+      }
+      return game.isFlag(i) ? flag : covered;
+    }
+    function update(i: number) {
+      context.fillStyle = at(i).css;
+      context.fillRect(i % side, Math.floor(i / side), 1, 1);
+    }
+    if (!game.over && !game.flagCount && game.openCount === game.lastOpened.length) {
+      context.fillStyle = cMatch;
+      context.fillRect(0, 0, side, side);
+      for (const i of game.lastOpened) update(i);
+    } else {
+      const image = context.createImageData(side, side);
+      const pixels = new Uint32Array(image.data.buffer);
+      for (let i = 0; i < pixels.length; i++) pixels[i] = at(i).pixel;
+      context.putImageData(image, 0, 0);
+    }
+    return { bitmap, update };
+  }
+
   function drawCanvas(now = performance.now()) {
     if (!ctx || root.hidden) return;
     const w = viewport.clientWidth;
     const h = viewport.clientHeight;
     if (!w || !h) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.style.left = viewport.offsetLeft + 'px';
-    canvas.style.top = viewport.offsetTop + 'px';
-    canvas.style.width = w + 'px';
-    canvas.style.height = h + 'px';
     const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     if (canvas.width !== pw || canvas.height !== ph) {
       canvas.width = pw;
       canvas.height = ph;
+      redrawAll = true;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
     const { side } = game.board;
     const bw = boardPixelSize();
     if (!bw) return;
@@ -1092,9 +1167,11 @@ function minesGame(): Game {
       }
     }
     const pitch = bw / side;
-    const rawDetail = pitch <= 9 ? 0 : pitch >= 15 ? 1 : (pitch - 9) / 6;
+    const compact = pitch <= 9;
+    const previousDetail = detailVis;
+    const rawDetail = compact ? 0 : pitch >= 15 ? 1 : (pitch - 9) / 6;
     const targetDetail = rawDetail * rawDetail * (3 - 2 * rawDetail);
-    if (!animate) {
+    if (!animate || compact) {
       detailVis = targetDetail;
     } else if (Math.abs(targetDetail - detailVis) > 0.004) {
       detailVis += (targetDetail - detailVis) * (1 - Math.exp(-16 * dt));
@@ -1104,204 +1181,238 @@ function minesGame(): Game {
     }
     const ox = w / 2 - centerX * bw + shakeOffset;
     const oy = h / 2 - centerY * bw;
-    const c0 = Math.max(0, Math.floor(-ox / pitch));
-    const c1 = Math.min(side - 1, Math.ceil((w - ox) / pitch));
-    const r0 = Math.max(0, Math.floor(-oy / pitch));
-    const r1 = Math.min(side - 1, Math.ceil((h - oy) / pitch));
-    const style = getComputedStyle(document.body);
-    const cMatch = style.getPropertyValue('--match').trim() || '#c2e7d4';
-    const cSelected = style.getPropertyValue('--selected').trim() || '#99dbbe';
-    const cSurface = style.getPropertyValue('--surface').trim() || '#fffffc';
-    const cLine = style.getPropertyValue('--line').trim() || '#acc2b9';
-    const cPink = style.getPropertyValue('--pink').trim() || '#ffe4db';
-    const cRed = style.getPropertyValue('--red').trim() || '#d14e4a';
-    const cAccent = style.getPropertyValue('--accent').trim() || '#18765f';
-    const cInk = style.getPropertyValue('--ink').trim() || '#1a3934';
-    const dark = document.body.dataset.mode === 'dark';
-    const numColors = dark
-      ? ['', '#91caff', '#92edc3', '#ffa591', '#d8b6ff', '#ffbed4', '#7beaf5', cInk, cInk]
-      : ['', '#2866bd', '#137750', '#c14730', '#7351b5', '#973750', '#04748b', cInk, cInk];
+    const colors = palette ??= readPalette();
+    const { cMatch, cSelected, cSurface, cLine, cPink, cRed, cAccent, cInk, numColors } = colors;
     const gap = pitch >= 10 ? 1 : 0;
     const radius = pitch >= 14 ? Math.min(4, pitch * 0.09) : 0;
     const lost = game.hit >= 0;
-    const bx = Math.max(0, ox), by = Math.max(0, oy);
-    const bx2 = Math.min(w, ox + bw), by2 = Math.min(h, oy + bw);
-    if (bx2 > bx && by2 > by) {
-      ctx.fillStyle = cLine;
-      ctx.globalAlpha = 0.55;
-      ctx.fillRect(bx, by, bx2 - bx, by2 - by);
-      ctx.globalAlpha = 1;
-    }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const fontSize = Math.max(7, Math.floor(pitch * 0.52));
-    ctx.font = '700 ' + fontSize + 'px "Segoe UI",system-ui,sans-serif';
     for (const [k, item] of animItems) {
       if (!animate || now >= item.start + item.duration) animItems.delete(k);
     }
     if (animItems.size > 0) needsMore = true;
-    for (let r = r0; r <= r1; r++) {
+    // Include both frames' effects so the last frame erases expired animations,
+    // the previous cursor position and highlights that have just disappeared.
+    const effects = new Set(animItems.keys());
+    if (hoverTile >= 0 && !game.over && !game.isOpen(hoverTile)) effects.add(hoverTile);
+    if (showFocus) effects.add(focus);
+    for (const i of highlightCells) effects.add(i);
+    const changed = dirtyTiles;
+    dirtyTiles = effects;
+
+    const size = pitch - gap;
+    const drawCell = (r: number, c: number) => {
+      const i = r * side + c;
       const y = oy + r * pitch;
-      const row = r * side;
-      for (let c = c0; c <= c1; c++) {
-        const i = row + c;
-        const x = ox + c * pitch;
-        const open = game.isOpen(i);
-        const flag = game.isFlag(i);
-        const mine = lost && game.isMine(i);
-        const wrong = lost && flag && !mine;
-        const size = Math.max(1, pitch - gap);
-        const cx = x + size / 2, cy = y + size / 2;
-        const anim = animate ? animItems.get(i) : undefined;
-        let tileScale = 1, tileAlpha = 1, iconScale = 1;
-        if (anim) {
-          const p = Math.min(1, Math.max(0, (now - anim.start) / anim.duration));
-          if (anim.kind === 'reveal') {
-            if (now < anim.start) {
-              // Still waiting for wave delay: draw covered tile before popping open.
-              ctx.fillStyle = cMatch;
-              fillRounded(ctx, x, y, size, size, radius);
-              continue;
-            }
-            const ease = 1 - Math.pow(1 - p, 3);
-            tileScale = 0.84 + 0.16 * ease;
-            tileAlpha = 0.4 + 0.6 * ease;
-          } else if (anim.kind === 'flag') {
-            iconScale = p < 0.65 ? 0.35 + (p / 0.65) * 0.8 : 1.15 - ((p - 0.65) / 0.35) * 0.15;
-          } else if (anim.kind === 'hit') {
-            tileScale = p < 0.45 ? 0.84 + (p / 0.45) * 0.24 : 1.08 - ((p - 0.45) / 0.55) * 0.08;
+      const x = ox + c * pitch;
+      const open = game.isOpen(i);
+      const flag = game.isFlag(i);
+      const mine = lost && game.isMine(i);
+      const wrong = lost && flag && !mine;
+      const n = open && !mine ? game.clue(i) : 0;
+      const cx = x + size / 2, cy = y + size / 2;
+      const anim = animate ? animItems.get(i) : undefined;
+      let tileScale = 1, tileAlpha = 1, iconScale = 1;
+      if (anim) {
+        const p = Math.min(1, Math.max(0, (now - anim.start) / anim.duration));
+        if (anim.kind === 'reveal') {
+          if (now < anim.start) {
+            // Still waiting for wave delay: draw covered tile before popping open.
+            ctx.fillStyle = cMatch;
+            fillRounded(ctx, x, y, size, size, radius);
+            return;
           }
-        }
-        if (winElapsed >= 0 && flag) {
-          const delay = Math.min(260, (r + c) * 12);
-          const p = (winElapsed - delay) / 340;
-          if (p > 0 && p < 1) iconScale = 1 + Math.sin(p * Math.PI) * 0.18;
-        }
-        const isCovered = !open && !mine && !wrong;
-        if (tileScale !== 1 || tileAlpha !== 1) {
-          ctx.save();
-          ctx.globalAlpha = tileAlpha;
-          ctx.translate(cx, cy);
-          ctx.scale(tileScale, tileScale);
-          ctx.translate(-cx, -cy);
-        }
-        if (i === game.hit) ctx.fillStyle = '#e45a45';
-        else if (wrong) ctx.fillStyle = cPink;
-        else if (open || mine) ctx.fillStyle = cSurface;
-        else ctx.fillStyle = i === hoverTile && !game.over ? cSelected : cMatch;
-        fillRounded(ctx, x, y, size, size, isCovered ? radius : 0);
-        if (flag && !wrong && detailVis < 0.999) {
-          ctx.save();
-          ctx.globalAlpha = tileAlpha * (1 - detailVis) * 0.42;
-          ctx.fillStyle = '#f76145';
-          fillRounded(ctx, x, y, size, size, radius);
-          ctx.restore();
-        } else if (open && !mine && detailVis < 0.999) {
-          const n = game.clue(i);
-          if (n > 0) {
-            ctx.save();
-            ctx.globalAlpha = tileAlpha * (1 - detailVis) * 0.45;
-            ctx.fillStyle = numColors[n] || cInk;
-            ctx.fillRect(x, y, size, size);
-            ctx.restore();
-          }
-        }
-        if (detailVis > 0.01) {
-          const dScale = iconScale * (0.68 + 0.32 * detailVis);
-          const needTransform = dScale !== 1 || detailVis < 0.999;
-          if (needTransform) {
-            ctx.save();
-            ctx.globalAlpha = tileAlpha * detailVis;
-            if (dScale !== 1) {
-              ctx.translate(cx, cy);
-              ctx.scale(dScale, dScale);
-              ctx.translate(-cx, -cy);
-            }
-          }
-          if (wrong) {
-            const s = size * 0.24;
-            ctx.strokeStyle = cRed;
-            ctx.lineWidth = Math.max(1.5, size * 0.08);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy + s);
-            ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s);
-            ctx.stroke();
-          } else if (flag) {
-            const s = size * 0.28;
-            ctx.strokeStyle = cInk;
-            ctx.lineWidth = Math.max(1.5, size * 0.08);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(cx - s * 0.2, cy + s); ctx.lineTo(cx - s * 0.2, cy - s);
-            ctx.moveTo(cx - s * 0.85, cy + s); ctx.lineTo(cx + s * 0.85, cy + s);
-            ctx.stroke();
-            ctx.fillStyle = '#f76145';
-            ctx.beginPath();
-            ctx.moveTo(cx - s * 0.1, cy - s);
-            ctx.lineTo(cx + s, cy - s * 0.42);
-            ctx.lineTo(cx - s * 0.1, cy + s * 0.16);
-            ctx.closePath();
-            ctx.fill();
-          } else if (mine) {
-            const mColor = i === game.hit ? '#ffffff' : cInk;
-            const mr = size * 0.22;
-            const spike = size * 0.32;
-            ctx.strokeStyle = mColor;
-            ctx.lineWidth = Math.max(1.4, size * 0.075);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(cx - spike, cy); ctx.lineTo(cx + spike, cy);
-            ctx.moveTo(cx, cy - spike); ctx.lineTo(cx, cy + spike);
-            const ds = spike * 0.72;
-            ctx.moveTo(cx - ds, cy - ds); ctx.lineTo(cx + ds, cy + ds);
-            ctx.moveTo(cx + ds, cy - ds); ctx.lineTo(cx - ds, cy + ds);
-            ctx.stroke();
-            ctx.fillStyle = mColor;
-            ctx.beginPath();
-            ctx.arc(cx, cy, mr, 0, Math.PI * 2);
-            ctx.fill();
-            if (size >= 16) {
-              ctx.fillStyle = i === game.hit ? '#e45a45' : cSurface;
-              ctx.beginPath();
-              ctx.arc(cx - mr * 0.35, cy - mr * 0.35, mr * 0.24, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          } else if (open) {
-            const n = game.clue(i);
-            if (n > 0) {
-              ctx.fillStyle = numColors[n] || cInk;
-              ctx.fillText(String(n), cx, cy + size * 0.03);
-            }
-          }
-          if (needTransform) ctx.restore();
-        }
-        if (tileScale !== 1 || tileAlpha !== 1) ctx.restore();
-        if (highlightAlpha > 0 && highlightCells.includes(i) && isCovered) {
-          ctx.save();
-          ctx.globalAlpha = 0.28 * highlightAlpha;
-          ctx.fillStyle = cAccent;
-          fillRounded(ctx, x, y, size, size, radius);
-          ctx.globalAlpha = 0.85 * highlightAlpha;
-          ctx.strokeStyle = cAccent;
-          ctx.lineWidth = Math.max(1.5, Math.min(2.5, size * 0.07));
-          if (radius > 0.5) {
-            ctx.beginPath();
-            ctx.roundRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2), Math.max(0, radius - 0.5));
-            ctx.stroke();
-          } else {
-            ctx.strokeRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2));
-          }
-          ctx.restore();
-        }
-        if (showFocus && i === focus) {
-          ctx.strokeStyle = cAccent;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2));
+          const ease = 1 - Math.pow(1 - p, 3);
+          tileScale = 0.84 + 0.16 * ease;
+          tileAlpha = 0.4 + 0.6 * ease;
+        } else if (anim.kind === 'flag') {
+          iconScale = p < 0.65 ? 0.35 + (p / 0.65) * 0.8 : 1.15 - ((p - 0.65) / 0.35) * 0.15;
+        } else if (anim.kind === 'hit') {
+          tileScale = p < 0.45 ? 0.84 + (p / 0.45) * 0.24 : 1.08 - ((p - 0.45) / 0.55) * 0.08;
         }
       }
+      if (winElapsed >= 0 && flag) {
+        const delay = Math.min(260, (r + c) * 12);
+        const p = (winElapsed - delay) / 340;
+        if (p > 0 && p < 1) iconScale = 1 + Math.sin(p * Math.PI) * 0.18;
+      }
+      const isCovered = !open && !mine && !wrong;
+      if (tileScale !== 1 || tileAlpha !== 1) {
+        ctx.save();
+        ctx.globalAlpha = tileAlpha;
+        ctx.translate(cx, cy);
+        ctx.scale(tileScale, tileScale);
+        ctx.translate(-cx, -cy);
+      }
+      if (i === game.hit) ctx.fillStyle = '#e45a45';
+      else if (wrong) ctx.fillStyle = cPink;
+      else if (open || mine) ctx.fillStyle = cSurface;
+      else ctx.fillStyle = i === hoverTile && !game.over ? cSelected : cMatch;
+      fillRounded(ctx, x, y, size, size, isCovered ? radius : 0);
+      if (flag && !wrong && detailVis < 0.999) {
+        ctx.save();
+        ctx.globalAlpha = tileAlpha * (1 - detailVis) * 0.42;
+        ctx.fillStyle = '#f76145';
+        fillRounded(ctx, x, y, size, size, radius);
+        ctx.restore();
+      } else if (n && detailVis < 0.999) {
+        ctx.save();
+        ctx.globalAlpha = tileAlpha * (1 - detailVis) * 0.45;
+        ctx.fillStyle = numColors[n] || cInk;
+        ctx.fillRect(x, y, size, size);
+        ctx.restore();
+      }
+      if (detailVis > 0.01 && (wrong || flag || mine || n)) {
+        const dScale = iconScale * (0.68 + 0.32 * detailVis);
+        const needTransform = dScale !== 1 || detailVis < 0.999;
+        if (needTransform) {
+          ctx.save();
+          ctx.globalAlpha = tileAlpha * detailVis;
+          if (dScale !== 1) {
+            ctx.translate(cx, cy);
+            ctx.scale(dScale, dScale);
+            ctx.translate(-cx, -cy);
+          }
+        }
+        if (wrong) {
+          const s = size * 0.24;
+          ctx.strokeStyle = cRed;
+          ctx.lineWidth = Math.max(1.5, size * 0.08);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy + s);
+          ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s);
+          ctx.stroke();
+        } else if (flag) {
+          const s = size * 0.28;
+          ctx.strokeStyle = cInk;
+          ctx.lineWidth = Math.max(1.5, size * 0.08);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx - s * 0.2, cy + s); ctx.lineTo(cx - s * 0.2, cy - s);
+          ctx.moveTo(cx - s * 0.85, cy + s); ctx.lineTo(cx + s * 0.85, cy + s);
+          ctx.stroke();
+          ctx.fillStyle = '#f76145';
+          ctx.beginPath();
+          ctx.moveTo(cx - s * 0.1, cy - s);
+          ctx.lineTo(cx + s, cy - s * 0.42);
+          ctx.lineTo(cx - s * 0.1, cy + s * 0.16);
+          ctx.closePath();
+          ctx.fill();
+        } else if (mine) {
+          const mColor = i === game.hit ? '#ffffff' : cInk;
+          const mr = size * 0.22;
+          const spike = size * 0.32;
+          ctx.strokeStyle = mColor;
+          ctx.lineWidth = Math.max(1.4, size * 0.075);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx - spike, cy); ctx.lineTo(cx + spike, cy);
+          ctx.moveTo(cx, cy - spike); ctx.lineTo(cx, cy + spike);
+          const ds = spike * 0.72;
+          ctx.moveTo(cx - ds, cy - ds); ctx.lineTo(cx + ds, cy + ds);
+          ctx.moveTo(cx + ds, cy - ds); ctx.lineTo(cx - ds, cy + ds);
+          ctx.stroke();
+          ctx.fillStyle = mColor;
+          ctx.beginPath();
+          ctx.arc(cx, cy, mr, 0, Math.PI * 2);
+          ctx.fill();
+          if (size >= 16) {
+            ctx.fillStyle = i === game.hit ? '#e45a45' : cSurface;
+            ctx.beginPath();
+            ctx.arc(cx - mr * 0.35, cy - mr * 0.35, mr * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (n) {
+          ctx.fillStyle = numColors[n] || cInk;
+          ctx.fillText(String(n), cx, cy + size * 0.03);
+        }
+        if (needTransform) ctx.restore();
+      }
+      if (tileScale !== 1 || tileAlpha !== 1) ctx.restore();
+      if (highlightAlpha > 0 && highlightCells.includes(i) && isCovered) {
+        ctx.save();
+        ctx.globalAlpha = 0.28 * highlightAlpha;
+        ctx.fillStyle = cAccent;
+        fillRounded(ctx, x, y, size, size, radius);
+        ctx.globalAlpha = 0.85 * highlightAlpha;
+        ctx.strokeStyle = cAccent;
+        ctx.lineWidth = Math.max(1.5, Math.min(2.5, size * 0.07));
+        if (radius > 0.5) {
+          ctx.beginPath();
+          ctx.roundRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2), Math.max(0, radius - 0.5));
+          ctx.stroke();
+        } else {
+          ctx.strokeRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2));
+        }
+        ctx.restore();
+      }
+      if (showFocus && i === focus) {
+        ctx.strokeStyle = cAccent;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, Math.max(1, size - 2), Math.max(1, size - 2));
+      }
+    };
+
+    if (compact) {
+      overview ??= createOverview(colors);
+      ctx.clearRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = pitch * dpr < 1;
+      ctx.drawImage(overview.bitmap, ox, oy, bw, bw);
+      for (const i of effects) drawCell(Math.floor(i / side), i % side);
+    } else {
+      let c0 = Math.max(0, Math.floor(-ox / pitch));
+      let c1 = Math.min(side - 1, Math.ceil((w - ox) / pitch));
+      let r0 = Math.max(0, Math.floor(-oy / pitch));
+      let r1 = Math.min(side - 1, Math.ceil((h - oy) / pitch));
+      const partial = !redrawAll && !game.over && previousDetail === detailVis && gap * dpr >= 1;
+      if (partial) {
+        for (const i of effects) changed.add(i);
+        if (!changed.size) return;
+        let left = side, top = side, right = 0, bottom = 0;
+        for (const i of changed) {
+          const c = i % side, r = Math.floor(i / side);
+          left = Math.min(left, c);
+          top = Math.min(top, r);
+          right = Math.max(right, c + 1);
+          bottom = Math.max(bottom, r + 1);
+        }
+        // Snap the clip to device pixels in the gutters around the cells,
+        // including a neighbor on each side for outlines and antialiasing.
+        c0 = Math.max(c0, left - 1);
+        c1 = Math.min(c1, right);
+        r0 = Math.max(r0, top - 1);
+        r1 = Math.min(r1, bottom);
+        const x = Math.floor((ox + (left - 1) * pitch) * dpr);
+        const y = Math.floor((oy + (top - 1) * pitch) * dpr);
+        const x2 = Math.ceil((ox + right * pitch + size) * dpr);
+        const y2 = Math.ceil((oy + bottom * pitch + size) * dpr);
+        ctx.save();
+        ctx.resetTransform();
+        ctx.beginPath();
+        ctx.rect(x, y, x2 - x, y2 - y);
+        ctx.clip();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      ctx.clearRect(0, 0, w, h);
+      const bx = Math.max(0, ox), by = Math.max(0, oy);
+      const bx2 = Math.min(w, ox + bw), by2 = Math.min(h, oy + bw);
+      if (bx2 > bx && by2 > by) {
+        ctx.fillStyle = cLine;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(bx, by, bx2 - bx, by2 - by);
+        ctx.globalAlpha = 1;
+      }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const fontSize = Math.max(7, Math.floor(pitch * 0.52));
+      ctx.font = '700 ' + fontSize + 'px "Segoe UI",system-ui,sans-serif';
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) drawCell(r, c);
+      }
+      if (partial) ctx.restore();
     }
-    if (needsMore) scheduleCanvas();
+    redrawAll = false;
+    if (needsMore) scheduleTiles();
   }
 
   function renderSettings(container: HTMLElement) {
@@ -1352,8 +1463,8 @@ function minesGame(): Game {
         .replace('{l}', tapFlag ? m.flag : m.dig)
         .replace('{r}', tapFlag ? m.dig : m.flag);
     }
-    digBtn.onclick = () => { tapFlag = false; marking = false; savePrefs(); sync(); render(); };
-    flagBtn.onclick = () => { tapFlag = true; marking = true; savePrefs(); sync(); render(); };
+    digBtn.onclick = () => { tapFlag = false; setMarking(false); savePrefs(); sync(); };
+    flagBtn.onclick = () => { tapFlag = true; setMarking(true); savePrefs(); sync(); };
     sync();
     group.append(digBtn, flagBtn);
     box.append(heading, group, tapHelp);
@@ -1378,8 +1489,13 @@ function minesGame(): Game {
     modal(text().settings);
     renderSettings(content);
   };
-  button('mineDig').onclick = () => { marking = false; render(); };
-  button('mineFlag').onclick = () => { marking = true; render(); };
+  function setMarking(flag: boolean) {
+    marking = flag;
+    button('mineDig').setAttribute('aria-pressed', String(!marking));
+    button('mineFlag').setAttribute('aria-pressed', String(marking));
+  }
+  button('mineDig').onclick = () => setMarking(false);
+  button('mineFlag').onclick = () => setMarking(true);
   button('minePause').onclick = () => {
     if (game.over) return;
     setPaused(!paused);
@@ -1393,6 +1509,22 @@ function minesGame(): Game {
     else tile.textContent = n ? String(n) : '';
   }
 
+  function showRemaining() {
+    get('.mine-count b').textContent = String(game.board.total - game.flagCount);
+  }
+  function renderStatus() {
+    const m = text();
+    const lost = game.hit >= 0;
+    button('mineHint').disabled = game.over;
+    button('minePause').disabled = game.over;
+    button('mineDig').disabled = button('mineFlag').disabled = game.over;
+    showRemaining();
+    const overlay = get('#mineOverlay');
+    overlay.hidden = !game.over;
+    overlay.classList.toggle('lost', lost);
+    get('#mineOutcome').textContent = game.won ? m.win : game.guessed ? m.guess : lost ? m.loss :
+      game.openCount ? m.playing : m.ready;
+  }
   function render() {
     const m = text();
     const { side, level } = game.board;
@@ -1404,34 +1536,23 @@ function minesGame(): Game {
     setDifficultyLabel(get('#mineSetup > span:last-child'), t[level], setup);
     label('mineSetup', m.setup + colon + setup);
     label('mineInfo', t.boardInfo);
-    label('mineNew', t.newGame);
     label('mineHint', m.hint + ' (H)');
-    button('mineHint').disabled = game.over;
+    label('mineNew', t.newGame);
     label('mineRestart', m.restart);
     label('mineOptions', m.settings);
-    const lost = game.hit >= 0;
-    const remaining = game.board.total - game.flagCount;
     showTime();
     board.setAttribute('aria-label', m.title);
     label('minePause', paused ? t.resume : t.pause);
     button('minePause').setAttribute('aria-pressed', String(paused));
-    button('minePause').disabled = game.over;
-    get('.mine-count b').textContent = String(remaining);
     get('.mine-count span').textContent = m.flags;
     get('.mine-count').title = m.flags;
-    const statusText = game.won ? m.win : game.guessed ? m.guess : lost ? m.loss :
-      game.openCount ? m.playing : m.ready;
-    const overlay = get('#mineOverlay');
-    overlay.hidden = !game.over;
-    overlay.classList.toggle('lost', lost);
-    get('#mineOutcome').textContent = statusText;
     get('#mineFloatRestart span').textContent = m.restart;
     get('#mineDig span').textContent = m.dig;
     get('#mineFlag span').textContent = m.flag;
-    button('mineDig').setAttribute('aria-pressed', String(!marking));
-    button('mineFlag').setAttribute('aria-pressed', String(marking));
-    button('mineDig').disabled = button('mineFlag').disabled = game.over;
     get('#mineNew span').textContent = t.newGame;
+    setMarking(marking);
+    renderStatus();
+    overview = undefined;
     scheduleCanvas();
   }
 
