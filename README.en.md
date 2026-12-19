@@ -70,6 +70,9 @@ Language automatically matches browser preferences in order: Simplified Chinese,
 
 Select any cube variant from the **Cubes** category in the lobby. Each variant saves its own progress and supports random scrambles, custom formula starts, undo, reset, and offline auto-solving. Drag stickers to turn layers, drag empty space to orbit the camera, and toggle **Orbit Only** to prevent accidental turns.
 
+- Use **Quick fill** on N×N, Mirror and SQ puzzles to load a named formula into the command box or Custom Start. In the command box, press Enter or click **Run** to turn the puzzle. Shift + Enter adds a line. Open **Formulas** for more choices and instructions.
+- After solving, **Fill stage** loads the remaining moves of the current stage. Run them unchanged to stop at the stage boundary. Running a different sequence exits the guided solution. For solutions without stages, use **Fill moves**. Long sequences can be filled and run in batches.
+
 ### Twisty Puzzles
 
 | Puzzle | Quick Start | Move Notation |
