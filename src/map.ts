@@ -29,6 +29,7 @@ namespace MapPuzzle {
     readonly region: number;
     readonly color: number;
     readonly reason: string;
+    readonly kind: NumberHints.Kind;
   }
 
   const DIRS: readonly (readonly [number, number])[] = [
@@ -247,8 +248,8 @@ namespace MapPuzzle {
     const paint = (c: number): string => `${c}·${palette[c - 1]}`;
     const location = (r: number): string => `R${centers[r]![0] + 1}C${centers[r]![1] + 1}`;
     const used = (r: number): number[] => [...new Set(adj[r]!.map(i => colors[i]!).filter(Boolean))];
-    const clear = (r: number, why: string): HintMove => ({
-      region: r, color: 0,
+    const clear = (r: number, why: string, kind: NumberHints.Kind = 'choice'): HintMove => ({
+      region: r, color: 0, kind,
       reason: `${why}\n${hintText('先清除', '先清除', 'Clear', '先に消す')} ${location(r)} (${paint(colors[r]!)})`,
     });
     const conflict = validate(puzzle, colors).badRegions.find(r => !givens[r]);
@@ -256,7 +257,8 @@ namespace MapPuzzle {
       const other = adj[conflict]!.find(i => colors[i] === colors[conflict])!;
       const pair = `${location(conflict)} + ${location(other)} = ${paint(colors[conflict]!)}`;
       return clear(conflict, pair + hintText('，共边不能同色。', '，共邊不能同色。',
-        '. These regions share an edge and must differ.', '。辺を共有する領域は同色にできません。'));
+        '. These regions share an edge and must differ.', '。辺を共有する領域は同色にできません。'),
+        givens[other] ? 'rule' : 'choice');
     }
     const completion = solve4Color(n, adj, colors);
     if (!completion) {
@@ -274,11 +276,14 @@ namespace MapPuzzle {
           'No completion found. Keeping the other regions, one working change is ',
           'この状態では解が見つかりません。他の領域を保てる変更例 ') + choice);
       }
-      const r = painted.find(i => colors[i] !== puzzle.solution[i]);
-      return r === undefined ? null : clear(r, hintText('当前未找到完整着色。可从这个与参考解不同的区域开始回退。',
-        '目前未找到完整著色。可從這個與參考解不同的區域開始回退。',
-        'No completion found. Try undoing this region, which differs from the reference coloring.',
-        '解が見つかりません。参考解と異なるこの領域から戻してみましょう。'));
+      const rebuilt = solve4Color(n, adj, givens);
+      const r = painted.find(i => rebuilt && colors[i] !== rebuilt[i]);
+      if (!rebuilt || r === undefined) return null;
+      const alternative = location(r) + ' → ' + paint(rebuilt[r]!);
+      return clear(r, hintText('当前未找到完整着色。从预设颜色推得的可行示例为 ',
+        '目前未找到完整著色。從預設顏色推得的可行範例為 ',
+        'No completion found. One possible coloring from the givens uses ',
+        '解が見つかりません。指定色から塗り直した一例は ') + alternative);
     }
     const blanks = colors.flatMap((c, r) => c ? [] : [r]);
     const r = blanks.sort((a, b) => used(b).length - used(a).length)[0];
@@ -292,6 +297,6 @@ namespace MapPuzzle {
       ? hintText('只剩', '只剩', 'Only possibility', '残る候補')
       : hintText('一种可完成的选择', '一種可完成的選擇', 'One choice with a full completion', '最後まで塗れる一例');
     const reason = `${why} {${neighbors}} → {${options.map(paint).join(', ')}}\n${result} → ${location(r)} = ${paint(completion[r]!)}`;
-    return { region: r, color: completion[r]!, reason };
+    return { region: r, color: completion[r]!, reason, kind: options.length === 1 ? 'rule' : 'choice' };
   }
 }

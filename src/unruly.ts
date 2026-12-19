@@ -17,6 +17,7 @@ namespace Unruly {
     readonly index: number;
     readonly tile: 1 | 2;
     readonly reason: string;
+    readonly kind: NumberHints.Kind;
   }
 
   export interface Status {
@@ -369,7 +370,7 @@ namespace Unruly {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const { size: n, solution } = this.puzzle;
+      const { size: n } = this.puzzle;
       const symbol = (d: number): string => d === 1 ? '1' : '0';
       const half = n / 2;
       const label = hintText(`0 和 1 各 ${half} 个`, `0 和 1 各 ${half} 個`,
@@ -405,8 +406,8 @@ namespace Unruly {
         '每行每列 0 和 1 數量相同，不能連續三個相同。',
         'Each row and column needs equal numbers of 0s and 1s, with no three alike in a row.',
         '各行・各列の 0 と 1 は同数で、同じ数字の 3 連続は禁止です。');
-      const move = NumberHints.explain(n, 2, this.tiles, solution, rules, principle, symbol);
-      return move && { index: move.index, tile: move.value as 1 | 2, reason: move.reason };
+      const move = NumberHints.explain(n, 2, this.tiles, rules, principle, this.puzzle.givens, symbol);
+      return move && { index: move.index, tile: move.value as 1 | 2, reason: move.reason, kind: move.kind };
     }
 
     toJSON(): SerializedGame {

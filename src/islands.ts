@@ -14,8 +14,7 @@ namespace Islands {
     readonly solution: readonly boolean[]; // true = dark sea wall
   }
 
-  export interface Hint {
-    readonly index: number;
+  export interface Hint extends CountHints.Hint {
     readonly mark: 1 | 2;
   }
 
@@ -561,19 +560,8 @@ namespace Islands {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = this.puzzle.solution;
-      // 1. Fix wrong wall or wrong island mark
-      for (let i = 0; i < this.marks.length; i++) {
-        if (this.puzzle.clues[i]! > 0) continue;
-        const want: 1 | 2 = sol[i] ? 1 : 2;
-        if (this.marks[i]! > 0 && this.marks[i] !== want) return { index: i, mark: want };
-      }
-      // 2. Reveal a missing wall first (since walls define the solved state)
-      for (let i = 0; i < this.marks.length; i++) {
-        if (this.puzzle.clues[i]! > 0) continue;
-        if (sol[i] && this.marks[i] !== 1) return { index: i, mark: 1 };
-      }
-      return null;
+      const h = GridHints.islands(this);
+      return h && { ...h, mark: h.on ? 1 : 2 };
     }
 
     toJSON(): SerializedGame {

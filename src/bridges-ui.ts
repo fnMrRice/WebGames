@@ -123,6 +123,7 @@ function bridgesGame(): Game {
       if (!h) return null;
       hintEdge = h.edgeId;
       hintAt = performance.now();
+      if (h.kind === 'example') return h.reason;
       const action = h.minimum
         ? hintText('先补足这个下限，再检查两端余量。', '先補足這個下限，再檢查兩端餘量。',
           'Meet this lower bound first, then recheck both ends.', 'まず最低本数を足し、両端の残りを確認します。')

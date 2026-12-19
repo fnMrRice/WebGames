@@ -413,11 +413,12 @@ const puzzleShell = (() => {
     button('pzHint').onclick = () => {
       if (!active || paused || active.getInfo(tx()).won) return;
       const msg = active.hint(tx());
-      if (msg) {
-        bannerText = msg;
-        tone(660);
-        renderUI();
-      }
+      bannerText = msg || hintText('目前未能证明下一步。请检查已有标记或换一组线索。',
+        '目前未能證明下一步。請檢查已有標記或換一組線索。',
+        'No next move has been proved. Check your marks or try another clue.',
+        '次の手を確定できません。印を確認するか別の手掛かりを試してください。');
+      if (msg) tone(660);
+      renderUI();
     };
     button('pzReset').onclick = () => {
       if (!active) return;

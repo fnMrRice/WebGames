@@ -40,6 +40,7 @@ namespace CrossSums {
     readonly value: number;
     readonly fix: boolean;
     readonly reason: string;
+    readonly kind: NumberHints.Kind;
   }
 
   const CONFIG: Record<Difficulty, {
@@ -482,6 +483,6 @@ namespace CrossSums {
       '排除重複數字和總和不符的排列，交叉格必須同時滿足橫豎兩組。',
       'Discard repeats and wrong sums. A crossing must satisfy both runs.',
       '重複や合計の合わない並びを除き、交点では縦横の条件を両方満たします。');
-    return NumberHints.explain(puzzle.width, 9, values, puzzle.solution, rules, principle);
+    return NumberHints.explain(puzzle.width, 9, values, rules, principle);
   }
 }

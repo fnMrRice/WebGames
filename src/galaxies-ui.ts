@@ -101,7 +101,7 @@ function galaxiesGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = PathHints.galaxies(game);
+      const h = game.hint();
       if (!h) return null;
       hintEdge = h.index;
       hintAt = performance.now();

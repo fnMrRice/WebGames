@@ -13,8 +13,7 @@ namespace Stars {
     readonly solution: readonly boolean[]; // true = star
   }
 
-  export interface Hint {
-    readonly index: number;
+  export interface Hint extends CountHints.Hint {
     readonly action: 'place' | 'remove';
   }
 
@@ -67,7 +66,8 @@ namespace Stars {
     n: number,
     regions: readonly number[],
     limit = 2,
-    nodeLimit = 20000
+    nodeLimit = 20000,
+    assumption?: {index:number; on:boolean},
   ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const usedCol = new Uint8Array(n);
     const usedReg = new Uint8Array(n);
@@ -92,6 +92,7 @@ namespace Stars {
       for (let c = 0; c < n; c++) {
         if (usedCol[c]) continue;
         if (r > 0 && Math.abs(colOfRow[r - 1]! - c) <= 1) continue;
+        if (assumption && Math.floor(assumption.index/n) === r && (assumption.index%n === c) !== assumption.on) continue;
         const reg = regions[r * n + c]!;
         if (usedReg[reg]) continue;
         usedCol[c] = 1;
@@ -291,14 +292,8 @@ namespace Stars {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = this.puzzle.solution;
-      for (let i = 0; i < this.marks.length; i++) {
-        if (this.marks[i] === 1 && !sol[i]) return { index: i, action: 'remove' };
-      }
-      for (let i = 0; i < this.marks.length; i++) {
-        if (sol[i] && this.marks[i] !== 1) return { index: i, action: 'place' };
-      }
-      return null;
+      const h = GridHints.stars(this, true);
+      return h && { ...h, action: h.on ? 'place' : 'remove' };
     }
 
     toJSON(): SerializedGame {

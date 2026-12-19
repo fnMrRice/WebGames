@@ -31,37 +31,39 @@ test('a wall deduction states the quota, the placed bulbs and the last available
 });
 
 test('counting retains intermediate causes and treats 0 or 2 as a disjunction', () => {
-  const m = new CountHints.Model(['A','B','C'], [0,0,0], [true,false,true]);
+  const m = new CountHints.Model(['A','B','C'], [0,0,0]);
   m.add('clue', [0], 1);
   m.add('row', [0,1], 1);
   m.add('column', [1,2], 1);
   assert.match(m.choose(i => i === 2).reason, /clue.*\nrow.*\ncolumn.*\nC → select/);
-  const degree = new CountHints.Model(['u','v'], [1,0], [true,true]);
+  const degree = new CountHints.Model(['u','v'], [1,0]);
   degree.add('vertex',[0,1],[0,2]);
+  assert.equal(degree.choose(() => true), null); // A user's mark cannot select a branch.
+  degree.add('given', [0], 1);
   assert.equal(degree.choose(() => true).kind, 'rule');
-  const conflict = new CountHints.Model(['u','v'], [1,0], [false,false]);
+  const conflict = new CountHints.Model(['u','v'], [1,0]);
   conflict.add('end',[0,1],0);
   assert.match(conflict.choose(() => true).reason, /ignoring player marks.*\nend.*\nu → exclude/);
 });
 
-test('a failed assumption needs a contradiction, ambiguity and truncated searches are labelled examples', () => {
+test('a failed assumption needs a contradiction, ambiguity and truncated searches give no forced move', () => {
   const all = () => true;
-  const m = new CountHints.Model(['A','B','C'], [0,0,0], [false,true,false]);
+  const m = new CountHints.Model(['A','B','C'], [0,0,0]);
   m.add('left', [0,1], 1);
   m.add('right', [1,2], 1);
   m.add('no pair', [0,2], [0,1]);
   const h = m.choose(all);
   assert.equal(h.kind, 'contradiction');
   assert.match(h.reason, /Suppose we select A[\s\S]+no pair.*impossible.*\nA → exclude/);
-  for (const answer of [[true,false],[false,true]]) {
-    const two = new CountHints.Model(['A','B'], [0,0], answer);
-    two.add('sum', [0,1], 1);
-    for (const result of [{count:1,truncated:false},{count:0,truncated:true}]) {
-      const hint = two.choose(all, {rules:'test',check:() => result});
-      assert.equal(hint.kind, 'example');
-      assert.match(hint.reason, /not proven necessary/);
-    }
+  const two = new CountHints.Model(['A','B'], [0,0]);
+  two.add('sum', [0,1], 1);
+  for (const other of [{count:1,truncated:false},{count:0,truncated:true}]) {
+    assert.equal(two.choose(all, {source:{},rules:'test',check:({on}) => on ? {count:1,truncated:false} : other}), null);
   }
+  const proof = two.choose(all, {source:{},rules:'test',check:({index,on}) => ({count:+(on === (index === 0)),truncated:false})});
+  assert.equal(proof.kind, 'contradiction');
+  assert.equal(proof.on, true);
+  assert.match(proof.reason, /Suppose we exclude A/);
 });
 
 test('independent solver rechecks each indicated cell or edge under the opposite assumption', () => {
@@ -75,7 +77,7 @@ test('independent solver rechecks each indicated cell or edge under the opposite
       assert.ok(step);
       const {index, on, kind} = step;
       assert.equal(on, !!(solution ?? solutionWalls)[index]);
-      if (kind === 'example') continue;
+      assert.ok(['rule','contradiction'].includes(kind));
       let trial;
       if (ns === Palisade) {
         trial = ns.countSolutions(w,h,p.regionSize,clues,1,30000,{edge:index,wall:!on});
@@ -93,6 +95,7 @@ test('independent solver rechecks each indicated cell or edge under the opposite
 });
 
 test('bounded uniqueness checks report exhaustion instead of certifying a generation seed', () => {
+  assert.equal(LightUp.countSolutions(1,1,[0],1,100,{index:0,on:true}).count,0);
   for (const ns of [Bridges,LightUp,Tents,Loopy]) {
     const p = ns.generate('easy','BOUND');
     const args = ns === Bridges ? [p.islands,p.edges,p.crosses] :

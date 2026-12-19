@@ -53,7 +53,7 @@ test('Cross Sums intersects two actual clue sets and updates the language withou
   grid[4] = 9;
   const correction = CrossSums.getHint(puzzle, grid);
   assert.equal(correction.fix, true);
-  assert.match(correction.reason, /reference solution.*\n[\s\S]*R2C2 = 9 → 1/);
+  assert.match(correction.reason, /entries conflict.*\n[\s\S]*R2C2 = 9 → 1/);
   assert.equal(CrossSums.getHint(puzzle, puzzle.solution), null);
 });
 
@@ -90,7 +90,7 @@ test('Ambiguous boards admit alternative solutions without claiming a forced ans
   const alternative = game.hint();
   assert.notEqual(alternative.index, 0);
   assert.equal(alternative.tile, [2, 1, 1, 2][alternative.index]);
-  assert.doesNotMatch(alternative.reason, /reference solution/);
+  assert.doesNotMatch(alternative.reason, /entries conflict/);
 });
 
 test('Map rejects equal fixed neighbors, explains conflicts and distinguishes forced from optional colors', () => {
@@ -107,6 +107,72 @@ test('Map rejects equal fixed neighbors, explains conflicts and distinguishes fo
   assert.match(forced.reason, /red.*yellow.*green.*blue.*\nOnly possibility/);
   assert.match(MapPuzzle.getHint(puzzle, puzzle.givens).reason, /One choice/);
   assert.equal(MapPuzzle.getHint(puzzle, [4, 1, 2, 3]), null);
+});
+
+function cluesOnly(puzzle) {
+  return new Proxy(puzzle, {
+    get(target, key) {
+      if (key === 'solution') assert.fail('Hint accessed a stored answer');
+      return target[key];
+    },
+  });
+}
+
+test('72 deterministic replays require only clues, player entries and bounded reasoning', t => {
+  const counts = { rule: 0, contradiction: 0, choice: 0 };
+  const engines = { Towers, Unequal, Calcudoku, Unruly, CrossSums, Filling, Undead, MapPuzzle };
+  for (const [name, engine] of Object.entries(engines)) {
+    for (const difficulty of ['easy', 'medium', 'hard']) {
+      for (const seed of ['AUD0', 'AUD1', 'AUD2']) {
+        const label = `${name} ${difficulty} ${seed}`;
+        const game = engine.Game ? new engine.Game(difficulty, seed) : null;
+        const original = game?.puzzle ?? engine.generate(difficulty, seed);
+        const puzzle = cluesOnly(original);
+        if (game) game.puzzle = puzzle;
+        const board = game?.values ?? game?.tiles ?? puzzle.givens?.slice()
+          ?? Array(puzzle.width * puzzle.height).fill(0);
+        const hint = () => game ? game.hint() : engine.getHint(puzzle, board);
+        for (let step = 0; step < board.length; step++) {
+          const move = hint();
+          if (!move) break;
+          const i = move.index ?? move.region;
+          const value = move.value ?? move.tile ?? move.color;
+          assert.equal(board[i], 0, label);
+          assert.ok(value > 0 && move.reason.includes('\n'), label);
+          assert.ok(Object.hasOwn(counts, move.kind), label);
+          counts[move.kind]++;
+          if (engine !== MapPuzzle) {
+            assert.equal(value, original.solution[i], label);
+            assert.notEqual(move.kind, 'choice', label);
+          }
+          board[i] = value;
+        }
+        const status = game ? engine.evaluate(puzzle, board) : engine.validate(puzzle, board);
+        assert.ok(status.solved, label);
+        assert.equal(hint(), null, label);
+        // A conflicting entry must also be diagnosed without the answer key.
+        if (engine !== MapPuzzle && seed === 'AUD0') {
+          const i = board.findIndex((v, k) => v && !puzzle.givens?.[k]);
+          if (i >= 0) {
+            board[i] = board[i] === 1 ? 2 : 1;
+            const correction = hint();
+            assert.equal(correction.index, i, label);
+            assert.equal(correction.value ?? correction.tile, original.solution[i], label);
+          }
+        }
+      }
+    }
+  }
+  t.diagnostic(JSON.stringify(counts));
+});
+
+test('Map can backtrack multiple blocked colors without reading an answer', () => {
+  const adj = [[1, 2, 3, 4, 5, 6, 7, 8], ...Array.from({ length: 8 }, () => [0])];
+  const puzzle = cluesOnly({ regionCount: 9, adj, centers: adj.map((_, i) => [0, i]), givens: adj.map(() => 0) });
+  const move = MapPuzzle.getHint(puzzle, [0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.equal(move.color, 0);
+  assert.equal(move.kind, 'choice');
+  assert.match(move.reason, /from the givens/);
 });
 
 test('A search cutoff after finding one solution does not certify uniqueness', () => {

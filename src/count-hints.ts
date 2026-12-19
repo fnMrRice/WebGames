@@ -3,16 +3,34 @@
 namespace CountHints {
   interface Rule { label: string; ids: number[]; allowed: number[] }
   interface Step { rule: Rule; yes: number; free: number[]; on: boolean; parents: Step[] }
-  export interface Hint { index: number; on: boolean; reason: string; kind: 'rule' | 'contradiction' | 'example' }
+  export interface Hint { index: number; on: boolean; reason: string; kind: 'rule' | 'contradiction' }
   interface Search {
+    source: object;
     rules: string;
     check: (assumption: {index:number; on:boolean}) => {count:number; truncated:boolean};
   }
+  // Only memoize the outcome of individual assumption checks on immutable clues.
+  // Never cache a completed board, player marks or a localized explanation.
+  const checked = new WeakMap<object, Map<number, boolean | null>>();
+  function forcedValue(search: Search, index: number) {
+    let facts = checked.get(search.source);
+    if (!facts) {
+      facts = new Map();
+      checked.set(search.source, facts);
+    }
+    if (!facts.has(index)) {
+      const yes = search.check({index, on:true});
+      const no = search.check({index, on:false});
+      const forced = yes.count && !no.count && !no.truncated ? true
+        : no.count && !yes.count && !yes.truncated ? false : null;
+      facts.set(index, forced);
+    }
+    return facts.get(index) ?? null;
+  }
+
   export const cell = (w: number, i: number) => `R${Math.floor(i / w) + 1}C${i % w + 1}`;
   export const ids = (n: number) => Array.from({length:n}, (_, i) => i);
   export const cells = (w: number, h: number) => ids(w * h).map(i => cell(w, i));
-  export const example = () => hintText('参考解示例，尚未证明这步唯一。', '參考解範例，尚未證明這步唯一。',
-    'One reference solution. This move is not proven necessary.', '参考解の一例です。この手が必須とは限りません。');
   const choice = (on: boolean) => on ? hintText('选中', '選取', 'select', '選択') : hintText('排除', '排除', 'exclude', '除外');
 
   function amounts(rule: Rule) {
@@ -29,7 +47,7 @@ namespace CountHints {
       ` needs ${need}, with ${yes} selected and ${left} open`, `は必要数 ${need}、選択済み ${yes}、未定 ${left}`);
   }
 
-  function explain(steps: Step[], names: string[]): string {
+  function explain(steps: Step[], names: string[], showTargets = false): string {
     const lines = new Set<string>();
     const seen = new Set<Step>();
     function visit(step: Step) {
@@ -38,7 +56,7 @@ namespace CountHints {
       step.parents.forEach(visit);
       const result = step.on ? hintText('剩余全选', '剩餘全選', 'select all remaining', '残りをすべて選択')
         : hintText('剩余全排除', '剩餘全排除', 'exclude all remaining', '残りをすべて除外');
-      const where = step.free.length <= 3 && !steps.includes(step) ? ' (' + step.free.map(i => names[i]).join(', ') + ')' : '';
+      const where = step.free.length <= 3 && (showTargets || !steps.includes(step)) ? ' (' + step.free.map(i => names[i]).join(', ') + ')' : '';
       lines.add(counts(step.rule, step.yes, step.free.length) + ' → ' + result + where);
     }
     steps.forEach(visit);
@@ -47,7 +65,7 @@ namespace CountHints {
 
   export class Model {
     private readonly rules: Rule[] = [];
-    constructor(readonly names: string[], readonly marks: readonly number[], readonly solution: readonly boolean[]) {}
+    constructor(readonly names: string[], readonly marks: readonly number[], private readonly placementsOnly = false) {}
 
     add(label: string, group: number[], allowed: number | number[]) {
       this.rules.push({label, ids: group, allowed: typeof allowed === 'number' ? [allowed] : allowed});
@@ -77,67 +95,105 @@ namespace CountHints {
       return {proofs, conflict: null};
     }
 
-    /** Prefer deductions the player can actually enter. When a mark disagrees with
-     * the reference, retry from clues alone before suggesting any correction. */
+    /** Only report facts implied by the rules. A player mark may be a hypothesis,
+     * never a reason to select a particular branch in the search. */
     choose(eligible: (i: number, on: boolean) => boolean, search?: Search): Hint | null {
-      const target = (i: number) => this.solution[i] ? 1 : 2;
-      const differs = (i: number) => this.marks[i] !== 0 && this.marks[i] !== target(i);
-      const candidates = ids(this.names.length).filter(i => this.marks[i] !== target(i) && eligible(i, this.solution[i]!));
-      if (!candidates.length) return null;
-      const fixes = candidates.filter(differs);
-      const options = fixes.length ? fixes : candidates;
-      const reset = this.names.some((_, i) => differs(i));
-      const base = reset ? this.names.map(() => 0) : [...this.marks];
-      const prefix = reset ? hintText('从题面重新推导，暂不采用玩家标记。', '從題面重新推導，暫不採用玩家標記。',
-        'Start from the clues alone, ignoring player marks.', 'プレイヤーの印を使わず、問題の条件だけで考えます。') : '';
-      const hint = (i: number, kind: Hint['kind'], lines: string[]): Hint => ({
-        index:i, on:this.solution[i]!, kind, reason:[kind === 'example' ? example() : prefix, ...lines,
-          this.names[i] + ' → ' + choice(this.solution[i]!)].filter(Boolean).join('\n')
+      const valid = (i: number, on: boolean) =>
+        this.marks[i] !== (on ? 1 : 2) && eligible(i,on) && (!this.placementsOnly || on || this.marks[i] === 1);
+      const options = ids(this.names.length).filter(i => eligible(i,true) || eligible(i,false));
+      const filled = options.filter(i => this.marks[i] !== 0);
+      const unmarked = options.filter(i => this.marks[i] === 0);
+      const blank = this.names.map(() => 0);
+      const given = this.propagate([...blank]);
+      if (given.conflict) return null;
+
+      const hint = (index: number, on: boolean, kind: Hint['kind'], lines: string[], reset: boolean): Hint => ({
+        index, on, kind, reason:[
+          reset ? hintText('从题面重新推导，忽略未经证实的标记。', '從題面重新推導，忽略未經證實的標記。',
+            'Start from the clues alone, ignoring player marks unless proven.', '未確認の印を使わず、問題の条件だけで考えます。') : '',
+          ...lines, this.names[index] + ' → ' + choice(on),
+        ].filter(Boolean).join('\n')
       });
-      const {proofs, conflict} = this.propagate([...base]);
-      if (!conflict) {
-        const proven = options.filter(i => proofs.get(i)?.on === this.solution[i]);
-        if (proven.length) {
-          const i = proven.find(j => !proofs.get(j)!.parents.length) ?? proven[0]!;
-          return hint(i, 'rule', [explain([proofs.get(i)!], this.names)]);
-        }
-        // Bound speculative work on large boards. A failed search proves nothing.
-        for (const i of options.slice(0, 24)) {
+      const direct = (keys: number[], proofs: Map<number, Step>, reset: boolean) => {
+        const forced = keys.filter(i => proofs.has(i) && valid(i,proofs.get(i)!.on));
+        if (!forced.length) return null;
+        const i = forced.find(j => !proofs.get(j)!.parents.length) ?? forced[0]!;
+        const step = proofs.get(i)!;
+        return hint(i, step.on, 'rule', [explain([step], this.names)], reset);
+      };
+      const fix = direct(filled, given.proofs, true);
+      if (fix) return fix;
+      const assume = (i: number, on: boolean) =>
+        hintText('假设', '假設', 'Suppose we ', '仮に') + choice(on) + ' ' + this.names[i];
+      const refute = (i: number, base: readonly number[], reset: boolean): Hint | null => {
+        for (const on of [true,false]) {
+          if (!valid(i,!on)) continue;
           const state = [...base];
-          state[i] = 3 - target(i);
+          state[i] = on ? 1 : 2;
           const fail = this.propagate(state).conflict;
           if (!fail) continue;
-          return hint(i, 'contradiction', [
-            hintText('假设', '假設', 'Suppose we ', '仮に') + choice(!this.solution[i]) + ' ' + this.names[i],
-            explain(fail.parents, this.names),
-            counts(fail.rule, fail.yes, fail.free.length) + hintText('，无法满足。', '，無法滿足。', ', impossible.', 'で矛盾。')
-          ]);
+          return hint(i,!on,'contradiction',[
+            assume(i,on), explain(fail.parents, this.names),
+            counts(fail.rule,fail.yes,fail.free.length) + hintText('，无法满足。', '，無法滿足。', ', impossible.', 'で矛盾。'),
+          ],reset);
+        }
+        return null;
+      };
+      const complete = (i: number, base: readonly number[], reset: boolean): Hint | null => {
+        if (!search) return null;
+        const on = forcedValue(search,i);
+        if (on === null || !valid(i,on)) return null;
+        // Show concrete consequences of the rejected assumption before the global check.
+        const state = [...base];
+        state[i] = on ? 2 : 1;
+        const before = [...state];
+        const trial = this.propagate(state);
+        const nearby = Array.from(new Set(trial.proofs.values()))
+          .filter(step => step.rule.ids.includes(i) && step.parents.length === 0).slice(0,2);
+        const evidence = nearby.length ? explain(nearby,this.names,true) :
+          this.rules.filter(rule => rule.ids.includes(i)).slice(0,2).map(rule =>
+            counts(rule,rule.ids.filter(j => before[j] === 1).length,rule.ids.filter(j => !before[j]).length)
+          ).join('\n');
+        return hint(i,on,'contradiction',[
+          assume(i,!on), evidence, search.rules,
+          hintText('逐一排查后，此假设下的完整解有 0 个，反过来则能完成棋盘。',
+            '逐一排查後，此假設下的完整解有 0 個，反過來則能完成棋盤。',
+            'Exhaustive search rules this out. The opposite admits a complete board.',
+            '仮定に合う完成形は0通りで、逆の場合は完成できます。'),
+        ],reset);
+      };
+
+      // A player can make several mutually consistent yet impossible marks.
+      // Use only facts proved from clues. Unverified marks cannot be premises.
+      const trusted = [...blank];
+      let ignored = false;
+      for (const i of filled) {
+        const forced = given.proofs.get(i)?.on ?? (search ? forcedValue(search,i) : null);
+        if (forced !== null && this.marks[i] === (forced ? 1 : 2)) {
+          trusted[i] = this.marks[i]!;
+        } else {
+          ignored = true;
+          if (forced === null || !valid(i,forced)) continue;
+          const correction = refute(i,blank,true) ?? complete(i,blank,true);
+          if (correction) return correction;
         }
       }
-      const i = options.find(j => this.solution[j] && this.rules.some(r => r.ids.includes(j))) ??
-        options.find(j => this.rules.some(r => r.ids.includes(j))) ?? options[0]!;
-      // A complete solver can check global constraints (e.g. connectivity)
-      // that the local counting rules do not express. Use clues alone.
-      if (search) {
-        const trial = search.check({index:i, on:!this.solution[i]});
-        if (!trial.count && !trial.truncated) {
-          return hint(i, 'contradiction', [
-            hintText('假设', '假設', 'Suppose we ', '仮に') + choice(!this.solution[i]) + ' ' + this.names[i],
-            search.rules,
-            hintText('逐一排查后，符合全部条件的完整解有 0 个，故排除该假设。',
-              '逐一排查後，符合全部條件的完整解有 0 個，故排除此假設。',
-              'Exhaustive search found no completion satisfying all these rules. Reject the assumption.',
-              '全ての条件を満たす解を探索すると0通り。仮定に矛盾します。'),
-          ]);
-        }
+      const live = filled.length ? this.propagate([...trusted]) : given;
+      if (live.conflict) return null;
+      const obvious = direct(unmarked,live.proofs,ignored);
+      if (obvious) return obvious;
+      const unresolved = unmarked.filter(i => !live.proofs.has(i));
+      for (const i of unresolved.slice(0,24)) {
+        const proof = refute(i,trusted,ignored);
+        if (proof) return proof;
       }
-      const checks = this.rules.filter(r => r.ids.includes(i)).slice(0, 2).map(rule => {
-        const chosen = rule.ids.filter(j => this.solution[j]);
-        const list = chosen.map(j => this.names[j]).join(', ');
-        return rule.label + hintText('需选 ', '需選 ', ' needs ', 'の必要数 ') + amounts(rule) +
-          ' → ' + chosen.length + (list ? ' (' + list + ')' : '');
-      });
-      return hint(i, 'example', checks);
+      // A placement-only client cannot consume exclusions. The first several
+      // cells/edges may all be forbidden, so keep looking for a required one.
+      for (const i of unresolved) {
+        const proof = complete(i,trusted,ignored);
+        if (proof) return proof;
+      }
+      return null;
     }
   }
 }

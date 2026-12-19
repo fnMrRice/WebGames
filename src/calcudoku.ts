@@ -25,6 +25,7 @@ namespace Calcudoku {
     readonly value: number;
     readonly fix: boolean;
     readonly reason: string;
+    readonly kind: NumberHints.Kind;
   }
 
   export interface Status {
@@ -417,7 +418,7 @@ namespace Calcudoku {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const { size: n, cages, solution } = this.puzzle;
+      const { size: n, cages } = this.puzzle;
       const all = (1 << n) - 1;
       const orders = NumberHints.tuples(n, all, true);
       const rules = cages.map(cage => {
@@ -436,7 +437,7 @@ namespace Calcudoku {
         '每個框都要算出目標數，同一行或列不能重複。',
         'Match each cage target and exclude repeats in the same row or column.',
         '各枠の計算結果を目標値に合わせ、行や列の重複を除きます。');
-      return NumberHints.explain(n, n, this.values, solution, rules, principle);
+      return NumberHints.explain(n, n, this.values, rules, principle);
     }
 
     toJSON(): SerializedGame {

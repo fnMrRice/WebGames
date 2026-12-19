@@ -75,7 +75,7 @@ function netGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = PathHints.net(game);
+      const h = game.hint();
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();

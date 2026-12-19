@@ -18,7 +18,7 @@ namespace Rectangles {
     readonly solution: readonly Rect[];
   }
 
-  export interface Hint {
+  export interface Hint extends CountHints.Hint {
     readonly rect: Rect;
     readonly area: number;
   }
@@ -136,7 +136,8 @@ namespace Rectangles {
     h: number,
     clues: readonly number[],
     limit = 2,
-    nodeLimit = 25000
+    nodeLimit = 25000,
+    assumption?: {rect:Rect; on:boolean},
   ): { count: number; solution: Rect[] | null; truncated: boolean } {
     const {clueList, cands} = candidates(w, h, clues);
     const used = new Uint8Array(w * h);
@@ -175,6 +176,10 @@ namespace Rectangles {
         if (placed[i]) continue;
         const opts: Rect[] = [];
         for (const rect of cands[i]!) {
+          if (assumption) {
+            const same = rectsEqual(rect, assumption.rect);
+            if (assumption.on ? !same && rectsOverlap(rect, assumption.rect) : same) continue;
+          }
           if (fits(rect)) opts.push(rect);
         }
         if (opts.length === 0) return;
@@ -344,12 +349,7 @@ namespace Rectangles {
 
     hint(): Hint | null {
       if (this.won) return null;
-      for (const solRect of this.puzzle.solution) {
-        if (!this.rects.some(r => rectsEqual(r, solRect))) {
-          return { rect: solRect, area: rectArea(solRect) };
-        }
-      }
-      return null;
+      return GridHints.rectangles(this);
     }
 
     toJSON(): SerializedGame {

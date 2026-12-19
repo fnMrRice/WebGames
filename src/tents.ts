@@ -16,8 +16,7 @@ namespace Tents {
     readonly solution: readonly boolean[]; // true where tent belongs
   }
 
-  export interface Hint {
-    readonly index: number;
+  export interface Hint extends CountHints.Hint {
     readonly action: 'tent' | 'grass' | 'remove';
   }
 
@@ -101,7 +100,8 @@ namespace Tents {
     rowClues: readonly number[],
     colClues: readonly number[],
     limit = 2,
-    nodeLimit = 30000
+    nodeLimit = 30000,
+    assumption?: {index:number; on:boolean},
   ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const n = w * h;
     // state: 0 = unknown, 1 = tent, -1 = grass/tree
@@ -320,7 +320,7 @@ namespace Tents {
       undo(mark);
     }
 
-    search();
+    if (!assumption || assign(assumption.index,assumption.on ? 1 : -1)) search();
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
@@ -595,18 +595,8 @@ namespace Tents {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = this.puzzle.solution;
-      for (let i = 0; i < this.marks.length; i++) {
-        if (!this.puzzle.trees[i] && this.marks[i] === 1 && !sol[i]) {
-          return { index: i, action: 'remove' };
-        }
-      }
-      for (let i = 0; i < this.marks.length; i++) {
-        if (!this.puzzle.trees[i] && sol[i] && this.marks[i] !== 1) {
-          return { index: i, action: 'tent' };
-        }
-      }
-      return null;
+      const h = GridHints.tents(this, true);
+      return h && { ...h, action: h.on ? 'tent' : 'remove' };
     }
 
     toJSON(): SerializedGame {

@@ -19,6 +19,7 @@ namespace Towers {
     readonly value: number;
     readonly fix: boolean;
     readonly reason: string;
+    readonly kind: NumberHints.Kind;
   }
 
   export interface Status {
@@ -434,7 +435,7 @@ namespace Towers {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const { size: n, left, right, top, bottom, solution } = this.puzzle;
+      const { size: n, left, right, top, bottom } = this.puzzle;
       const orders = NumberHints.tuples(n, (1 << n) - 1, true);
       const rules = NumberHints.lines(n, (cells, name, row, k) => {
         const a = (row ? left : top)[k]!;
@@ -449,7 +450,7 @@ namespace Towers {
         '順著箭頭看，只有比前面所有塔更高的塔才計入可見數。',
         'Look along each arrow. Count a tower only when it exceeds every earlier height.',
         '矢印の方向に見て、手前の塔すべてより高い塔だけを数えます。');
-      return NumberHints.explain(n, n, this.values, solution, rules, principle);
+      return NumberHints.explain(n, n, this.values, rules, principle, this.puzzle.givens);
     }
 
     toJSON(): SerializedGame {

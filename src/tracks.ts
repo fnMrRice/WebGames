@@ -18,7 +18,7 @@ namespace Tracks {
     readonly solution: readonly boolean[];    // [hEdges..., vEdges...]
   }
 
-  export interface Hint {
+  export interface Hint extends CountHints.Hint {
     readonly edge: number;
     readonly action: 'add' | 'remove';
   }
@@ -395,14 +395,8 @@ namespace Tracks {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = this.puzzle.solution;
-      for (let e = 0; e < this.edges.length; e++) {
-        if (this.edges[e] === 1 && !sol[e]) return { edge: e, action: 'remove' };
-      }
-      for (let e = 0; e < this.edges.length; e++) {
-        if (sol[e] && this.edges[e] !== 1) return { edge: e, action: 'add' };
-      }
-      return null;
+      const h = PathHints.tracks(this, true);
+      return h && { ...h, edge: h.index, action: h.on ? 'add' : 'remove' };
     }
 
     toJSON(): SerializedGame {

@@ -28,6 +28,7 @@ namespace Filling {
     readonly value: number;
     readonly fix: boolean;
     readonly reason: string;
+    readonly kind: NumberHints.Kind;
   }
 
   const DIRS: readonly (readonly [number, number])[] = [
@@ -450,15 +451,19 @@ namespace Filling {
 
   export function getHint(puzzle: FillingPuzzle, values: readonly number[]): HintMove | null {
     const { width: w, height: h, maxDigit } = puzzle;
-    const differs = values.some((v, i) => v && v !== puzzle.solution[i]);
-    const other = differs && countSolutions(w, h, values, maxDigit, 1, 600).sample;
-    const solution = other || puzzle.solution;
-    const wrong = values.findIndex((v, i) => v && v !== solution[i]);
-    const board = values.map((v, i) => v === solution[i] ? v : 0);
+    // Check the live grid before suggesting a correction. Rebuild from
+    // givens only if every continuation of the live grid was ruled out.
+    const live = countSolutions(w, h, values, maxDigit, 2, 25000);
+    if (!live.sample && live.truncated) return null;
+    const checked = live.sample ? live : countSolutions(w, h, puzzle.givens, maxDigit, 2, 25000);
+    const witness = checked.sample;
+    if (!witness) return null;
+    const wrong = values.findIndex((v, i) => v && v !== witness[i]);
+    const board = values.map((v, i) => v === witness[i] ? v : 0);
     if (!board.includes(0)) return null;
     const preface = wrong < 0 ? '' : hintText(
-      '暂时清除与参考解不符的填写，重新推导。\n', '暫時清除與參考解不符的填寫，重新推導。\n',
-      'Reconsider entries differing from the reference solution.\n', '参考解と異なる記入をいったん外して推論。\n');
+      '现有填写无法组成合规区域。从已知数字重新推导。\n', '現有填寫無法組成合規區域。從已知數字重新推導。\n',
+      'The entries cannot form valid groups. Rebuild from the givens.\n', '記入に矛盾があります。与えられた数字から再計算します。\n');
     const neighbors = board.map((_, i) => DIRS.flatMap(([dr, dc]) => {
       const r = Math.floor(i / w) + dr;
       const c = i % w + dc;
@@ -521,35 +526,34 @@ namespace Filling {
       if (possible.length === 1) break;
     }
     if (target < 0 || !candidates.length) return null;
-    const value = candidates.length === 1 ? candidates[0]! : solution[target]!;
-    const impossible: number[] = [];
-    const unresolved: number[] = [];
-    // Divide one search budget among the alternatives to keep hints interactive.
-    const branchLimit = Math.floor(2400 / Math.max(1, candidates.length - 1));
-    for (const d of candidates) {
-      if (d === value) continue;
-      board[target] = d;
-      const check = countSolutions(w, h, board, maxDigit, 1, branchLimit);
-      if (!check.count && !check.truncated) impossible.push(d);
-      else unresolved.push(d);
-    }
+    const value = candidates.length === 1 ? candidates[0]! : witness[target]!;
+    const alternatives = candidates.filter(d => d !== value);
+    // Added entries can change the solver's branching order, making a
+    // restricted search slower. A complete proof on the givens also rules
+    // out alternatives on this known-consistent, more restricted grid.
+    const proof = checked.truncated && alternatives.length && checked === live
+      ? countSolutions(w, h, puzzle.givens, maxDigit, 2, 25000) : checked;
+    const exhaustive = proof.count === 1 && !proof.truncated;
     const evidence = [preface + cell(target) + ' · ' + hintText(
       '连通区域的格数必须等于数字。', '連通區域的格數必須等於數字。',
       'Each connected group must have as many cells as its digit.', '連結した領域のマス数は数字と一致します。')];
     if (rejected.length) evidence.push(rejected.join(', '));
-    if (impossible.length) evidence.push(`{${impossible.join(',')}} → ` + hintText(
-      '逐一试填后均无法完成所有区域。', '逐一試填後均無法完成所有區域。',
-      'Each trial leaves some group impossible to complete.', 'どれを試しても全領域を完成できません。'));
-    if (unresolved.length) {
-      evidence.push(`${cell(target)} ∈ {${[value, ...unresolved].join(',')}}`);
+    if (alternatives.length) {
+      evidence.push(`${cell(target)} ∈ {${candidates.join(',')}}`);
+      if (exhaustive) evidence.push(`{${alternatives.join(',')}} → ` + hintText(
+        '逐格试填，排除超大或空间不足的区域。完整划分只有一种，这些数字均不成立。',
+        '逐格試填，排除過大或空間不足的區域。完整劃分只有一種，這些數字均不成立。',
+        'Discard oversized groups and groups with too little space. The only complete partition excludes these digits.',
+        '領域が大きすぎる場合や空き不足の場合を除くと、唯一の解ではこれらの数字を使えません。'));
       // Show what the proposed region looks like, without implying other
       // digits were disproved when a branch reached the search budget.
       const group = new Set([target]);
-      for (const i of group) for (const j of neighbors[i]!) if (solution[j] === value) group.add(j);
+      for (const i of group) for (const j of neighbors[i]!) if (witness[j] === value) group.add(j);
       const cells = [...group].map(cell).join(', ');
-      evidence.push(hintText(`参考解中 ${value} 格相连`, `參考解中 ${value} 格相連`,
-        `${value} connected cells in the reference solution`, `参考解でつながる ${value} マス`) + ` [${cells}]`);
+      evidence.push(hintText(`试填后 ${value} 格相连`, `試填後 ${value} 格相連`,
+        `${value} connected cells in a verified completion`, `試した解でつながる ${value} マス`) + ` [${cells}]`);
     }
-    return NumberHints.conclude(target, w, values[target]!, value, evidence.join('\n'), !unresolved.length);
+    return NumberHints.conclude(target, w, values[target]!, value, evidence.join('\n'),
+      !alternatives.length || exhaustive, String, alternatives.length > 0);
   }
 }

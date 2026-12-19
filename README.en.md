@@ -141,7 +141,7 @@ Each board keeps the fastest 10 clears by default (configurable from 1 to 100 in
 
 In the canvas puzzles, click the lightbulb or press `H` to see the clues and deductions behind the suggested move. This leaves the board unchanged. For example, if a wall needs two bulbs, one is placed and only one site remains, that site must hold the other bulb.
 
-Hints distinguish forced moves from reference examples and strategy suggestions. Flood, Fifteen and Untangle show simulated outcomes. Twisty puzzles explain an inverse move or its effect on a verified solution. The [solver audit](docs/solver-audit.md) describes the algorithms, limits and tests in Chinese.
+Grid, path and number hints use clues and the current board to explain candidate eliminations, counts and contradictions. When Net has multiple solutions, hints name the rotations that make a move necessary. Games such as Map label valid alternatives. Flood, Fifteen and Untangle show simulated outcomes. Twisty puzzles explain an inverse move or its effect on a verified solution. The [solver audit](docs/solver-audit.md) describes the algorithms, limits and tests in Chinese.
 
 ### Sudoku
 

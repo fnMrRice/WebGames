@@ -7,7 +7,10 @@ namespace NumberHints {
     supports: (masks: readonly number[]) => { allowed: number[]; example?: string; detail?: (k: number) => string };
   }
 
+  export type Kind = 'rule' | 'contradiction' | 'choice';
+
   export interface Move {
+    kind: Kind;
     index: number;
     value: number;
     fix: boolean;
@@ -86,14 +89,15 @@ namespace NumberHints {
 
   export function conclude(
     index: number, w: number, previous: number, value: number, evidence: string, forced: boolean,
-    symbol: (d: number) => string = String,
+    symbol: (d: number) => string = String, contradiction = false,
   ): Move {
     const cell = coord(index, w);
     const change = previous ? `${symbol(previous)} → ${symbol(value)}` : symbol(value);
     const title = forced
       ? previous ? hintText('修正', '修正', 'Correction', '修正') : hintText('只剩', '只剩', 'Only possibility', '残る候補')
       : hintText('可行示例，未证明唯一', '可行範例，未證明唯一', 'One completion, uniqueness unproven', '解の一例（一意性は未確認）');
-    return { index, value, fix: previous !== 0, reason: `${evidence}\n${title} → ${cell} = ${change}` };
+    const kind: Kind = !forced ? 'choice' : contradiction ? 'contradiction' : 'rule';
+    return { index, value, fix: previous !== 0, kind, reason: `${evidence}\n${title} → ${cell} = ${change}` };
   }
 
   interface Step {
@@ -192,19 +196,20 @@ namespace NumberHints {
   }
 
   export function explain(
-    w: number, maxDigit: number, values: readonly number[], solution: readonly number[],
-    rules: Rule[], principle: string, symbol: (d: number) => string = String,
+    w: number, maxDigit: number, values: readonly number[], rules: Rule[], principle: string,
+    givens: readonly number[] = [], symbol: (d: number) => string = String,
   ): Move | null {
     const all = (1 << maxDigit) - 1;
     const display = (mask: number): string => `{${digits(mask).map(symbol).join(',')}}`;
-    const start = values.map((v, i) => !solution[i] ? 0 : v ? bit(v) : all);
-    const wrong = values.findIndex((v, i) => solution[i] && v && v !== solution[i]);
-    let witness = solution;
-    let fix = wrong;
+    // Membership in a clue identifies playable cells even when the puzzle
+    // contains no answers, e.g. dark squares in Cross Sums or mirrors.
+    const active = new Set(rules.flatMap(rule => rule.cells));
+    const start = values.map((v, i) => !active.has(i) ? 0 : v ? bit(v) : all);
+    let fix = -1;
 
     // Bounded lookahead. A cutoff never counts as a contradiction. If a board
     // has another valid solution, respect it rather than "correcting" the player.
-    let nodes = 100;
+    let nodes = 400;
     function search(masks: number[], depth = 0): number[] | string | null {
       if (--nodes < 0) return null;
       const conflict = narrow(rules, masks);
@@ -222,15 +227,20 @@ namespace NumberHints {
       if (depth === 0) return `${coord(i, w)} [${failures.join(', ')}]`;
       return hintText('所有分支均矛盾', '所有分支均矛盾', 'all branches conflict', '全分岐で矛盾');
     }
-    if (wrong >= 0) {
-      const other = search(start.slice());
-      if (Array.isArray(other)) { witness = other; fix = -1; }
-      else {
-        // Discard mismatched guesses before deducing a correction. Retain
-        // only entries known to participate in a complete solution.
-        values.forEach((v, i) => { if (solution[i] && v !== solution[i]) start[i] = all; });
-      }
-    }
+    // First establish that the player's entries are jointly extendable.
+    // Rebuild from visible givens only after an actual contradiction.
+    const current = search(start.slice());
+    if (current === null) return null;
+    let witness: number[];
+    if (typeof current === 'string') {
+      const base = start.map((mask, i) => !mask ? 0 : givens[i] ? bit(givens[i]!) : all);
+      const rebuilt = search(base);
+      if (!Array.isArray(rebuilt)) return null;
+      witness = rebuilt;
+      fix = values.findIndex((v, i) => active.has(i) && v && v !== witness[i]);
+      if (fix < 0) return null;
+      values.forEach((v, i) => { if (active.has(i) && v !== witness[i]) start[i] = all; });
+    } else witness = current;
     if (fix < 0 && !start.includes(all)) return null;
     const masks = start.slice();
     const steps: (Step | undefined)[] = [];
@@ -251,9 +261,9 @@ namespace NumberHints {
     const candidates = digits(masks[index]!);
     const value = candidates.length === 1 ? candidates[0]! : witness[index]!;
     const lines = [principle];
-    if (fix >= 0) lines.unshift(hintText(
-      '暂时清除与参考解不符的填写，重新推导。', '暫時清除與參考解不符的填寫，重新推導。',
-      'Reconsider entries differing from the reference solution.', '参考解と異なる記入をいったん外して推論。'));
+    if (typeof current === 'string') lines.unshift(hintText(
+      '现有填写矛盾。从题目线索重新推导。', '現有填寫矛盾。從題目線索重新推導。',
+      'The entries conflict. Rebuild from the clues.', '記入に矛盾があります。手掛かりから再計算します。') + ' × ' + current);
     if (steps[index]) lines.push(...explainStep(steps[index]));
     else {
       const rule = rules.find(r => r.cells.includes(index))!;
@@ -267,6 +277,6 @@ namespace NumberHints {
       if (typeof result !== 'string') { forced = false; break; }
       lines.push(`${coord(index, w)} = ${symbol(d)} → × ${result}`);
     }
-    return conclude(index, w, values[index]!, value, lines.join('\n'), forced, symbol);
+    return conclude(index, w, values[index]!, value, lines.join('\n'), forced, symbol, candidates.length > 1);
   }
 }

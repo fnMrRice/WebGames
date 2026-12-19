@@ -22,6 +22,18 @@ namespace Signpost {
     readonly action: 'link' | 'unlink';
   }
 
+  interface Restrictions {
+    next: readonly number[];
+    edge?: { from: number; to: number; on: boolean };
+  }
+
+  export interface ExplainedHint extends Hint {
+    index: number;
+    on: boolean;
+    reason: string;
+    kind: 'rule' | 'contradiction' | 'example';
+  }
+
   export interface Status {
     readonly inferredNum: readonly number[]; // 0 if not anchored, else 1..N
     readonly chainId: readonly number[];     // connected chain id for color coding
@@ -136,10 +148,20 @@ namespace Signpost {
     dirs: readonly Dir[],
     givens: readonly number[],
     limit = 2,
-    nodeLimit = 22000
+    nodeLimit = 22000,
+    restrictions?: Restrictions,
   ): { count: number; solution: number[] | null; truncated: boolean } {
     const n = w * h;
     const outTargets: number[][] = Array.from({ length: n }, (_, i) => rayTargets(w, h, i, dirs[i]!));
+    // Filter before either branch of the search, including fixed-number steps.
+    if (restrictions) {
+      const { next, edge } = restrictions;
+      for (let from = 0; from < n; from++) {
+        const target = next[from]!;
+        outTargets[from] = outTargets[from]!.filter(to =>
+          (target < 0 || to === target) && (edge?.from !== from || (to === edge.to) === edge.on));
+      }
+    }
     const fixedCellOfNum = new Int32Array(n + 1).fill(-1);
     for (let i = 0; i < n; i++) {
       const g = givens[i]!;
@@ -151,6 +173,11 @@ namespace Signpost {
 
     const startCell = fixedCellOfNum[1]!;
     if (startCell < 0) return { count: 0, solution: null, truncated: false };
+    const goal = fixedCellOfNum[n]!;
+    if (restrictions && goal >= 0 && (restrictions.next[goal]! >= 0 ||
+        (restrictions.edge?.from === goal && restrictions.edge.on))) {
+      return { count: 0, solution: null, truncated: false };
+    }
 
     const visited = new Uint8Array(n);
     const order = new Array<number>(n);
@@ -337,6 +364,86 @@ namespace Signpost {
     return { inferredNum, chainId, linkedCount, targetLinks: n - 1, errorCount, solved };
   }
 
+  export function explain(game: Game): ExplainedHint | null {
+    if (game.won) return null;
+    const { width: w, height: h, dirs, givens } = game.puzzle;
+    const solve = (r?: Restrictions) => countSolutions(w, h, dirs, givens, 1, 22000, r);
+    const current = solve({ next: game.next });
+    if (current.truncated) return null;
+    // A compatible completion guides which edges to investigate. It cannot
+    // establish necessity, which requires a rule or a failed opposite search.
+    const order = current.solution ?? solve().solution;
+    if (!order) return null;
+    const next = new Array<number>(w * h).fill(-1);
+    for (let i = 1; i < order.length; i++) next[order[i - 1]!] = order[i]!;
+    const name = (i: number) => CountHints.cell(w, i);
+    const t = hintText;
+    const links = dirs.flatMap((dir, from) => rayTargets(w, h, from, dir).map(to => ({ from, to })));
+    const names = links.map(({ from, to }) => name(from) + ' → ' + name(to));
+    const m = new CountHints.Model(names, links.map(({ from, to }) => game.next[from] === to ? 1 : 0));
+    links.forEach(({ from, to }, i) => {
+      // The search above verified that all current links can coexist.
+      if (current.count && game.next[from] === to) {
+        m.add(names[i] + t(' 保留已有连线', ' 保留已有連線', ' keep existing link', ' 既存の線を保つ'), [i], 1);
+      }
+      const a = givens[from]!, b = givens[to]!;
+      if (b === 1 || (a && b && b !== a + 1) || (a && !b && givens.includes(a + 1)) || (b && !a && givens.includes(b - 1))) {
+        m.add(names[i] + ' (' + (a || '?') + ' → ' + (b || '?') + ')' + t(' 与已知编号顺序冲突，连线', ' 與已知編號順序衝突，連線',
+          ' conflicts with consecutive givens, links', ' 既知の番号と連続しない、線'), [i], 0);
+      }
+    });
+    const all = CountHints.ids(links.length);
+    givens.forEach((v, i) => {
+      if (v !== w*h) m.add(name(i) + t(' 箭头方向的后继', ' 箭頭方向的後繼', ' successor along arrow', ' 矢印上の次のマス'),
+        all.filter(j => links[j]!.from === i), 1);
+      if (v !== 1) m.add(name(i) + t(' 指向这里的前驱', ' 指向此處的前驅', ' incoming arrow', ' ここに向かう矢印'),
+        all.filter(j => links[j]!.to === i), 1);
+    });
+    const step = current.count ? m.choose((_, on) => on) : null;
+    if (step) return { ...step, ...links[step.index]!, action: 'link' };
+
+    // When the board conflicts with the clues, test each suspect link on its
+    // own. Otherwise test whether the chain can be completed without a link.
+    const fixed = current.count ? game.next : new Array<number>(w * h).fill(-1);
+    const action = current.count ? 'link' : 'unlink';
+    let example: ExplainedHint | null = null;
+    for (const [index, { from, to }] of links.entries()) {
+      const on = next[from] === to;
+      if (on !== Boolean(current.count) || on === (game.next[from] === to)) continue;
+      const opposite = solve({ next: fixed, edge: { from, to, on: !on } });
+      if (opposite.count || opposite.truncated) {
+        if (!example) {
+          const pos = order.indexOf(from);
+          const segment = order.slice(Math.max(0, pos - 1), pos + 2).map(i => name(i) + '=' + (order.indexOf(i) + 1));
+          const intro = on
+            ? t('以下是可行编号的一段，尚未证明连线唯一。', '以下是可行編號的一段，尚未證明連線唯一。',
+              'A possible segment. This link is not proven necessary.', '可能な番号の一例です。この線が必須とは限りません。')
+            : t('已有连线无法共存。可按这段可行编号调整，修正方式未必唯一。', '已有連線無法共存。可按這段可行編號調整，修正方式未必唯一。',
+              'The links conflict. This segment shows one possible repair.', '現在の線は両立しません。修正できる番号の一例です。');
+          example = { index, from, to, on, action, kind: 'example', reason: intro + '\n' + segment.join(' → ') + '\n' + names[index] };
+        }
+        continue;
+      }
+      const assumption = on
+        ? t('保留已有连线，假设不连', '保留已有連線，假設不連', 'Keep the current links and forbid', '既存の線を保ち、次の線を禁止')
+        : t('忽略其他标记，假设连上', '忽略其他標記，假設連上', 'Ignore the other marks and require', '他の印を無視し、次の線を仮定');
+      const targets = on ? rayTargets(w, h, from, dirs[from]!).filter(i => i !== to) : [to];
+      const alternatives = t('按此假设检查箭头所指的格子', '按此假設檢查箭頭所指的格子',
+        'Test the arrow targets under this assumption', '仮定のもとで矢印の行き先を確認') +
+        ' · ' + name(from) + ' → ' + (targets.map(name).join(', ') || '∅');
+      const rule = t('从 1 沿箭头依次编号，每格只走一次，且须满足所有已知编号。',
+        '從 1 沿箭頭依序編號，每格只走一次，且須滿足所有已知編號。',
+        'Start at 1, follow arrows, visit every cell once and respect every given number.',
+        '1 から矢印に従い、指定された番号を守って全マスを一度ずつ通ります。');
+      const result = on
+        ? t('可行路径为 0 条，所以必须连上。','可行路徑為 0 條，所以必須連上。','No path survives. This link is required.','経路は 0 通りなので、この線は必須です。')
+        : t('可行路径为 0 条，所以必须断开。','可行路徑為 0 條，所以必須斷開。','No path survives. Remove this link.','経路は 0 通りなので、この線を外します。');
+      return { index, from, to, on, action, kind: 'contradiction',
+        reason: [assumption + ' ' + names[index], alternatives, rule, result].join('\n') };
+    }
+    return example;
+  }
+
   export class Game {
     readonly puzzle: Puzzle;
     next: number[];
@@ -402,18 +509,8 @@ namespace Signpost {
       this.won = false;
     }
 
-    hint(): Hint | null {
-      if (this.won) return null;
-      const sol = this.puzzle.solutionNext;
-      for (let i = 0; i < this.next.length; i++) {
-        if (this.next[i]! >= 0 && this.next[i] !== sol[i]) return { from: i, to: this.next[i]!, action: 'unlink' };
-      }
-      for (let step = 0; step < this.puzzle.solutionOrder.length - 1; step++) {
-        const from = this.puzzle.solutionOrder[step]!;
-        const to = this.puzzle.solutionOrder[step + 1]!;
-        if (this.next[from] !== to) return { from, to, action: 'link' };
-      }
-      return null;
+    hint(): ExplainedHint | null {
+      return explain(this);
     }
 
     toJSON(): SerializedGame {

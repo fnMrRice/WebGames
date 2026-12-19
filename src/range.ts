@@ -26,8 +26,7 @@ namespace RangePuzzle {
     readonly totalClues: number;
   }
 
-  export interface HintMove {
-    readonly index: number;
+  export interface HintMove extends CountHints.Hint {
     readonly value: 1 | 2;
   }
 
@@ -474,19 +473,7 @@ namespace RangePuzzle {
   }
 
   export function getHint(puzzle: RangePuzzle, marks: readonly CellMark[]): HintMove | null {
-    const n = puzzle.width * puzzle.height;
-    // Fix wrongly placed walls first
-    for (let i = 0; i < n; i++) {
-      if (marks[i] === 1 && puzzle.solution[i] === 0) {
-        return { index: i, value: 2 };
-      }
-    }
-    // Suggest a missing wall
-    for (let i = 0; i < n; i++) {
-      if (puzzle.solution[i] === 1 && marks[i] !== 1) {
-        return { index: i, value: 1 };
-      }
-    }
-    return null;
+    const h = GridHints.range(puzzle, marks, true);
+    return h && { ...h, value: h.on ? 1 : 2 };
   }
 }

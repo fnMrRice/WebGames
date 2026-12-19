@@ -110,6 +110,9 @@ function signpostGame(): Game {
       if (!h) return null;
       hintPair = { from: h.from, to: h.to };
       hintAt = performance.now();
+      if (h.kind === 'example') return h.reason + '\n' + (h.on
+        ? hintText('此方案连接这两格。', '此方案連接這兩格。', 'This option links these cells.', 'この案では両マスをつなぎます。')
+        : hintText('此方案断开这条连线。', '此方案斷開這條連線。', 'This option removes that link.', 'この案では線を外します。'));
       const action = h.on ? tx.signpostHintLink : tx.signpostHintUnlink;
       return h.reason + '\n' + action;
     },

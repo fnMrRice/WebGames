@@ -49,6 +49,7 @@ namespace Undead {
     readonly index: number;
     readonly value: Monster;
     readonly reason: string;
+    readonly kind: NumberHints.Kind;
   }
 
   // 0=N, 1=E, 2=S, 3=W
@@ -457,7 +458,7 @@ namespace Undead {
       '直視可見 V、Z，反射後可見 G、Z。扣除沿途其他格的可見數。',
       'Direct views count V and Z. Reflections count G and Z. Subtract the contributions of other cells.',
       '直視では V と Z、反射後は G と Z を数え、ほかのマスの分を引きます。');
-    const move = NumberHints.explain(w, 3, values, puzzle.solution, rules, principle, symbol);
-    return move && { index: move.index, value: move.value as Monster, reason: move.reason };
+    const move = NumberHints.explain(w, 3, values, rules, principle, [], symbol);
+    return move && { index: move.index, value: move.value as Monster, reason: move.reason, kind: move.kind };
   }
 }

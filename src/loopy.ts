@@ -17,7 +17,7 @@ namespace Loopy {
     readonly solution: readonly boolean[]; // unified edges: [hEdges..., vEdges...]
   }
 
-  export interface Hint {
+  export interface Hint extends CountHints.Hint {
     readonly edge: number;
     readonly action: 'line' | 'remove' | 'cross';
   }
@@ -170,7 +170,8 @@ namespace Loopy {
     h: number,
     clues: readonly Clue[],
     limit = 2,
-    nodeLimit = 22000
+    nodeLimit = 22000,
+    assumption?: {index:number; on:boolean},
   ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const topo = buildTopology(w, h);
     const state = new Int8Array(topo.edgeCount); // 0 unknown, 1 on, -1 off
@@ -407,7 +408,7 @@ namespace Loopy {
       undo(mark);
     }
 
-    search();
+    if (!assumption || assign(assumption.index,assumption.on ? 1 : -1)) search();
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
@@ -741,27 +742,8 @@ namespace Loopy {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = this.puzzle.solution;
-      // 1. Remove wrong line
-      for (let e = 0; e < this.edges.length; e++) {
-        if (this.edges[e] === 1 && !sol[e]) return { edge: e, action: 'remove' };
-      }
-      // 2. Add missing line (prefer near unsatisfied clue)
-      const st = this.status;
-      for (let r = 0; r < this.puzzle.height; r++) {
-        for (let c = 0; c < this.puzzle.width; c++) {
-          const ci = r * this.puzzle.width + c;
-          if (this.puzzle.clues[ci]! >= 0 && st.clueState[ci] !== 1) {
-            for (const e of cellEdges(this.puzzle.width, this.puzzle.height, r, c)) {
-              if (sol[e] && this.edges[e] !== 1) return { edge: e, action: 'line' };
-            }
-          }
-        }
-      }
-      for (let e = 0; e < this.edges.length; e++) {
-        if (sol[e] && this.edges[e] !== 1) return { edge: e, action: 'line' };
-      }
-      return null;
+      const h = PathHints.loopy(this, true);
+      return h && { ...h, edge: h.index, action: h.on ? 'line' : 'remove' };
     }
 
     toJSON(): SerializedGame {

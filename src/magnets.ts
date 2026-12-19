@@ -25,7 +25,7 @@ namespace Magnets {
     readonly solution: readonly (1 | 2 | 3)[]; // 1=(+,-), 2=(-,+), 3=neutral
   }
 
-  export interface Hint {
+  export interface Hint extends CountHints.Hint {
     readonly slotId: number;
     readonly target: 1 | 2 | 3;
   }
@@ -98,7 +98,8 @@ namespace Magnets {
     colPos: readonly number[],
     colNeg: readonly number[],
     limit = 2,
-    nodeLimit = 22000
+    nodeLimit = 22000,
+    assumption?: {index:number; on:boolean},
   ): { count: number; solution: (1 | 2 | 3)[] | null; truncated: boolean } {
     const n = w * h;
     const cellVal = new Int8Array(n); // 0 neutral/unk, 1 = +, -1 = -
@@ -144,6 +145,8 @@ namespace Magnets {
 
       const tryState = (mark: 1 | 2 | 3, va: -1 | 0 | 1, vb: -1 | 0 | 1) => {
         if (solutions >= limit || nodes >= nodeLimit) return;
+        // A hint hypothesis addresses one of the three states of a slot.
+        if (assumption && Math.floor(assumption.index/3) === si && (assumption.index%3 === mark-1) !== assumption.on) return;
         if (va !== 0 && poleConflict(sl.a, va)) return;
         if (vb !== 0 && poleConflict(sl.b, vb)) return;
 
@@ -403,17 +406,7 @@ namespace Magnets {
 
     hint(): Hint | null {
       if (this.won) return null;
-      for (let i = 0; i < this.marks.length; i++) {
-        const want = this.puzzle.solution[i]!;
-        if ((this.marks[i] === 1 || this.marks[i] === 2) && this.marks[i] !== want) {
-          return { slotId: i, target: want };
-        }
-      }
-      for (let i = 0; i < this.marks.length; i++) {
-        const want = this.puzzle.solution[i]!;
-        if (want !== 3 && this.marks[i] !== want) return { slotId: i, target: want };
-      }
-      return null;
+      return GridHints.magnets(this);
     }
 
     toJSON(): SerializedGame {

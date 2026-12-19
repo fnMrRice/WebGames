@@ -11,6 +11,7 @@ namespace Flip {
   }
 
   export interface Hint {
+    readonly reason: string;
     readonly index: number;
   }
 
@@ -186,9 +187,7 @@ namespace Flip {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = solveGF2(this.puzzle.size, this.board);
-      if (!sol || sol.length === 0) return null;
-      return { index: sol[0]! };
+      return GridHints.flip(this);
     }
 
     toJSON(): SerializedGame {

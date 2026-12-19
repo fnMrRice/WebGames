@@ -4,8 +4,66 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Signpost })', { Math });
+const document = { documentElement: { lang: 'en' } };
+const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Signpost })', { Math, document });
 const SP = env.Signpost;
+
+test('Signpost: derive each link without an answer key and refute its omission', () => {
+  for (const difficulty of SP.DIFFICULTIES) for (const seed of ['AUD0', 'AUD1', 'AUD2']) {
+    const p = SP.generate(difficulty, seed);
+    for (const field of ['solutionOrder', 'solutionNext']) {
+      Object.defineProperty(p, field, { get() { throw Error('Attempted answer lookup'); } });
+    }
+    const game = new SP.Game(difficulty, seed, p);
+    for (let step = 1; step < p.width * p.height; step++) {
+      const before = game.next.slice();
+      const hint = game.hint();
+      assert.ok(hint && hint.on && hint.kind !== 'example');
+      assert.match(hint.reason, /R\d+C\d+/);
+      assert.deepEqual(game.next, before);
+      const { from, to } = hint;
+      const opposite = SP.countSolutions(p.width, p.height, p.dirs, p.givens, 1, 22000,
+        { next: before, edge: { from, to, on: false } });
+      assert.equal(opposite.truncated, false);
+      assert.equal(opposite.count, 0);
+      assert.ok(game.link(from, to));
+    }
+    assert.ok(game.won);
+    assert.equal(SP.explain(game), null);
+  }
+});
+
+test('Signpost: a false link conflicts even without any other player marks', () => {
+  const game = new SP.Game('easy', 'AUD1');
+  const p = game.puzzle;
+  const from = p.dirs.findIndex((dir, i) => SP.rayTargets(p.width, p.height, i, dir).length > 1);
+  const to = SP.rayTargets(p.width, p.height, from, p.dirs[from]).find(i => i !== p.solutionNext[from]);
+  assert.ok(game.link(from, to));
+  const fix = SP.explain(game);
+  assert.equal(fix.action, 'unlink');
+  assert.equal(fix.kind, 'contradiction');
+  assert.equal(fix.from, from);
+  assert.equal(fix.to, to);
+  assert.equal(SP.countSolutions(p.width, p.height, p.dirs, p.givens, 1, 0, { next: game.next }).truncated, true);
+});
+
+test('Signpost: two viable continuations are explicitly presented as a choice', () => {
+  const dirs = [6,6,6,6,2,0,3,3,2,2,-1,1,2,3,4,3];
+  const givens = [0,0,0,0,0,0,0,0,0,0,16,0,0,0,1,0];
+  const game = new SP.Game('easy', '', { width: 4, height: 4, dirs, givens });
+  game.next = [8,-1,10,11,1,0,-1,-1,2,-1,-1,7,-1,12,15,13];
+  const hint = game.hint();
+  assert.equal(hint.kind, 'example');
+  for (const on of [true, false]) {
+    const edge = { from: hint.from, to: hint.to, on };
+    assert.equal(SP.countSolutions(4, 4, dirs, givens, 1, 22000, { next: game.next, edge }).count, 1);
+  }
+  for (const [lang, text] of Object.entries({ en: 'not proven', 'zh-CN': '未证明', 'zh-TW': '未證明', ja: '一例' })) {
+    document.documentElement.lang = lang;
+    assert.ok(SP.explain(game).reason.includes(text));
+  }
+  document.documentElement.lang = 'en';
+});
 
 test('Signpost generates deterministic, uniquely solvable arrow chains across all difficulties', () => {
   const seeds = ['WAY01', 'SIGN42', 'PATH9'];

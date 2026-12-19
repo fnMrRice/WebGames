@@ -14,8 +14,7 @@ namespace Mosaic {
     readonly solution: readonly boolean[]; // true = dark
   }
 
-  export interface Hint {
-    readonly index: number;
+  export interface Hint extends CountHints.Hint {
     readonly mark: 1 | 2;
   }
 
@@ -325,15 +324,8 @@ namespace Mosaic {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = this.puzzle.solution;
-      for (let i = 0; i < this.marks.length; i++) {
-        const want: 1 | 2 = sol[i] ? 1 : 2;
-        if (this.marks[i]! > 0 && this.marks[i] !== want) return { index: i, mark: want };
-      }
-      for (let i = 0; i < this.marks.length; i++) {
-        if (this.marks[i] === 0) return { index: i, mark: sol[i] ? 1 : 2 };
-      }
-      return null;
+      const h = GridHints.mosaic(this);
+      return h && { ...h, mark: h.on ? 1 : 2 };
     }
 
     toJSON(): SerializedGame {

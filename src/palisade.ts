@@ -27,7 +27,7 @@ namespace Palisade {
     readonly completeRegionCells: readonly number[];
   }
 
-  export interface HintMove {
+  export interface HintMove extends CountHints.Hint {
     readonly edge: number;
     readonly wall: boolean;
   }
@@ -503,13 +503,7 @@ namespace Palisade {
   }
 
   export function getHint(puzzle: PalisadePuzzle, marks: readonly EdgeMark[]): HintMove | null {
-    const eCount = totalEdgeCount(puzzle.width, puzzle.height);
-    for (let e = 0; e < eCount; e++) {
-      if (marks[e] === 1 && puzzle.solutionWalls[e] === 0) return { edge: e, wall: false };
-    }
-    for (let e = 0; e < eCount; e++) {
-      if (puzzle.solutionWalls[e] === 1 && marks[e] !== 1) return { edge: e, wall: true };
-    }
-    return null;
+    const h = PathHints.palisade(puzzle, marks, true);
+    return h && { ...h, edge: h.index, wall: h.on };
   }
 }

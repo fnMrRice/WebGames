@@ -20,6 +20,7 @@ namespace Unequal {
     readonly value: number;
     readonly fix: boolean;
     readonly reason: string;
+    readonly kind: NumberHints.Kind;
   }
 
   export interface Status {
@@ -392,7 +393,7 @@ namespace Unequal {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const { size: n, hSigns, vSigns, solution } = this.puzzle;
+      const { size: n, hSigns, vSigns } = this.puzzle;
       const orders = NumberHints.tuples(n, (1 << n) - 1, true);
       const rules = NumberHints.lines(n, (cells, name, row, k) => {
         const signs = cells.slice(1).map((_, j) => row ? hSigns[k * (n - 1) + j]! : vSigns[j * n + k]!);
@@ -406,7 +407,7 @@ namespace Unequal {
         '按行從左向右、按列從上向下，排除不符合大小關係的排列。',
         'Read rows left to right and columns top to bottom. Discard orders that violate a sign.',
         '行は左から右、列は上から下へ読み、不等号に合わない並びを除きます。');
-      return NumberHints.explain(n, n, this.values, solution, rules, principle);
+      return NumberHints.explain(n, n, this.values, rules, principle, this.puzzle.givens);
     }
 
     toJSON(): SerializedGame {

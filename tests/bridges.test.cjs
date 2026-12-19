@@ -4,8 +4,72 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Bridges })', { Math });
+const document = { documentElement: { lang: 'en' } };
+const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Bridges, PuzzleCore })', { Math, document });
 const B = env.Bridges;
+
+test('Bridges: all hinted lower bounds follow from the clues and drawn bridges', () => {
+  for (const difficulty of B.DIFFICULTIES) for (const seed of ['AUD0', 'AUD1', 'AUD2']) {
+    const p = B.generate(difficulty, seed);
+    Object.defineProperty(p, 'solution', { get() { throw Error('Attempted answer lookup'); } });
+    const game = new B.Game(difficulty, seed, p);
+    for (let i = 0; !game.won && i < p.edges.length * 2; i++) {
+      const minimum = game.bridges.slice();
+      const hint = game.hint();
+      assert.ok(hint && hint.kind !== 'example');
+      assert.match(hint.reason, /R\d+C\d+/);
+      assert.deepEqual(game.bridges, minimum);
+      const { edgeId, target } = hint;
+      assert.equal(target, minimum[edgeId] + hint.minimum);
+      const opposite = B.countSolutions(p.islands, p.edges, p.crosses, 1, 24000,
+        { minimum, maximum: { edgeId, value: target - 1 } });
+      assert.equal(opposite.truncated, false);
+      assert.equal(opposite.count, 0);
+      assert.equal(game.setBridge(edgeId, target), 'ok');
+    }
+    assert.ok(game.won);
+    assert.equal(B.explain(game), null);
+  }
+});
+
+test('Bridges: the old two-solution fallback does not force a choice between its layouts', () => {
+  const islands = [3, 2, 2, 1].map((req, id) => ({ id, req, r: id >> 1, c: id % 2 }));
+  const { edges, crosses } = B.buildGraph(2, 2, islands);
+  const game = new B.Game('easy', '', { width: 2, height: 2, islands, edges, crosses });
+  assert.equal(B.countSolutions(islands, edges, crosses).count, 2);
+  for (let i = 0; i < 2; i++) {
+    const h = game.hint();
+    assert.equal(h.minimum, 1);
+    assert.equal(game.setBridge(h.edgeId, h.target), 'ok');
+  }
+  const hint = game.hint();
+  assert.equal(hint.kind, 'example');
+  assert.equal(hint.minimum, 0);
+  const minimum = game.bridges.slice();
+  const maximum = { edgeId: hint.edgeId, value: hint.target - 1 };
+  assert.equal(B.countSolutions(islands, edges, crosses, 1, 100, { minimum, maximum }).count, 1);
+  minimum[hint.edgeId] = hint.target;
+  assert.equal(B.countSolutions(islands, edges, crosses, 1, 100, { minimum }).count, 1);
+  assert.equal(B.countSolutions(islands, edges, crosses, 1, 0, { minimum }).truncated, true);
+  for (const [lang, text] of Object.entries({ en: 'not proven', 'zh-CN': '未证明', 'zh-TW': '未證明', ja: '一例' })) {
+    document.documentElement.lang = lang;
+    assert.ok(B.explain(game).reason.includes(text));
+  }
+  document.documentElement.lang = 'en';
+});
+
+test('Bridges: the current deterministic fallback has only one connected layout', () => {
+  const saved = env.PuzzleCore.shuffle;
+  try {
+    env.PuzzleCore.shuffle = () => [];
+    const p = B.generate('easy', 'FALLBACK');
+    assert.equal(p.islands.length, 4);
+    assert.equal(B.countSolutions(p.islands, p.edges, p.crosses).count, 1);
+    assert.ok(B.evaluate(p, p.solution).solved);
+  } finally {
+    env.PuzzleCore.shuffle = saved;
+  }
+});
 
 test('Bridges generates deterministic, connected, uniquely solvable puzzles across all difficulties', () => {
   const seeds = ['ISLE01', 'ARCH42', 'SPAN99'];

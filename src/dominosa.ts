@@ -17,7 +17,7 @@ namespace Dominosa {
     readonly solution: readonly Pair[];
   }
 
-  export interface Hint {
+  export interface Hint extends CountHints.Hint {
     readonly a: number;
     readonly b: number;
     readonly action: 'pair' | 'split';
@@ -113,7 +113,8 @@ namespace Dominosa {
     h: number,
     grid: readonly number[],
     limit = 2,
-    nodeLimit = 22000
+    nodeLimit = 22000,
+    assumption?: {pair:Pair; on:boolean},
   ): { count: number; solution: Pair[] | null; truncated: boolean } {
     const n = w * h;
     const numTypes = ((maxNum + 1) * (maxNum + 2)) / 2;
@@ -161,6 +162,12 @@ namespace Dominosa {
         if (usedType[t]) continue;
         const opts: Pair[] = [];
         for (const p of typeEdges[t]!) {
+          if (assumption) {
+            const {a,b} = assumption.pair;
+            const same = edgeKey(p.a,p.b) === edgeKey(a,b);
+            const touches = p.a === a || p.a === b || p.b === a || p.b === b;
+            if (assumption.on ? touches && !same : same) continue;
+          }
           if (!usedCell[p.a] && !usedCell[p.b]) opts.push(p);
         }
         if (opts.length === 0) return;
@@ -364,15 +371,8 @@ namespace Dominosa {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const solSet = new Set(this.puzzle.solution.map(p => edgeKey(p.a, p.b)));
-      for (let i = 0; i < this.partner.length; i++) {
-        const p = this.partner[i]!;
-        if (p > i && !solSet.has(edgeKey(i, p))) return { a: i, b: p, action: 'split' };
-      }
-      for (const pr of this.puzzle.solution) {
-        if (this.partner[pr.a] !== pr.b) return { a: pr.a, b: pr.b, action: 'pair' };
-      }
-      return null;
+      const h = GridHints.dominosa(this);
+      return h && { ...h, action: h.on ? 'pair' : 'split' };
     }
 
     toJSON(): SerializedGame {
