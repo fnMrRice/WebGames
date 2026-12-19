@@ -7,6 +7,7 @@
     "svg": "node tools/build-svg.mjs",
     "vendor": "node tools/build-vendor.mjs",
     "bench:cube": "node tools/bench-cube.mjs",
+    "bench:cube:3d": "node tools/serve-cube-bench.mjs",
     "build:wasm": "node tools/build-cube-wasm.mjs",
     "build": "npm run svg && npm run build:wasm && tsc -p tsconfig.json && npm run vendor && node tools/build-bundles.mjs",
     "check": "node tools/build-svg.mjs && tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit && tsc -p tools/jigsaw.json --noEmit",
