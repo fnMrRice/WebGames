@@ -1,6 +1,8 @@
 # 仓库协作规则
 
-## 提交信息
+## 提交规范
+
+每完成一项任务，立即单独提交该项任务的改动。一次请求包含多项任务时，逐项完成、逐项提交。每次提交只包含当前任务相关的改动。
 
 默认使用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/) 格式。提交标题写作 `<type>(<scope>): <description>`，其中 `(<scope>)` 可省略。
 
