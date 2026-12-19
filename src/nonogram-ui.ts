@@ -138,8 +138,13 @@ function nonogramGames(): Game[] {
     return lum > 0.62 ? '#16201d' : '#ffffff';
   }
 
+  function resumable(mode: Nonogram.Mode) {
+    const { game } = slots[mode];
+    return !game.won && game.hasProgress();
+  }
+
   function persist(mode = currentMode) {
-    save(modeKeys[mode], { game: slots[mode].game.toJSON() });
+    save(modeKeys[mode], { game: slots[mode].game.toJSON(), resumable: resumable(mode) });
   }
 
   window.addEventListener('pagehide', () => { if (!root.hidden) persist(); });
@@ -1363,7 +1368,7 @@ function nonogramGames(): Game[] {
     category: () => t.category,
     description: () => mode === 'color' ? text().colorIntro : text().intro,
     preview: () => preview(mode),
-    resumable: () => !slots[mode].game.won && slots[mode].game.hasProgress(),
+    resumable: () => resumable(mode),
     render: () => {
       currentMode = mode;
       game = slots[mode].game;

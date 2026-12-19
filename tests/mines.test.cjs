@@ -8,6 +8,34 @@ const rng = Object.create(Math);
 const M = vm.runInNewContext(js.split('const prefs =')[0] + '\nMines', { Math: rng });
 const base = new M.Game('normal').board;
 
+test('leaving a large board while IndexedDB opens preserves the pending save', async () => {
+  const saved = { config: { mode: 'normal', side: 100, level: 'medium' }, resumable: true };
+  const transactions = [], writes = [];
+  const db = {
+    transaction(store, mode) {
+      transactions.push(mode);
+      return { objectStore: () => ({ get: () => ({}), delete: key => writes.push(key) }) };
+    },
+  };
+  const request = { result: db };
+  const el = { hidden: true, classList: { remove() {} }, addEventListener() {}, getContext() {} };
+  const code = fs.readFileSync(require.resolve('../dist/games/mines.js'), 'utf8');
+  const game = vm.runInNewContext(code + '\nminesGame()', {
+    performance, indexedDB: { open: () => request }, ResizeObserver: class { observe() {} },
+    MutationObserver: class { observe() {} },
+    window: { addEventListener() {}, setInterval() {}, matchMedia: () => ({ matches: false }) },
+    document: { addEventListener() {} },
+    get: () => el, button: () => el, onBoardHold() {}, registerBundle() {},
+    read: key => key === 'mines.v1' ? saved : null, save: key => writes.push(key),
+    isObject: value => value !== null && typeof value === 'object',
+  });
+  game.leave();
+  request.onsuccess();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(transactions, ['readonly']);
+  assert.deepEqual(writes, []);
+});
+
 test('restarting a minefield preserves its layout and seed and clears player flags', () => {
   for (const side of [10, 100]) {
     const game = M.create('normal', side, 'medium', 'restart');

@@ -2,7 +2,11 @@
 
 English | [简体中文](README.md)
 
-Download and extract the latest offline package from [GitHub Releases](../../releases), then double-click `index.html` to open the game lobby — no server, Java, or internet connection required. To run locally from source, first run `npm ci && npm run vendor && npm run build` to generate the `dist/` build outputs. For static hosting, keep the relative paths of `index.html`, `static/styles/`, `dist/core.js`, `dist/games/`, and `dist/vendor/`. The lobby supports filtering by puzzle category; the initial load only fetches the lightweight core bundle `dist/core.js`, and each game's scripts and styles are loaded lazily on demand.
+Browse 53 logic games by category, play offline and keep progress in your browser. The lobby loads the core script first and fetches each game's scripts and styles when you open it.
+
+- **Play offline** — Download a package from [GitHub Releases](../../releases), extract the entire archive and open `index.html`. No server, Java or internet connection is required.
+- **Run from source** — Follow the [development steps](#development) to prepare the Git submodule, Node.js and Rust. After building, open `index.html` at the repository root.
+- **Contribute or deploy** — See [Adding a new game](#adding-a-new-game), [Releases](#releases) and the [developer guide in Chinese](docs/development.md).
 
 | Game | Direct Link | Description |
 | --- | --- | --- |
@@ -47,9 +51,17 @@ Download and extract the latest offline package from [GitHub Releases](../../rel
 | Logic Grid | `index.html#zebra` | Classic Einstein Zebra puzzle: read text clues and eliminate options in an interactive matrix |
 | Cryptarithm | `index.html#cryptarithm` | Classic alphametic arithmetic (including `SEND+MORE=MONEY`): map each letter to a unique digit 0–9 |
 | N×N Cube | `index.html#cube` | 2×2 to 17×17 cubes with arrow mode, sticker editor, and offline step-by-step solver |
-| Mastermorphix | `index.html#mastermorphix` | 3×3 shape-mod tetrahedron solved with 3×3 notation for both color and shape |
-| Pyraminx | `index.html#pyraminx` | Turn full layers and tips independently |
+| Mirror Cube | `index.html#mirror` | Match pieces by thickness to restore the cube's shape |
+| Pyraminx | `index.html#pyraminx` | Turn full layers and tips independently on orders 2 to 5 |
+| Megaminx | `index.html#megaminx` | Turn any of 12 faces in 72° steps |
+| Square-0 | `index.html#sq0` | Rotate four large corners per layer in 90° steps |
 | Square-1 (SQ-1) | `index.html#sq1` | Rotate top/bottom layers, align the slice, and flip the right half |
+| Square-2 | `index.html#sq2` | Split corners into 30° wedges so every turn permits a slice |
+| Super SQ-1 | `index.html#ssq` | Restore the rotating centers as well as the outer rings |
+| Gear Cube | `index.html#gear` | Turn a face to drive the middle slice and edge gears |
+| Gear Cylinder | `index.html#gearcyl` | Solve a cylindrical variation of the geared puzzle |
+| Gear Ball | `index.html#gearball` | Solve the spherical variation with linked gears |
+| Mastermorphix | `index.html#mastermorphix` | Restore the tetrahedron's colors and shape on orders 2 to 5 |
 | Skewb | `index.html#skewb` | Turn 120° around the four body diagonals |
 
 Language automatically matches browser preferences in order: Simplified Chinese, Traditional Chinese, English, Japanese (falling back to English). Language, appearance mode (Light / Dark / System / Custom), and accent color can be switched in the top bar. Click the speaker icon or press `M` to toggle sound effects across all games. Progress and settings are stored in the browser's local storage; when browsers restrict `file://` storage, cross-session persistence may be unavailable.
@@ -80,7 +92,6 @@ Twisty puzzles support formula starts. The offline solver reads only the current
   - **Layer by layer**: Solves bottom to top, showing target layer and current algorithm during playback (higher orders may take thousands of moves).
   - **Reduction**: Builds centers, pairs edges, resolves parity, and finishes as a 3×3.
   - **Minimum steps**: Uses known short inverse sequences when applicable, or solves corners and middle edges via `cubejs` before finishing remaining pieces.
-- Run `npm run vendor` on first build or after upgrading `three` / `cubejs` to generate the runtime bundles in `dist/vendor/`.
 
 ## Classic Sudoku
 
@@ -211,7 +222,7 @@ All 34 extended logic puzzles below feature deterministic seeded generation, uni
 - **Cross Sums** (`5×5 / 6×6 / 7×7`): Classic Kakuro with digits 1–9 and no repeats within a run.
 - **Map** (`10 / 16 / 22` regions): Four-color a planar map so adjacent regions differ.
 - **Flood** (`8×8 5-color / 10×10 6-color / 12×12 6-color`): Unify the board color from top-left within the move limit.
-- **Fifteen** (`3×3 / 4×4 / 5×5`): Solvable sliding tile puzzle with row/column slide and arrow keys.
+- **Fifteen** (`3×3 / 4×4 / 5×5`) — Click to slide a row or column, or press an arrow key to move a tile in that direction. Press Space to pause or resume and `Z` to undo. Up to 300 moves remain available for undo after a reload.
 - **Clues** (`3×4 / 4×4 / 4×4`): Pure-text deduction with an exact $2^N$ bitmask solver guaranteeing 100% no-guess play; guesses are blocked automatically.
 - **Knights & Knaves** (`4 / 5 / 6` islanders): Truth-tellers vs. liars with exact enumeration and live consistency checks.
 - **Logic Grid** (`3×3 / 4×3 / 4×4`): Interactive elimination matrix with synchronized house summary cards and strikethrough clues.
@@ -219,22 +230,22 @@ All 34 extended logic puzzles below feature deterministic seeded generation, uni
 
 ## Development
 
-Requires Node.js 22.13+, npm, and a Rust toolchain with the `wasm32-unknown-unknown` target. TypeScript is configured with `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes`.
-
-The SQ-1 minimum-step solver comes from the Git submodule `third_party/tnoodle-rs` (TNoodle's sq12phase, GPL-3.0-or-later). Clone with `--recurse-submodules`. `npm run build` automatically compiles the WASM and inlines it into `dist/games/cube-worker.js`; no manual copy into `dist/` is needed.
+Install Git, Node.js 22.13+, npm and Rust with Cargo. Run these commands from the repository root. Skip the first command if you cloned with `--recurse-submodules`.
 
 ```sh
+git submodule update --init --recursive
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run vendor
-npm run check
-npm test
 npm run build
 ```
 
-`npm test` builds the project (producing the full type-checked bundle `dist/game.js` as well as lazy-loaded `dist/core.js` + `dist/games/*.js`) and runs the full unit test suite (catalog & bundle checks, Sudoku/Jigsaw generation & hints, Minesweeper, Hexcells, Nonogram, and deterministic generation, unique-solution, hint, save round-trip, and 4-locale checks across all extended puzzles). `dist/` is a build artifact listed in `.gitignore` and is not committed to source control.
+The build generates SVG assets, vendor scripts, the full test bundle and browser bundles. It compiles the SQ-1 solver from `third_party/tnoodle-rs` (TNoodle's sq12phase, GPL-3.0-or-later) to WASM and embeds it in `dist/games/cube-worker.js`. Git ignores the generated `dist/` directory.
+
+Run `npm run check` for TypeScript checks with just the npm dependencies installed. Run `npm test` to rebuild and run the full suite. After a build, use `node --test tests/shell.test.cjs tests/catalog.test.cjs` for the lobby and routing tests.
 
 ### Releases
+
+After building, run `node tools/stage-pages.mjs pages-dist`. Deploy or zip the contents of `pages-dist/` together. The script refuses to replace a directory that contains unrelated files. Use a fresh directory if you want to keep an older build.
 
 - **GitHub Pages**: Automatically built and deployed on pushes to `main` via `.github/workflows/deploy-pages.yml`.
 - **GitHub Release**: Manually bump `version` in `package.json` (and `package-lock.json`), commit and push, then manually trigger the **Build and Publish GitHub Release** workflow in GitHub Actions to package and publish the versioned offline zip archive.
@@ -243,7 +254,7 @@ npm run build
 
 1. For standard canvas puzzles, reuse `src/puzzle-core.ts` and `src/puzzle-shell.ts` (sharing `#puzzleView` and `static/styles/puzzles.css`); for custom layouts, add a `<main id="..." hidden>` element to `index.html`.
 2. Implement the `Game` interface from `src/shell.ts` and call `registerBundle('<name>', ...)` at the end of the module.
-3. Register game metadata (`id`, category, titles, preview, lazy `scripts` & `styles`) in `src/catalog.ts`, and add the bundle entry in `tools/build-bundles.mjs` and `tsconfig.json`.
+3. Register the game in `src/catalog.ts`. Add a matching SVG under `static/svg/previews/` and list the scripts in `tools/bundles.mjs` and `tsconfig.json`. Update both README game tables.
 4. Add unit tests under `tests/`, then run `npm run check` and `npm test`.
 
 ### Sudoku test fixtures
@@ -264,7 +275,7 @@ If `serate` is already compiled, point `SE_CLASSPATH` to it and its dependencies
 
 ## Credits & References
 
-All game engines, solvers, UI, and puzzle banks in this repository are original TypeScript implementations; puzzle rules and generic English names take inspiration from:
+The game logic and UI are primarily written in TypeScript. Cube rendering uses Three.js. The solvers also use cubejs and the SQ-1 solver from [tnoodle-rs](third_party/tnoodle-rs). The following projects informed the rules, names and ratings.
 
 - **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)** (MIT License): `Light Up`, `Tents`, `Loopy`, `Bridges`, `Towers`, `Unequal`, `Calcudoku`, `Unruly`, `Mosaic`, `Rectangles`, `Pearl`, `Islands`, `Singles`, `Dominosa`, `Flip`, `Galaxies`, `Signpost`, `Net`, `Tracks`, `Magnets`, `Range`, `Filling`, `Undead`, `Palisade`, `Untangle`, `Map`, `Flood`, `Fifteen`.
 - **Public-domain & community classics**: Classic & Jigsaw Sudoku, No-Guess Minesweeper, Hexcells-style hexagonal mines, B&W & Color Nonogram, Star Battle, Cross Sums (Kakuro), Clues, Knights & Knaves, Logic Grid (Zebra Puzzle), and Cryptarithm.
@@ -272,4 +283,4 @@ All game engines, solvers, UI, and puzzle banks in this repository are original 
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+The [repository license](LICENSE) is MIT. The SQ-1 [WASM wrapper](wasm/sq1-tnoodle/Cargo.toml) and [tnoodle-rs submodule](third_party/tnoodle-rs) specify GPL-3.0-or-later. The generated Three.js and cubejs scripts in `dist/vendor/` retain their license texts.

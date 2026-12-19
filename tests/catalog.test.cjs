@@ -28,6 +28,26 @@ test('Sudoku lobby resumes only generated games', t => {
   }
 });
 
+test('the lobby recognizes opened and flagged minefields and uses saved progress before loading a game', t => {
+  t.after(() => saves.clear());
+  const entries = env.createCatalog();
+  const check = (id, key, value, expected) => {
+    saves.set('mountain.' + key, JSON.stringify(value));
+    assert.equal(entries.find(e => e.id === id).resumable(), expected, id);
+  };
+  check('mines', 'mines.v1', { game: { open: [], flags: [] } }, false);
+  check('mines', 'mines.v1', { game: { open: [], flags: [0] } }, true);
+  check('mines', 'mines.v1', { game: { open: [0], flags: [] } }, true);
+  check('mines', 'mines.v1', { config: { side: 100 }, resumable: true }, true);
+  check('mines', 'mines.v1', { game: { open: 'x', flags: null } }, false);
+  check('hexcells', 'hexcells.v1', { game: { revealed: [1, 2] }, resumable: false }, false);
+  check('nonogram', 'nonogram.mono.v1', { game: { cells: [-1, 0] }, resumable: false }, false);
+  check('nonogram-color', 'nonogram.color.v1', { game: { cells: [0, 2] } }, true);
+  check('untangle', 'puzzle.untangle.v1', { points: [{ x: 0.5, y: 0.5 }], resumable: false }, false);
+  saves.set('mountain.mines.v1', 'invalid JSON');
+  assert.equal(entries.find(e => e.id === 'mines').resumable(), false);
+});
+
 test('catalog categories and pagination filter and slice games accurately', () => {
   const entries = env.createCatalog();
   assert.ok(entries.length >= 10);
@@ -104,6 +124,54 @@ test('each cube card checks its own save including the selected cube order', t =
   saves.set('mountain.cube.order', JSON.stringify({ n: 5, arrows: false }));
   saves.set('mountain.sq1.v1', JSON.stringify({ playing: false }));
   assert.deepEqual(resumable(), ['skewb']);
+});
+
+test('cube cards resume only the selected variant, including legacy Square-1 adapter IDs', t => {
+  t.after(() => saves.clear());
+  const entries = env.filterCatalog(env.createCatalog(), 'cube');
+  const resumable = () => Array.from(entries.filter(e => e.resumable()), e => e.id);
+  const cubeJs = fs.readFileSync(path.join(ROOT, 'dist/games/cube.js'), 'utf8');
+  const { getPuzzle } = vm.runInNewContext(cubeJs + '\nTwisty', { registerBundle() {} });
+  for (const [card, setting, size, variant] of [
+    ['sq1', 'sq1Layers', 2, 'sq1_2'],
+    ['sq1', 'sq1Layers', 4, 'sq1_4'],
+    ['sq1', 'sq1Layers', 6, 'sq1_6'],
+    ['sq0', 'sq0Layers', 5, 'sq0_5'],
+    ['sq2', 'sq2Layers', 2, 'sq2_2'],
+    ['ssq', 'ssqLayers', 3, 'ssq_3'],
+    ['pyraminx', 'pyraOrder', 4, 'pyra4'],
+    ['mastermorphix', 'morphOrder', 5, 'morph5'],
+  ]) {
+    saves.clear();
+    saves.set('mountain.' + getPuzzle(variant).id + '.v1', JSON.stringify({ playing: true }));
+    assert.deepEqual(resumable(), [], variant);
+    saves.set('mountain.cube.' + setting, JSON.stringify(size));
+    assert.deepEqual(resumable(), [card], variant);
+    saves.set('mountain.cube.' + setting, JSON.stringify(String(size)));
+    assert.deepEqual(resumable(), [], variant);
+  }
+});
+
+test('both game tables list each catalog route exactly once', () => {
+  const expected = Array.from(env.createCatalog(), entry => entry.id).sort();
+  for (const file of ['README.md', 'README.en.md']) {
+    const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const routes = [...text.matchAll(/^\|[^|]+\| `index\.html#([\w-]+)` \|/gm)].map(match => match[1]);
+    assert.deepEqual(routes.sort(), expected, file);
+  }
+});
+
+test('the browser bundles and the type-checked build cover the same implementation files', async () => {
+  const { BUNDLES } = await import('../tools/bundles.mjs');
+  const { files } = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8'));
+  const outputs = new Set(BUNDLES.map(bundle => bundle.out));
+  assert.equal(outputs.size, BUNDLES.length);
+  assert.deepEqual(new Set(BUNDLES.flatMap(bundle => bundle.files)), new Set(files.filter(f => !f.endsWith('.d.ts'))));
+  for (const entry of env.createCatalog()) {
+    for (const src of entry.scripts) {
+      if (!src.startsWith('dist/vendor/')) assert.ok(outputs.has(src), `missing bundle for ${entry.id}: ${src}`);
+    }
+  }
 });
 
 test('all lazy-loaded bundle scripts and stylesheets exist and core.js is lightweight', () => {

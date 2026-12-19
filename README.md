@@ -2,7 +2,11 @@
 
 [English](README.en.md) | 简体中文
 
-从 [GitHub Releases](../../releases) 下载最新离线发布包并解压后，双击 `index.html` 即可打开游戏大厅，无需服务器、Java 或外部网络即可离线运行；若从源码仓库本地运行，需先执行 `npm ci && npm run vendor && npm run build` 生成 `dist/` 构建产物。静态部署时保留 `index.html`、`static/styles/`、`dist/core.js`、`dist/games/` 和 `dist/vendor/` 的相对路径。大厅支持按谜题类型筛选，首屏仅加载轻量核心包 `dist/core.js`，点击进入具体游戏时才按需动态加载对应的脚本与样式。
+53 款逻辑游戏，支持按类型筛选、离线游玩和本地存档。大厅只加载核心脚本，进入游戏时再加载对应的脚本和样式。
+
+- **直接玩**　从 [GitHub Releases](../../releases) 下载离线包，完整解压后双击 `index.html`。无需服务器、Java 或联网。
+- **从源码运行**　首次使用请按[开发步骤](#开发)准备 Git 子模块、Node.js 和 Rust。构建后打开仓库根目录的 `index.html`。
+- **修改或部署**　参见[开发指南](docs/development.md)，了解脚本加载顺序、续局判断、单项测试和静态打包。
 
 | 游戏 | 直达链接 | 简介 |
 | --- | --- | --- |
@@ -47,9 +51,17 @@
 | 斑马逻辑表（Logic Grid） | `index.html#zebra` | 经典爱因斯坦斑马谜题：读文字线索，在交互矩阵中消元匹配每栋房屋属性 |
 | 字母算式（Cryptarithm） | `index.html#cryptarithm` | 经典覆面算（含 `SEND+MORE=MONEY`）：每字母对应唯一数字 0–9 使竖式成立 |
 | 正阶魔方 | `index.html#cube` | 2 至 17 阶，支持箭头模式、贴纸编辑和离线分步求解 |
-| 三阶粽子 | `index.html#mastermorphix` | 用三阶记号还原四面颜色和形状 |
-| 金字塔 | `index.html#pyraminx` | 分别转动整层和尖角 |
+| 镜面魔方 | `index.html#mirror` | 根据块的厚度还原完整立方体 |
+| 金字塔 | `index.html#pyraminx` | 分别转动整层和尖角，支持 2 至 5 阶 |
+| 五魔方 | `index.html#megaminx` | 在十二面体上每次转动 72° |
+| SQ-0 | `index.html#sq0` | 每层有四个大角块，以 90° 为单位转动 |
 | SQ-1 | `index.html#sq1` | 旋转上下两层，对齐切缝后翻转右半边 |
+| SQ-2 | `index.html#sq2` | 角块分成 30° 小块，每转一步都能翻转 |
+| 圆心 SQ-1 | `index.html#ssq` | 除外圈外，还需还原可转动的圆心 |
+| 齿轮魔方 | `index.html#gear` | 转动外层，观察中层和棱齿轮联动 |
+| 齿轮圆柱 | `index.html#gearcyl` | 用齿轮联动还原圆柱形变体 |
+| 齿轮球 | `index.html#gearball` | 在球形外观下还原齿轮拼图 |
+| 粽子魔方 | `index.html#mastermorphix` | 还原四面颜色和形状，支持 2 至 5 阶 |
 | 斜转 | `index.html#skewb` | 沿体对角线转动，每次 120° |
 
 语言默认按浏览器偏好依次匹配简体中文、繁體中文、英语、日语，无匹配时使用英语。语言、外观模式（浅色 / 深色 / 跟随系统 / 自定义多色）和主题色可在顶部切换。点击顶部喇叭或按 `M` 可静音或恢复音效，所有游戏共用这一设置。游戏进度和设置保存在当前浏览器的本地存储里。浏览器限制本地文件存储时，跨会话保存可能不可用。
@@ -80,7 +92,6 @@
   - **层先法**从底层向顶层逐层还原。二阶先还原底层角块，三阶从底层十字开始。四阶及以上先调整奇偶性和固定中心方向，再按层用三循环归位各块。播放时显示目标层及当前公式，高阶可能需要数千步。
   - **降阶法**先拼中心、合并棱块并处理奇偶情况，再按三阶层先法还原。
   - **最少步骤**会在适用时优先尝试已知的短逆序列。也可以用 cubejs 求解角块和中棱，再处理其余块。
-- 首次构建或升级 Three.js / cubejs 后运行 `npm run vendor` 生成 `dist/vendor/` 下的运行时库文件。
 
 ## 经典数独
 
@@ -376,7 +387,7 @@
 
 经典滑块排序谜题，三档难度（简单 3×3、中等 4×4、困难 5×5），保证可解奇偶性。
 
-- **规则与操作**：点击与空格同行或同列的方块可整排滑动，亦支持方向键与智能单步提示。
+- 点击与空格同行或同列的方块可整排滑动。方向键表示方块滑动的方向，空格键暂停或恢复，`Z` 撤销。刷新后可继续使用最近 300 步的撤销记录。
 
 ## 证词推理（Clues）
 
@@ -406,22 +417,22 @@
 
 ## 开发
 
-使用 Node.js 22.13+、npm，以及 Rust 工具链（含 `wasm32-unknown-unknown` 目标）。TypeScript 开启 `strict`、`noUncheckedIndexedAccess` 和 `exactOptionalPropertyTypes`。
-
-SQ-1 的最少步骤求解器来自 Git 子模块 `third_party/tnoodle-rs`（TNoodle 的 sq12phase，GPL-3.0-or-later）。克隆仓库时带上 `--recurse-submodules`；`npm run build` 会自动编译 WASM 并内联到 `dist/games/cube-worker.js`，不需要手工复制到 `dist/`。
+准备 Git、Node.js 22.13+、npm 和带 Cargo 的 Rust 工具链。在仓库根目录执行以下命令。若克隆时已使用 `--recurse-submodules`，可跳过第一步。
 
 ```sh
+git submodule update --init --recursive
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run vendor
-npm run check
-npm test
 npm run build
 ```
 
-`npm test` 会先编译（生成完整类型校验包 `dist/game.js` 与按游戏拆分的 `dist/core.js` + `dist/games/*.js`），然后运行全部单元测试（涵盖目录分类与分包校验、数独/异形数独生成校验与分步提示、无猜扫雷、蜂巢扫雷、黑白/彩色数织，以及全部扩展逻辑谜题的确定性生成、唯一解验证、提示求解、存档往返与四语翻译完整性检查）。`dist/` 为构建产物并已加入 `.gitignore`，不再随源码提交。
+构建会生成 SVG、第三方库、完整测试包和浏览器分包，并将子模块 `third_party/tnoodle-rs` 中的 SQ-1 求解器（TNoodle sq12phase，GPL-3.0-or-later）编译为 WASM，内联到 `dist/games/cube-worker.js`。生成的 `dist/` 无需提交。
+
+修改代码后运行 `npm run check` 检查 TypeScript，再运行 `npm test` 重新构建并执行全套测试。若只需类型检查，安装 npm 依赖后即可执行 `npm run check`。
 
 ### 发布
+
+本地构建后运行 `node tools/stage-pages.mjs pages-dist`，将生成的 `pages-dist/` 整体部署或压缩。输出目录若包含额外文件，脚本会停止并保留原目录。详见[打包与验证](docs/development.md#打包与验证)。
 
 - **GitHub Pages**：推送到 `main` 分支后由 `.github/workflows/deploy-pages.yml` 自动构建并部署。
 - **GitHub Release**：手动更新 `package.json`（及 `package-lock.json`）中的 `version` 字段并提交推送后，在 GitHub Actions 中手动触发 **Build and Publish GitHub Release** 工作流，自动生成带版本号的离线压缩包并发布 Release。
@@ -430,7 +441,7 @@ npm run build
 
 1. 若为通用画布类逻辑谜题，可直接复用 `src/puzzle-core.ts` 与 `src/puzzle-shell.ts`（共享 `#puzzleView` 视图与 `static/styles/puzzles.css`）；若需要专属布局，可在 `index.html` 添加带唯一 `id` 和 `hidden` 属性的 `<main>` 元素。
 2. 实现 `src/shell.ts` 中的 `Game` 接口，并在模块末尾调用 `registerBundle('<name>', ...)` 注册懒加载工厂。
-3. 在 `src/catalog.ts` 注册该游戏的元数据（`id`、分类、标题、轻量预览、需按需加载的 `scripts` 与 `styles`），并在 `tools/build-bundles.mjs` 与 `tsconfig.json` 中加入对应分包配置。
+3. 在 `src/catalog.ts` 注册游戏，在 `static/svg/previews/` 添加同名 SVG，并在 `tools/bundles.mjs` 与 `tsconfig.json` 中加入对应脚本。同步更新中英文游戏列表。
 4. 在 `tests/` 下添加测试，运行 `npm run check` 与 `npm test`，验证大厅分类/分页、按需加载、直达链接、语言切换与返回续局。
 
 ### 数独测试样本
@@ -451,7 +462,7 @@ npm test
 
 ## 参考与致谢
 
-本项目中的所有游戏引擎、求解器、界面与题库均使用 TypeScript 原创编写；玩法规则与通用命名参考了以下开源项目与公共领域经典逻辑谜题：
+游戏逻辑和界面主要使用 TypeScript 编写。魔方渲染使用 Three.js，部分求解流程使用 cubejs 和 [tnoodle-rs](third_party/tnoodle-rs) 的 SQ-1 求解器。以下项目也是玩法、命名和评分的参考。
 
 - **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost`、`Net`、`Tracks`、`Magnets`、`Range`、`Filling`、`Undead`、`Palisade`、`Untangle`、`Map`、`Flood`、`Fifteen` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
 - **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）、数和（Cross Sums / Kakuro）、证词推理（Clues，受斑马谜题与 Clues by Sam 风格启发）、骑士与无赖（Knights & Knaves）、斑马逻辑表（Logic Grid / Zebra Puzzle）、字母算式（Cryptarithm）。
@@ -459,4 +470,4 @@ npm test
 
 ## 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源。
+仓库根目录的 [LICENSE](LICENSE) 为 MIT。SQ-1 的 [WASM 入口](wasm/sq1-tnoodle/Cargo.toml)和 [tnoodle-rs 子模块](third_party/tnoodle-rs) 标注为 GPL-3.0-or-later。Three.js 和 cubejs 的许可文本随对应的 `dist/vendor/` 脚本保留。

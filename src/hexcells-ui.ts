@@ -91,7 +91,7 @@ function hexcellsGame(): Game {
   const resumable = () => !game.won && game.started;
 
   function persist() {
-    save(key, { game: game.toJSON(), elapsed });
+    save(key, { game: game.toJSON(), elapsed, resumable: resumable() });
   }
 
   function showTime() {

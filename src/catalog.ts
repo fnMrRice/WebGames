@@ -39,14 +39,11 @@ function paginateCatalog<T>(items: readonly T[], page: number, pageSize = LOBBY_
 }
 
 function hasSavedProgress(key: string, check: (raw: Record<string, unknown>) => boolean): boolean {
-  try {
-    const text = localStorage.getItem('mountain.' + key);
-    if (!text) return false;
-    const raw: unknown = JSON.parse(text);
-    return isObject(raw) && check(raw);
-  } catch {
-    return false;
-  }
+  const raw = read(key);
+  if (!isObject(raw)) return false;
+  // A lazy game can tell the lobby whether its board is in progress without
+  // loading its generator. Older saves still use the format-specific check.
+  return typeof raw.resumable === 'boolean' ? raw.resumable : check(raw);
 }
 
 const cubeTitles = {
@@ -75,19 +72,37 @@ function cubeOrder() {
   return { n, arrows: isObject(saved) && saved.arrows === true };
 }
 
-function cubeSlot(id: CubeId | Twisty.PuzzleId, order = cubeOrder()): string {
-  return id === 'cube' ? 'cube.v2.' + order.n + (order.arrows ? '.arrows' : '.plain') : id + '.v1';
+// Adapter IDs double as save keys. Sizes start at 2. The two- and four-layer
+// Square-1 adapters retain their original IDs, distinct from the Square-2 series.
+const cubeVariants = {
+  sq0: { key: 'cube.sq0Layers', ids: ['sq0_2', 'sq0_3', 'sq0_4', 'sq0_5', 'sq0_6'] },
+  sq1: { key: 'cube.sq1Layers', ids: ['sq2', 'sq1', 'sq4', 'sq1_5', 'sq1_6'] },
+  sq2: { key: 'cube.sq2Layers', ids: ['sq2_2', 'sq2_3', 'sq2_4', 'sq2_5', 'sq2_6'] },
+  ssq: { key: 'cube.ssqLayers', ids: ['ssq_2', 'ssq_3', 'ssq_4', 'ssq_5', 'ssq_6'] },
+  pyraminx: { key: 'cube.pyraOrder', ids: ['pyra2', 'pyraminx', 'pyra4', 'pyra5'] },
+  mastermorphix: { key: 'cube.morphOrder', ids: ['morph2', 'mastermorphix', 'morph4', 'morph5'] },
+} as const satisfies Partial<Record<CubeId, { key: string; ids: readonly Twisty.PuzzleId[] }>>;
+
+function hasCubeVariants(id: CubeId): id is keyof typeof cubeVariants {
+  return id in cubeVariants;
+}
+
+function cubePuzzleId(id: Exclude<CubeId, 'cube'>): Twisty.PuzzleId {
+  if (!hasCubeVariants(id)) return id;
+  const { key, ids } = cubeVariants[id];
+  const size = read(key);
+  const selected = typeof size === 'number' ? ids[size - 2] : undefined;
+  return selected ?? ids[id === 'ssq' ? 0 : 1];
+}
+
+function cubeSlot(id: 'cube' | Twisty.PuzzleId, order?: ReturnType<typeof cubeOrder>): string {
+  if (id !== 'cube') return id + '.v1';
+  const { n, arrows } = order ?? cubeOrder();
+  return 'cube.v2.' + n + (arrows ? '.arrows' : '.plain');
 }
 
 function cubeEntrySlot(id: CubeId): string {
-  if (id === 'sq0' || id === 'sq2' || id === 'ssq') {
-    const key = id === 'sq0' ? 'cube.sq0Layers' : id === 'sq2' ? 'cube.sq2Layers' : 'cube.ssqLayers';
-    const lv = read(key);
-    const def = id === 'ssq' ? 2 : 3;
-    const layers = lv === 2 || lv === 3 || lv === 4 || lv === 5 || lv === 6 ? lv : def;
-    return `${id}_${layers}.v1`;
-  }
-  return cubeSlot(id);
+  return cubeSlot(id === 'cube' ? id : cubePuzzleId(id));
 }
 
 const cubeEntries = (Object.keys(cubeTitles) as CubeId[]).map(id => ({
@@ -153,7 +168,11 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/mines.js'],
       styles: ['static/styles/mines.css'],
       titles: { 'zh-CN': '经典扫雷', 'zh-TW': '經典踩地雷', en: 'Classic Minesweeper', ja: 'マインスイーパー' },
-      resumable: () => hasSavedProgress('mines.v1', raw => raw.state === 'playing'),
+      resumable: () => hasSavedProgress('mines.v1', raw => {
+        const g = raw.game;
+        return isObject(g) && Array.isArray(g.open) && Array.isArray(g.flags) &&
+          (g.open.length > 0 || g.flags.length > 0);
+      }),
       preview: () => svgPreviewById('mines'),
     },
     {
@@ -178,10 +197,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/nonogram.js'],
       styles: ['static/styles/nonogram.css'],
       titles: { 'zh-CN': '黑白数织', 'zh-TW': '黑白數織', en: 'Nonogram', ja: 'ノノグラム' },
-      resumable: () => hasSavedProgress('nonogram.mono.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.cells) && g.cells.some(c => c !== 0);
-      }),
+      resumable: puzzleResumable('nonogram.mono.v1', 'cells'),
       preview: () => svgPreviewById('nonogram'),
     },
     {
@@ -192,10 +208,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/nonogram.js'],
       styles: ['static/styles/nonogram.css'],
       titles: { 'zh-CN': '彩色数织', 'zh-TW': '彩色數織', en: 'Color Nonogram', ja: 'カラーノノグラム' },
-      resumable: () => hasSavedProgress('nonogram.color.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.cells) && g.cells.some(c => c !== 0);
-      }),
+      resumable: puzzleResumable('nonogram.color.v1', 'cells'),
       preview: () => svgPreviewById('nonogram-color'),
     },
     {

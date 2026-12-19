@@ -35,8 +35,13 @@ const untangleGame = (): Game => {
     return true;
   }
 
+  function resumable() {
+    return points.some((p, i) => p.x !== puzzle.initial[i]!.x || p.y !== puzzle.initial[i]!.y)
+      && !Untangle.evaluate(puzzle.edges, points).solved;
+  }
+
   function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, points, elapsed });
+    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, points, elapsed, resumable: resumable() });
   }
 
   loadSave();
@@ -67,7 +72,7 @@ const untangleGame = (): Game => {
     rules: tx => [tx.untangleRules1, tx.untangleRules2, tx.untangleRules3],
     modeLabels: tx => [tx.untangleModeA, tx.untangleModeB],
     preview: () => svgPreviewById('untangle'),
-    resumable: () => !Untangle.evaluate(puzzle.edges, points).solved && history.length > 0,
+    resumable,
     getInfo: tx => {
       const info = Untangle.evaluate(puzzle.edges, points);
       const clearEdges = info.crossingEdges.filter(c => !c).length;

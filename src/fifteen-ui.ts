@@ -1,5 +1,6 @@
 const fifteenGame = (): Game => {
   const SAVE_KEY = 'puzzle.fifteen.v1';
+  const HISTORY_LIMIT = 300;
 
   let puzzle: Fifteen.FifteenPuzzle = Fifteen.generate('easy');
   let board: number[] = puzzle.initial.slice();
@@ -14,29 +15,40 @@ const fifteenGame = (): Game => {
     const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
       ? raw.difficulty : 'easy';
     const p = Fifteen.generate(diff, raw.seed);
-    if (raw.board.length !== p.size * p.size) return false;
+    const validBoard = (value: unknown): value is number[] =>
+      Array.isArray(value) && value.length === p.size * p.size &&
+      value.every(tile => Number.isInteger(tile) && tile >= 0 && tile < value.length) &&
+      new Set(value).size === value.length && Fifteen.isSolvable(p.size, value);
+    if (!validBoard(raw.board)) return false;
     puzzle = p;
-    board = raw.board.map(v => Number(v) || 0);
-    history = [];
+    board = raw.board;
+    history = Array.isArray(raw.history) ? raw.history.slice(-HISTORY_LIMIT).filter(validBoard) : [];
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
     hintTile = -1;
     return true;
   }
 
+  function resumable() {
+    return !Fifteen.isSolved(board) && board.some((tile, i) => tile !== puzzle.initial[i]);
+  }
+
   function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, board, elapsed });
+    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, board, history, elapsed, resumable: resumable() });
   }
 
   loadSave();
 
+  function rememberBoard() {
+    history.push(board);
+    if (history.length > HISTORY_LIMIT) history.shift();
+  }
+
   function applySlide(idx: number): boolean {
     const next = Fifteen.slideAt(puzzle.size, board, idx);
     if (!next) return false;
-    history.push(board.slice());
-    if (history.length > 300) history.shift();
+    rememberBoard();
     board = next;
     hintTile = -1;
-    persist();
     return true;
   }
 
@@ -47,7 +59,7 @@ const fifteenGame = (): Game => {
     rules: tx => [tx.fifteenRules1, tx.fifteenRules2, tx.fifteenRules3],
     modeLabels: tx => [tx.fifteenModeA, tx.fifteenModeB],
     preview: () => svgPreviewById('fifteen'),
-    resumable: () => !Fifteen.isSolved(board) && history.length > 0,
+    resumable,
     getInfo: tx => {
       const solved = Fifteen.isSolved(board);
       const totalTiles = puzzle.size * puzzle.size - 1;
@@ -72,20 +84,17 @@ const fifteenGame = (): Game => {
       history = [];
       elapsed = 0;
       hintTile = -1;
-      persist();
     },
     reset: () => {
-      history.push(board.slice());
+      rememberBoard();
       board = puzzle.initial.slice();
       hintTile = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
       if (!prev) return false;
       board = prev;
       hintTile = -1;
-      persist();
       return true;
     },
     hint: tx => {
@@ -115,7 +124,7 @@ const fifteenGame = (): Game => {
       const tr = br - dr;
       const tc = bc - dc;
       if (tr < 0 || tr >= puzzle.size || tc < 0 || tc >= puzzle.size) return false;
-      return applySlide(tr * puzzle.size + tc);
+      return applySlide(tr * puzzle.size + tc) ? 'move' : false;
     },
     draw: (ctx, w, h, colors, now) => {
       const pad = 16;

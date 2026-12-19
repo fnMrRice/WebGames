@@ -32,7 +32,8 @@ interface PuzzleController {
   onPointerLeave?(): void;
   numberPad?(): number;
   onDigit?(digit: number, altMode: boolean): boolean;
-  onArrow?(dr: number, dc: number): boolean;
+  // True moves the selection. A board move also needs saving and a UI refresh.
+  onArrow?(dr: number, dc: number): boolean | 'move';
   clearTransient?(): void;
   getElapsed(): number;
   setElapsed(ms: number): void;
@@ -308,22 +309,25 @@ const puzzleShell = (() => {
     content.append(form);
   }
 
+  function finishMove(controller: PuzzleController, wasWon: boolean, frequency: number) {
+    controller.persist();
+    if (!wasWon && controller.getInfo(tx()).won) {
+      tone(523, 0);
+      tone(659, 0.08);
+      tone(784, 0.16);
+      tone(1047, 0.25);
+    } else {
+      tone(frequency);
+    }
+    renderUI();
+  }
+
   function triggerDigit(digit: number) {
     if (!active || paused || !active.onDigit) return;
     const wasWon = active.getInfo(tx()).won;
     bannerText = null;
     if (active.onDigit(digit, altMode)) {
-      active.persist();
-      const nowWon = active.getInfo(tx()).won;
-      if (nowWon && !wasWon) {
-        tone(523, 0);
-        tone(659, 0.08);
-        tone(784, 0.16);
-        tone(1047, 0.25);
-      } else {
-        tone(digit === 0 ? 300 : altMode ? 360 : 500);
-      }
-      renderUI();
+      finishMove(active, wasWon, digit === 0 ? 300 : altMode ? 360 : 500);
     }
   }
 
@@ -356,17 +360,7 @@ const puzzleShell = (() => {
       bannerText = null;
       const changed = active.onPointerDown(x, y, ev.button, altMode, canvasW, canvasH);
       if (changed) {
-        active.persist();
-        const nowWon = active.getInfo(tx()).won;
-        if (nowWon && !wasWon) {
-          tone(523, 0);
-          tone(659, 0.08);
-          tone(784, 0.16);
-          tone(1047, 0.25);
-        } else {
-          tone(ev.button === 2 || altMode ? 320 : 480);
-        }
-        renderUI();
+        finishMove(active, wasWon, ev.button === 2 || altMode ? 320 : 480);
       } else {
         drawNow();
       }
@@ -389,19 +383,7 @@ const puzzleShell = (() => {
       const [x, y] = pointerCoords(ev);
       const wasWon = active.getInfo(tx()).won;
       const changed = active.onPointerUp(x, y, ev.button, altMode, canvasW, canvasH);
-      if (changed) {
-        active.persist();
-        const nowWon = active.getInfo(tx()).won;
-        if (nowWon && !wasWon) {
-          tone(523, 0);
-          tone(659, 0.08);
-          tone(784, 0.16);
-          tone(1047, 0.25);
-        } else {
-          tone(480);
-        }
-        renderUI();
-      }
+      if (changed) finishMove(active, wasWon, 480);
     });
 
     cv.addEventListener('pointerleave', () => {
@@ -475,6 +457,9 @@ const puzzleShell = (() => {
     button('pzNew').onclick = startFresh;
     button('pzFloatNew').onclick = startFresh;
 
+    const arrows: Record<string, [number, number]> = {
+      arrowup: [-1, 0], arrowdown: [1, 0], arrowleft: [0, -1], arrowright: [0, 1],
+    };
     document.addEventListener('keydown', ev => {
       if (!active || dialog.open) return;
       if (ev.target instanceof HTMLElement &&
@@ -503,11 +488,15 @@ const puzzleShell = (() => {
         ev.preventDefault();
         altMode = !altMode;
         renderUI();
-      } else if (active.onArrow) {
-        if (k === 'arrowup') { ev.preventDefault(); if (active.onArrow(-1, 0)) drawNow(); }
-        else if (k === 'arrowdown') { ev.preventDefault(); if (active.onArrow(1, 0)) drawNow(); }
-        else if (k === 'arrowleft') { ev.preventDefault(); if (active.onArrow(0, -1)) drawNow(); }
-        else if (k === 'arrowright') { ev.preventDefault(); if (active.onArrow(0, 1)) drawNow(); }
+      } else if (active.onArrow && arrows[k]) {
+        ev.preventDefault();
+        if (paused) return;
+        const wasWon = active.getInfo(tx()).won;
+        const result = active.onArrow(...arrows[k]);
+        if (result === 'move') {
+          bannerText = null;
+          finishMove(active, wasWon, 480);
+        } else if (result) drawNow();
       }
     });
 

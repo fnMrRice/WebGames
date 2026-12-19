@@ -1,6 +1,10 @@
 import { execSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import {
+  copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
+  renameSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
+import { BUNDLES } from './bundles.mjs';
 
 const outDir = resolve(process.argv[2] ?? 'pages-dist');
 const now = new Date();
@@ -20,66 +24,95 @@ const pkgVersion = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const version = process.env.APP_VERSION?.trim() || `${pkgVersion}-${commit}-${timestamp}`;
 
 const rawHtml = readFileSync('index.html', 'utf8');
-const localAssets = new Set();
+// Ship only the current bundles. Old builds may have left unrelated files in dist/.
+const localAssets = new Set([
+  'LICENSE',
+  'third_party/tnoodle-rs/LICENSE',
+  ...BUNDLES.map(bundle => bundle.out),
+  'dist/vendor/three.min.js',
+  'dist/vendor/cube-solver.js',
+  ...readdirSync('static/styles', { recursive: true })
+    .filter(name => name.endsWith('.css'))
+    .map(name => join('static/styles', name)),
+].map(normalize));
 
 function isLocalAsset(url) {
   return !/^(?:[a-z]+:|\/\/|#|data:)/i.test(url);
 }
 
-function stripQueryAndHash(url) {
-  return url.split(/[?#]/, 1)[0];
+function stampAsset(match, prefix, url, suffix) {
+  if (!isLocalAsset(url)) return match;
+  const clean = url.split(/[?#]/, 1)[0];
+  if (!clean || isAbsolute(clean) || clean.split(/[\\/]/).includes('..')) {
+    throw new Error(`Expected a project-relative asset path: ${url}`);
+  }
+  localAssets.add(normalize(clean));
+  return `${prefix}${clean}?v=${encodeURIComponent(version)}${suffix}`;
 }
 
 let stampedHtml = rawHtml
   .replace(
     /(<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["'])([^"']+)(["'][^>]*>)/gi,
-    (match, prefix, href, suffix) => {
-      if (!isLocalAsset(href)) return match;
-      const clean = stripQueryAndHash(href);
-      localAssets.add(clean);
-      return `${prefix}${clean}?v=${encodeURIComponent(version)}${suffix}`;
-    },
+    stampAsset,
   )
   .replace(
     /(<script\b[^>]*\bsrc=["'])([^"']+)(["'][^>]*>)/gi,
-    (match, prefix, src, suffix) => {
-      if (!isLocalAsset(src)) return match;
-      const clean = stripQueryAndHash(src);
-      localAssets.add(clean);
-      return `${prefix}${clean}?v=${encodeURIComponent(version)}${suffix}`;
-    },
+    stampAsset,
   );
 
-const metaTag = `  <meta name="app-version" content="${version}">`;
+const htmlVersion = version.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+const metaTag = `  <meta name="app-version" content="${htmlVersion}">`;
 if (/<meta\s+name=["']app-version["']/i.test(stampedHtml)) {
-  stampedHtml = stampedHtml.replace(/<meta\s+name=["']app-version["'][^>]*>/i, metaTag.trim());
+  stampedHtml = stampedHtml.replace(/<meta\s+name=["']app-version["'][^>]*>/i, () => metaTag.trim());
 } else {
-  stampedHtml = stampedHtml.replace(/<\/head>/i, `${metaTag}\n</head>`);
+  stampedHtml = stampedHtml.replace(/<\/head>/i, () => `${metaTag}\n</head>`);
 }
 
-rmSync(outDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
+function checkDestination() {
+  const stat = lstatSync(outDir, { throwIfNoEntry: false });
+  if (!stat) return false;
+  const unsafe = new Error(`Refusing to replace ${outDir}. Use an empty directory or an existing WebGames build.`);
+  if (!stat.isDirectory()) throw unsafe;
+  const entries = readdirSync(outDir);
+  if (!entries.length) return true;
+  if (!entries.includes('index.html') || !entries.includes('version.json')) throw unsafe;
+  const previous = JSON.parse(readFileSync(join(outDir, 'version.json'), 'utf8'));
+  if (!previous.version || !previous.commit || !previous.builtAt ||
+      !readFileSync(join(outDir, 'index.html'), 'utf8').includes('<meta name="app-version"')) throw unsafe;
 
-writeFileSync(join(outDir, 'index.html'), stampedHtml, 'utf8');
-for (const relPath of localAssets) {
-  const dest = join(outDir, relPath);
-  mkdirSync(dirname(dest), { recursive: true });
-  copyFileSync(relPath, dest);
-}
-
-// Copy dynamically loaded game bundles, third-party vendor scripts, and static styles.
-// Source SVGs under static/svg/ are inlined at build time and excluded from release/pages output.
-for (const dir of ['dist/games', 'dist/vendor', 'static/styles']) {
-  if (existsSync(dir)) {
-    cpSync(dir, join(outDir, dir), { recursive: true });
+  // Protect files added to a previous build, even under dist/ or static/.
+  const known = new Set(['index.html', 'version.json']);
+  for (const asset of localAssets) {
+    for (let name = asset; name !== '.'; name = dirname(name)) known.add(name);
   }
+  if (readdirSync(outDir, { recursive: true }).some(name => !known.has(name))) throw unsafe;
+  return true;
 }
 
-const versionInfo = {
-  version,
-  commit,
-  builtAt: now.toISOString(),
-};
-writeFileSync(join(outDir, 'version.json'), JSON.stringify(versionInfo, null, 2) + '\n', 'utf8');
+// Prepare a complete sibling tree before replacing the current build. If the
+// final rename fails, put the old tree back before cleaning up the scratch area.
+const replace = checkDestination();
+mkdirSync(dirname(outDir), { recursive: true });
+const temp = mkdtempSync(`${outDir}.tmp-`);
+const next = join(temp, 'next');
+const previous = join(temp, 'previous');
+let published = false;
+try {
+  mkdirSync(next);
+  for (const relPath of localAssets) {
+    const dest = join(next, relPath);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(relPath, dest);
+  }
+  writeFileSync(join(next, 'index.html'), stampedHtml, 'utf8');
+  const versionInfo = { version, commit, builtAt: now.toISOString() };
+  writeFileSync(join(next, 'version.json'), JSON.stringify(versionInfo, null, 2) + '\n', 'utf8');
+  if (replace) renameSync(outDir, previous);
+  renameSync(next, outDir);
+  published = true;
+} finally {
+  if (!published && existsSync(previous)) renameSync(previous, outDir);
+  rmSync(temp, { recursive: true, force: true });
+}
 
 console.log(`Staged Pages build to ${outDir} (version: ${version})`);

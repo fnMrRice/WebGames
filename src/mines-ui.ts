@@ -31,7 +31,7 @@ function minesGame(): Game {
     ? Math.max(0, saved.elapsed) : 0;
   let last = performance.now();
   let paused = false;
-  let gameEpoch = 0;
+  let restoringLarge = false;
   let largeSaveTimer = 0;
   let largeDbPromise: Promise<IDBDatabase | null> | undefined;
   function openLargeDB() {
@@ -76,14 +76,15 @@ function minesGame(): Game {
     else largeSaveTimer = window.setTimeout(() => { largeSaveTimer = 0; flush(); }, 250);
   }
   if (restoredConfig && restoredConfig.side > Mines.maxNoGuessSide) {
-    const startEpoch = gameEpoch;
+    restoringLarge = true;
     void openLargeDB().then(db => {
-      if (!db) return;
+      if (!db || !restoringLarge) return;
       try {
         const tx = db.transaction('saves', 'readonly');
         const req = tx.objectStore('saves').get('mines.large.v1');
         req.onsuccess = () => {
-          if (gameEpoch !== startEpoch || game.openCount || game.flagCount) return;
+          if (!restoringLarge || game.openCount || game.flagCount) return;
+          restoringLarge = false;
           const rec = req.result;
           if (!isObject(rec)) return;
           const loaded = Mines.LargeGame.restoreSnapshot(rec.snapshot);
@@ -92,7 +93,7 @@ function minesGame(): Game {
           game = loaded;
           elapsed = typeof rec.elapsed === 'number' && Number.isFinite(rec.elapsed) ? Math.max(0, rec.elapsed) : 0;
           last = performance.now();
-          render();
+          if (!root.hidden) render();
         };
       } catch { /* ignore */ }
     });
@@ -259,11 +260,16 @@ function minesGame(): Game {
     ? saved.focus : restored ? restored.open.values().next().value ?? 0 : 0;
   const resumable = () => !game.over && !!(game.openCount || game.flagCount);
   function persist(immediate = false) {
+    // Leaving before IndexedDB responds must not replace the saved board
+    // with the empty placeholder. A move or a new game supersedes the read.
+    if (restoringLarge && !game.openCount && !game.flagCount) return;
+    restoringLarge = false;
     if (game instanceof Mines.Game) {
       save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
       scheduleLargeSave(true);
     } else {
-      save(key, { config: { mode: game.mode, side: game.board.side, level: game.board.level } });
+      const config = { mode: game.mode, side: game.board.side, level: game.board.level };
+      save(key, { config, resumable: resumable() });
       scheduleLargeSave(immediate);
     }
   }
@@ -547,7 +553,7 @@ function minesGame(): Game {
   function resetBoard(next: Mines.AnyGame, autoOpen = false, startAt?: number) {
     closeModal();
     setPaused(false);
-    gameEpoch++;
+    restoringLarge = false;
     game = next;
     last = performance.now();
     elapsed = focus = 0;
