@@ -94,11 +94,12 @@ function dominosaGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.dominosa(game);
       if (!h) return null;
       hintEdge = { a: h.a, b: h.b };
       hintAt = performance.now();
-      return h.action === 'split' ? tx.dominosaHintSplit : tx.dominosaHintPair;
+      const action = h.on ? tx.dominosaHintPair : tx.dominosaHintSplit;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

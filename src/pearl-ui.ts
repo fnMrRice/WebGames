@@ -101,11 +101,12 @@ function pearlGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = PathHints.pearl(game);
       if (!h) return null;
-      hintEdge = h.edge;
+      hintEdge = h.index;
       hintAt = performance.now();
-      return h.action === 'remove' ? tx.pearlHintRemove : tx.pearlHintLine;
+      const action = h.on ? tx.pearlHintLine : game.edges[h.index] === 1 ? tx.pearlHintRemove : tx.loopyHintCross;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

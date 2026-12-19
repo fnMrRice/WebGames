@@ -90,7 +90,7 @@ namespace LightUp {
     cells: readonly CellDef[],
     limit = 2,
     nodeLimit = 25000
-  ): { count: number; solution: boolean[] | null } {
+  ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const n = w * h;
     const { vis, whiteIds } = buildLightMap(w, h, cells);
     // state: 0 = unknown, 1 = bulb, -1 = forbidden
@@ -314,7 +314,7 @@ namespace LightUp {
     }
 
     search();
-    return { count: solutions, solution: firstSol };
+    return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
   function tryBuildCandidate(
@@ -386,7 +386,7 @@ namespace LightUp {
 
     // Check uniqueness with all clues present
     const fullCheck = countSolutions(w, h, cells, 2, 12000);
-    if (fullCheck.count !== 1) return null;
+    if (fullCheck.count !== 1 || fullCheck.truncated) return null;
 
     // Prune redundant wall numbers while preserving unique solution
     PuzzleCore.shuffle(wallIndices, rng);
@@ -397,7 +397,7 @@ namespace LightUp {
       const saved = cells[idx]!;
       cells[idx] = -1;
       const check = countSolutions(w, h, cells, 2, 8000);
-      if (check.count === 1) {
+      if (check.count === 1 && !check.truncated) {
         kept--;
       } else {
         cells[idx] = saved;

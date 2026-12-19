@@ -98,10 +98,16 @@ const floodGame = (): Game => {
     },
     hint: tx => {
       if (Flood.isSolved(grid)) return null;
-      const c = Flood.bestColor(puzzle.width, puzzle.height, puzzle.numColors, grid);
-      hintColor = c;
+      const plan = Flood.analyzeColors(puzzle.width, puzzle.height, puzzle.numColors, grid);
+      hintColor = plan.color;
       hintTimer = performance.now() + 2600;
-      return tx.floodHintPick.replace('{n}', String(c));
+      const why = hintText('比较两步内能连成的最大面积，同分优先第一步扩张多的颜色。',
+        '比較兩步內能連成的最大面積，同分優先第一步擴張多的顏色。',
+        'Maximize area within two moves. Break ties by first-move growth.',
+        '2手以内の面積を最大にし、同じなら初手の拡大が大きい色を選びます。');
+      const gain = plan.before + ' → #' + plan.color + ' → ' + plan.after +
+        (plan.two > plan.after ? ' → #' + plan.follow + ' → ' + plan.two : '');
+      return why + '\n' + gain + '\n' + tx.floodHintPick.replace('{n}', String(plan.color));
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
       if (button !== 0) return false;

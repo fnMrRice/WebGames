@@ -171,7 +171,7 @@ namespace Loopy {
     clues: readonly Clue[],
     limit = 2,
     nodeLimit = 22000
-  ): { count: number; solution: boolean[] | null } {
+  ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const topo = buildTopology(w, h);
     const state = new Int8Array(topo.edgeCount); // 0 unknown, 1 on, -1 off
     const trail: number[] = [];
@@ -408,7 +408,7 @@ namespace Loopy {
     }
 
     search();
-    return { count: solutions, solution: firstSol };
+    return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
   function isSimplyConnected(w: number, h: number, inside: readonly boolean[]): boolean {
@@ -567,7 +567,8 @@ namespace Loopy {
     }
 
     // Verify full clue board is unique
-    if (countSolutions(w, h, clues, 2, 12000).count !== 1) return null;
+    const full = countSolutions(w, h, clues, 2, 12000);
+    if (full.count !== 1 || full.truncated) return null;
 
     // Prune clues while maintaining uniqueness
     PuzzleCore.shuffle(order, rng);
@@ -578,7 +579,7 @@ namespace Loopy {
       const saved = clues[idx]!;
       clues[idx] = -1;
       const res = countSolutions(w, h, clues, 2, 7000);
-      if (res.count === 1) {
+      if (res.count === 1 && !res.truncated) {
         kept--;
       } else {
         clues[idx] = saved;

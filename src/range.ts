@@ -101,6 +101,7 @@ namespace RangePuzzle {
     clues: readonly number[],
     limit = 2,
     nodeLimit = 35000,
+    assumption?: { index: number; on: boolean }, // on = wall
   ): { count: number; sample: number[] | null; truncated: boolean } {
     const n = w * h;
     // -1 = unknown, 0 = white, 1 = black
@@ -331,6 +332,13 @@ namespace RangePuzzle {
       }
     }
 
+    if (assumption) {
+      if (state[assumption.index] === undefined) throw new RangeError('Invalid range cell');
+      if (assumption.on && state[assumption.index] === 0) {
+        return { count: 0, sample: null, truncated: false }; // a clue cannot be a wall
+      }
+      state[assumption.index] = assumption.on ? 1 : 0;
+    }
     dfs(state);
     return { count: solutions, sample, truncated: nodes >= nodeLimit && solutions < limit };
   }

@@ -91,11 +91,12 @@ const rangeGame = (): Game => {
       return true;
     },
     hint: tx => {
-      const h = RangePuzzle.getHint(puzzle, marks);
+      const h = GridHints.range(puzzle, marks);
       if (!h) return null;
       hintCell = h.index;
       hintTimer = performance.now() + 2600;
-      return h.value === 1 ? tx.rangeHintWall : tx.rangeHintWhite;
+      const action = h.on ? tx.rangeHintWall : tx.rangeHintWhite;
+      return h.reason + '\n' + action;
     },
     onPointerDown: (x, y, button, altMode, w, h) => {
       const idx = cellAt(x, y, w, h);

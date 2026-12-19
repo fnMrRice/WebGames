@@ -93,7 +93,8 @@ namespace Tracks {
     colClues: readonly number[],
     lockedEdges: readonly boolean[],
     limit = 2,
-    nodeLimit = 22000
+    nodeLimit = 22000,
+    forbiddenEdge = -1
   ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const n = w * h;
     const edgeCount = totalEdgeCount(w, h);
@@ -143,6 +144,7 @@ namespace Tracks {
         if (visited[ni]) continue;
         if (rowUsed[nr]! + 1 > rowClues[nr]! || colUsed[nc]! + 1 > colClues[nc]!) continue;
         const e = edgeBetween(w, h, cur, ni);
+        if (e === forbiddenEdge) continue;
         visited[ni] = 1;
         usedEdge[e] = 1;
         rowUsed[nr] = rowUsed[nr]! + 1;

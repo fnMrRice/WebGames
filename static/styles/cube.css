@@ -84,6 +84,8 @@
 .cube-error { font-size:14px;color:var(--red);overflow-wrap:anywhere }
 .cube-error:empty { display:none }
 #cubeSolution { display:grid;gap:9px;border-top:1px solid var(--border);padding-top:10px }
+#cubeReason { display:block; line-height:1.5; font-size:13px; color:var(--muted); overflow-wrap:anywhere }
+#cubeReason:empty { display:none }
 #cubeStage {
   display:grid;gap:3px;padding:8px 10px;border-radius:9px;
   background:var(--wash);border:1px solid var(--match);font-size:13px

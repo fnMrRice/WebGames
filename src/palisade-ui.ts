@@ -110,11 +110,12 @@ const palisadeGame = (): Game => {
       return true;
     },
     hint: tx => {
-      const h = Palisade.getHint(puzzle, marks);
+      const h = PathHints.palisade(puzzle, marks);
       if (!h) return null;
-      hintEdge = h.edge;
+      hintEdge = h.index;
       hintTimer = performance.now() + 2600;
-      return h.wall ? tx.palisadeHintAdd : tx.palisadeHintRemove;
+      const action = h.on ? tx.palisadeHintAdd : marks[h.index] === 1 ? tx.palisadeHintRemove : tx.loopyHintCross;
+      return h.reason + '\n' + action;
     },
     onPointerDown: (x, y, button, altMode, w, h) => {
       const e = edgeAt(x, y, w, h);

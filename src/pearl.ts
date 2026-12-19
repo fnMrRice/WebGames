@@ -189,7 +189,8 @@ namespace Pearl {
     h: number,
     pearls: readonly PearlKind[],
     limit = 2,
-    nodeLimit = 22000
+    nodeLimit = 22000,
+    assumption?: { index: number; on: boolean }, // index is an edge, on = in the loop
   ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const n = w * h;
     const edgeCount = totalEdgeCount(w, h);
@@ -443,6 +444,10 @@ namespace Pearl {
       undo(mark);
     }
 
+    if (assumption) {
+      if (state[assumption.index] === undefined) throw new RangeError('Invalid pearl edge');
+      state[assumption.index] = assumption.on ? 1 : -1;
+    }
     search();
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }

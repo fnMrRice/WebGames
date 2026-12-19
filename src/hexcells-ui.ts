@@ -46,6 +46,7 @@ function hexcellsGame(): Game {
   let activeFlowerCell = -1;
   let activeLineId = -1;
   let activeHint: Hexcells.Deduction | null = null;
+  let autoOpened = 0;
   let hoverKind: 'cell' | 'line' | '' = '';
   let hoverId = -1;
   let focusCell = 0;
@@ -713,6 +714,7 @@ function hexcellsGame(): Game {
 
   function clearFeedback() {
     activeHint = null;
+    autoOpened = 0;
     wrongFlashCell = -1;
   }
 
@@ -756,6 +758,7 @@ function hexcellsGame(): Game {
     if (res === 'ok') {
       const now = performance.now();
       const extraOpened = autoReveal ? game.autoRevealSatisfied() : [];
+      autoOpened = extraOpened.length;
       if (animEnabled()) {
         revealAnims.set(id, { start: now, kind: asBlack ? 'black' : 'blue' });
         for (let i = 0; i < extraOpened.length; i++) {
@@ -1222,6 +1225,7 @@ function hexcellsGame(): Game {
     tick();
     const d = game.hint();
     if (!d) return;
+    clearFeedback();
     activeHint = d;
     activeNeighborCell = -1;
     activeFlowerCell = -1;
@@ -1229,6 +1233,16 @@ function hexcellsGame(): Game {
     focusCell = d.cellId;
     tone(620);
     render();
+    // The explanation reserves its own space. Keep a zoomed target in view after resizing.
+    syncCanvasSize();
+    const p = cellCenters[d.cellId]!;
+    const x = (p.x - bounds.minX) * currentScale;
+    const y = (p.y - bounds.minY) * currentScale;
+    const pad = BASE_R * currentScale;
+    if (x - pad < viewport.scrollLeft || x + pad > viewport.scrollLeft + viewport.clientWidth)
+      viewport.scrollLeft = x - viewport.clientWidth / 2;
+    if (y - pad < viewport.scrollTop || y + pad > viewport.scrollTop + viewport.clientHeight)
+      viewport.scrollTop = y - viewport.clientHeight / 2;
     persist();
   }
 
@@ -1370,6 +1384,8 @@ function hexcellsGame(): Game {
         const prevWon = game.won;
         const opened = game.autoRevealSatisfied();
         if (opened.length > 0) {
+          clearFeedback();
+          autoOpened = opened.length;
           const now = performance.now();
           if (animEnabled()) {
             for (let i = 0; i < opened.length; i++) {
@@ -1468,30 +1484,23 @@ function hexcellsGame(): Game {
   button('hexBlack').onclick = () => { modeBlack = true; render(); };
   button('hexPause').onclick = () => setPaused(!paused);
 
-  function hintMessage(d: Hexcells.Deduction): string {
-    const h = text();
-    const act = d.action === 'blue' ? h.actionBlue : h.actionBlack;
-    const tpl = d.source === 'neighbor' ? h.hintNeighbor
-      : d.source === 'flower' ? h.hintFlower
-      : d.source === 'line' ? h.hintLine
-      : d.source === 'remaining' ? h.hintRemaining
-      : h.hintCoupled;
-    return tpl.replace('{action}', act);
-  }
-
   function updateMessage() {
     const h = text();
-    overlay.hidden = !game.won && !activeHint && wrongFlashCell < 0;
+    overlay.hidden = !game.won && !activeHint && !autoOpened && wrongFlashCell < 0;
     overlay.classList.toggle('hint-only', !game.won);
     overlay.classList.toggle('err', wrongFlashCell >= 0);
+    const auto = autoOpened ? h.hintAuto.replace('{n}', String(autoOpened)) : '';
     if (game.won) {
       outcomeEl.textContent = game.mistakes === 0
         ? h.win
         : h.winWithMistakes.replace('{n}', String(game.mistakes));
+      if (auto) outcomeEl.textContent += ' ' + auto;
     } else if (wrongFlashCell >= 0) {
       outcomeEl.textContent = h.wrongMove;
     } else if (activeHint) {
-      outcomeEl.textContent = hintMessage(activeHint);
+      outcomeEl.textContent = explainHexcellsHint(activeHint, document.documentElement.lang as Locale);
+    } else {
+      outcomeEl.textContent = auto;
     }
   }
 

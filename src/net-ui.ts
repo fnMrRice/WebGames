@@ -75,11 +75,12 @@ function netGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = PathHints.net(game);
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();
-      return tx.netHintRotate;
+      const action = tx.netHintRotate;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);

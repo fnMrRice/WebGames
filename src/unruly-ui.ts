@@ -75,12 +75,12 @@ function unrulyGame(): Game {
       hintIdx = -1;
       return game.undo();
     },
-    hint: tx => {
+    hint: () => {
       const h = game.hint();
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();
-      return h.tile === 1 ? tx.unrulyHintDark : tx.unrulyHintLight;
+      return h.reason;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);

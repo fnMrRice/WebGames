@@ -46,7 +46,21 @@ namespace Hexcells {
 
   export type HintSource = 'neighbor' | 'flower' | 'line' | 'remaining' | 'coupled';
 
+  interface Count {
+    readonly source: 'neighbor' | 'flower' | 'line' | 'remaining';
+    readonly total: number;
+    readonly known: number;
+    readonly hidden: number;
+  }
+
+  type Reason =
+    | { kind: 'count'; count: Count }
+    | { kind: 'pattern'; count: Count; rule: ClueKind; placements: number }
+    | { kind: 'difference'; target: Count; other: Count; shared: number }
+    | { kind: 'component'; constraints: number; hidden: number; min: number; max: number; placements: number };
+
   export interface Deduction {
+    readonly reason: Reason;
     readonly cellId: number;
     readonly action: 'blue' | 'black';
     readonly source: HintSource;
@@ -332,21 +346,22 @@ namespace Hexcells {
     return c.kind === 'contiguous' ? contig : !contig;
   }
 
-  /** Single-constraint exact deduction. Returns all forced moves from this constraint alone. */
+  function countOf(c: Constraint): Count {
+    return { source: c.source, total: c.totalNeed, known: c.totalNeed - c.need, hidden: c.unknown.length };
+  }
+
+  /** Return the first forced move and the evidence from this constraint alone. */
   function deduceSingle(
     c: Constraint,
     puzzle: Puzzle,
     revealed: ReadonlySet<number>
-  ): { cellId: number; action: 'blue' | 'black' }[] {
+  ): Deduction | null {
     const k = c.unknown.length;
-    if (k === 0) return [];
-    if (c.need === 0) {
-      return c.unknown.map(id => ({ cellId: id, action: 'black' }));
+    if (k === 0) return null;
+    if (c.need === 0 || c.need === k) {
+      return makeDeduction(c.unknown[0]!, c.need ? 'blue' : 'black', c);
     }
-    if (c.need === k) {
-      return c.unknown.map(id => ({ cellId: id, action: 'blue' }));
-    }
-    if (c.kind === 'plain' || k > 12) return [];
+    if (c.kind === 'plain' || k > 12) return null;
 
     // Enumerate valid combinations of size c.need from k unknown cells
     const alwaysBlue = new Uint8Array(k);
@@ -375,24 +390,28 @@ namespace Hexcells {
     }
 
     dfs(0, 0);
-    if (solutions === 0) return [];
-    const forced: { cellId: number; action: 'blue' | 'black' }[] = [];
-    for (let i = 0; i < k; i++) {
-      if (alwaysBlue[i]) forced.push({ cellId: c.unknown[i]!, action: 'blue' });
-      else if (alwaysBlack[i]) forced.push({ cellId: c.unknown[i]!, action: 'black' });
+    if (solutions > 0) {
+      for (let i = 0; i < k; i++) {
+        if (alwaysBlue[i] || alwaysBlack[i]) {
+          return makeDeduction(c.unknown[i]!, alwaysBlue[i] ? 'blue' : 'black', c, solutions);
+        }
+      }
     }
-    return forced;
+    return null;
   }
 
   function makeDeduction(
     cellId: number,
     action: 'blue' | 'black',
-    c: Constraint
+    c: Constraint,
+    placements = 0
   ): Deduction {
+    const count = countOf(c);
     return {
       cellId,
       action,
       source: c.source,
+      reason: placements ? { kind: 'pattern', count, rule: c.kind, placements } : { kind: 'count', count },
       sourceCells: c.source === 'line' ? [] : [c.sourceId],
       sourceLines: c.source === 'line' ? [c.sourceId] : [],
     };
@@ -420,11 +439,14 @@ namespace Hexcells {
 
     const remainingBlue = puzzle.totalBlue - knownBlueTotal;
     // 0. Global remaining blue check
-    if (remainingBlue === 0) {
-      return { cellId: unknownAll[0]!, action: 'black', source: 'remaining', sourceCells: [], sourceLines: [] };
-    }
-    if (remainingBlue === unknownAll.length) {
-      return { cellId: unknownAll[0]!, action: 'blue', source: 'remaining', sourceCells: [], sourceLines: [] };
+    if (remainingBlue === 0 || remainingBlue === unknownAll.length) {
+      return {
+        cellId: unknownAll[0]!, action: remainingBlue ? 'blue' : 'black',
+        source: 'remaining', sourceCells: [], sourceLines: [],
+        reason: { kind: 'count', count: {
+          source: 'remaining', total: puzzle.totalBlue, known: knownBlueTotal, hidden: unknownAll.length,
+        } },
+      };
     }
 
     const constraints = buildActiveConstraints(puzzle, topo, revealed);
@@ -435,9 +457,7 @@ namespace Hexcells {
 
     for (const c of constraints) {
       const forced = deduceSingle(c, puzzle, revealed);
-      if (forced.length > 0) {
-        return makeDeduction(forced[0]!.cellId, forced[0]!.action, c);
-      }
+      if (forced) return forced;
     }
 
     // 2. Pairwise subset / overlap difference between any two constraints (fast, handles large flowers)
@@ -466,21 +486,17 @@ namespace Hexcells {
           else sourceCells.push(x.sourceId);
         }
 
-        if (onlyA.length > 0) {
-          if (a.need - maxShared === onlyA.length) {
-            return { cellId: onlyA[0]!, action: 'blue', source: 'coupled', sourceCells, sourceLines };
-          }
-          if (a.need - minShared === 0) {
-            return { cellId: onlyA[0]!, action: 'black', source: 'coupled', sourceCells, sourceLines };
-          }
-        }
-        if (onlyB.length > 0) {
-          if (b.need - maxShared === onlyB.length) {
-            return { cellId: onlyB[0]!, action: 'blue', source: 'coupled', sourceCells, sourceLines };
-          }
-          if (b.need - minShared === 0) {
-            return { cellId: onlyB[0]!, action: 'black', source: 'coupled', sourceCells, sourceLines };
-          }
+        for (const [target, other, exclusive] of [[a, b, onlyA], [b, a, onlyB]] as const) {
+          if (!exclusive.length) continue;
+          // Subtract bounds on shared blues from the target's remaining requirement.
+          const allBlue = target.need - maxShared === exclusive.length;
+          const allBlack = target.need - minShared === 0;
+          if (!allBlue && !allBlack) continue;
+          return {
+            cellId: exclusive[0]!, action: allBlue ? 'blue' : 'black',
+            source: 'coupled', sourceCells, sourceLines,
+            reason: { kind: 'difference', target: countOf(target), other: countOf(other), shared: sharedCount },
+          };
         }
       }
     }
@@ -532,8 +548,6 @@ namespace Hexcells {
 
       // Order variables by highest constraint degree
       compVars.sort((a, b) => (varToCons.get(b)?.length ?? 0) - (varToCons.get(a)?.length ?? 0));
-      const varIndex = new Map<number, number>();
-      compVars.forEach((id, idx) => varIndex.set(id, idx));
 
       // Precompute remaining counts per constraint as we assign
       const conRemUnknown = compCons.map(c => c.unknown.length);
@@ -604,23 +618,15 @@ namespace Hexcells {
           else sourceCells.push(c.sourceId);
         }
         for (let i = 0; i < compVars.length; i++) {
-          if (alwaysBlue[i]) {
-            return { cellId: compVars[i]!, action: 'blue', source: 'coupled', sourceCells, sourceLines };
-          }
-          if (alwaysBlack[i]) {
-            return { cellId: compVars[i]!, action: 'black', source: 'coupled', sourceCells, sourceLines };
-          }
-        }
-        // Also check if outside-component cells are forced by remainingBlue
-        if (outsideUnknown > 0) {
-          // If every valid solution uses the exact same blue count in this component?
-          // Handled implicitly if maxCompBlue === minCompBlue; check exact bounds:
-          let minUsed = compVars.length;
-          let maxUsed = 0;
-          // Quick check: if all solutions had compBlues === remainingBlue, outside must be black.
-          // We can only tell if we tracked min/max; let's skip unless simple.
-          void minUsed;
-          void maxUsed;
+          if (!alwaysBlue[i] && !alwaysBlack[i]) continue;
+          return {
+            cellId: compVars[i]!, action: alwaysBlue[i] ? 'blue' : 'black',
+            source: 'coupled', sourceCells, sourceLines,
+            reason: {
+              kind: 'component', constraints: compCons.length, hidden: compVars.length,
+              min: minCompBlue, max: maxCompBlue, placements: solutions,
+            },
+          };
         }
       }
     }
@@ -628,24 +634,22 @@ namespace Hexcells {
     return null;
   }
 
-  /** Run logical solver to completion from initial state. Returns whether 100% solved without guessing. */
-  export function solveLogical(puzzle: Puzzle, topo?: Topology): {
-    solved: boolean;
-    revealedCount: number;
-    coupledSteps: number;
-  } {
-    const t = topo ?? buildTopology(puzzle.cells);
-    const revealed = new Set<number>();
-    for (const c of puzzle.cells) if (c.initial) revealed.add(c.id);
+  /** Validate both the suggested action and the target before certifying a generated board. */
+  function solveFromStart(puzzle: Puzzle, topo: Topology) {
+    const revealed = new Set(puzzle.cells.filter(c => c.initial).map(c => c.id));
     let coupledSteps = 0;
-
     while (revealed.size < puzzle.cells.length) {
-      const step = findDeduction(puzzle, t, revealed);
-      if (!step) break;
+      const step = findDeduction(puzzle, topo, revealed);
+      if (!step || revealed.has(step.cellId) || (step.action === 'blue') !== puzzle.cells[step.cellId]?.isBlue) break;
       if (step.source === 'coupled') coupledSteps++;
       revealed.add(step.cellId);
     }
+    return { revealed, coupledSteps };
+  }
 
+  /** Run logical solver to completion from initial state. Returns whether 100% solved without guessing. */
+  export function solveLogical(puzzle: Puzzle, topo?: Topology) {
+    const { revealed, coupledSteps } = solveFromStart(puzzle, topo ?? buildTopology(puzzle.cells));
     return {
       solved: revealed.size === puzzle.cells.length,
       revealedCount: revealed.size,
@@ -928,14 +932,7 @@ namespace Hexcells {
     // Iteratively solve & patch any logical dead-end until 100% no-guess solvable
     for (let iter = 0; iter < n + 20; iter++) {
       const puzzle = buildPuzzle();
-      const revealed = new Set<number>();
-      for (const c of puzzle.cells) if (c.initial) revealed.add(c.id);
-
-      while (revealed.size < n) {
-        const step = findDeduction(puzzle, topo, revealed);
-        if (!step) break;
-        revealed.add(step.cellId);
-      }
+      const { revealed } = solveFromStart(puzzle, topo);
 
       if (revealed.size === n) {
         return puzzle;
@@ -1129,64 +1126,22 @@ namespace Hexcells {
      */
     autoRevealSatisfied(): number[] {
       const opened: number[] = [];
-      let changed = true;
-      while (changed && !this.won) {
-        changed = false;
-        const toOpen = new Set<number>();
-
-        // Global remaining blue === 0 -> all hidden cells are black
+      const open = (id: number) => {
+        if (this.revealed.has(id)) return;
+        this.revealed.add(id);
+        opened.push(id);
+      };
+      while (!this.won) {
+        // Use just visible counts, as for a manual hint. Each wave may reveal new clues.
         if (this.remainingBlue === 0) {
-          for (const c of this.puzzle.cells) {
-            if (!this.revealed.has(c.id) && !c.isBlue) toOpen.add(c.id);
-          }
+          for (const cell of this.puzzle.cells) open(cell.id);
+          break;
         }
-
-        // Active revealed black neighbor clues & blue flower clues
-        for (const id of this.revealed) {
-          const cell = this.puzzle.cells[id]!;
-          if (!cell.isBlue && cell.neighborClue) {
-            const nbs = this.topo.neighbors[id]!;
-            let found = 0;
-            for (const nb of nbs) {
-              if (this.revealed.has(nb.id) && this.puzzle.cells[nb.id]!.isBlue) found++;
-            }
-            if (found === cell.neighborClue.count) {
-              for (const nb of nbs) {
-                if (!this.revealed.has(nb.id) && !this.puzzle.cells[nb.id]!.isBlue) toOpen.add(nb.id);
-              }
-            }
-          } else if (cell.isBlue && cell.flowerClue !== null) {
-            const fl = this.topo.flowers[id]!;
-            let found = 0;
-            for (const fid of fl) {
-              if (this.revealed.has(fid) && this.puzzle.cells[fid]!.isBlue) found++;
-            }
-            if (found === cell.flowerClue) {
-              for (const fid of fl) {
-                if (!this.revealed.has(fid) && !this.puzzle.cells[fid]!.isBlue) toOpen.add(fid);
-              }
-            }
-          }
+        const before = opened.length;
+        for (const c of buildActiveConstraints(this.puzzle, this.topo, this.revealed)) {
+          if (c.need === 0) c.unknown.forEach(open);
         }
-
-        // Active line clues
-        for (const line of this.puzzle.lines) {
-          let found = 0;
-          for (const cid of line.cells) {
-            if (this.revealed.has(cid) && this.puzzle.cells[cid]!.isBlue) found++;
-          }
-          if (found === line.count) {
-            for (const cid of line.cells) {
-              if (!this.revealed.has(cid) && !this.puzzle.cells[cid]!.isBlue) toOpen.add(cid);
-            }
-          }
-        }
-
-        for (const id of toOpen) {
-          this.revealed.add(id);
-          opened.push(id);
-          changed = true;
-        }
+        if (opened.length === before) break;
       }
       return opened;
     }

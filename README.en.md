@@ -136,6 +136,12 @@ Each board keeps the fastest 10 clears by default (configurable from 1 to 100 in
 
 ## Step-by-Step Hints
 
+In the canvas puzzles, click the lightbulb or press `H` to see the clues and deductions behind the suggested move. This leaves the board unchanged. For example, if a wall needs two bulbs, one is placed and only one site remains, that site must hold the other bulb.
+
+Hints distinguish forced moves from reference examples and strategy suggestions. Flood, Fifteen and Untangle show simulated outcomes. Twisty puzzles explain an inverse move or its effect on a verified solution. The [solver audit](docs/solver-audit.md) describes the algorithms, limits and tests in Chinese.
+
+### Sudoku
+
 Both Classic and Jigsaw Sudoku support progressive hints (`H` to open, **Previous** to step back, `Esc` to close):
 
 - **Placement**: Reveals technique → digit → cell, applying only when you click **Place**. Checks errors first if mistakes exist.
@@ -169,6 +175,8 @@ Click board size or **New Game** to choose dimensions and difficulty (default: S
 
 After the first click, you can inspect the board's [3BV](https://minesweeper.wiki.gg/wiki/3bv).
 
+The no-guess and Expert guarantees apply to sides of up to 32 cells. Larger custom boards use fixed random mines in both modes and may require guessing. Use the lightbulb or `H` to inspect visible clues, overlapping regions and mine totals before applying a hint. Flags are never taken as proof.
+
 - **Normal Mode**: Mine positions stay fixed once generated.
 - **Expert Mode**: Starting from the second click, if any valid mine layout consistent with all revealed clues puts a mine on the clicked cell, that cell becomes a mine immediately (flags are visual only).
 - Left-click to reveal, right-click (or switch to Flag mode) to flag. Clicking a satisfied number chords its remaining neighbors.
@@ -187,7 +195,7 @@ Reconstruct hidden pixel art from row and column run-length clues.
 
 - **B&W Nonogram (`#nonogram`)**: Adjacent black runs have at least 1 empty cell between them.
 - **Color Nonogram (`#nonogram-color`)**: Multi-color palette; same-color runs require a gap, while **different colors may touch directly**.
-- **Features**: Curated gallery plus seeded random generator, drag-painting (with optional axis lock), auto-crossing completed lines, undo, error-first hints, and auto-save.
+- The gallery and seeded generator support drag painting, axis lock, automatic crosses, undo and local saves. Review run placements, overlaps and contradictions before applying a hint. When marks conflict or no move is proven, the hint stops and explains why.
 
 ## Extended Logic Puzzles
 

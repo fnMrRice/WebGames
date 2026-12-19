@@ -6,8 +6,7 @@ const cluesGame = (): Game => {
   let dimmed: boolean[] = [];
   let mistakes = 0;
   let elapsed = 0;
-  let feedback: { text: string; kind: '' | 'warn' | 'err' } | null = null;
-  let hintIdx = -1;
+  let feedback: { text: string; kind: 'warn' | 'err' } | { proof: Clues.Hint; kind: 'hint' } | null = null;
   let shakeIdx = -1;
   let timerHandle = 0;
   let lastTick = 0;
@@ -30,7 +29,6 @@ const cluesGame = (): Game => {
     const view = get('#cluesView');
     if (view.inert) pauseRound(view, false);
     feedback = null;
-    hintIdx = -1;
     shakeIdx = -1;
   }
 
@@ -50,7 +48,6 @@ const cluesGame = (): Game => {
     mistakes = typeof raw.mistakes === 'number' && Number.isFinite(raw.mistakes) ? Math.max(0, raw.mistakes) : 0;
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
     feedback = null;
-    hintIdx = -1;
     return true;
   }
 
@@ -186,7 +183,6 @@ const cluesGame = (): Game => {
 
     revealed[idx] = true;
     feedback = null;
-    hintIdx = -1;
     shakeIdx = -1;
     persist();
     renderView();
@@ -249,7 +245,7 @@ const cluesGame = (): Game => {
           renderView();
         };
       }
-      if (i === hintIdx && !isRev) card.classList.add('hinted');
+      if (feedback?.kind === 'hint' && i === feedback.proof.index && !isRev) card.classList.add('hinted');
       if (i === shakeIdx && !isRev) card.classList.add('shake');
 
       const head = document.createElement('div');
@@ -327,14 +323,11 @@ const cluesGame = (): Game => {
     hintBtn.innerHTML = '<svg><use href="#bulb"/></svg>';
     hintBtn.onclick = () => {
       if (isWon()) return;
-      const forced = Clues.computeForced(puzzle, revealed);
-      if (forced.length === 0) return;
-      const f = forced[0]!;
-      hintIdx = f.index;
-      const who = `${names[f.index % names.length]!} (${Clues.coordLabel(puzzle.cols, f.index)})`;
-      const role = f.isCriminal ? m.criminal : m.innocent;
-      feedback = { text: m.hintMsg.replace('{name}', who).replace('{role}', role), kind: '' };
+      const proof = Clues.getHint(puzzle, revealed);
+      if (!proof) return;
+      feedback = { proof, kind: 'hint' };
       renderView();
+      root.querySelector('.cl-feedback')?.scrollIntoView({ block: 'nearest' });
     };
     tools.appendChild(hintBtn);
 
@@ -378,7 +371,8 @@ const cluesGame = (): Game => {
     if (feedback) {
       const fb = document.createElement('div');
       fb.className = `cl-feedback ${feedback.kind}`;
-      fb.textContent = feedback.text;
+      fb.setAttribute('role', 'status');
+      fb.textContent = feedback.kind === 'hint' ? Clues.formatHint(puzzle, feedback.proof, m) : feedback.text;
       msgPanel.appendChild(fb);
     }
 

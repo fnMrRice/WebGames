@@ -105,13 +105,13 @@ const crosssumsGame = (): Game => {
       persist();
       return true;
     },
-    hint: tx => {
+    hint: () => {
       const h = CrossSums.getHint(puzzle, values);
       if (!h) return null;
       selected = h.index;
       hintCell = h.index;
       hintTimer = performance.now() + 2600;
-      return h.fix ? tx.crosssumsHintFix : tx.crosssumsHintPlace.replace('{n}', String(h.value));
+      return h.reason;
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
       const idx = cellAt(x, y, w, h);

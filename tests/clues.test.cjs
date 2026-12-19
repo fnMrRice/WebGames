@@ -38,3 +38,31 @@ test('Clues: deterministic with same seed and renders readable clues in all 4 lo
     }
   }
 });
+
+test('Clues: revealed evidence alone refutes the opposite identity step by step', () => {
+  const p = Clues.generate('hard', 'CASE42');
+  const revealed = p.clues.map((_, i) => p.initialRevealed.includes(i));
+  const known = p.initialRevealed.reduce((mask, i) => mask | (1 << i), 0);
+  const hint = Clues.getHint(p, revealed);
+  assert.ok(hint && hint.steps.length);
+  const hiddenChanged = { ...p, solutionMask: p.solutionMask ^ ~known,
+    clues: p.clues.map((cl, i) => revealed[i] ? cl : null) };
+  assert.deepEqual(Clues.getHint(hiddenChanged, revealed), hint);
+  assert.equal(hint.isCriminal, Boolean(p.solutionMask & (1 << hint.index)));
+  let worlds = Array.from({ length: 1 << p.clues.length }, (_, w) => w).filter(w =>
+    (w & known) === (p.solutionMask & known) && Boolean(w & (1 << hint.index)) !== hint.isCriminal);
+  assert.equal(worlds.length, hint.initial);
+  for (const step of hint.steps) {
+    assert.ok(revealed[step.index]);
+    assert.ok(step.remaining < worlds.length);
+    worlds = worlds.filter(w => Clues.evalClue(p.cols, p.rows, p.clues[step.index], w));
+    assert.equal(worlds.length, step.remaining);
+  }
+  assert.equal(worlds.length, 0);
+  for (const tx of Object.values(cluesText)) {
+    const text = Clues.formatHint(p, hint, tx);
+    assert.ok(!text.includes('{'));
+    for (const step of hint.steps) assert.ok(text.includes(Clues.formatClue(p.cols, p.clues[step.index], tx)));
+  }
+  assert.equal(Clues.getHint(p, revealed.fill(false)), null);
+});

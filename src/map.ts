@@ -28,6 +28,7 @@ namespace MapPuzzle {
   export interface HintMove {
     readonly region: number;
     readonly color: number;
+    readonly reason: string;
   }
 
   const DIRS: readonly (readonly [number, number])[] = [
@@ -48,6 +49,8 @@ namespace MapPuzzle {
     fixed: readonly number[],
     rng?: () => number,
   ): number[] | null {
+    if (fixed.length !== regionCount || fixed.some((c, r) =>
+      !Number.isInteger(c) || c < 0 || c > 4 || (c > 0 && adj[r]!.some(i => fixed[i] === c)))) return null;
     const col = fixed.slice();
     let steps = 0;
 
@@ -239,20 +242,56 @@ namespace MapPuzzle {
   }
 
   export function getHint(puzzle: MapData, colors: readonly number[]): HintMove | null {
-    const v = validate(puzzle, colors);
-    // Fix a conflicting non-given region first
-    if (v.badRegions.length > 0) {
-      for (const r of v.badRegions) {
-        if (puzzle.givens[r] === 0) {
-          return { region: r, color: puzzle.solution[r]! };
-        }
+    const { regionCount: n, centers, adj, givens } = puzzle;
+    const palette = hintText('红 黄 绿 蓝', '紅 黃 綠 藍', 'red yellow green blue', '赤 黄 緑 青').split(' ');
+    const paint = (c: number): string => `${c}·${palette[c - 1]}`;
+    const location = (r: number): string => `R${centers[r]![0] + 1}C${centers[r]![1] + 1}`;
+    const used = (r: number): number[] => [...new Set(adj[r]!.map(i => colors[i]!).filter(Boolean))];
+    const clear = (r: number, why: string): HintMove => ({
+      region: r, color: 0,
+      reason: `${why}\n${hintText('先清除', '先清除', 'Clear', '先に消す')} ${location(r)} (${paint(colors[r]!)})`,
+    });
+    const conflict = validate(puzzle, colors).badRegions.find(r => !givens[r]);
+    if (conflict !== undefined) {
+      const other = adj[conflict]!.find(i => colors[i] === colors[conflict])!;
+      const pair = `${location(conflict)} + ${location(other)} = ${paint(colors[conflict]!)}`;
+      return clear(conflict, pair + hintText('，共边不能同色。', '，共邊不能同色。',
+        '. These regions share an edge and must differ.', '。辺を共有する領域は同色にできません。'));
+    }
+    const completion = solve4Color(n, adj, colors);
+    if (!completion) {
+      // A locally valid partial coloring can still trap an uncolored region.
+      // Prefer undoing a single move that has a verified completion.
+      const painted = colors.flatMap((c, r) => c && !givens[r] ? [r] : []);
+      for (const r of painted) {
+        const trial = colors.slice();
+        trial[r] = 0;
+        const alternative = solve4Color(n, adj, trial);
+        if (!alternative || alternative[r] === colors[r]) continue;
+        const choice = `${location(r)} → ${paint(alternative[r]!)}`;
+        return clear(r, hintText('当前未找到完整着色。保留其他区域时可改为 ',
+          '目前未找到完整著色。保留其他區域時可改為 ',
+          'No completion found. Keeping the other regions, one working change is ',
+          'この状態では解が見つかりません。他の領域を保てる変更例 ') + choice);
       }
+      const r = painted.find(i => colors[i] !== puzzle.solution[i]);
+      return r === undefined ? null : clear(r, hintText('当前未找到完整着色。可从这个与参考解不同的区域开始回退。',
+        '目前未找到完整著色。可從這個與參考解不同的區域開始回退。',
+        'No completion found. Try undoing this region, which differs from the reference coloring.',
+        '解が見つかりません。参考解と異なるこの領域から戻してみましょう。'));
     }
-    // Try completing from player's current coloring
-    const completion = solve4Color(puzzle.regionCount, puzzle.adj, colors) ?? puzzle.solution;
-    for (let r = 0; r < puzzle.regionCount; r++) {
-      if (colors[r] === 0) return { region: r, color: completion[r]! };
-    }
-    return null;
+    const blanks = colors.flatMap((c, r) => c ? [] : [r]);
+    const r = blanks.sort((a, b) => used(b).length - used(a).length)[0];
+    if (r === undefined) return null;
+    const excluded = used(r);
+    const options = [1, 2, 3, 4].filter(c => !excluded.includes(c));
+    const neighbors = excluded.map(paint).join(', ') || '∅';
+    const why = hintText('共边区域已用的颜色不能再选', '共邊區域已用的顏色不能再選',
+      'Exclude colors across shared edges', '辺を共有する領域の色を除外');
+    const result = options.length === 1
+      ? hintText('只剩', '只剩', 'Only possibility', '残る候補')
+      : hintText('一种可完成的选择', '一種可完成的選擇', 'One choice with a full completion', '最後まで塗れる一例');
+    const reason = `${why} {${neighbors}} → {${options.map(paint).join(', ')}}\n${result} → ${location(r)} = ${paint(completion[r]!)}`;
+    return { region: r, color: completion[r]!, reason };
   }
 }

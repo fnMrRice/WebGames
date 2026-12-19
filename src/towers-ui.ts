@@ -94,13 +94,13 @@ function towersGame(): Game {
       hintIdx = -1;
       return game.undo();
     },
-    hint: tx => {
+    hint: () => {
       const h = game.hint();
       if (!h) return null;
       selected = h.index;
       hintIdx = h.index;
       hintAt = performance.now();
-      return h.fix ? tx.towersHintFix : tx.towersHintPlace.replace('{n}', String(h.value));
+      return h.reason;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw } = layout(width, height);

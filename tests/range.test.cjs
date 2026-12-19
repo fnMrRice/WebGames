@@ -9,6 +9,22 @@ const env = { console };
 vm.runInNewContext(js.split('const prefs =')[0] + '\nthis.RangePuzzle = RangePuzzle; this.PuzzleCore = PuzzleCore;', env);
 const { RangePuzzle } = env;
 
+test('Range: a hypothetical wall constrains visibility without replacing the clue', () => {
+  const clues = [2, 0, 0, 0];
+  const solve = (index, on, nodes = 100) => RangePuzzle.countSolutions(2, 2, clues, 2, nodes, { index, on });
+  for (const on of [true, false]) {
+    const result = solve(1, on);
+    assert.equal(result.count, 1);
+    assert.equal(result.sample[1], Number(on));
+    assert.equal(result.sample[2], Number(!on));
+  }
+  assert.equal(solve(0, true).count, 0);
+  assert.equal(solve(3, true).count, 0); // would touch a wall in either layout
+  assert.equal(solve(3, true).truncated, false);
+  assert.equal(solve(1, true, 0).truncated, true);
+  assert.equal(RangePuzzle.countSolutions(2, 2, clues).count, 2);
+});
+
 test('Range: generates unique solvable puzzles for all difficulties', () => {
   for (const diff of ['easy', 'medium', 'hard']) {
     const p = RangePuzzle.generate(diff, 'RNG42');

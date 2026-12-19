@@ -101,11 +101,12 @@ function galaxiesGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = PathHints.galaxies(game);
       if (!h) return null;
-      hintEdge = h.edge;
+      hintEdge = h.index;
       hintAt = performance.now();
-      return h.action === 'remove' ? tx.galaxiesHintRemove : tx.galaxiesHintAdd;
+      const action = h.on ? tx.galaxiesHintAdd : tx.galaxiesHintRemove;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

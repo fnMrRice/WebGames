@@ -27,6 +27,7 @@ namespace Filling {
     readonly index: number;
     readonly value: number;
     readonly fix: boolean;
+    readonly reason: string;
   }
 
   const DIRS: readonly (readonly [number, number])[] = [
@@ -386,17 +387,12 @@ namespace Filling {
       }
     }
 
-    // Fallback: deterministic checkerboard of 1s and 2s
-    const sol = new Array<number>(n).fill(1);
-    for (let r = 0; r < h; r++) {
-      for (let c = 0; c < w; c += 2) {
-        if (c + 1 < w && r % 2 === 0) {
-          sol[r * w + c] = 2;
-          sol[r * w + c + 1] = 2;
-        }
-      }
-    }
-    return { width: w, height: h, maxDigit, difficulty, seed: actualSeed, givens: sol.slice(), solution: sol };
+    // Alternate a full-width group with a singleton and a (w-1)-cell
+    // group. The last cell of each row is its only possible extension.
+    const sol = Array.from({ length: n }, (_, i) =>
+      Math.floor(i / w) % 2 === 0 ? w : i % w === 0 ? 1 : w - 1);
+    const givens = sol.map((d, i) => i % w === w - 1 ? 0 : d);
+    return { width: w, height: h, maxDigit, difficulty, seed: actualSeed, givens, solution: sol };
   }
 
   export function validate(puzzle: FillingPuzzle, values: readonly number[]): ValidationResult {
@@ -453,17 +449,107 @@ namespace Filling {
   }
 
   export function getHint(puzzle: FillingPuzzle, values: readonly number[]): HintMove | null {
-    const n = puzzle.width * puzzle.height;
-    for (let i = 0; i < n; i++) {
-      if (values[i]! > 0 && values[i] !== puzzle.solution[i]) {
-        return { index: i, value: puzzle.solution[i]!, fix: true };
+    const { width: w, height: h, maxDigit } = puzzle;
+    const differs = values.some((v, i) => v && v !== puzzle.solution[i]);
+    const other = differs && countSolutions(w, h, values, maxDigit, 1, 600).sample;
+    const solution = other || puzzle.solution;
+    const wrong = values.findIndex((v, i) => v && v !== solution[i]);
+    const board = values.map((v, i) => v === solution[i] ? v : 0);
+    if (!board.includes(0)) return null;
+    const preface = wrong < 0 ? '' : hintText(
+      '暂时清除与参考解不符的填写，重新推导。\n', '暫時清除與參考解不符的填寫，重新推導。\n',
+      'Reconsider entries differing from the reference solution.\n', '参考解と異なる記入をいったん外して推論。\n');
+    const neighbors = board.map((_, i) => DIRS.flatMap(([dr, dc]) => {
+      const r = Math.floor(i / w) + dr;
+      const c = i % w + dc;
+      return r >= 0 && r < h && c >= 0 && c < w ? [r * w + c] : [];
+    }));
+    const cell = (i: number): string => NumberHints.coord(i, w);
+    const component = (i: number, includeBlanks: boolean): Set<number> => {
+      const found = new Set([i]);
+      for (const k of found) {
+        for (const j of neighbors[k]!) {
+          if (board[j] === board[i] || (includeBlanks && !board[j])) found.add(j);
+        }
       }
+      return found;
+    };
+
+    const seen = new Set<number>();
+    for (const [i, d] of board.entries()) {
+      if (!d || seen.has(i)) continue;
+      const group = component(i, false);
+      group.forEach(j => seen.add(j));
+      if (group.size >= d) continue;
+      const edge = [...new Set([...group].flatMap(k => neighbors[k]!.filter(j => !board[j])))];
+      const onlyEdge = edge.length === 1;
+      const space = onlyEdge ? edge : [...component(i, true)];
+      if (!onlyEdge && space.length !== d) continue;
+      const forced = space.find(j => !board[j] && (wrong < 0 || j === wrong));
+      if (forced === undefined) continue;
+      const size = `${cell(i)} (${d}) · ${group.size}/${d}`;
+      const why = onlyEdge
+        ? hintText('区域未满，只有一个相邻空格可以扩展。', '區域未滿，只有一個相鄰空格可以擴展。',
+          'The group needs more cells and has just one empty neighbor.', '領域が未完成で、隣接する空きマスは一つだけです。')
+        : hintText(`可达区域正好 ${d} 格，必须全部占用。`, `可達區域正好 ${d} 格，必須全部佔用。`,
+          `Exactly ${d} cells are reachable. The group needs all of them.`, `到達できる ${d} マスすべてが必要です。`);
+      return NumberHints.conclude(forced, w, values[forced]!, d, `${preface}${size} → ${why}`, true);
     }
-    for (let i = 0; i < n; i++) {
-      if (values[i] === 0) {
-        return { index: i, value: puzzle.solution[i]!, fix: false };
+
+    // Prefer cells whose local size/space bounds already exclude most digits.
+    let target = -1;
+    let rejected: string[] = [];
+    let candidates: number[] = [];
+    for (const [i, v] of board.entries()) {
+      if (v || (wrong >= 0 && wrong !== i)) continue;
+      const exclusions: string[] = [];
+      const possible: number[] = [];
+      for (let d = 1; d <= maxDigit; d++) {
+        board[i] = d;
+        const size = component(i, false).size;
+        const room = component(i, true).size;
+        if (size > d) exclusions.push(`${d} → ${size} > ${d}`);
+        else if (room < d) exclusions.push(`${d} → ${room} < ${d}`);
+        else possible.push(d);
       }
+      board[i] = 0;
+      if (target < 0 || possible.length < candidates.length) {
+        target = i;
+        rejected = exclusions;
+        candidates = possible;
+      }
+      if (possible.length === 1) break;
     }
-    return null;
+    if (target < 0 || !candidates.length) return null;
+    const value = candidates.length === 1 ? candidates[0]! : solution[target]!;
+    const impossible: number[] = [];
+    const unresolved: number[] = [];
+    // Divide one search budget among the alternatives to keep hints interactive.
+    const branchLimit = Math.floor(2400 / Math.max(1, candidates.length - 1));
+    for (const d of candidates) {
+      if (d === value) continue;
+      board[target] = d;
+      const check = countSolutions(w, h, board, maxDigit, 1, branchLimit);
+      if (!check.count && !check.truncated) impossible.push(d);
+      else unresolved.push(d);
+    }
+    const evidence = [preface + cell(target) + ' · ' + hintText(
+      '连通区域的格数必须等于数字。', '連通區域的格數必須等於數字。',
+      'Each connected group must have as many cells as its digit.', '連結した領域のマス数は数字と一致します。')];
+    if (rejected.length) evidence.push(rejected.join(', '));
+    if (impossible.length) evidence.push(`{${impossible.join(',')}} → ` + hintText(
+      '逐一试填后均无法完成所有区域。', '逐一試填後均無法完成所有區域。',
+      'Each trial leaves some group impossible to complete.', 'どれを試しても全領域を完成できません。'));
+    if (unresolved.length) {
+      evidence.push(`${cell(target)} ∈ {${[value, ...unresolved].join(',')}}`);
+      // Show what the proposed region looks like, without implying other
+      // digits were disproved when a branch reached the search budget.
+      const group = new Set([target]);
+      for (const i of group) for (const j of neighbors[i]!) if (solution[j] === value) group.add(j);
+      const cells = [...group].map(cell).join(', ');
+      evidence.push(hintText(`参考解中 ${value} 格相连`, `參考解中 ${value} 格相連`,
+        `${value} connected cells in the reference solution`, `参考解でつながる ${value} マス`) + ` [${cells}]`);
+    }
+    return NumberHints.conclude(target, w, values[target]!, value, evidence.join('\n'), !unresolved.length);
   }
 }

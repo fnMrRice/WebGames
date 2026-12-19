@@ -200,10 +200,11 @@ namespace Knights {
       }
     }
 
-    // Deterministic unique fallback
+    // If speaker 0 were a Knave, everyone else would be a Knight, so
+    // "at least one" would still be true. "Exactly one" allowed both cases.
     const sol = 1; // only speaker 0 is Knight
     const statements: Statement[] = [
-      { speaker: 0, kind: 'exact_knights', a: 0, b: 0, k: 1 },
+      { speaker: 0, kind: 'at_least_knights', a: 0, b: 0, k: 1 },
     ];
     for (let i = 1; i < n; i++) {
       statements.push({ speaker: i, kind: 'is_knave', a: 0, b: 0, k: 0 });
@@ -259,16 +260,60 @@ namespace Knights {
     return { solved: false, assignedCount, conflictCount: conflicts, statuses };
   }
 
-  export function getHint(puzzle: KnightsPuzzle, guesses: readonly RoleGuess[]): { index: number; role: 1 | 2 } | null {
-    for (let i = 0; i < puzzle.count; i++) {
-      const truth: 1 | 2 = ((puzzle.solutionMask >>> i) & 1) === 1 ? 1 : 2;
-      if (guesses[i] !== 0 && guesses[i] !== truth) return { index: i, role: truth };
+  export interface Hint {
+    index: number;
+    role: 1 | 2;
+    initial: number;
+    correcting: boolean;
+    steps: { statement: Statement; knightLies: number; knaveTruth: number; remaining: number }[];
+  }
+
+  export function getHint(puzzle: KnightsPuzzle, guesses: readonly RoleGuess[]): Hint | null {
+    const { count, statements } = puzzle;
+    const solutions = findSolutions(count, statements);
+    if (!solutions.length) return null;
+    const roleOf = (world: number, i: number) => (world & (1 << i)) ? 1 : 2;
+    const forced = Array.from({ length: count }, (_, i) => {
+      const role = roleOf(solutions[0]!, i);
+      return solutions.every(w => roleOf(w, i) === role) ? role : 0;
+    });
+    const correcting = forced.some((role, i) => role && guesses[i] && guesses[i] !== role);
+    const worlds = Array.from({ length: 1 << count }, (_, w) => w).filter(w =>
+      correcting || guesses.every((g, i) => !g || !forced[i] || roleOf(w, i) === g),
+    );
+    let best: Hint | null = null;
+    for (let index = 0; index < count; index++) {
+      const role = forced[index];
+      if (!role || guesses[index] === role || (correcting && !guesses[index])) continue;
+      const contrary = worlds.filter(w => roleOf(w, index) !== role);
+      const proof = PuzzleCore.traceContradiction(contrary, statements, (s, w) => isSpeakerConsistent(count, s, w));
+      if (best && best.steps.length <= proof.length) continue;
+      const steps = proof.map(({ rule: statement, eliminated, remaining }) => {
+        const knightLies = eliminated.filter(w => roleOf(w, statement.speaker) === 1).length;
+        return { statement, knightLies, knaveTruth: eliminated.length - knightLies, remaining };
+      });
+      best = { index, role, initial: contrary.length, correcting, steps };
     }
-    for (let i = 0; i < puzzle.count; i++) {
-      const truth: 1 | 2 = ((puzzle.solutionMask >>> i) & 1) === 1 ? 1 : 2;
-      if (guesses[i] === 0) return { index: i, role: truth };
+    return best;
+  }
+
+  export function formatHint(hint: Hint, tx: KnightsMessages): string {
+    const names = tx.names.split(',');
+    const name = names[hint.index]!;
+    const lines = [
+      hint.correcting ? tx.hintRecheck : tx.hintRule,
+      tx.hintAssume.replace('{name}', name).replace('{role}', hint.role === 1 ? tx.knave : tx.knight)
+        .replace('{n}', String(hint.initial)),
+    ];
+    for (const { statement, knightLies, knaveTruth, remaining } of hint.steps) {
+      const reasons = [];
+      if (knightLies) reasons.push(tx.hintKnightLies.replace('{n}', String(knightLies)));
+      if (knaveTruth) reasons.push(tx.hintKnaveTruth.replace('{n}', String(knaveTruth)));
+      lines.push(`${names[statement.speaker]} · ${formatStatement(statement, tx)}`);
+      lines.push(`${reasons.join(' + ')} → ${tx.hintLeft.replace('{n}', String(remaining))}`);
     }
-    return null;
+    lines.push(tx.hintMsg.replace('{name}', name).replace('{role}', hint.role === 1 ? tx.knight : tx.knave));
+    return lines.join('\n');
   }
 
   export function formatStatement(stmt: Statement, tx: KnightsMessages): string {

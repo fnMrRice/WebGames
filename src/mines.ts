@@ -242,7 +242,8 @@ namespace Mines {
       this.flags.clear();
       this.hit = -1;
       this.guessed = false;
-      if (first !== undefined) this.reveal(first);
+      // Replaying the original opening is not a guess against an empty board.
+      if (first !== undefined) this.board.expand(this.layout, this.open, [first]);
     }
     fresh() { return new Game(this.mode, this.board.side, this.board.level); }
     benchmark = 0;
@@ -363,6 +364,7 @@ namespace Mines {
     private readonly opened: Uint8Array;
     private readonly flagged: Uint8Array;
     private generated = false;
+    private first = -1;
     benchmark = 0;
     openCount = 0;
     flagCount = 0;
@@ -386,7 +388,8 @@ namespace Mines {
       this.openCount = this.flagCount = 0;
       this.hit = -1;
       this.guessed = false;
-      this.lastOpened = [];
+      this.lastOpened.length = 0;
+      if (this.first >= 0) this.reveal(this.first);
     }
     fresh() { return new LargeGame(this.mode, this.board.side, this.board.level); }
     get won() { return this.openCount === this.cellCount - this.board.total; }
@@ -397,6 +400,7 @@ namespace Mines {
     clue(i: number) { return this.clues[i] ?? 0; }
 
     private generate(first: number) {
+      this.first = first;
       const { side, total } = this.board;
       const fx = first % side, fy = Math.floor(first / side);
       const n = this.cellCount;
@@ -557,12 +561,111 @@ namespace Mines {
             }
           }
         }
+        // Snapshots store the open cells, but not their order. Replay a known zero on restart.
+        game.first = game.clues.findIndex((n, i) => !n && game.isOpen(i));
       }
       return game;
     }
   }
 
   export type AnyGame = Game | LargeGame;
+
+  type VisibleBoard = Pick<AnyGame, 'board' | 'cellCount' | 'openCount' | 'flagCount' | 'over' | 'isOpen' | 'isFlag' | 'clue'>;
+  interface VisibleClue {
+    index: number;
+    count: number;
+    hidden: number[];
+  }
+  export interface Hint {
+    target: number;
+    mine: boolean;
+    reason:
+      | { kind: 'local'; clue: VisibleClue; confirmed: VisibleClue[] }
+      | { kind: 'subset'; inner: VisibleClue; outer: VisibleClue }
+      | { kind: 'total'; proven: number };
+  }
+
+  /** Flags affect which action is useful, never which cells are logically proven mines. */
+  export function findHint(game: VisibleBoard): Hint | null {
+    if (!game.openCount || game.over) return null;
+    const { side, total } = game.board;
+    const read = (i: number): VisibleClue => {
+      const hidden: number[] = [];
+      const y = Math.floor(i / side), x = i % side;
+      for (let r = Math.max(0, y - 1); r <= Math.min(side - 1, y + 1); r++) {
+        for (let c = Math.max(0, x - 1); c <= Math.min(side - 1, x + 1); c++) {
+          const j = r * side + c;
+          if (!game.isOpen(j)) hidden.push(j);
+        }
+      }
+      return { index: i, count: game.clue(i), hidden };
+    };
+    // Store a visible witness for each mine, avoiding an object per tile on 1000² boards.
+    const witness = new Int32Array(game.cellCount).fill(-1);
+    let proven = 0;
+    const canFlag = game.flagCount < total;
+    for (let i = 0; i < game.cellCount; i++) {
+      if (!game.isOpen(i)) continue;
+      const clue = read(i);
+      if (!clue.hidden.length) continue;
+      if (!clue.count) return {
+        target: clue.hidden[0]!, mine: false, reason: { kind: 'local', clue, confirmed: [] },
+      };
+      if (clue.count !== clue.hidden.length) continue;
+      for (const j of clue.hidden) {
+        if (canFlag && !game.isFlag(j)) return {
+          target: j, mine: true, reason: { kind: 'local', clue, confirmed: [] },
+        };
+        if (witness[j] === -1) {
+          witness[j] = i;
+          proven++;
+        }
+      }
+    }
+
+    // Once a safe cell is opened we can repeat the process with its new visible clue.
+    const frontier = new Map<number, VisibleClue>();
+    for (let i = 0; i < game.cellCount; i++) {
+      if (!game.isOpen(i)) continue;
+      const clue = read(i);
+      if (clue.hidden.length <= clue.count) continue;
+      const confirmed = clue.hidden.filter(j => witness[j] !== -1);
+      if (confirmed.length === clue.count) {
+        const sources = new Set(confirmed.map(j => witness[j]!));
+        return {
+          target: clue.hidden.find(j => witness[j] === -1)!, mine: false,
+          reason: { kind: 'local', clue, confirmed: Array.from(sources, read) },
+        };
+      }
+      // Bound optional pair comparisons on very large random boards.
+      if (frontier.size < 4096) frontier.set(i, clue);
+    }
+    if (proven === total) {
+      for (let i = 0; i < game.cellCount; i++) {
+        if (!game.isOpen(i) && witness[i] === -1)
+          return { target: i, mine: false, reason: { kind: 'total', proven } };
+      }
+    }
+
+    // Compare nearby clues. If one hidden set contains the other, subtract their counts.
+    for (const inner of frontier.values()) {
+      const x = inner.index % side, y = Math.floor(inner.index / side);
+      for (let r = Math.max(0, y - 2); r <= Math.min(side - 1, y + 2); r++) {
+        for (let c = Math.max(0, x - 2); c <= Math.min(side - 1, x + 2); c++) {
+          const outer = frontier.get(r * side + c);
+          if (!outer || outer.hidden.length <= inner.hidden.length) continue;
+          if (!inner.hidden.every(j => outer.hidden.includes(j))) continue;
+          const extra = outer.hidden.filter(j => !inner.hidden.includes(j));
+          const diff = outer.count - inner.count;
+          if (diff !== 0 && diff !== extra.length) continue;
+          const target = extra.find(j => !diff || (canFlag && !game.isFlag(j)));
+          if (target !== undefined) return { target, mine: diff > 0, reason: { kind: 'subset', inner, outer } };
+        }
+      }
+    }
+    return null;
+  }
+
   export function create(mode: Mode, side: number = 10, level: Difficulty = 'medium', seed?: string): AnyGame {
     return side > maxNoGuessSide ? new LargeGame(mode, side, level, seed) : new Game(mode, side, level, seed);
   }

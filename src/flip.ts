@@ -97,13 +97,21 @@ namespace Flip {
       if (rows[i]![total] === 1) return null;
     }
 
-    // Extract particular solution (setting free variables to 0)
-    const taps: number[] = [];
-    for (let i = 0; i < r; i++) {
-      const col = pivotCol[i]!;
-      if (col >= 0 && rows[i]![total] === 1) taps.push(col);
+    // The first solution need not be shortest. The shipped 4–6 grids have
+    // at most four free columns. Compare all choices on those boards.
+    const free = Array.from({length:total}, (_, i) => i).filter(i => !pivotCol.includes(i));
+    let best: number[] | null = null;
+    const combinations = free.length <= 12 ? 2 ** free.length : 1;
+    for (let bits = 0; bits < combinations; bits++) {
+      const chosen = free.filter((_, k) => bits & (1 << k));
+      const taps = [...chosen];
+      for (let i = 0; i < r; i++) {
+        const row = rows[i]!;
+        if (chosen.reduce((v, c) => v ^ row[c]!, row[total]!)) taps.push(pivotCol[i]!);
+      }
+      if (!best || taps.length < best.length) best = taps;
     }
-    return taps;
+    return best;
   }
 
   export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {

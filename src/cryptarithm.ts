@@ -33,6 +33,22 @@ namespace Cryptarithm {
     result: string,
     limit = 2,
   ): { count: number; sample: Record<string, number> | null } {
+    return solve(word1, word2, result, limit);
+  }
+
+  interface Column {
+    carries: Set<number>;
+    digits: Map<string, Set<number>>;
+  }
+
+  function solve(
+    word1: string,
+    word2: string,
+    result: string,
+    limit: number,
+    fixed?: Record<string, number>,
+    columns?: Column[],
+  ): { count: number; sample: Record<string, number> | null } {
     const uniqueSet = new Set<string>();
     for (const ch of word1 + word2 + result) uniqueSet.add(ch);
     const letters = Array.from(uniqueSet);
@@ -56,11 +72,31 @@ namespace Cryptarithm {
 
     const assign = new Int8Array(letters.length).fill(-1);
     const used = new Uint8Array(10);
+    if (fixed) {
+      for (const [i, letter] of letters.entries()) {
+        const digit = fixed[letter];
+        if (digit === undefined) continue;
+        if (!Number.isInteger(digit) || digit < 0 || digit > 9 || used[digit] || (digit === 0 && leading[i])) {
+          return { count: 0, sample: null };
+        }
+        assign[i] = digit;
+        used[digit] = 1;
+      }
+    }
     let count = 0;
     let sample: Record<string, number> | null = null;
 
     function solveCol(col: number, carry: number): void {
       if (count >= limit) return;
+      // Record all valid prefixes, including those later ruled out by higher columns.
+      if (columns && col > 0 && (col < maxLen || carry === 0)) {
+        const step = columns[col - 1]!;
+        step.carries.add(carry);
+        for (let i = 0; i < letters.length; i++) {
+          const digit = assign[i]!;
+          if (digit >= 0) step.digits.get(letters[i]!)!.add(digit);
+        }
+      }
       if (col === maxLen) {
         if (carry === 0) {
           count++;
@@ -285,23 +321,68 @@ namespace Cryptarithm {
     };
   }
 
-  export function getHint(
-    puzzle: CryptarithmPuzzle,
-    mapping: Record<string, number>,
-  ): { letter: string; digit: number } | null {
-    for (const ch of puzzle.letters) {
-      const cur = mapping[ch];
-      const truth = puzzle.solution[ch]!;
-      if (typeof cur === 'number' && cur >= 0 && cur !== truth) {
-        return { letter: ch, digit: truth };
-      }
+  export interface Hint {
+    letter: string;
+    digit: number;
+    correcting: boolean;
+    steps: { equation: string; carries: number[]; candidates: number[] }[];
+  }
+
+  export function getHint(puzzle: CryptarithmPuzzle, mapping: Record<string, number>): Hint | null {
+    const { word1, word2, result, letters } = puzzle;
+    const { count, sample } = countSolutions(word1, word2, result);
+    if (count !== 1 || !sample) return null;
+    const errors = letters.filter(ch => mapping[ch] !== undefined && mapping[ch] !== sample[ch]);
+    const correcting = errors.length > 0;
+    const targets = correcting ? errors : letters.filter(ch => mapping[ch] === undefined);
+    if (!targets.length) return null;
+    const leading = result[0]!;
+    if (result.length > Math.max(word1.length, word2.length) && targets.includes(leading)) {
+      return { letter: leading, digit: 1, correcting, steps: [] };
     }
-    for (const ch of puzzle.letters) {
-      const cur = mapping[ch];
-      if (typeof cur !== 'number' || cur < 0) {
-        return { letter: ch, digit: puzzle.solution[ch]! };
-      }
+
+    const fixed = correcting ? {} : mapping;
+    const columns: Column[] = Array.from({ length: result.length }, () => ({
+      carries: new Set<number>(),
+      digits: new Map(letters.map(ch => [ch, new Set<number>()])),
+    }));
+    solve(word1, word2, result, Infinity, fixed, columns);
+    // Prefer the first deduction possible without looking at any higher column.
+    for (const [last, column] of columns.entries()) {
+      const letter = targets.find(ch => column.digits.get(ch)!.size === 1);
+      if (!letter) continue;
+      const steps = columns.slice(0, last + 1).map(({ carries, digits }, col) => {
+        const term = (word: string) => {
+          const ch = word.at(-col - 1);
+          return ch ? fixed[ch] ?? ch : 0;
+        };
+        const addends = `${term(word1)} + ${term(word2)}${col ? ` + c${col}` : ''}`;
+        const sum = `${term(result)}${col + 1 < result.length ? ` + 10×c${col + 1}` : ''}`;
+        return {
+          equation: `${addends} = ${sum}`,
+          carries: col + 1 < result.length ? Array.from(carries).sort() : [],
+          candidates: Array.from(digits.get(letter)!).sort(),
+        };
+      });
+      return { letter, digit: steps[last]!.candidates[0]!, correcting, steps };
     }
     return null;
+  }
+
+  export function formatHint(hint: Hint, tx: CryptarithmMessages): string {
+    const { letter, digit, steps } = hint;
+    const lines = hint.correcting ? [tx.hintRecheck] : [];
+    if (!steps.length) {
+      lines.push(tx.hintLeading.replace('{letter}', letter));
+    } else {
+      lines.push(tx.hintColumns);
+      for (const [i, step] of steps.entries()) {
+        const carry = step.carries.length ? ` · c${i + 1} ∈ [${step.carries.join(', ')}]` : '';
+        lines.push(step.equation + carry);
+        if (step.candidates.length) lines.push(`→ ${letter} ∈ [${step.candidates.join(', ')}]`);
+      }
+    }
+    lines.push(tx.hintMsg.replace('{letter}', letter).replace('{digit}', String(digit)));
+    return lines.join('\n');
   }
 }

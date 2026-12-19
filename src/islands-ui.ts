@@ -78,11 +78,12 @@ function islandsGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.islands(game);
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();
-      return h.mark === 1 ? tx.islandsHintWall : tx.islandsHintIsland;
+      const action = h.on ? tx.islandsHintWall : tx.islandsHintIsland;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

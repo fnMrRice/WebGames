@@ -89,6 +89,7 @@ namespace Rubik {
           <div id="cubeSolution" hidden>
             <div class="row"><b></b><button id="cubeClose"><svg><use href="#cross"/></svg></button></div>
             <div id="cubeStage" hidden><strong></strong><span></span></div>
+            <small id="cubeReason"></small>
             <div id="cubeSteps"></div>
             <div class="cube-row"><button id="cubeStep"></button><button id="cubePlay" class="primary"></button><button id="cubeFinish"></button></div>
           </div>
@@ -164,6 +165,8 @@ namespace Rubik {
     const twistyCanvas = get<HTMLCanvasElement>('#twistyCanvas');
     let twistyView: ReturnType<typeof Twisty.createTwistyView> | undefined;
     let solution: Turn[] = [], stages: StageInfo[] = [], step = 0, autoplay = false;
+    let verifiedEnd: State | undefined;
+    let reverseSolution = false;
     let worker: Worker | undefined, request = 0, solving = false;
     let queue: Turn[] = [], undoing = false;
     const atHome = (s: State) => puzzle ? puzzle.isSolved(s) : isSolved(s);
@@ -327,6 +330,21 @@ namespace Rubik {
       };
       return map[formula] ?? formula;
     }
+    function solutionReason(c: ReturnType<typeof text>): string {
+      const move = solution[step];
+      if (!move || !verifiedEnd) return '';
+      const token = describe([move]);
+      if (step === solution.length - 1) return c.whyLast.replace('{move}', token);
+      if (reverseSolution) {
+        const undo = puzzle ? puzzle.invert([move as Twisty.Move]) : invert([move as Move]);
+        return c.whyReverse.replace('{move}', token).replace('{undo}', describe(undo));
+      }
+      // Compare with this verified end, not a fixed orientation or a shortest-distance estimate.
+      const target = verifiedEnd;
+      const difference = (s: State) => s.reduce((sum, v, i) => sum + Number(v !== target[i]), 0);
+      return c.whySequence.replace('{move}', token).replace('{a}', String(difference(state)))
+        .replace('{b}', String(difference(turn(state, move))));
+    }
     function status() {
       const c = text(), done = won(), busy = !!queue.length;
       const showing = solving || solution.length > 0;
@@ -387,6 +405,7 @@ namespace Rubik {
       get('#cubeSolution b').textContent = solving ? c.solving : step === solution.length ? c.solutionDone :
         c.solutionTitle.replace('{n}', String(solution.length)) + ' · ' + (step + 1) + '/' + solution.length;
       const stageBox = get('#cubeStage');
+      get('#cubeReason').textContent = solutionReason(c);
       const activeIdx = !solving && stages.length ? stages.findIndex(s => step < s.start + s.count) : -1;
       const activeStage = !solving && stages.length ? stages[activeIdx >= 0 ? activeIdx : stages.length - 1] : undefined;
       stageBox.hidden = !activeStage;
@@ -424,6 +443,8 @@ namespace Rubik {
       request++;
       solving = autoplay = false;
       solution = [];
+      verifiedEnd = undefined;
+      reverseSolution = false;
       stages = [];
       step = 0;
       error.textContent = '';
@@ -535,9 +556,11 @@ namespace Rubik {
       error.textContent = text().solveFailed.replace('{error}', () => reason);
       status();
     }
-    function offer(moves: Turn[], stageList: StageInfo[] = []) {
+    function offer(moves: Turn[], end: State, stageList: StageInfo[], reversed = false) {
       solving = false;
       assisted = true;
+      verifiedEnd = end;
+      reverseSolution = reversed;
       solution = moves;
       stages = stageList;
       persist();
@@ -561,18 +584,8 @@ namespace Rubik {
           const end = Twisty.tryMoves(puzzle, state, back);
           const maxReverse = puzzle.id === 'mirror' ? 28 : Infinity;
           if (back.length && back.length <= maxReverse && end && puzzle.isSolved(end)) {
-            if (method === 'layer' && isSqPuzzle(puzzle)) {
-              const half = Math.max(1, Math.floor(back.length / 2));
-              const staged: StageInfo[] = back.length >= 4
-                ? [
-                  { phase: 'sqShape', formula: 'sqShapeAlg', start: 0, count: half },
-                  { phase: 'sqEdges', formula: 'sqEdgeAlg', start: half, count: back.length - half },
-                ]
-                : [{ phase: 'sqEdges', formula: 'sqEdgeAlg', start: 0, count: back.length }];
-              offer(back, staged);
-            } else {
-              offer(back);
-            }
+            // A reversed path has no proven stage boundary.
+            offer(back, end, [], true);
             return;
           }
         }
@@ -581,8 +594,9 @@ namespace Rubik {
         const startMoves = parse(algorithm, n);
         if (startMoves.ok && (algorithm || isSolved(initial))) {
           const back = Rubik.simplify(invert([...startMoves.moves, ...history as Move[]]));
-          if (back.length && back.length <= Math.max(12, n * n * 8) && isSolved(applyMoves(state, back))) {
-            offer(back);
+          const end = back.length <= Math.max(12, n * n * 8) && applyMoves(state, back);
+          if (back.length && end && isSolved(end)) {
+            offer(back, end, [], true);
             return;
           }
         }
@@ -606,16 +620,17 @@ namespace Rubik {
               const end = parsed?.ok && Twisty.tryMoves(puzzle, state, parsed.moves);
               const stageList = Array.isArray(data.stages) ? data.stages as StageInfo[] : [];
               if (!parsed?.ok || !end || !puzzle.isSolved(end)) failure(data.error || text().solve);
-              else offer(parsed.moves, stageList);
+              else offer(parsed.moves, end, stageList);
               return;
             }
             const result = data.ok && typeof data.solution === 'string' ? parse(data.solution, n, 100000) : null;
-            if (!result?.ok || !isSolved(applyMoves(state, result.moves))) {
+            const end = result?.ok && applyMoves(state, result.moves);
+            if (!result?.ok || !end || !isSolved(end)) {
               failure(data.error || text().solve);
               return;
             }
             const stageList = Array.isArray(data.stages) ? data.stages as StageInfo[] : [];
-            offer(result.moves, stageList);
+            offer(result.moves, end, stageList);
           };
         }
         worker.postMessage({ id, state, method, puzzle: puzzle?.id });

@@ -122,13 +122,13 @@ const fillingGame = (): Game => {
       persist();
       return true;
     },
-    hint: tx => {
+    hint: () => {
       const h = Filling.getHint(puzzle, values);
       if (!h) return null;
       selected = h.index;
       hintCell = h.index;
       hintTimer = performance.now() + 2600;
-      return h.fix ? tx.fillingHintFix : tx.fillingHintPlace.replace('{n}', String(h.value));
+      return h.reason;
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
       const idx = cellAt(x, y, w, h);

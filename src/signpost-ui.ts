@@ -106,11 +106,12 @@ function signpostGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = PathHints.signpost(game);
       if (!h) return null;
       hintPair = { from: h.from, to: h.to };
       hintAt = performance.now();
-      return h.action === 'unlink' ? tx.signpostHintUnlink : tx.signpostHintLink;
+      const action = h.on ? tx.signpostHintLink : tx.signpostHintUnlink;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

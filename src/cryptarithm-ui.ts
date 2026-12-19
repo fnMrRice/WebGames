@@ -6,8 +6,7 @@ const cryptarithmGame = (): Game => {
   let history: Record<string, number>[] = [];
   let selectedLetter = '';
   let elapsed = 0;
-  let hintLetter = '';
-  let banner: string | null = null;
+  let hint: Cryptarithm.Hint | null = null;
   let timerHandle = 0;
   let lastTick = 0;
   let mounted = false;
@@ -26,8 +25,7 @@ const cryptarithmGame = (): Game => {
     lastTick = performance.now();
     const view = get('#cryptarithmView');
     if (view.inert) pauseRound(view, false);
-    hintLetter = '';
-    banner = null;
+    hint = null;
   }
 
   function loadSave(): boolean {
@@ -45,8 +43,7 @@ const cryptarithmGame = (): Game => {
     history = [];
     selectedLetter = p.letters.find(ch => mapping[ch] === undefined) ?? p.letters[0] ?? '';
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintLetter = '';
-    banner = null;
+    hint = null;
     return true;
   }
 
@@ -96,8 +93,7 @@ const cryptarithmGame = (): Game => {
       const nextUnassigned = puzzle.letters.find(ch => mapping[ch] === undefined);
       if (nextUnassigned) selectedLetter = nextUnassigned;
     }
-    hintLetter = '';
-    banner = null;
+    hint = null;
     persist();
     renderView();
   }
@@ -209,7 +205,7 @@ const cryptarithmGame = (): Game => {
         tile.className = 'cr-tile';
         if (ch === selectedLetter) tile.classList.add('selected');
         if (conflictSet.has(ch)) tile.classList.add('conflict');
-        if (ch === hintLetter) tile.classList.add('hinted');
+        if (ch === hint?.letter) tile.classList.add('hinted');
         if (v.solved) tile.classList.add('solved');
 
         const lEl = document.createElement('span');
@@ -307,8 +303,7 @@ const cryptarithmGame = (): Game => {
       const prev = history.pop();
       if (!prev) return;
       mapping = prev;
-      hintLetter = '';
-      banner = null;
+      hint = null;
       persist();
       renderView();
     };
@@ -322,9 +317,9 @@ const cryptarithmGame = (): Game => {
       const h = Cryptarithm.getHint(puzzle, mapping);
       if (!h) return;
       selectedLetter = h.letter;
-      hintLetter = h.letter;
-      banner = m.hintMsg.replace('{letter}', h.letter).replace('{digit}', String(h.digit));
+      hint = h;
       renderView();
+      root.querySelector('.cl-feedback')?.scrollIntoView({ block: 'nearest' });
     };
     tools.appendChild(hintBtn);
 
@@ -335,8 +330,7 @@ const cryptarithmGame = (): Game => {
     resetBtn.onclick = () => {
       history.push({ ...mapping });
       mapping = {};
-      hintLetter = '';
-      banner = null;
+      hint = null;
       persist();
       renderView();
     };
@@ -372,10 +366,11 @@ const cryptarithmGame = (): Game => {
     msgBox.appendChild(pEl);
     msgPanel.appendChild(msgBox);
 
-    if (banner) {
+    if (hint) {
       const fb = document.createElement('div');
       fb.className = 'cl-feedback';
-      fb.textContent = banner;
+      fb.setAttribute('role', 'status');
+      fb.textContent = Cryptarithm.formatHint(hint, m);
       msgPanel.appendChild(fb);
     }
 

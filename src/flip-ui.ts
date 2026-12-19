@@ -80,11 +80,12 @@ function flipGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.flip(game);
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();
-      return tx.flipHintTap;
+      const action = tx.flipHintTap;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, step, ox, oy } = layout(width, height);

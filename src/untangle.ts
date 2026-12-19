@@ -184,8 +184,12 @@ namespace Untangle {
   }
 
   export function getHintNode(puzzle: UntanglePuzzle, pts: readonly Point[]): number {
+    return analyzeMove(puzzle, pts)?.index ?? -1;
+  }
+
+  export function analyzeMove(puzzle: UntanglePuzzle, pts: readonly Point[]) {
     const info = evaluate(puzzle.edges, pts);
-    if (info.solved) return -1;
+    if (info.solved) return null;
     const score = new Int32Array(puzzle.nodeCount);
     for (let i = 0; i < puzzle.edges.length; i++) {
       if (!info.crossingEdges[i]) continue;
@@ -193,9 +197,16 @@ namespace Untangle {
       score[u]!++;
       score[v]!++;
     }
-    let best = 0;
-    for (let i = 1; i < puzzle.nodeCount; i++) {
-      if (score[i]! > score[best]!) best = i;
+    let best: {index:number; before:number; after:number; incident:number} | null = null;
+    for (let i = 0; i < puzzle.nodeCount; i++) {
+      const target = puzzle.solution[i]!;
+      if (Math.hypot(target.x - pts[i]!.x, target.y - pts[i]!.y) < 1e-6) continue;
+      const preview = pts.slice();
+      preview[i] = target;
+      const after = evaluate(puzzle.edges, preview).totalCrossings;
+      if (!best || after < best.after || (after === best.after && score[i]! > best.incident)) {
+        best = {index:i, before:info.totalCrossings, after, incident:score[i]!};
+      }
     }
     return best;
   }

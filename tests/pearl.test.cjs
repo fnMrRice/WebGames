@@ -7,6 +7,21 @@ const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Pearl })', { Math });
 const P = env.Pearl;
 
+test('Pearl: an edge hypothesis partitions loop solutions and can disprove an open corner', () => {
+  // Edge zero belongs to the left square and outer rectangle, not the right square.
+  const pearls = Array(6).fill(0);
+  for (const on of [true, false]) {
+    const result = P.countSolutions(3, 2, pearls, 4, 100, { index: 0, on });
+    assert.equal(result.count, on ? 2 : 1);
+    assert.equal(result.solution[0], on);
+  }
+  const impossible = P.countSolutions(2, 2, [0, 0, 0, 0], 1, 100, { index: 0, on: false });
+  assert.equal(impossible.count, 0);
+  assert.equal(impossible.truncated, false);
+  assert.equal(P.countSolutions(3, 2, pearls, 1, 0, { index: 0, on: false }).truncated, true);
+  assert.equal(P.countSolutions(3, 2, pearls, 4).count, 3);
+});
+
 test('Pearl generates deterministic, single-loop, uniquely solvable puzzles across all difficulties', () => {
   const seeds = ['GEM01', 'ORB42', 'RING9'];
   for (const diff of P.DIFFICULTIES) {

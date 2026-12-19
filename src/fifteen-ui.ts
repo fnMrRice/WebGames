@@ -98,11 +98,18 @@ const fifteenGame = (): Game => {
       return true;
     },
     hint: tx => {
-      const idx = Fifteen.getHintTile(puzzle.size, board);
-      if (idx < 0) return null;
-      hintTile = idx;
+      const slide = Fifteen.analyzeSlide(puzzle.size, board);
+      if (!slide) return null;
+      hintTile = slide.index;
       hintTimer = performance.now() + 2600;
-      return tx.fifteenHintSlide;
+      const reason = slide.shortest !== null
+        ? hintText('按步数从少到多检查，首次能复原的步数为 ', '按步數從少到多檢查，首次能復原的步數為 ',
+          'Checking in order of path length, the first solution takes this many moves — ', '短い手順から調べた最短手数は ') + slide.shortest
+        : hintText('比较两步内所有走法，方块离目标的横纵总距离从当前值到最小估计值（不保证最短）',
+          '比較兩步內所有走法，方塊離目標的橫縱總距離從目前值到最小估計值（不保證最短）',
+          'Total horizontal and vertical distances to goal, now and best within two moves (estimate only)',
+          '目標までの縦横の距離の合計、現在と2手以内の最小値（最短保証なし）') + ' ' + slide.before + ' → ' + slide.bestScore;
+      return reason + '\n' + board[slide.index] + ' → □  ' + tx.fifteenHintSlide;
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
       if (button !== 0 || Fifteen.isSolved(board)) return false;

@@ -60,7 +60,7 @@ namespace Palisade {
     return (h - 1) * w + r * (w - 1) + c; // between (r, c) and (r, c+1)
   }
 
-  function cellEdges(w: number, h: number, idx: number): { borderWalls: number; edges: number[] } {
+  export function cellEdges(w: number, h: number, idx: number): { borderWalls: number; edges: number[] } {
     const r = Math.floor(idx / w);
     const c = idx % w;
     let borderWalls = 0;
@@ -76,7 +76,7 @@ namespace Palisade {
     return { borderWalls, edges };
   }
 
-  function edgeCells(w: number, h: number, e: number): [number, number] {
+  export function edgeCells(w: number, h: number, e: number): [number, number] {
     const hc = (h - 1) * w;
     if (e < hc) {
       const r = Math.floor(e / w);
@@ -188,6 +188,7 @@ namespace Palisade {
     clues: readonly number[],
     limit = 2,
     nodeLimit = 30000,
+    assumption?: {edge: number; wall: boolean},
   ): { count: number; sample: number[] | null; truncated: boolean } {
     const n = w * h;
     const eCount = totalEdgeCount(w, h);
@@ -203,6 +204,7 @@ namespace Palisade {
     }
 
     const init = new Int8Array(eCount).fill(-1); // -1 unknown, 0 open, 1 wall
+    if (assumption) init[assumption.edge] = assumption.wall ? 1 : 0;
     let solutions = 0;
     let sample: number[] | null = null;
     let nodes = 0;

@@ -6,8 +6,7 @@ const zebraGame = (): Game => {
   let crossedClues: boolean[] = [];
   let history: Zebra.GridMark[][][] = [];
   let elapsed = 0;
-  let hintTarget: { cat: number; house: number; item: number } | null = null;
-  let banner: string | null = null;
+  let hint: Zebra.Hint | null = null;
   let timerHandle = 0;
   let lastTick = 0;
   let mounted = false;
@@ -34,8 +33,7 @@ const zebraGame = (): Game => {
     lastTick = performance.now();
     const view = get('#zebraView');
     if (view.inert) pauseRound(view, false);
-    hintTarget = null;
-    banner = null;
+    hint = null;
   }
 
   function loadSave(): boolean {
@@ -58,8 +56,7 @@ const zebraGame = (): Game => {
       : new Array<boolean>(p.clues.length).fill(false);
     history = [];
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintTarget = null;
-    banner = null;
+    hint = null;
     return true;
   }
 
@@ -182,8 +179,7 @@ const zebraGame = (): Game => {
         }
       }
     }
-    hintTarget = null;
-    banner = null;
+    hint = null;
     persist();
     renderView();
   }
@@ -279,7 +275,7 @@ const zebraGame = (): Game => {
           td.className = 'zb-cell';
           if (mark === 1) { td.classList.add('yes'); td.textContent = '✓'; }
           else if (mark === 2) { td.classList.add('no'); td.textContent = '×'; }
-          if (hintTarget && hintTarget.cat === c && hintTarget.house === h && hintTarget.item === item) {
+          if (hint && hint.cat === c && hint.house === h && hint.item === item) {
             td.classList.add('hinted');
           }
           td.onclick = () => clickCell(c, h, item, false);
@@ -324,8 +320,7 @@ const zebraGame = (): Game => {
       const prev = history.pop();
       if (!prev) return;
       grid = prev;
-      hintTarget = null;
-      banner = null;
+      hint = null;
       persist();
       renderView();
     };
@@ -338,11 +333,9 @@ const zebraGame = (): Game => {
     hintBtn.onclick = () => {
       const h = Zebra.getHint(puzzle, grid);
       if (!h) return;
-      hintTarget = h;
-      banner = m.hintMsg
-        .replace('{h}', String(h.house + 1))
-        .replace('{item}', Zebra.itemName(h.cat, h.item, m));
+      hint = h;
       renderView();
+      root.querySelector('.cl-feedback')?.scrollIntoView({ block: 'nearest' });
     };
     tools.appendChild(hintBtn);
 
@@ -354,8 +347,7 @@ const zebraGame = (): Game => {
       history.push(cloneGrid(grid));
       grid = emptyGrid(puzzle);
       crossedClues = new Array<boolean>(puzzle.clues.length).fill(false);
-      hintTarget = null;
-      banner = null;
+      hint = null;
       persist();
       renderView();
     };
@@ -383,10 +375,11 @@ const zebraGame = (): Game => {
     msgBox.appendChild(pEl);
     topPanel.appendChild(msgBox);
 
-    if (banner) {
+    if (hint) {
       const fb = document.createElement('div');
       fb.className = 'cl-feedback';
-      fb.textContent = banner;
+      fb.setAttribute('role', 'status');
+      fb.textContent = Zebra.formatHint(puzzle, hint, m);
       topPanel.appendChild(fb);
     }
 

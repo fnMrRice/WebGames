@@ -81,11 +81,12 @@ function rectanglesGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.rectangles(game);
       if (!h) return null;
       hintRect = h.rect;
       hintAt = performance.now();
-      return tx.rectanglesHint.replace('{n}', String(h.area));
+      const action = tx.rectanglesHint.replace('{n}', String(h.area));
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

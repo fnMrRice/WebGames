@@ -162,6 +162,7 @@ const puzzleShell = (() => {
 
     const msgH = get('#puzzleView .pz-message h2');
     const msgP = get('#puzzleView .pz-message p');
+    msgP.classList.toggle('is-hint', !!bannerText && !paused && !info.won);
     if (paused) {
       msgH.textContent = m.paused;
       msgP.textContent = m.resume;
@@ -169,7 +170,7 @@ const puzzleShell = (() => {
       msgH.textContent = m.won;
       msgP.textContent = m.wonSub.replace('{time}', formatTime(active.getElapsed()));
     } else if (bannerText) {
-      msgH.textContent = info.title;
+      msgH.textContent = m.hint;
       msgP.textContent = bannerText;
     } else {
       msgH.textContent = info.title;
@@ -410,7 +411,7 @@ const puzzleShell = (() => {
       }
     };
     button('pzHint').onclick = () => {
-      if (!active || paused) return;
+      if (!active || paused || active.getInfo(tx()).won) return;
       const msg = active.hint(tx());
       if (msg) {
         bannerText = msg;

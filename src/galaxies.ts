@@ -67,7 +67,7 @@ namespace Galaxies {
     return h * (w - 1) + r * w + c;
   }
 
-  function dotSeedCells(w: number, h: number, dx: number, dy: number): number[] {
+  export function dotSeedCells(w: number, h: number, dx: number, dy: number): number[] {
     const cells: number[] = [];
     const rs = dy % 2 === 1 ? [(dy - 1) / 2] : [dy / 2 - 1, dy / 2];
     const cs = dx % 2 === 1 ? [(dx - 1) / 2] : [dx / 2 - 1, dx / 2];

@@ -124,15 +124,12 @@ function tentsGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.tents(game);
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();
-      return h.action === 'remove'
-        ? tx.tentsHintRemove
-        : h.action === 'tent'
-          ? tx.tentsHintTent
-          : tx.tentsHintGrass;
+      const action = h.on ? tx.tentsHintTent : game.marks[h.index] === 1 ? tx.tentsHintRemove : tx.tentsHintGrass;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);

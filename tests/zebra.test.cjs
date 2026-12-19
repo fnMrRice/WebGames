@@ -39,3 +39,32 @@ test('Zebra: deterministic and formats clues cleanly in all 4 locales', () => {
     }
   }
 });
+
+test('Zebra: every displayed candidate house admits a layout with the stated evidence', () => {
+  const p = Zebra.generate('medium', 'HOUSE7');
+  const grid = p.solution.map(() => Array(p.houses ** 2).fill(0));
+  const hint = Zebra.getHint({ ...p, solution: [] }, grid);
+  assert.equal(p.solution[hint.cat][hint.house], hint.item);
+  const proof = [];
+  for (const step of hint.steps) {
+    proof.push(p.clues[step.clueIndex]);
+    const possible = Array.from(hint.initial).filter(house => {
+      const test = { kind: 'at_house', c1: hint.cat, v1: hint.item, house };
+      return Zebra.countSolutions(p.houses, p.categories, [...proof, test], 1) > 0;
+    });
+    assert.deepEqual(Array.from(step.candidates), possible);
+  }
+  assert.deepEqual(Array.from(hint.steps.at(-1).candidates), [hint.house]);
+  for (const tx of Object.values(zebraText)) {
+    const text = Zebra.formatHint(p, hint, tx);
+    assert.ok(!text.includes('{'));
+    for (const clue of proof) assert.ok(text.includes(Zebra.formatClue(p.houses, clue, tx)));
+  }
+  const wrong = (hint.house + 1) % p.houses;
+  grid[hint.cat][wrong * p.houses + hint.item] = 1;
+  grid[hint.cat][hint.house * p.houses + hint.item] = 2;
+  const correction = Zebra.getHint(p, grid);
+  assert.equal(correction.wrongHouse, wrong);
+  assert.equal(correction.house, hint.house);
+  assert.equal(Zebra.getHint({ ...p, clues: [] }, grid), null);
+});

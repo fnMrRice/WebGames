@@ -24,6 +24,7 @@ namespace Calcudoku {
     readonly index: number;
     readonly value: number;
     readonly fix: boolean;
+    readonly reason: string;
   }
 
   export interface Status {
@@ -86,7 +87,7 @@ namespace Calcudoku {
     cages: readonly Cage[],
     limit = 2,
     nodeLimit = 35000
-  ): { count: number; solution: number[] | null } {
+  ): { count: number; solution: number[] | null; truncated: boolean } {
     const total = n * n;
     const cellCage = new Int32Array(total);
     for (const cage of cages) {
@@ -209,7 +210,7 @@ namespace Calcudoku {
     }
 
     search();
-    return { count: solutions, solution: firstSol };
+    return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
   function partitionCages(n: number, maxCage: number, solution: readonly number[], rng: () => number): Cage[] {
@@ -279,7 +280,7 @@ namespace Calcudoku {
       const solution = PuzzleCore.generateLatinSquare(n, rng);
       const cages = partitionCages(n, cfg.maxCage, solution, rng);
       const check = countSolutions(n, cages, 2, 18000);
-      if (check.count === 1) {
+      if (check.count === 1 && !check.truncated) {
         const cellCage = new Array<number>(n * n).fill(0);
         for (const cage of cages) for (const idx of cage.cells) cellCage[idx] = cage.id;
         return { size: n, difficulty, seed, cages, cellCage, solution };
@@ -416,14 +417,26 @@ namespace Calcudoku {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = this.puzzle.solution;
-      for (let i = 0; i < this.values.length; i++) {
-        if (this.values[i]! > 0 && this.values[i] !== sol[i]) return { index: i, value: sol[i]!, fix: true };
-      }
-      for (let i = 0; i < this.values.length; i++) {
-        if (this.values[i] === 0) return { index: i, value: sol[i]!, fix: false };
-      }
-      return null;
+      const { size: n, cages, solution } = this.puzzle;
+      const all = (1 << n) - 1;
+      const orders = NumberHints.tuples(n, all, true);
+      const rules = cages.map(cage => {
+        const { cells } = cage;
+        const local = { ...cage, cells: cells.map((_, j) => j) };
+        const choices = NumberHints.tuples(cells.length, all, false).filter(row =>
+          checkCageComplete(local, row) && cells.every((a, k) => cells.every((b, j) =>
+            j >= k || row[j] !== row[k] || (a % n !== b % n && Math.floor(a / n) !== Math.floor(b / n)))));
+        const label = `${cageLabel(cage)} [${cells.map(i => NumberHints.coord(i, n)).join(', ')}]`;
+        return NumberHints.table(cells, label, choices);
+      });
+      rules.push(...NumberHints.lines(n, (cells, name) =>
+        NumberHints.table(cells, `${name} ${NumberHints.distinct(n)}`, orders)));
+      const principle = hintText(
+        '每个框都要算出目标数，同一行或列不能重复。',
+        '每個框都要算出目標數，同一行或列不能重複。',
+        'Match each cage target and exclude repeats in the same row or column.',
+        '各枠の計算結果を目標値に合わせ、行や列の重複を除きます。');
+      return NumberHints.explain(n, n, this.values, solution, rules, principle);
     }
 
     toJSON(): SerializedGame {

@@ -26,7 +26,10 @@ const cryptarithmEnglish = {
   leadZeroErr: 'Leading letters cannot be 0.',
   dupErr: 'Duplicate digit assigned to multiple letters.',
   sumErr: 'All letters assigned, but the sum does not match yet.',
-  hintMsg: 'Letter {letter} = {digit}.',
+  hintRecheck: 'The entries conflict with the sum. Ignore them and start from the equation.',
+  hintLeading: 'The sum has one extra digit, {letter}. It is the final carry. Even 9 + 9 + 1 = 19 carries only 1, and a leading digit cannot be 0.',
+  hintColumns: 'Work from the units leftwards. c1, c2… are carries. Keep assignments that satisfy every column so far, with distinct digits and no leading zero.',
+  hintMsg: 'Only {letter} = {digit} is possible.',
 };
 
 type CryptarithmMessages = Record<keyof typeof cryptarithmEnglish, string>;
@@ -61,7 +64,10 @@ const cryptarithmText: Record<Locale, CryptarithmMessages> = {
     leadZeroErr: '首位字母不能为 0。',
     dupErr: '存在多个字母使用了相同数字。',
     sumErr: '所有字母已填完，但竖式加法结果不匹配。',
-    hintMsg: '提示：字母 {letter} 对应的数字是 {digit}。',
+    hintRecheck: '已填数字与算式冲突，先忽略这些数字，重新推导。',
+    hintLeading: '和比两个加数都多一位，首位 {letter} 只能来自进位。每列最多为 9 + 9 + 1 = 19，进位至多为 1，而首位不能为 0。',
+    hintColumns: '从个位向左逐列计算，c1、c2… 表示进位。不同字母用不同数字，首位非零，每步只保留同时满足已列算式的组合。',
+    hintMsg: '因此 {letter} 只能是 {digit}。',
   },
   'zh-TW': {
     title: '字母算式',
@@ -91,7 +97,10 @@ const cryptarithmText: Record<Locale, CryptarithmMessages> = {
     leadZeroErr: '首位字母不能為 0。',
     dupErr: '存在多個字母使用了相同數字。',
     sumErr: '所有字母已填完，但直式加法結果不匹配。',
-    hintMsg: '提示：字母 {letter} 對應的數字是 {digit}。',
+    hintRecheck: '已填數字與算式衝突，先忽略這些數字，重新推導。',
+    hintLeading: '和比兩個加數都多一位，首位 {letter} 只能來自進位。每欄最多為 9 + 9 + 1 = 19，進位至多為 1，而首位不能為 0。',
+    hintColumns: '從個位向左逐欄計算，c1、c2… 表示進位。不同字母用不同數字，首位非零，每步只保留同時滿足已列算式的組合。',
+    hintMsg: '因此 {letter} 只能是 {digit}。',
   },
   ja: {
     title: '覆面算',
@@ -121,6 +130,9 @@ const cryptarithmText: Record<Locale, CryptarithmMessages> = {
     leadZeroErr: '先頭の文字に 0 は使えません。',
     dupErr: '同じ数字が複数の文字に割り当てられています。',
     sumErr: 'すべての文字が入りましたが、足し算が一致しません。',
-    hintMsg: 'ヒント：文字 {letter} は {digit} です。',
+    hintRecheck: '記入した数字に矛盾があります。式だけで考え直します。',
+    hintLeading: '和は両方の加数より 1 桁長いので、先頭の {letter} は繰り上がりです。各桁の和は最大 9 + 9 + 1 = 19。繰り上がりは高々 1 で、先頭は 0 にできません。',
+    hintColumns: '一の位から左へ進みます。c1、c2… は繰り上がりです。文字ごとに異なる数字を使い、先頭の 0 を除き、ここまでの式をすべて満たす組み合わせを残します。',
+    hintMsg: 'よって {letter} は {digit} に限られます。',
   },
 };

@@ -87,7 +87,8 @@ namespace Islands {
     h: number,
     clues: readonly number[],
     limit = 2,
-    nodeLimit = 22000
+    nodeLimit = 22000,
+    assumption?: { index: number; on: boolean }, // on = sea
   ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const n = w * h;
     // state: 0 unk, 1 wall, -1 white
@@ -320,6 +321,12 @@ namespace Islands {
       undo(mark);
     }
 
+    if (assumption) {
+      if (state[assumption.index] === undefined) throw new RangeError('Invalid island cell');
+      if (!assign(assumption.index, assumption.on ? 1 : -1)) {
+        return { count: 0, solution: null, truncated: false }; // clue cells are always land
+      }
+    }
     search();
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }

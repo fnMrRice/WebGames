@@ -79,11 +79,12 @@ function singlesGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.singles(game);
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();
-      return h.action === 'shade' ? tx.singlesHintShade : tx.singlesHintKeep;
+      const action = h.on ? tx.singlesHintShade : tx.singlesHintKeep;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);

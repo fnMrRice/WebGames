@@ -116,11 +116,17 @@ const untangleGame = (): Game => {
       return true;
     },
     hint: tx => {
-      const idx = Untangle.getHintNode(puzzle, points);
-      if (idx < 0) return null;
-      hintNode = idx;
+      const plan = Untangle.analyzeMove(puzzle, points);
+      if (!plan) return null;
+      hintNode = plan.index;
       hintTimer = performance.now() + 3600;
-      return tx.untangleHintMove;
+      const why = hintText('逐个试移到参考位置，选择交叉最少的方案。交叉数',
+        '逐個試移到參考位置，選擇交叉最少的方案。交叉數',
+        'Test each node at its reference position and minimize crossings. Crossings',
+        '各点を参考位置に動かして交差が最少になる手を選択。交差数');
+      const note = plan.after < plan.before ? '' : hintText('这步先调整布局，交叉不会立即减少。',
+        '這步先調整佈局，交叉不會立即減少。','This setup move does not reduce crossings yet.','準備の手なので、まだ交差は減りません。');
+      return [why + ' ' + plan.before + ' → ' + plan.after, note, tx.untangleHintMove].filter(Boolean).join('\n');
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
       if (button !== 0) return false;

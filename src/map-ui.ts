@@ -93,13 +93,13 @@ const mapGame = (): Game => {
       persist();
       return true;
     },
-    hint: tx => {
+    hint: () => {
       const h = MapPuzzle.getHint(puzzle, regionColors);
       if (!h) return null;
       selected = h.region;
       hintRegion = h.region;
       hintTimer = performance.now() + 2600;
-      return tx.mapHintPaint.replace('{n}', String(h.color));
+      return h.reason;
     },
     onPointerDown: (x, y, button, altMode, w, h) => {
       const rid = regionAt(x, y, w, h);

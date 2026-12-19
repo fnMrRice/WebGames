@@ -92,13 +92,7 @@ namespace Rectangles {
     return out;
   }
 
-  export function countSolutions(
-    w: number,
-    h: number,
-    clues: readonly number[],
-    limit = 2,
-    nodeLimit = 25000
-  ): { count: number; solution: Rect[] | null; truncated: boolean } {
+  export function candidates(w: number, h: number, clues: readonly number[]) {
     const clueList: { r: number; c: number; area: number }[] = [];
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
@@ -134,6 +128,17 @@ namespace Rectangles {
       return list;
     });
 
+    return {clueList, cands};
+  }
+
+  export function countSolutions(
+    w: number,
+    h: number,
+    clues: readonly number[],
+    limit = 2,
+    nodeLimit = 25000
+  ): { count: number; solution: Rect[] | null; truncated: boolean } {
+    const {clueList, cands} = candidates(w, h, clues);
     const used = new Uint8Array(w * h);
     const placed = new Uint8Array(clueList.length);
     const chosen: Rect[] = [];

@@ -5,8 +5,62 @@ const vm = require('node:vm');
 
 const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const rng = Object.create(Math);
-const M = vm.runInNewContext(js.split('const prefs =')[0] + '\nMines', { Math: rng });
+const { Mines: M, explainMineHint, locales } = vm.runInNewContext(
+  js.split('const prefs =')[0] + '\n({ Mines, explainMineHint, locales })', { Math: rng }
+);
 const base = new M.Game('normal').board;
+
+test('hints do not read hidden numbers or accept a flag as a proof', () => {
+  const open = new Map([[0, 1]]);
+  const visible = {
+    board: { side: 5, total: 2 }, cellCount: 25, get openCount() { return open.size; },
+    flagCount: 1, isFlag: i => i === 5, isOpen: i => open.has(i),
+    clue(i) {
+      assert.ok(open.has(i), 'read a hidden number');
+      return open.get(i);
+    },
+    isMine() { throw new Error('answer lookup'); },
+  };
+  assert.equal(M.findHint(visible), null);
+  open.set(1, 1);
+  const step = M.findHint(visible);
+  assert.equal(step.reason.kind, 'subset');
+  assert.equal(step.mine, false);
+  assert.ok([2, 7].includes(step.target));
+  for (const loc of locales) {
+    const text = explainMineHint(step, 5, false, loc).join(' ');
+    assert.match(text, /1 − 1 = 0/);
+    assert.doesNotMatch(text, /undefined|\{\w+\}/);
+  }
+  open.set(0, 0);
+  const wrong = M.findHint(visible);
+  assert.equal(wrong.mine, false);
+  assert.equal(wrong.target, 5);
+});
+
+test('hint traces solve seeded expert boards and restarting replays a safe opening', () => {
+  for (const level of M.levels) {
+    const g = new M.Game('expert', 10, level, 'proof');
+    const first = M.openSeeded(g);
+    const before = [...g.open];
+    g.restart();
+    assert.deepEqual([...g.open], before);
+    assert.equal(g.hit, -1);
+    assert.equal(g.clue(first), 0);
+    for (let i = 0; !g.over && i < g.cellCount; i++) {
+      const step = M.findHint(g);
+      assert.ok(step, 'expected a visible deduction');
+      assert.equal(g.isMine(step.target), step.mine);
+      assert.equal(g.isFlag(step.target), false);
+      const lines = explainMineHint(step, 10, false, 'zh-CN');
+      assert.ok(lines.length >= 2 && lines.every(line => !/undefined|\{\w+\}/.test(line)));
+      if (step.mine) g.flag(step.target);
+      else g.reveal(step.target);
+    }
+    assert.equal(g.won, true);
+    assert.equal(M.findHint(g), null);
+  }
+});
 
 test('leaving a large board while IndexedDB opens preserves the pending save', async () => {
   const saved = { config: { mode: 'normal', side: 100, level: 'medium' }, resumable: true };
@@ -46,6 +100,7 @@ test('restarting a minefield preserves its layout and seed and clears player fla
     assert.equal(game.flagCount, 1);
     game.restart();
     assert.equal(game.flagCount, 0);
+    assert.ok(game.openCount > 0);
     assert.equal(game.seed, 'restart');
     assert.equal(game.over, false);
     assert.deepEqual(game instanceof M.Game ? [...game.layout] : game.snapshot().mines, before);

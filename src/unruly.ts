@@ -16,6 +16,7 @@ namespace Unruly {
   export interface Hint {
     readonly index: number;
     readonly tile: 1 | 2;
+    readonly reason: string;
   }
 
   export interface Status {
@@ -84,7 +85,7 @@ namespace Unruly {
     givens: readonly Tile[],
     limit = 2,
     nodeLimit = 24000
-  ): { count: number; solution: (1 | 2)[] | null } {
+  ): { count: number; solution: (1 | 2)[] | null; truncated: boolean } {
     const half = n / 2;
     const total = n * n;
     const grid = new Int8Array(total);
@@ -109,7 +110,7 @@ namespace Unruly {
 
     for (let i = 0; i < total; i++) {
       if (givens[i] === 1 || givens[i] === 2) {
-        if (!assign(i, givens[i]! as 1 | 2)) return { count: 0, solution: null };
+        if (!assign(i, givens[i]! as 1 | 2)) return { count: 0, solution: null, truncated: false };
       }
     }
 
@@ -225,7 +226,7 @@ namespace Unruly {
     }
 
     search();
-    return { count: solutions, solution: firstSol };
+    return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
   export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
@@ -247,7 +248,7 @@ namespace Unruly {
       const saved = givens[idx]!;
       givens[idx] = 0;
       const check = countSolutions(n, givens, 2, 6000);
-      if (check.count === 1) {
+      if (check.count === 1 && !check.truncated) {
         kept--;
       } else {
         givens[idx] = saved;
@@ -368,14 +369,44 @@ namespace Unruly {
 
     hint(): Hint | null {
       if (this.won) return null;
-      const sol = this.puzzle.solution;
-      for (let i = 0; i < this.tiles.length; i++) {
-        if (this.tiles[i]! > 0 && this.tiles[i] !== sol[i]) return { index: i, tile: sol[i]! };
-      }
-      for (let i = 0; i < this.tiles.length; i++) {
-        if (this.tiles[i] === 0) return { index: i, tile: sol[i]! };
-      }
-      return null;
+      const { size: n, solution } = this.puzzle;
+      const symbol = (d: number): string => d === 1 ? '1' : '0';
+      const half = n / 2;
+      const label = hintText(`0 和 1 各 ${half} 个`, `0 和 1 各 ${half} 個`,
+        `${half} of each digit`, `0 と 1 は各 ${half} 個`);
+      const orders = NumberHints.tuples(n, 3, false).filter(row =>
+        row.filter(d => d === 1).length === half &&
+        row.every((d, j) => d !== row[j - 1] || d !== row[j - 2]));
+      const rules = NumberHints.lines(n, (cells, name) => {
+        const line = NumberHints.table(cells, `${name} ${label}`, orders, symbol);
+        return {
+          ...line,
+          supports(masks) {
+            const result = line.supports(masks);
+            const detail = (k: number): string => {
+              const excluded = result.allowed[k] === 1 ? 2 : 1;
+              const digit = symbol(excluded);
+              const pattern = cells.map(i => masks[i] === 3 ? '□' : symbol(masks[i]!));
+              for (let j = Math.max(0, k - 2); j <= Math.min(k, n - 3); j++) {
+                if (pattern.slice(j, j + 3).filter(v => v === digit).length !== 2) continue;
+                return `${pattern.join('')} → × ${digit.repeat(3)}`;
+              }
+              if (pattern.filter(v => v === digit).length === half) {
+                return `${pattern.join('')} → ${digit} (${half}/${half})`;
+              }
+              return result.example ?? '';
+            };
+            return { ...result, detail };
+          },
+        };
+      });
+      const principle = hintText(
+        '每行每列 0 和 1 数量相同，不能连续三个相同。',
+        '每行每列 0 和 1 數量相同，不能連續三個相同。',
+        'Each row and column needs equal numbers of 0s and 1s, with no three alike in a row.',
+        '各行・各列の 0 と 1 は同数で、同じ数字の 3 連続は禁止です。');
+      const move = NumberHints.explain(n, 2, this.tiles, solution, rules, principle, symbol);
+      return move && { index: move.index, tile: move.value as 1 | 2, reason: move.reason };
     }
 
     toJSON(): SerializedGame {

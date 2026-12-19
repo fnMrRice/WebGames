@@ -4,8 +4,37 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Hexcells, hexcellsText, locales })', { Math });
+const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Hexcells, hexcellsText, explainHexcellsHint, locales })', { Math });
 const H = env.Hexcells;
+
+test('clue proofs use only visible facts and distinguish count, pattern, overlap and search', () => {
+  const check = (size, totalBlue, specs, kind, cell, action) => {
+    const cells = Array.from({ length: size }, (_, id) => ({
+      id, q: id, r: 0, get isBlue() { throw new Error('hidden color read'); },
+    }));
+    const lines = specs.map(([ids, count, rule = 'plain'], id) => ({
+      id, cells: ids, steps: ids.map((_, i) => i), count, kind: rule,
+    }));
+    const d = H.findDeduction({ cells, lines, totalBlue }, H.buildTopology(cells), new Set());
+    assert.equal(d.reason.kind, kind);
+    assert.equal(d.cellId, cell);
+    assert.equal(d.action, action);
+    for (const locale of env.locales) {
+      const text = env.explainHexcellsHint(d, locale);
+      assert.ok(text.length > 20 && /\d/.test(text) && !/undefined|\{\w+\}/.test(text), text);
+    }
+    return d.reason;
+  };
+  check(3, 0, [], 'count', 0, 'black');
+  check(3, 1, [[[1], 1]], 'count', 1, 'blue');
+  assert.equal(check(3, 2, [[[0, 1, 2], 2, 'contiguous']], 'pattern', 1, 'blue').placements, 2);
+  assert.equal(check(3, 2, [[[0, 1, 2], 2, 'separated']], 'pattern', 0, 'blue').placements, 1);
+  check(3, 1, [[[0, 1], 1], [[0, 1, 2], 1]], 'difference', 2, 'black');
+  check(3, 2, [[[0, 1], 1], [[0, 1, 2], 2]], 'difference', 2, 'blue');
+  const proof = check(3, 2, [[[0, 1], 1], [[1, 2], 1]], 'component', 1, 'black');
+  assert.equal(proof.placements, 1);
+  assert.equal(proof.min, 2);
+});
 
 test('ring and line contiguity helpers handle wrap-around and gaps accurately', () => {
   assert.equal(H.isRingContiguous([0, 1, 2]), true);

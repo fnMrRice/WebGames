@@ -98,17 +98,21 @@ namespace Fifteen {
   }
 
   export function getHintTile(size: number, board: readonly number[]): number {
-    if (isSolved(board)) return -1;
+    return analyzeSlide(size, board)?.index ?? -1;
+  }
+
+  export function analyzeSlide(size: number, board: readonly number[]) {
+    if (isSolved(board)) return null;
     const blank = board.indexOf(0);
     const br = Math.floor(blank / size);
     const bc = blank % size;
 
-    // For 3x3, exact BFS shortest move (fast, <= 181440 states, usually <2000 visited)
+    // Only a goal reached before the breadth-first search cutoff certifies a shortest path.
     if (size === 3) {
       const target = solvedBoard(3).join(',');
       const startKey = board.join(',');
       const visited = new Set<string>([startKey]);
-      const q: { state: number[]; firstMove: number }[] = [{ state: board.slice(), firstMove: -1 }];
+      const q = [{ state: board.slice(), firstMove: -1, depth: 0 }];
       let head = 0;
       while (head < q.length && visited.size < 25000) {
         const cur = q[head++]!;
@@ -126,9 +130,9 @@ namespace Fifteen {
           const key = next.join(',');
           if (visited.has(key)) continue;
           const fm = cur.firstMove < 0 ? ni : cur.firstMove;
-          if (key === target) return fm;
+          if (key === target) return {index:fm, shortest:cur.depth + 1};
           visited.add(key);
-          q.push({ state: next, firstMove: fm });
+          q.push({ state: next, firstMove: fm, depth:cur.depth + 1 });
         }
       }
     }
@@ -142,7 +146,7 @@ namespace Fifteen {
       if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
       const ni = nr * size + nc;
       const next = slideAt(size, board, ni)!;
-      if (isSolved(next)) return ni;
+      if (isSolved(next)) return {index:ni, shortest:1};
       let score = manhattan(size, next);
       // 1 extra ply
       for (const [dr2, dc2] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
@@ -158,7 +162,7 @@ namespace Fifteen {
         bestMove = ni;
       }
     }
-    return bestMove;
+    return {index:bestMove, shortest:null, before:manhattan(size,board), bestScore};
   }
 
   export function generate(difficulty: Difficulty, seed?: string): FifteenPuzzle {

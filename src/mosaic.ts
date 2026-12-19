@@ -63,7 +63,8 @@ namespace Mosaic {
     h: number,
     clues: readonly number[],
     limit = 2,
-    nodeLimit = 22000
+    nodeLimit = 22000,
+    assumption?: { index: number; on: boolean }, // on = dark
   ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const n = w * h;
     const nbs = buildNeighborhoods(w, h);
@@ -180,6 +181,10 @@ namespace Mosaic {
       undo(mark);
     }
 
+    if (assumption) {
+      if (state[assumption.index] === undefined) throw new RangeError('Invalid mosaic cell');
+      state[assumption.index] = assumption.on ? 1 : -1;
+    }
     search();
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }

@@ -77,35 +77,34 @@ namespace Flood {
 
   // 2-ply greedy lookahead hint
   export function bestColor(w: number, h: number, numColors: number, grid: readonly number[]): number {
+    return analyzeColors(w,h,numColors,grid).color;
+  }
+
+  export function analyzeColors(w: number, h: number, numColors: number, grid: readonly number[]) {
     const curColor = grid[0]!;
     const curSize = regionSize(w, h, grid);
-    let bestC = -1;
-    let bestScore = -1;
+    let best = {color:curColor, before:curSize, after:curSize, two:curSize, follow:curColor};
 
     for (let c1 = 1; c1 <= numColors; c1++) {
       if (c1 === curColor) continue;
       const g1 = applyFlood(w, h, grid, c1);
       const s1 = regionSize(w, h, g1);
-      if (s1 === w * h) return c1;
+      if (s1 === w * h) return {color:c1, before:curSize, after:s1, two:s1, follow:c1};
       if (s1 <= curSize) continue;
 
       let s2Max = s1;
+      let follow = c1;
       for (let c2 = 1; c2 <= numColors; c2++) {
         if (c2 === c1) continue;
         const g2 = applyFlood(w, h, g1, c2);
         const s2 = regionSize(w, h, g2);
-        if (s2 > s2Max) s2Max = s2;
+        if (s2 > s2Max) { s2Max = s2; follow = c2; }
       }
-      const score = s2Max * 100 + s1;
-      if (score > bestScore) {
-        bestScore = score;
-        bestC = c1;
+      if (s2Max > best.two || (s2Max === best.two && s1 > best.after)) {
+        best = {color:c1, before:curSize, after:s1, two:s2Max, follow};
       }
     }
-    if (bestC < 0) {
-      for (let c = 1; c <= numColors; c++) if (c !== curColor) return c;
-    }
-    return bestC;
+    return best;
   }
 
   export function solveGreedy(w: number, h: number, numColors: number, initial: readonly number[]): number[] {

@@ -1,3 +1,13 @@
+function hintText(zhCN: string, zhTW: string, en: string, ja: string): string {
+  const lang = typeof document === 'undefined' ? 'en' : document.documentElement?.lang;
+  switch (lang) {
+    case 'zh-CN': return zhCN;
+    case 'zh-TW': return zhTW;
+    case 'ja': return ja;
+    default: return en;
+  }
+}
+
 namespace PuzzleCore {
   export type Difficulty = 'easy' | 'medium' | 'hard';
   export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];
@@ -49,6 +59,37 @@ namespace PuzzleCore {
 
   export function randInt(rng: () => number, min: number, max: number): number {
     return min + Math.floor(rng() * (max - min + 1));
+  }
+
+  // Given an impossible assumption, keep just the rules needed to refute it.
+  // This is inclusion-minimal, not necessarily the shortest proof.
+  export function minimalConflict<T>(rules: readonly T[], possible: (subset: T[]) => boolean): T[] {
+    const proof = rules.slice();
+    for (let i = proof.length - 1; i >= 0; i--) {
+      const others = proof.filter((_, j) => i !== j);
+      if (!possible(others)) proof.splice(i, 1);
+    }
+    return proof;
+  }
+
+  export function traceContradiction<T>(
+    worlds: readonly number[],
+    rules: readonly T[],
+    allows: (rule: T, world: number) => boolean,
+  ): { rule: T; remaining: number; eliminated: number[] }[] {
+    const proof = minimalConflict(rules, subset =>
+      worlds.some(world => subset.every(rule => allows(rule, world))),
+    );
+    let active = worlds;
+    return proof.map(rule => {
+      const eliminated: number[] = [];
+      active = active.filter(world => {
+        if (allows(rule, world)) return true;
+        eliminated.push(world);
+        return false;
+      });
+      return { rule, remaining: active.length, eliminated };
+    });
   }
 
   export function generateLatinSquare(n: number, rng: () => number): number[] {

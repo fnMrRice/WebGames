@@ -49,6 +49,24 @@ namespace Nonogram {
     readonly next: number;
   }
 
+  type HintReason =
+    | { kind: 'line'; axis: 'row' | 'column'; placements: number; overlap?: { run: number; first: number; last: number; length: number } }
+    | { kind: 'trial'; rejected: number; forced: number; axis: 'row' | 'column'; line: number }
+    | { kind: 'intersection'; rowMask: number; colMask: number };
+
+  export interface Hint {
+    readonly index: number;
+    readonly value: number;
+    readonly fixed: boolean;
+    readonly reason: HintReason;
+  }
+
+  export type HintResult = Hint
+    | { problem: 'conflict'; axis: 'row' | 'column'; line: number }
+    | { problem: 'disjoint'; index: number; rowMask: number; colMask: number }
+    | { problem: 'impossible'; index: number }
+    | { problem: 'stalled' };
+
   export interface SavedState {
     readonly puzzleId: string;
     readonly cells: number[];
@@ -369,56 +387,101 @@ namespace Nonogram {
       this.won = false;
     }
 
-    /**
-     * Reveal a helpful cell: first fix any wrong cell, otherwise reveal an uncolored target cell,
-     * otherwise cross an empty non-target cell.
-     */
-    hint(autoCross: boolean): { index: number; value: number; fixed: boolean } | null {
-      if (this.won) return null;
-      // 1. Wrongly colored cell or wrongly crossed cell
-      for (let i = 0; i < this.cells.length; i++) {
-        const cur = this.cells[i]!;
-        const sol = this.solution[i]!;
-        if (cur > 0 && cur !== sol) {
-          const next = sol > 0 ? sol : CROSS;
-          this.applyBatch([{ index: i, value: next }], autoCross);
-          return { index: i, value: next, fixed: true };
+    /** All implications are conditional on the player's other marks. Never use the picture as an oracle. */
+    nextHint(): HintResult {
+      const colors = this.puzzle.palette.length;
+      const rows = this.rowClues.map((clues, r) => analyzeLine(this.rowValues(r), clues, colors));
+      const cols = this.colClues.map((clues, c) => analyzeLine(this.colValues(c), clues, colors));
+      const badRow = rows.indexOf(null);
+      const badCol = cols.indexOf(null);
+      if (badRow >= 0 || badCol >= 0) {
+        const axis = badRow >= 0 ? 'row' : 'column';
+        const line = badRow >= 0 ? badRow : badCol;
+        const values = axis === 'row' ? this.rowValues(line) : this.colValues(line);
+        // Only identify a wrong mark when it is the sole premise on an impossible line.
+        if (values.filter(v => v !== EMPTY).length === 1) {
+          const offset = values.findIndex(v => v !== EMPTY);
+          const r = axis === 'row' ? line : offset;
+          const c = axis === 'row' ? offset : line;
+          const row = this.rowValues(r);
+          const col = this.colValues(c);
+          row[c] = col[r] = EMPTY;
+          const rowMask = analyzeLine(row, this.rowClues[r]!, colors)?.masks[c] ?? 0;
+          const colMask = analyzeLine(col, this.colClues[c]!, colors)?.masks[r] ?? 0;
+          const value = forcedValue(rowMask & colMask);
+          if (value !== EMPTY) return {
+            index: this.index(r, c), value, fixed: true, reason: { kind: 'intersection', rowMask, colMask },
+          };
         }
-        if (cur === CROSS && sol > 0) {
-          this.applyBatch([{ index: i, value: sol }], autoCross);
-          return { index: i, value: sol, fixed: true };
-        }
+        return { problem: 'conflict', axis, line };
       }
-      // 2. Unfilled colored cell (pick one from a row/col that is closest to completion)
-      let bestIdx = -1;
+
+      let best: Hint | undefined;
       let bestScore = Infinity;
-      for (let i = 0; i < this.cells.length; i++) {
-        if (this.cells[i] === EMPTY && this.solution[i]! > 0) {
-          const r = Math.floor(i / this.width);
-          const c = i % this.width;
-          let remRow = 0;
-          for (let cc = 0; cc < this.width; cc++) {
-            const idx = this.index(r, cc);
-            if (this.cells[idx] !== this.solution[idx] && this.solution[idx]! > 0) remRow++;
-          }
-          let remCol = 0;
-          for (let rr = 0; rr < this.height; rr++) {
-            const idx = this.index(rr, c);
-            if (this.cells[idx] !== this.solution[idx] && this.solution[idx]! > 0) remCol++;
-          }
-          const score = Math.min(remRow, remCol);
-          if (score < bestScore) {
-            bestScore = score;
-            bestIdx = i;
-          }
+      const branches: { index: number; mask: number }[] = [];
+      for (let index = 0; index < this.cells.length; index++) {
+        if (this.cells[index] !== EMPTY) continue;
+        const r = Math.floor(index / this.width);
+        const c = index % this.width;
+        const row = rows[r]!;
+        const col = cols[c]!;
+        const rowMask = row.masks[c]!;
+        const colMask = col.masks[r]!;
+        const common = rowMask & colMask;
+        if (!common) return { problem: 'disjoint', index, rowMask, colMask };
+        const value = forcedValue(common);
+        if (value === EMPTY) {
+          const other = common & (common - 1);
+          if (forcedValue(other) !== EMPTY) branches.push({ index, mask: common });
+          continue;
         }
+
+        // Prefer a single line with few placements. Break ties in favor of coloring a cell.
+        const useRow = rowMask === common && (colMask !== common || row.placements <= col.placements);
+        const line = useRow ? row : col;
+        const direct = rowMask === common || colMask === common;
+        const score = direct ? line.placements : Number.MAX_SAFE_INTEGER;
+        if (score > bestScore || (score === bestScore && (best?.value !== CROSS || value === CROSS))) continue;
+        bestScore = score;
+        if (!direct) {
+          best = { index, value, fixed: false, reason: { kind: 'intersection', rowMask, colMask } };
+          continue;
+        }
+        const axis = useRow ? 'row' : 'column';
+        const pos = useRow ? c : r;
+        const overlap = line.runs.find(run => run.last <= pos && run.first + run.length > pos);
+        const reason: HintReason = { kind: 'line', axis, placements: line.placements };
+        if (overlap) reason.overlap = overlap;
+        best = { index, value, fixed: false, reason };
       }
-      if (bestIdx >= 0) {
-        const val = this.solution[bestIdx]!;
-        this.applyBatch([{ index: bestIdx, value: val }], autoCross);
-        return { index: bestIdx, value: val, fixed: false };
+      if (best) return best;
+
+      // Try both states of a binary choice on scratch boards. A timeout proves nothing.
+      const budget = { lines: 2400 };
+      for (const { index, mask } of branches) {
+        const values = [forcedValue(mask & -mask), forcedValue(mask & (mask - 1))];
+        const trials = values.map(value => {
+          const scratch = this.cells.slice();
+          scratch[index] = value;
+          return propagate(scratch, this.rowClues, this.colClues, colors, budget).conflict;
+        });
+        if (budget.lines < 0) break;
+        if (trials[0] && trials[1]) return { problem: 'impossible', index };
+        const conflict = trials[0] ?? trials[1];
+        if (conflict) return {
+          index, value: values[trials[0] ? 1 : 0]!, fixed: false,
+          reason: { kind: 'trial', rejected: values[trials[0] ? 0 : 1]!, ...conflict },
+        };
       }
-      return null;
+      return { problem: 'stalled' };
+    }
+
+    hint(autoCross: boolean): Hint | null {
+      if (this.won) return null;
+      const step = this.nextHint();
+      if ('problem' in step) return null;
+      this.applyBatch([{ index: step.index, value: step.value }], autoCross);
+      return step;
     }
 
     toJSON(): SavedState {
@@ -497,15 +560,17 @@ namespace Nonogram {
     dense: 0.68,
   };
 
-  /**
-   * Fast single-line DP constraint propagator supporting both monochrome and multicolor clues.
-   * Returns a bitmask of possible states per cell: bit 0 = empty, bit c = color c (1..K).
-   */
-  function deduceLine(
+  function forcedValue(mask: number): number {
+    if (!mask || (mask & (mask - 1))) return EMPTY;
+    return mask === 1 ? CROSS : Math.log2(mask);
+  }
+
+  /** Bit zero means a cross, bit c means color c. Starts are zero-based and inclusive. */
+  export function analyzeLine(
     known: readonly number[],
     clues: readonly Clue[],
     numColors: number
-  ): number[] | null {
+  ) {
     const n = known.length;
     const m = clues.length;
     const allMask = (1 << (numColors + 1)) - 1;
@@ -515,9 +580,7 @@ namespace Nonogram {
       return allMask;
     });
 
-    // canEmpty[i]: cell i can be empty
-    // canColor[c][i]: cell i can be color c
-    // prefixEmpty[i]: number of cells in [0..i) that CANNOT be empty
+    // Number of cells in [0..i) that CANNOT be empty
     const noEmptyPrefix = new Int32Array(n + 1);
     for (let i = 0; i < n; i++) noEmptyPrefix[i + 1] = noEmptyPrefix[i]! + ((allowed[i]! & 1) ? 0 : 1);
 
@@ -529,8 +592,8 @@ namespace Nonogram {
       return true;
     };
 
-    // Forward DP: fwd[k][i] = true if first k clues can be placed within [0..i)
-    const fwd: Uint8Array[] = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1));
+    // Number of placements of the first k runs in [0,i). Lines have at most 15 cells.
+    const fwd = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
     fwd[0]![0] = 1;
     for (let i = 1; i <= n; i++) {
       if (noEmptyPrefix[i] === 0) fwd[0]![i] = 1;
@@ -543,15 +606,14 @@ namespace Nonogram {
       for (let end = clue.count; end <= n; end++) {
         // Option 1: cell end-1 is empty
         if ((allowed[end - 1]! & 1) && fwd[k]![end - 1]) {
-          fwd[k]![end] = 1;
-          continue;
+          fwd[k]![end] = fwd[k]![end - 1]!;
         }
         // Option 2: clue k-1 ends exactly at end-1 (occupying [start..end))
         const start = end - clue.count;
         if (start < gap) continue;
         if (gap === 1 && (allowed[start - 1]! & 1) === 0) continue;
         if (fwd[k - 1]![start - gap] && canPlaceRun(clue.color, start, clue.count)) {
-          fwd[k]![end] = 1;
+          fwd[k]![end]! += fwd[k - 1]![start - gap]!;
         }
       }
     }
@@ -594,7 +656,8 @@ namespace Nonogram {
         }
       }
     }
-    // Colored runs: clue k placed at [start..end)
+    // A run start is possible iff both its prefix and suffix admit a placement.
+    const runs = clues.map((clue, run) => ({ run, first: n, last: -1, length: clue.count }));
     for (let k = 0; k < m; k++) {
       const clue = clues[k]!;
       const prevSame = k > 0 && clues[k - 1]!.color === clue.color;
@@ -608,61 +671,54 @@ namespace Nonogram {
         if (postGap === 1 && (allowed[end]! & 1) === 0) continue;
         if (!fwd[k]![start - preGap] || !bwd[k + 1]![end + postGap]) continue;
         if (!canPlaceRun(clue.color, start, clue.count)) continue;
+        runs[k]!.first = Math.min(runs[k]!.first, start);
+        runs[k]!.last = start;
         for (let i = start; i < end; i++) out[i] = out[i]! | bit;
       }
     }
-    return out;
+    return { masks: out, placements: fwd[m]![n]!, runs };
   }
 
-  /**
-   * Measure how many cells can be deduced purely by iterative row/column line propagation.
-   * Returns a ratio in [0, 1].
-   */
-  export function lineSolvability(grid: readonly number[], width: number, height: number, numColors: number): number {
-    const { rowClues, colClues } = computeAllClues(grid, width, height);
-    const board = new Array<number>(width * height).fill(EMPTY);
-    let knownCount = 0;
+  /** Shared by puzzle scoring and hypothetical moves. Mutates only the scratch board. */
+  function propagate(
+    board: number[], rows: readonly (readonly Clue[])[], cols: readonly (readonly Clue[])[],
+    colors: number, budget: { lines: number }
+  ) {
+    const width = cols.length;
+    let forced = 0;
     let changed = true;
-    let passes = 0;
-    while (changed && passes < 40) {
+    while (changed) {
       changed = false;
-      passes++;
-      for (let r = 0; r < height; r++) {
-        const line: number[] = [];
-        for (let c = 0; c < width; c++) line.push(board[r * width + c]!);
-        const masks = deduceLine(line, rowClues[r]!, numColors);
-        if (!masks) return 0;
-        for (let c = 0; c < width; c++) {
-          const idx = r * width + c;
-          if (board[idx] !== EMPTY) continue;
-          const m = masks[c]!;
-          if (m > 0 && (m & (m - 1)) === 0) {
-            const bitPos = Math.round(Math.log2(m));
-            board[idx] = bitPos === 0 ? CROSS : bitPos;
-            knownCount++;
-            changed = true;
-          }
-        }
-      }
-      for (let c = 0; c < width; c++) {
-        const line: number[] = [];
-        for (let r = 0; r < height; r++) line.push(board[r * width + c]!);
-        const masks = deduceLine(line, colClues[c]!, numColors);
-        if (!masks) return 0;
-        for (let r = 0; r < height; r++) {
-          const idx = r * width + c;
-          if (board[idx] !== EMPTY) continue;
-          const m = masks[r]!;
-          if (m > 0 && (m & (m - 1)) === 0) {
-            const bitPos = Math.round(Math.log2(m));
-            board[idx] = bitPos === 0 ? CROSS : bitPos;
-            knownCount++;
+      for (const axis of ['row', 'column'] as const) {
+        const clues = axis === 'row' ? rows : cols;
+        const length = axis === 'row' ? width : rows.length;
+        for (let line = 0; line < clues.length; line++) {
+          if (--budget.lines < 0) return { forced, conflict: null };
+          const start = axis === 'row' ? line * width : line;
+          const stride = axis === 'row' ? 1 : width;
+          const known = Array.from({ length }, (_, i) => board[start + stride * i]!);
+          const check = analyzeLine(known, clues[line]!, colors);
+          if (!check) return { forced, conflict: { axis, line, forced } };
+          for (let i = 0; i < length; i++) {
+            if (known[i] !== EMPTY) continue;
+            const value = forcedValue(check.masks[i]!);
+            if (value === EMPTY) continue;
+            board[start + stride * i] = value;
+            forced++;
             changed = true;
           }
         }
       }
     }
-    return knownCount / (width * height);
+    return { forced, conflict: null };
+  }
+
+  /** Ratio of cells solved through row/column line propagation. */
+  export function lineSolvability(grid: readonly number[], width: number, height: number, numColors: number): number {
+    const { rowClues, colClues } = computeAllClues(grid, width, height);
+    const board = new Array<number>(width * height).fill(EMPTY);
+    const result = propagate(board, rowClues, colClues, numColors, { lines: 40 * (width + height) });
+    return result.conflict ? 0 : result.forced / board.length;
   }
 
   function generateCandidateGrid(

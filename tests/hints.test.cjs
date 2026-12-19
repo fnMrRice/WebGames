@@ -156,7 +156,8 @@ test('S-269 skips completed eliminations and shows only the remaining digit of a
     assert.ok(pair);
     assert.equal(pair.removals.map(r => r.i + '-' + r.n).join(','),'16-3,25-3');
     const frame = hintFrame(pair,3,messages.en,String);
-    assert.equal(frame.explanation,'R2C8 − 3 · R3C8 − 3');
+    assert.match(frame.explanation,/Those digits are reserved for the group\./);
+    assert.ok(frame.explanation.endsWith('R2C8 − 3 · R3C8 − 3'));
     for (const i of [16,25]) assert.equal(frame.pattern.candidates[i] & (1 << 5),0);
     assert.equal(JSON.stringify(s.step),before);
     assert.ok(s.applyElimination(pair));
@@ -208,6 +209,12 @@ test('each method reveals only the requested step in all four languages', () => 
       assert.equal(third.apply,'');
       assert.equal(third.pattern.removals.length,0);
       assert.match(third.explanation,/R\dC\d/);
+      assert.ok(third.explanation.includes(first.explanation));
+      assert.ok(!third.explanation.includes(' − '));
+      const finalText = frame(3).explanation;
+      assert.ok(finalText.startsWith(third.explanation));
+      assert.match(finalText,/R\dC\d − \d/);
+      assert.doesNotMatch(finalText,/\[\]/);
       assert.deepEqual(frame(3).pattern.removals,h.removals);
     } else assert.equal(third.position,h.i);
     const final = frame(first.steps-1);

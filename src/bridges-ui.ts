@@ -119,13 +119,15 @@ function bridgesGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = PathHints.bridges(game);
       if (!h) return null;
       hintEdge = h.edgeId;
       hintAt = performance.now();
-      return h.target < game.bridges[h.edgeId]!
-        ? tx.bridgesHintRemove
-        : tx.bridgesHintAdd.replace('{n}', String(h.target));
+      const action = h.minimum
+        ? hintText('先补足这个下限，再检查两端余量。', '先補足這個下限，再檢查兩端餘量。',
+          'Meet this lower bound first, then recheck both ends.', 'まず最低本数を足し、両端の残りを確認します。')
+        : h.target < game.bridges[h.edgeId]! ? tx.bridgesHintRemove : tx.bridgesHintAdd.replace('{n}', String(h.target));
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { step, ox, oy, radius } = layout(width, height);

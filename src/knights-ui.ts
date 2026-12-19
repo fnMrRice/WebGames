@@ -5,8 +5,7 @@ const knightsGame = (): Game => {
   let guesses: Knights.RoleGuess[] = new Array(puzzle.count).fill(0);
   let history: Knights.RoleGuess[][] = [];
   let elapsed = 0;
-  let hintIdx = -1;
-  let banner: string | null = null;
+  let hint: Knights.Hint | null = null;
   let timerHandle = 0;
   let lastTick = 0;
   let mounted = false;
@@ -24,8 +23,7 @@ const knightsGame = (): Game => {
     lastTick = performance.now();
     const view = get('#knightsView');
     if (view.inert) pauseRound(view, false);
-    hintIdx = -1;
-    banner = null;
+    hint = null;
   }
 
   function loadSave(): boolean {
@@ -39,8 +37,7 @@ const knightsGame = (): Game => {
     guesses = raw.guesses.map(v => (v === 1 || v === 2 ? v : 0));
     history = [];
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintIdx = -1;
-    banner = null;
+    hint = null;
     return true;
   }
 
@@ -139,8 +136,7 @@ const knightsGame = (): Game => {
     history.push(guesses.slice());
     if (history.length > 100) history.shift();
     guesses[idx] = guesses[idx] === role ? 0 : role;
-    hintIdx = -1;
-    banner = null;
+    hint = null;
     persist();
     renderView();
   }
@@ -164,7 +160,7 @@ const knightsGame = (): Game => {
       else if (g === 2) card.classList.add('knave');
       const st = v.statuses[i]!;
       if (st === 'bad') card.classList.add('bad');
-      if (i === hintIdx) card.classList.add('hinted');
+      if (i === hint?.index) card.classList.add('hinted');
 
       const top = document.createElement('div');
       top.className = 'kn-top';
@@ -242,8 +238,7 @@ const knightsGame = (): Game => {
       const prev = history.pop();
       if (!prev) return;
       guesses = prev;
-      hintIdx = -1;
-      banner = null;
+      hint = null;
       persist();
       renderView();
     };
@@ -256,11 +251,9 @@ const knightsGame = (): Game => {
     hintBtn.onclick = () => {
       const h = Knights.getHint(puzzle, guesses);
       if (!h) return;
-      hintIdx = h.index;
-      banner = m.hintMsg
-        .replace('{name}', names[h.index % names.length]!)
-        .replace('{role}', h.role === 1 ? m.knight : m.knave);
+      hint = h;
       renderView();
+      root.querySelector('.cl-feedback')?.scrollIntoView({ block: 'nearest' });
     };
     tools.appendChild(hintBtn);
 
@@ -271,8 +264,7 @@ const knightsGame = (): Game => {
     resetBtn.onclick = () => {
       history.push(guesses.slice());
       guesses = new Array(puzzle.count).fill(0);
-      hintIdx = -1;
-      banner = null;
+      hint = null;
       persist();
       renderView();
     };
@@ -308,10 +300,11 @@ const knightsGame = (): Game => {
     msgBox.appendChild(pEl);
     msgPanel.appendChild(msgBox);
 
-    if (banner) {
+    if (hint) {
       const fb = document.createElement('div');
       fb.className = 'cl-feedback';
-      fb.textContent = banner;
+      fb.setAttribute('role', 'status');
+      fb.textContent = Knights.formatHint(hint, m);
       msgPanel.appendChild(fb);
     }
 

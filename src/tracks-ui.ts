@@ -100,11 +100,12 @@ function tracksGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = PathHints.tracks(game);
       if (!h) return null;
-      hintEdge = h.edge;
+      hintEdge = h.index;
       hintAt = performance.now();
-      return h.action === 'remove' ? tx.tracksHintRemove : tx.tracksHintAdd;
+      const action = h.on ? tx.tracksHintAdd : game.edges[h.index] === 1 ? tx.tracksHintRemove : tx.loopyHintCross;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);

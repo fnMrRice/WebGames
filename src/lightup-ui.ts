@@ -115,15 +115,12 @@ function lightupGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.lightup(game);
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();
-      return h.action === 'remove'
-        ? tx.lightupHintRemove
-        : h.action === 'place'
-          ? tx.lightupHintPlace
-          : tx.lightupHintMark;
+      const action = h.on ? tx.lightupHintPlace : game.marks[h.index] === 1 ? tx.lightupHintRemove : tx.lightupHintMark;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

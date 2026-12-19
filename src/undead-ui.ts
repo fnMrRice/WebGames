@@ -106,13 +106,13 @@ const undeadGame = (): Game => {
       persist();
       return true;
     },
-    hint: tx => {
+    hint: () => {
       const h = Undead.getHint(puzzle, values);
       if (!h) return null;
       selected = h.index;
       hintCell = h.index;
       hintTimer = performance.now() + 2600;
-      return `${tx.undeadHintPlace} (${MONSTER_LABELS[h.value]})`;
+      return h.reason;
     },
     onPointerDown: (x, y, button, altMode, w, h) => {
       const idx = cellAt(x, y, w, h);

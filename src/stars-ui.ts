@@ -99,11 +99,12 @@ function starsGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.stars(game);
       if (!h) return null;
       hintIdx = h.index;
       hintAt = performance.now();
-      return h.action === 'remove' ? tx.starsHintRemove : tx.starsHintPlace;
+      const action = h.on ? tx.starsHintPlace : game.marks[h.index] === 1 ? tx.starsHintRemove : hintText('在高亮格打叉。', '在高亮格打叉。', 'Cross out this square.', 'このマスに×を付けます。');
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);

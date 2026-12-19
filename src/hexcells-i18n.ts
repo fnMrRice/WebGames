@@ -28,11 +28,18 @@ const hexcellsText = {
     animHelp: '翻开、标蓝、失误提示与通关时播放过渡动画。',
     hint: '提示',
     reset: '重置本题',
-    hintNeighbor: '根据高亮黑色格的邻格线索，高亮目标格必然为{action}。',
-    hintFlower: '根据高亮蓝色格的 2 格花朵范围线索，目标格必然为{action}。',
-    hintLine: '根据高亮整列/斜线线索，目标格必然为{action}。',
-    hintRemaining: '结合顶部剩余蓝色格总数，目标格必然为{action}。',
-    hintCoupled: '结合多条高亮线索联合推理，目标格必然为{action}。',
+    hintScopes: { neighbor: '相邻六格', flower: '花朵范围', line: '高亮直线', remaining: '全盘' },
+    hintCount: '{scope}需要 {total} 个蓝格，已找到 {known} 个，还差 {math} 个。剩余 {hidden} 格{all}，所以目标格为{action}。',
+    hintAllBlue: '必须全蓝才能凑齐',
+    hintAllBlack: '都不能再有蓝格',
+    hintPattern: '{scope}还需 {math} 个蓝格。蓝格必须{rule}，所以在 {hidden} 个未翻格中只剩 {placements} 种排法，每种都让目标格为{action}。',
+    hintJoined: '连成一段',
+    hintSplit: '分成至少两段',
+    hintPair: '目标所在的{scope}还需 {math} 个蓝格，另一条线索还需 {other} 个。两者共有 {shared} 个未翻格。',
+    hintUpper: '重叠处至多有 {bound} 个蓝格，余下 {exclusive} 格必须全蓝，所以目标格为{action}。',
+    hintLower: '另一条线索独有 {outside} 格，因此重叠处至少有 {bound} 个蓝格，已满足前者，所以目标格为{action}。',
+    hintComponent: '{constraints} 条高亮线索涉及 {hidden} 个未翻格。按全盘剩余数，其中可有 {range} 个蓝格。排除违反数量和连续性要求的排法后，剩下 {placements} 种，目标格均为{action}。',
+    hintAuto: '相关线索或全盘所需蓝格已找齐，自动翻开了 {n} 个黑格。',
     actionBlue: '蓝色',
     actionBlack: '黑色（清除）',
     gameplayTitle: '规则与线索',
@@ -86,11 +93,18 @@ const hexcellsText = {
     animHelp: '翻開、標藍、失誤提示與通關時播放過渡動畫。',
     hint: '提示',
     reset: '重置本題',
-    hintNeighbor: '根據高亮黑色格的鄰格線索，高亮目標格必然為{action}。',
-    hintFlower: '根據高亮藍色格的 2 格花朵範圍線索，目標格必然為{action}。',
-    hintLine: '根據高亮整列／斜線線索，目標格必然為{action}。',
-    hintRemaining: '結合頂部剩餘藍色格總數，目標格必然為{action}。',
-    hintCoupled: '結合多條高亮線索聯合推理，目標格必然為{action}。',
+    hintScopes: { neighbor: '相鄰六格', flower: '花朵範圍', line: '高亮直線', remaining: '全盤' },
+    hintCount: '{scope}需要 {total} 個藍格，已找到 {known} 個，還差 {math} 個。剩餘 {hidden} 格{all}，所以目標格為{action}。',
+    hintAllBlue: '必須全藍才能湊齊',
+    hintAllBlack: '都不能再有藍格',
+    hintPattern: '{scope}還需 {math} 個藍格。藍格必須{rule}，所以在 {hidden} 個未翻格中只剩 {placements} 種排法，每種都讓目標格為{action}。',
+    hintJoined: '連成一段',
+    hintSplit: '分成至少兩段',
+    hintPair: '目標所在的{scope}還需 {math} 個藍格，另一條線索還需 {other} 個。兩者共有 {shared} 個未翻格。',
+    hintUpper: '重疊處至多有 {bound} 個藍格，餘下 {exclusive} 格必須全藍，所以目標格為{action}。',
+    hintLower: '另一條線索獨有 {outside} 格，因此重疊處至少有 {bound} 個藍格，已滿足前者，所以目標格為{action}。',
+    hintComponent: '{constraints} 條高亮線索涉及 {hidden} 個未翻格。按全盤剩餘數，其中可有 {range} 個藍格。排除違反數量和連續性要求的排法後，剩下 {placements} 種，目標格均為{action}。',
+    hintAuto: '相關線索或全盤所需藍格已找齊，自動翻開了 {n} 個黑格。',
     actionBlue: '藍色',
     actionBlack: '黑色（清除）',
     gameplayTitle: '規則與線索',
@@ -144,11 +158,18 @@ const hexcellsText = {
     animHelp: 'Play transitions when revealing hexes, making mistakes, or completing a board.',
     hint: 'Hint',
     reset: 'Reset',
-    hintNeighbor: 'From the highlighted black hex clue, the target hex must be {action}.',
-    hintFlower: 'From the highlighted blue flower (radius-2) clue, the target hex must be {action}.',
-    hintLine: 'From the highlighted line clue, the target hex must be {action}.',
-    hintRemaining: 'From the remaining blue count, the target hex must be {action}.',
-    hintCoupled: 'Combining the highlighted clues proves the target hex must be {action}.',
+    hintScopes: { neighbor: 'neighbor clue', flower: 'flower', line: 'line', remaining: 'board' },
+    hintCount: 'The {scope} needs {total} blues and {known} are visible. That leaves {math} blues for {hidden} covered hexes. {all} The target is {action}.',
+    hintAllBlue: 'Every one is needed.',
+    hintAllBlack: 'No more blues can fit.',
+    hintPattern: 'The {scope} still needs {math} blues among {hidden} covered hexes. Blues must {rule}. Of the {placements} valid arrangements, all make the target {action}.',
+    hintJoined: 'form one unbroken group',
+    hintSplit: 'form at least two separate groups',
+    hintPair: 'The {scope} containing the target needs {math} more blues. The other clue needs {other}. They share {shared} covered hexes. ',
+    hintUpper: 'At most {bound} blues fit in the overlap. All {exclusive} hexes outside it in the first clue must be blue, so the target is {action}.',
+    hintLower: 'The other clue has just {outside} hexes outside the overlap, so at least {bound} blues must be shared. That satisfies the first clue, leaving the target {action}.',
+    hintComponent: 'The {constraints} highlighted clues cover {hidden} hidden hexes. The board total allows {range} blues here. Checking counts and grouping leaves {placements} valid arrangements, all with the target {action}.',
+    hintAuto: 'All required blues were found locally or across the board. Black hexes cleared automatically: {n}.',
     actionBlue: 'Blue',
     actionBlack: 'Black (Clear)',
     gameplayTitle: 'Rules & Clues',
@@ -202,11 +223,18 @@ const hexcellsText = {
     animHelp: '開放・ミス・クリア時にアニメーションを再生します。',
     hint: 'ヒント',
     reset: 'リセット',
-    hintNeighbor: '強調された黒マスの隣接ヒントから、対象マスは必ず{action}です。',
-    hintFlower: '強調された青マスの 2 マス範囲（花）ヒントから、対象マスは必ず{action}です。',
-    hintLine: '強調された列・斜めヒントから、対象マスは必ず{action}です。',
-    hintRemaining: '残りの青マス総数から、対象マスは必ず{action}です。',
-    hintCoupled: '強調された複数のヒントを組み合わせると、対象マスは必ず{action}です。',
+    hintScopes: { neighbor: '隣接範囲', flower: '花の範囲', line: '強調した列', remaining: '盤面全体' },
+    hintCount: '{scope}に必要な青 {total} 個のうち {known} 個が判明し、残りは {math} 個です。未開放の {hidden} マスは{all}。したがって対象は{action}です。',
+    hintAllBlue: 'すべて青でなければ足りません',
+    hintAllBlack: 'どれも青にできません',
+    hintPattern: '{scope}の未開放 {hidden} マスにあと {math} 個の青が必要です。青は{rule}ので、条件を満たす並べ方は {placements} 通りで、対象は必ず{action}です。',
+    hintJoined: 'ひと続きになる',
+    hintSplit: '二つ以上に分かれる',
+    hintPair: '対象を含む{scope}にはあと {math} 個、もう一方にはあと {other} 個の青が必要です。共通の未開放マスは {shared} 個です。',
+    hintUpper: '重なる部分の青は最大 {bound} 個です。それ以外の {exclusive} マスはすべて青が必要なので、対象は{action}です。',
+    hintLower: 'もう一方で重ならないマスは {outside} 個なので、共通部分に少なくとも {bound} 個の青が必要です。これで前者は足りるため、対象は{action}です。',
+    hintComponent: '強調した {constraints} 個のヒントには未開放マスが {hidden} 個あります。全体の残数から青は {range} 個の範囲です。個数と連続性を満たす {placements} 通りの並べ方では、対象は必ず{action}です。',
+    hintAuto: '該当するヒントか盤面全体に必要な青が揃ったので、黒を {n} マス自動で開きました。',
     actionBlue: '青',
     actionBlack: '黒（消す）',
     gameplayTitle: 'ルールとヒント',
@@ -232,3 +260,34 @@ const hexcellsText = {
     tipLineSep: 'この列に不連続な青が {n} 個（黒または空白で分断・発見済み {found}/{n}）· クリックで強調',
   },
 };
+
+function explainHexcellsHint(d: Hexcells.Deduction, locale: Locale): string {
+  const h = hexcellsText[locale];
+  const r = d.reason;
+  const action = d.action === 'blue' ? h.actionBlue : h.actionBlack;
+  const format = (template: string, data: Record<string, string | number>) =>
+    template.replace(/\{(\w+)\}/g, (_, key: string) => key === 'action' ? action : String(data[key]));
+  const math = (c: { total: number; known: number }) => `${c.total} − ${c.known} = ${c.total - c.known}`;
+  if (r.kind === 'component') {
+    const range = r.min === r.max ? String(r.min) : `${r.min}–${r.max}`;
+    return format(h.hintComponent, { ...r, range });
+  }
+  if (r.kind === 'difference') {
+    const a = r.target;
+    const b = r.other;
+    const outside = b.hidden - r.shared;
+    const otherNeed = b.total - b.known;
+    const prefix = format(h.hintPair, {
+      scope: h.hintScopes[a.source], math: math(a), other: math(b), shared: r.shared,
+    });
+    return prefix + (d.action === 'blue'
+      ? format(h.hintUpper, { bound: Math.min(r.shared, otherNeed), exclusive: a.hidden - r.shared })
+      : format(h.hintLower, { outside, bound: otherNeed - outside }));
+  }
+  const info = { ...r.count, scope: h.hintScopes[r.count.source], math: math(r.count) };
+  if (r.kind === 'pattern') {
+    const rule = r.rule === 'contiguous' ? h.hintJoined : h.hintSplit;
+    return format(h.hintPattern, { ...info, rule, placements: r.placements });
+  }
+  return format(h.hintCount, { ...info, all: d.action === 'blue' ? h.hintAllBlue : h.hintAllBlack });
+}

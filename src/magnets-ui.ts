@@ -76,11 +76,13 @@ function magnetsGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = GridHints.magnets(game);
       if (!h) return null;
       hintSlot = h.slotId;
       hintAt = performance.now();
-      return tx.magnetsHintSet;
+      const action = h.target === 3 ? hintText('将此槽标为中性 ××。', '將此槽標為中性 ××。',
+        'Mark this slot as neutral ××.', 'この枠は中性の ×× にします。') : tx.magnetsHintSet;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);

@@ -161,31 +161,24 @@ namespace Clues {
     }
   }
 
+  function countArea(cols: number, rows: number, clue: ClueSpec): number | null {
+    switch (clue.kind) {
+      case 'neigh_count': return neighborsMask(cols, rows, clue.a);
+      case 'row_count': return rowMask(cols, clue.a);
+      case 'col_count': return colMask(cols, rows, clue.a);
+      case 'corners_count': return 1 | (1 << (cols - 1)) | (1 << ((rows - 1) * cols)) | (1 << (rows * cols - 1));
+      case 'total_count': return (1 << (rows * cols)) - 1;
+      case 'dir_above': return dirMask(cols, rows, clue.a, 'above');
+      case 'dir_below': return dirMask(cols, rows, clue.a, 'below');
+      case 'dir_left': return dirMask(cols, rows, clue.a, 'left');
+      case 'dir_right': return dirMask(cols, rows, clue.a, 'right');
+      default: return null;
+    }
+  }
+
   function makePredicate(cols: number, rows: number, clue: ClueSpec): (world: number) => boolean {
-    if (clue.kind === 'neigh_count') {
-      const m = neighborsMask(cols, rows, clue.a);
-      const k = clue.k;
-      return w => popcount(w & m) === k;
-    }
-    if (clue.kind === 'row_count') {
-      const m = rowMask(cols, clue.a);
-      const k = clue.k;
-      return w => popcount(w & m) === k;
-    }
-    if (clue.kind === 'col_count') {
-      const m = colMask(cols, rows, clue.a);
-      const k = clue.k;
-      return w => popcount(w & m) === k;
-    }
-    if (clue.kind === 'corners_count') {
-      const m = (1 << 0) | (1 << (cols - 1)) | (1 << ((rows - 1) * cols)) | (1 << (rows * cols - 1));
-      const k = clue.k;
-      return w => popcount(w & m) === k;
-    }
-    if (clue.kind === 'total_count') {
-      const k = clue.k;
-      return w => popcount(w) === k;
-    }
+    const area = countArea(cols, rows, clue);
+    if (area !== null) return w => popcount(w & area) === clue.k;
     if (clue.kind === 'more_row') {
       const ma = rowMask(cols, clue.a);
       const mb = rowMask(cols, clue.b);
@@ -215,26 +208,6 @@ namespace Clues {
       const a = clue.a;
       const b = clue.b;
       return w => ((w >>> a) & 1) !== ((w >>> b) & 1);
-    }
-    if (clue.kind === 'dir_above') {
-      const m = dirMask(cols, rows, clue.a, 'above');
-      const k = clue.k;
-      return w => popcount(w & m) === k;
-    }
-    if (clue.kind === 'dir_below') {
-      const m = dirMask(cols, rows, clue.a, 'below');
-      const k = clue.k;
-      return w => popcount(w & m) === k;
-    }
-    if (clue.kind === 'dir_left') {
-      const m = dirMask(cols, rows, clue.a, 'left');
-      const k = clue.k;
-      return w => popcount(w & m) === k;
-    }
-    if (clue.kind === 'dir_right') {
-      const m = dirMask(cols, rows, clue.a, 'right');
-      const k = clue.k;
-      return w => popcount(w & m) === k;
     }
     return w => evalClue(cols, rows, clue, w);
   }
@@ -329,20 +302,21 @@ namespace Clues {
     return out;
   }
 
+  function visibleEvidence(puzzle: CluesPuzzle, revealed: readonly boolean[]) {
+    let revealedMask = 0;
+    const rules = [];
+    for (let i = 0; i < puzzle.cols * puzzle.rows; i++) {
+      if (!revealed[i]) continue;
+      revealedMask |= 1 << i;
+      rules.push({ index: i, test: makePredicate(puzzle.cols, puzzle.rows, puzzle.clues[i]!) });
+    }
+    return { revealedMask, knownOne: puzzle.solutionMask & revealedMask, rules };
+  }
+
   export function computeForced(puzzle: CluesPuzzle, revealed: readonly boolean[]): ForcedDeduction[] {
     const n = puzzle.cols * puzzle.rows;
     const totalWorlds = 1 << n;
-    let revealedMask = 0;
-    let knownOne = 0;
-    const preds: ((w: number) => boolean)[] = [];
-
-    for (let i = 0; i < n; i++) {
-      if (!revealed[i]) continue;
-      revealedMask |= 1 << i;
-      if ((puzzle.solutionMask >>> i) & 1) knownOne |= 1 << i;
-      preds.push(makePredicate(puzzle.cols, puzzle.rows, puzzle.clues[i]!));
-    }
-
+    const { revealedMask, knownOne, rules } = visibleEvidence(puzzle, revealed);
     const full = totalWorlds - 1;
     let allOne = full;
     let allZero = full;
@@ -351,8 +325,8 @@ namespace Clues {
     for (let w = 0; w < totalWorlds; w++) {
       if ((w & revealedMask) !== knownOne) continue;
       let ok = true;
-      for (let p = 0; p < preds.length; p++) {
-        if (!preds[p]!(w)) { ok = false; break; }
+      for (let p = 0; p < rules.length; p++) {
+        if (!rules[p]!.test(w)) { ok = false; break; }
       }
       if (!ok) continue;
       count++;
@@ -370,6 +344,47 @@ namespace Clues {
       else if (allZero & bit) out.push({ index: i, isCriminal: false });
     }
     return out;
+  }
+
+  export interface Hint extends ForcedDeduction {
+    initial: number;
+    steps: { index: number; remaining: number; counts: number[] }[];
+  }
+
+  export function getHint(puzzle: CluesPuzzle, revealed: readonly boolean[]): Hint | null {
+    const forced = computeForced(puzzle, revealed)[0];
+    if (!forced) return null;
+    const { revealedMask, knownOne, rules } = visibleEvidence(puzzle, revealed);
+    const { cols, rows, clues } = puzzle;
+    const bit = 1 << forced.index;
+    const contrary = [];
+    for (let w = 0; w < (1 << (cols * rows)); w++) {
+      if ((w & revealedMask) === knownOne && Boolean(w & bit) !== forced.isCriminal) contrary.push(w);
+    }
+    const proof = PuzzleCore.traceContradiction(contrary, rules, (rule, w) => rule.test(w));
+    const steps = proof.map(({ rule, remaining, eliminated }) => {
+      const area = countArea(cols, rows, clues[rule.index]!);
+      // At a contradiction, every surviving assignment fails the final clue.
+      const counts = remaining || area === null ? [] :
+        Array.from(new Set(eliminated.map(w => popcount(w & area)))).sort((a, b) => a - b);
+      return { index: rule.index, remaining, counts };
+    });
+    return { ...forced, initial: contrary.length, steps };
+  }
+
+  export function formatHint(puzzle: CluesPuzzle, hint: Hint, tx: CluesMessages): string {
+    const names = tx.names.split(',');
+    const who = `${names[hint.index % names.length]} (${coordLabel(puzzle.cols, hint.index)})`;
+    const lines = [tx.hintAssume.replace('{name}', who)
+      .replace('{role}', hint.isCriminal ? tx.innocent : tx.criminal).replace('{n}', String(hint.initial))];
+    for (const { index, remaining, counts } of hint.steps) {
+      const clue = puzzle.clues[index]!;
+      lines.push(`${coordLabel(puzzle.cols, index)} · ${formatClue(puzzle.cols, clue, tx)}`);
+      if (counts.length) lines.push(tx.hintCounts.replace('{counts}', counts.join(', ')).replace('{k}', String(clue.k)));
+      lines.push(`→ ${tx.hintLeft.replace('{n}', String(remaining))}`);
+    }
+    lines.push(tx.hintMsg.replace('{name}', who).replace('{role}', hint.isCriminal ? tx.criminal : tx.innocent));
+    return lines.join('\n');
   }
 
   export function verifyNoGuess(puzzle: CluesPuzzle): boolean {

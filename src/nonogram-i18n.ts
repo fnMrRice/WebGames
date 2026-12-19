@@ -32,6 +32,24 @@ const nonogramText = {
     cross: '标叉',
     undo: '撤销',
     hint: '提示',
+    applyHint: '应用这一步',
+    row: (i: number) => `第 ${i} 行`,
+    column: (i: number) => `第 ${i} 列`,
+    at: (r: number, c: number) => `第 ${r} 行第 ${c} 列`,
+    lineHint: (line: string, clues: string, n: number) => `${line}的线索是「${clues}」。按现有标记，整条线有 ${n} 种合法摆法。`,
+    overlap: (run: number, len: number, starts: string, span: string) => `第 ${run} 段长 ${len} 格，起点在第 ${starts} 格，无论怎样摆都会覆盖第 ${span} 格。`,
+    alwaysFilled: '所有摆法都在目标格涂同一种颜色。',
+    alwaysEmpty: '没有任何一段能覆盖目标格。',
+    candidates: (at: string, row: string, col: string) => `在${at}，行线索允许「${row}」，列线索允许「${col}」。`,
+    onlyCommon: '两者只有一种共同选择。',
+    correction: '这一格是所在行或列唯一的标记，保留它就无解。先擦掉它，再看行列交集。',
+    conflict: (line: string, clues: string) => `${line}的现有标记与线索「${clues}」冲突，找不到合法摆法。请先检查这条线上的填色和叉号。`,
+    disjoint: '行列没有共同选择，请先检查两条线上的标记。',
+    trial: (at: string, a: string, b: string, n: number, line: string, clues: string) => `${at}只可能${a}或${b}。假设${a}，逐行逐列填入唯一可能的格子。推完 ${n} 格后，${line}的线索「${clues}」已无合法摆法，排除这种假设。`,
+    impossible: (at: string) => `${at}的两种候选都与其他线索矛盾。请检查此前的标记。`,
+    stalled: '逐行逐列检查后，每个未标记的格子仍有至少两种选择。当前推理无法确定下一步。',
+    conclusion: (at: string, value: string) => `所以${at}应当${value}。`,
+    paint: (name: string) => `涂成${name}`,
     reset: '重置',
     progress: '填色进度',
     palette: '当前画笔颜色',
@@ -86,6 +104,24 @@ const nonogramText = {
     cross: '標叉',
     undo: '復原',
     hint: '提示',
+    applyHint: '套用這一步',
+    row: (i: number) => `第 ${i} 行`,
+    column: (i: number) => `第 ${i} 列`,
+    at: (r: number, c: number) => `第 ${r} 行第 ${c} 列`,
+    lineHint: (line: string, clues: string, n: number) => `${line}的線索是「${clues}」。按目前標記，整條線有 ${n} 種合法排法。`,
+    overlap: (run: number, len: number, starts: string, span: string) => `第 ${run} 段長 ${len} 格，起點在第 ${starts} 格，怎麼排都會覆蓋第 ${span} 格。`,
+    alwaysFilled: '所有排法都在目標格填同一種顏色。',
+    alwaysEmpty: '沒有任何一段能覆蓋目標格。',
+    candidates: (at: string, row: string, col: string) => `在${at}，行線索允許「${row}」，列線索允許「${col}」。`,
+    onlyCommon: '兩者只有一種共同選擇。',
+    correction: '這格是所在行或列唯一的標記，保留它就無解。先擦掉它，再看行列交集。',
+    conflict: (line: string, clues: string) => `${line}的現有標記與線索「${clues}」衝突，找不到合法排法。請先檢查這條線上的填色和叉號。`,
+    disjoint: '行列沒有共同選擇，請先檢查兩條線上的標記。',
+    trial: (at: string, a: string, b: string, n: number, line: string, clues: string) => `${at}只可能${a}或${b}。假設${a}，逐行逐列填入唯一可能的格子。推完 ${n} 格後，${line}的線索「${clues}」已無合法排法，排除這種假設。`,
+    impossible: (at: string) => `${at}的兩種候選都與其他線索矛盾。請檢查先前的標記。`,
+    stalled: '逐行逐列檢查後，每個未標記的格子仍有至少兩種選擇。目前的推理無法確定下一步。',
+    conclusion: (at: string, value: string) => `所以${at}應當${value}。`,
+    paint: (name: string) => `塗成${name}`,
     reset: '重設',
     progress: '填色進度',
     palette: '目前畫筆顏色',
@@ -140,6 +176,24 @@ const nonogramText = {
     cross: 'Cross',
     undo: 'Undo',
     hint: 'Hint',
+    applyHint: 'Apply this step',
+    row: (i: number) => `Row ${i}`,
+    column: (i: number) => `Column ${i}`,
+    at: (r: number, c: number) => `row ${r}, column ${c}`,
+    lineHint: (line: string, clues: string, n: number) => `${line} has clues [${clues}]. With the current marks, ${n} arrangement${n === 1 ? ' fits' : 's fit'}. `,
+    overlap: (run: number, len: number, starts: string, span: string) => `Run ${run} spans ${len} square${len === 1 ? '' : 's'}. Its start is within ${starts}, so it always covers position ${span}. `,
+    alwaysFilled: 'Every arrangement gives the target the same color. ',
+    alwaysEmpty: 'No run can cover the target. ',
+    candidates: (at: string, row: string, col: string) => `At ${at}, the row allows [${row}] and the column allows [${col}]. `,
+    onlyCommon: 'Only one choice works for both. ',
+    correction: 'Keeping this mark alone makes a line impossible. Remove it before comparing the row and column. ',
+    conflict: (line: string, clues: string) => `${line} cannot satisfy [${clues}] with the current marks. Check the colors and crosses on that line.`,
+    disjoint: 'These sets do not overlap. Check the marks in this row and column.',
+    trial: (at: string, a: string, b: string, n: number, line: string, clues: string) => `At ${at} only “${a}” or “${b}” is possible. Try “${a}” and fill the forced squares row by row and column by column. After ${n} such moves, ${line} cannot fit [${clues}]. This rules out “${a}”. `,
+    impossible: (at: string) => `Both choices at ${at} contradict the clues. Check your earlier marks.`,
+    stalled: 'Each unmarked square still has at least two choices after checking its row and column. This check cannot force another move.',
+    conclusion: (at: string, value: string) => `So the move at ${at} is “${value}”.`,
+    paint: (name: string) => `Fill with ${name}`,
     reset: 'Reset',
     progress: 'Progress',
     palette: 'Brush color',
@@ -194,6 +248,24 @@ const nonogramText = {
     cross: '×印',
     undo: '戻す',
     hint: 'ヒント',
+    applyHint: 'この手を適用',
+    row: (i: number) => `${i} 行目`,
+    column: (i: number) => `${i} 列目`,
+    at: (r: number, c: number) => `${r} 行 ${c} 列`,
+    lineHint: (line: string, clues: string, n: number) => `${line}のヒントは「${clues}」です。今の印に合う並べ方は ${n} 通りです。`,
+    overlap: (run: number, len: number, starts: string, span: string) => `${run} 番目のかたまりは ${len} マス分で、先頭は ${starts} マス目の範囲にあります。どの並べ方でも ${span} マス目を含みます。`,
+    alwaysFilled: 'どの並べ方でも対象のマスは同じ色です。',
+    alwaysEmpty: '対象のマスに届くかたまりがありません。',
+    candidates: (at: string, row: string, col: string) => `${at} は行から「${row}」、列から「${col}」が候補になります。`,
+    onlyCommon: '共通の候補は一つです。',
+    correction: 'この印だけで行か列のヒントと矛盾します。いったん消して行と列を比べます。',
+    conflict: (line: string, clues: string) => `${line}の印とヒント「${clues}」を満たす並べ方がありません。色と×印を確認してください。`,
+    disjoint: '共通の候補がありません。この行と列の印を確認してください。',
+    trial: (at: string, a: string, b: string, n: number, line: string, clues: string) => `${at} の候補は「${a}」と「${b}」です。「${a}」と仮定し、行と列で確定するマスを順に埋めると、${n} マス後に ${line} の「${clues}」と矛盾するため、この仮定は除外できます。`,
+    impossible: (at: string) => `${at} のどちらの候補もヒントと矛盾します。以前の印を確認してください。`,
+    stalled: '行と列を調べても、未確定の各マスに候補が二つ以上残ります。この方法では次の手を確定できません。',
+    conclusion: (at: string, value: string) => `したがって ${at} は「${value}」です。`,
+    paint: (name: string) => `${name}で塗る`,
     reset: 'リセット',
     progress: '進行度',
     palette: 'ペンの色',
@@ -216,3 +288,42 @@ const nonogramText = {
     confirmReset: '盤面をクリアして最初からやり直しますか？',
   },
 };
+
+function explainNonogramHint(game: Nonogram.Game, step: Nonogram.HintResult, locale: Locale): string {
+  const h = nonogramText[locale];
+  const mono = game.puzzle.mode === 'mono';
+  const color = (n: number) => h.colorN.replace('{n}', String(n));
+  const state = (n: number) => n <= 0 ? h.cross : mono ? h.fill : h.paint(color(n));
+  const options = (mask: number) => Array.from({ length: game.puzzle.palette.length + 1 }, (_, i) => i)
+    .filter(i => mask & (1 << i)).map(state).join(' / ');
+  const clues = (axis: 'row' | 'column', i: number) =>
+    (axis === 'row' ? game.rowClues[i]! : game.colClues[i]!)
+      .map(c => mono ? String(c.count) : `${color(c.color)} × ${c.count}`).join(' · ') || '0';
+  const range = (a: number, b: number) => a === b ? String(a + 1) : `${a + 1}–${b + 1}`;
+  if ('problem' in step) {
+    if (step.problem === 'stalled') return h.stalled;
+    if (step.problem === 'conflict') return h.conflict(h[step.axis](step.line + 1), clues(step.axis, step.line));
+  }
+  const r = Math.floor(step.index / game.width);
+  const c = step.index % game.width;
+  const at = h.at(r + 1, c + 1);
+  if ('problem' in step && step.problem === 'impossible') return h.impossible(at);
+  if ('problem' in step) return h.candidates(at, options(step.rowMask), options(step.colMask)) + h.disjoint;
+  const reason = step.reason;
+  const conclusion = h.conclusion(at, state(step.value));
+  if (reason.kind === 'trial') {
+    return h.trial(at, state(reason.rejected), state(step.value), reason.forced,
+      h[reason.axis](reason.line + 1), clues(reason.axis, reason.line)) + conclusion;
+  }
+  if (reason.kind === 'intersection') {
+    return (step.fixed ? h.correction : '') +
+      h.candidates(at, options(reason.rowMask), options(reason.colMask)) + h.onlyCommon + conclusion;
+  }
+  const i = reason.axis === 'row' ? r : c;
+  const intro = h.lineHint(h[reason.axis](i + 1), clues(reason.axis, i), reason.placements);
+  const run = reason.overlap;
+  const why = run
+    ? h.overlap(run.run + 1, run.length, range(run.first, run.last), range(run.last, run.first + run.length - 1))
+    : step.value === Nonogram.CROSS ? h.alwaysEmpty : h.alwaysFilled;
+  return intro + why + conclusion;
+}

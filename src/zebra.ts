@@ -98,6 +98,7 @@ namespace Zebra {
     categories: number,
     clues: readonly ZebraClue[],
     limit = 2,
+    visit?: (positions: readonly (readonly number[])[]) => void,
   ): number {
     const perms = houses === 3 ? PERMS3 : PERMS4;
     // Group clues by the maximum category index they reference so we prune early!
@@ -114,6 +115,7 @@ namespace Zebra {
     function bt(cat: number) {
       if (count >= limit) return;
       if (cat === categories) {
+        visit?.(pos);
         count++;
         return;
       }
@@ -271,31 +273,118 @@ namespace Zebra {
     return { solved, matchedCount, totalSlots, conflictCount, badClues };
   }
 
-  export function getHint(
-    puzzle: ZebraPuzzle,
-    grid: readonly (readonly GridMark[])[],
-  ): { cat: number; house: number; item: number } | null {
-    // Fix a wrong ✓ first
-    for (let c = 0; c < puzzle.categories; c++) {
-      for (let h = 0; h < puzzle.houses; h++) {
-        const truth = puzzle.solution[c]![h]!;
-        for (let v = 0; v < puzzle.houses; v++) {
-          if (grid[c]![h * puzzle.houses + v] === 1 && v !== truth) {
-            return { cat: c, house: h, item: truth };
+  interface Location {
+    cat: number;
+    item: number;
+    house: number;
+  }
+
+  export interface Hint extends Location {
+    wrongHouse: number | null;
+    initial: number[];
+    steps: {
+      clueIndex: number;
+      candidates: number[];
+      support: { cat: number; item: number; houses: number[] }[];
+    }[];
+  }
+
+  export function getHint(puzzle: ZebraPuzzle, grid: readonly (readonly GridMark[])[]): Hint | null {
+    const { houses, categories, clues } = puzzle;
+    // Verify marks against the clues before using any of them as premises.
+    const positions: number[][] = [];
+    const count = countSolutions(houses, categories, clues, 2, pos => {
+      for (let c = 0; c < categories; c++) positions[c] = pos[c]!.slice();
+    });
+    if (count !== 1) return null;
+
+    const marks: ZebraClue[] = [];
+    let correction: Location | null = null;
+    const targets: Location[] = [];
+    for (let cat = 0; cat < categories; cat++) {
+      for (let item = 0; item < houses; item++) {
+        const house = positions[cat]![item]!;
+        if (grid[cat]![house * houses + item] !== 1) targets.push({ cat, item, house });
+        for (let h = 0; h < houses; h++) {
+          const mark = grid[cat]![h * houses + item];
+          if (!mark) continue;
+          if ((mark === 1) !== (h === house)) {
+            // Correct a misplaced ✓ before an automatic ✗ caused by that ✓.
+            if (!correction || mark === 1) correction = { cat, item, house: h };
+          } else {
+            marks.push({ kind: mark === 1 ? 'at_house' : 'not_at_house', c1: cat, v1: item, c2: 0, v2: 0, house: h });
           }
         }
       }
     }
-    // Suggest an unassigned slot
-    for (let c = 0; c < puzzle.categories; c++) {
-      for (let h = 0; h < puzzle.houses; h++) {
-        const truth = puzzle.solution[c]![h]!;
-        if (grid[c]![h * puzzle.houses + truth] !== 1) {
-          return { cat: c, house: h, item: truth };
-        }
-      }
+    if (correction) {
+      const { cat, item } = correction;
+      targets.length = 0;
+      targets.push({ cat, item, house: positions[cat]![item]! });
+      marks.length = 0; // Rebuild from the puzzle if the grid contradicts it.
     }
-    return null;
+    // Prefer a short proof. Stop once one or two clues suffice.
+    let best: { target: Location; proof: ZebraClue[] } | null = null;
+    for (const target of targets) {
+      const { cat, item, house } = target;
+      const opposite: ZebraClue = { kind: 'not_at_house', c1: cat, v1: item, c2: 0, v2: 0, house };
+      const proof = PuzzleCore.minimalConflict(clues, subset =>
+        countSolutions(houses, categories, [opposite, ...marks, ...subset], 1) > 0,
+      );
+      if (!best || proof.length < best.proof.length) best = { target, proof };
+      if (proof.length <= 2) break;
+    }
+    if (!best) return null;
+    const { target, proof } = best;
+    const { cat, item } = target;
+    const mentions = (clue: ZebraClue) => {
+      const refs = [{ cat: clue.c1, item: clue.v1 }];
+      if (clue.kind !== 'at_house' && clue.kind !== 'not_at_house' && clue.kind !== 'at_edge') {
+        refs.push({ cat: clue.c2, item: clue.v2 });
+      }
+      return refs;
+    };
+    const isTarget = (ref: { cat: number; item: number }) => ref.cat === cat && ref.item === item;
+    proof.sort((a, b) => Number(mentions(b).some(isTarget)) - Number(mentions(a).some(isTarget)));
+
+    const allHouses = Array.from({ length: houses }, (_, i) => i);
+    const candidates = (c1: number, v1: number) => allHouses.filter(h =>
+      countSolutions(houses, categories, [{ kind: 'at_house', c1, v1, c2: 0, v2: 0, house: h }, ...marks], 1) > 0,
+    );
+    const initial = marks.length ? candidates(cat, item) : allHouses;
+    let previous = initial;
+    const steps = proof.map(clue => {
+      marks.push(clue);
+      const next = candidates(cat, item);
+      // A prerequisite may constrain a linked item before narrowing the target.
+      const support = next.length < previous.length ? [] : mentions(clue)
+        .filter(ref => !isTarget(ref))
+        .map(ref => ({ ...ref, houses: candidates(ref.cat, ref.item) }))
+        .filter(ref => ref.houses.length < houses);
+      previous = next;
+      return { clueIndex: clues.indexOf(clue), candidates: next, support };
+    });
+    return { ...target, wrongHouse: correction?.house ?? null, initial, steps };
+  }
+
+  export function formatHint(puzzle: ZebraPuzzle, hint: Hint, tx: ZebraMessages): string {
+    const item = itemName(hint.cat, hint.item, tx);
+    const list = (houses: number[]) => houses.map(h => h + 1).join(', ');
+    const lines = [hint.wrongHouse === null ? tx.hintGrid : tx.hintRecheck];
+    lines.push(tx.hintCandidates.replace('{item}', item).replace('{houses}', list(hint.initial)));
+    let previous = hint.initial;
+    for (const { clueIndex, candidates, support } of hint.steps) {
+      const clue = formatClue(puzzle.houses, puzzle.clues[clueIndex]!, tx);
+      const evidence = support.map(ref => `${itemName(ref.cat, ref.item, tx)} [${list(ref.houses)}]`);
+      if (candidates.length < previous.length) evidence.push(`${item} [${list(candidates)}]`);
+      lines.push(`#${clueIndex + 1} · ${clue}${evidence.length ? ' → ' + evidence.join(' · ') : ''}`);
+      previous = candidates;
+    }
+    lines.push(tx.hintMsg.replace('{item}', item).replace('{h}', String(hint.house + 1)));
+    if (hint.wrongHouse !== null && hint.wrongHouse !== hint.house) {
+      lines.push(tx.hintRemove.replace('{h}', String(hint.wrongHouse + 1)).replace('{item}', item));
+    }
+    return lines.join('\n');
   }
 
   export function itemName(cat: number, item: number, tx: ZebraMessages): string {

@@ -512,6 +512,11 @@ function minesGame(): Game {
       move(focus, true);
       return;
     }
+    if (key === 'h') {
+      event.preventDefault();
+      showHint();
+      return;
+    }
     if ((key === 'enter' || key === ' ') && showFocus && event.target === board) {
       event.preventDefault();
       move(focus, marking);
@@ -710,6 +715,34 @@ function minesGame(): Game {
     else configure();
   };
   button('mineNew').onclick = configure;
+  function showHint() {
+    if (dialog.open || game.over) return;
+    if (paused) setPaused(false);
+    tick();
+    cancelMultiTap();
+    const m = text();
+    modal(m.hint);
+    if (!game.openCount) return paragraph(m.hintFirst);
+    const hint = Mines.findHint(game);
+    if (!hint) return paragraph(m.hintStalled);
+    const flagged = game.isFlag(hint.target);
+    const { side } = game.board;
+    explainMineHint(hint, side, flagged, document.documentElement.lang as Locale).forEach(paragraph);
+    action(hint.mine ? m.flag : flagged ? m.unflag : m.dig, () => {
+      closeModal();
+      stopInertia();
+      stopZoom();
+      showFocus = true;
+      // Keep a hinted tile visible on zoomed boards and on large touch layouts.
+      if (boardPixelSize() / side < 16) zoom = targetZoom = Math.min(maxZoom(), 22 * side / baseBoardSize());
+      if (boardPixelSize() > Math.min(viewport.clientWidth, viewport.clientHeight)) centerOnCell(hint.target);
+      else centerViewport();
+      scheduleCanvas();
+      move(hint.target, hint.mine || flagged);
+    });
+    action(t.cancel, closeModal, false);
+  }
+  button('mineHint').onclick = showHint;
   button('mineRestart').onclick = () => {
     if (!portrait.matches) return reset(game.mode);
     game.restart();
@@ -1295,6 +1328,11 @@ function minesGame(): Game {
     const modeDivider = document.createElement('hr');
     modeDivider.className = 'settings-divider';
     box.append(modeHeading, modeGroup, modeDivider);
+    if (game.board.side > Mines.maxNoGuessSide) {
+      const note = document.createElement('small');
+      note.textContent = m.largeNote;
+      box.append(note);
+    }
     const heading = document.createElement('div');
     heading.className = 'mine-pref-title';
     heading.textContent = m.tapAction;
@@ -1367,6 +1405,8 @@ function minesGame(): Game {
     label('mineSetup', m.setup + colon + setup);
     label('mineInfo', t.boardInfo);
     label('mineNew', t.newGame);
+    label('mineHint', m.hint + ' (H)');
+    button('mineHint').disabled = game.over;
     label('mineRestart', m.restart);
     label('mineOptions', m.settings);
     const lost = game.hit >= 0;
@@ -1574,7 +1614,7 @@ function minesGame(): Game {
         }
         content.append(wrap);
       }
-      section(m.gameplayTitle, [m.rules, m.modes]);
+      section(m.gameplayTitle, [m.rules, m.modes, m.largeNote]);
       section(m.controlsTitle, [m.controls, m.keyControls]);
     },
     newGame: configure,

@@ -85,6 +85,27 @@ function openPage(route, saves = new Map()) {
   return { get, location, writes, assets, calls, navigate, load, loadAssets, keyDown, messages: messages.en };
 }
 
+test('each canvas game loads its explanation with the lazy kit and leaves saves untouched', async () => {
+  const games = [
+    'lightup', 'tents', 'loopy', 'bridges', 'mosaic', 'rectangles', 'pearl', 'islands',
+    'singles', 'dominosa', 'flip', 'stars', 'galaxies', 'signpost', 'net', 'tracks',
+    'magnets', 'range', 'palisade', 'untangle', 'flood', 'fifteen', 'towers', 'unequal',
+    'calcudoku', 'unruly', 'crosssums', 'filling', 'undead', 'map',
+  ];
+  for (const id of games) {
+    const saves = new Map();
+    const page = openPage('?seed=EVIDENCE#' + id, saves);
+    await page.loadAssets('static/styles/puzzles.css', 'dist/games/puzzles-kit.js', 'dist/games/' + id + '.js');
+    assert.equal(page.get('#puzzleView').hidden, false, id);
+    const before = Array.from(saves);
+    page.get('#pzHint').click();
+    const message = page.get('#puzzleView .pz-message p').textContent;
+    assert.ok(message?.length > 35 && /\n/.test(message), id + ' — ' + message);
+    assert.doesNotMatch(message, /undefined|NaN|\{[a-z]+\}/, id);
+    assert.deepEqual(Array.from(saves), before, id);
+  }
+});
+
 test('Fifteen keyboard moves respect pause, update the win overlay and restore undo after reload', async () => {
   const slot = 'mountain.puzzle.fifteen.v1';
   const board = [1, 2, 3, 4, 5, 6, 0, 7, 8];

@@ -7,6 +7,22 @@ const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
 const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Islands })', { Math });
 const IS = env.Islands;
 
+test('Islands: fixing a cell preserves both possible ways to extend a size-two island', () => {
+  const clues = [2, 0, 0, 0];
+  const solve = (index, on, nodes = 100) => IS.countSolutions(2, 2, clues, 2, nodes, { index, on });
+  for (const on of [true, false]) {
+    const result = solve(1, on);
+    assert.equal(result.count, 1);
+    assert.equal(result.solution[1], on);
+    assert.equal(result.solution[2], !on);
+  }
+  assert.equal(solve(0, true).count, 0); // a clue is never sea
+  assert.equal(solve(3, false).count, 0); // too far from the clue
+  assert.equal(solve(3, false).truncated, false);
+  assert.equal(solve(1, true, 0).truncated, true);
+  assert.equal(IS.countSolutions(2, 2, clues).count, 2);
+});
+
 test('Islands generates deterministic, connected, uniquely solvable puzzles across all difficulties', () => {
   const seeds = ['SEA01', 'ISLE42', 'WALL99'];
   for (const diff of IS.DIFFICULTIES) {

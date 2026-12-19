@@ -4,7 +4,77 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const N = vm.runInNewContext(js.split('const prefs =')[0] + '\nNonogram');
+const { Nonogram: N, explainNonogramHint, locales } = vm.runInNewContext(
+  js.split('const prefs =')[0] + '\n({ Nonogram, explainNonogramHint, locales })'
+);
+
+test('line counts, run bounds and color masks agree with exhaustive two-color placements', () => {
+  const vectors = values => Array.from({ length: values.length ** 4 }, (_, code) =>
+    Array.from({ length: 4 }, (_, i) => values[Math.floor(code / values.length ** i) % values.length]));
+  const groups = new Map();
+  for (const line of vectors([-1, 1, 2])) {
+    const key = JSON.stringify(N.computeLineClues(line));
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(line);
+  }
+  for (const known of vectors([-1, 0, 1, 2])) {
+    for (const [key, lines] of groups) {
+      const fits = lines.filter(line => known.every((v, i) => !v || line[i] === v));
+      const result = N.analyzeLine(known, JSON.parse(key), 2);
+      if (!fits.length) {
+        assert.equal(result, null);
+        continue;
+      }
+      assert.equal(result.placements, fits.length);
+      const starts = fits.map(line => line.flatMap((v, i) => v > 0 && line[i - 1] !== v ? [i] : []));
+      result.runs.forEach(({ first, last }, k) => {
+        assert.equal(first, Math.min(...starts.map(run => run[k])));
+        assert.equal(last, Math.max(...starts.map(run => run[k])));
+      });
+      result.masks.forEach((mask, i) => {
+        assert.equal(mask, fits.reduce((m, line) => m | (line[i] === -1 ? 1 : 1 << line[i]), 0));
+      });
+    }
+  }
+});
+
+test('ambiguous and conflicting marks never trigger a picture lookup or automatic edit', () => {
+  const g = new N.Game({ ...N.findPuzzle('mono-5-heart'), rows: ['#.', '.#'] });
+  Object.defineProperty(g, 'solution', { get() { throw new Error('answer lookup'); } });
+  assert.equal(g.nextHint().problem, 'stalled');
+  assert.equal(g.hint(false), null);
+  assert.equal(g.history.length, 0);
+  g.setCell(1, 1, false); // Choose the other valid diagonal.
+  assert.equal(g.nextHint().fixed, false);
+  assert.equal(g.history.length, 1);
+  g.setCell(0, 1, false);
+  assert.equal(g.nextHint().problem, 'conflict');
+  assert.equal(g.hint(false), null);
+  assert.equal(g.history.length, 2);
+});
+
+test('logical hints explain overlaps, intersections and contradictions in all locales', () => {
+  const kinds = new Set();
+  for (const id of ['mono-5-smile', 'color-5-carrot', 'mono-5-heart']) {
+    const game = new N.Game(N.findPuzzle(id));
+    while (!game.won) {
+      const step = game.nextHint();
+      if ('problem' in step) {
+        assert.equal(step.problem, 'stalled');
+        break;
+      }
+      assert.equal(step.value, game.solution[step.index] || N.CROSS);
+      for (const locale of locales) {
+        const text = explainNonogramHint(game, step, locale);
+        assert.ok(text.length > 20 && !/undefined|\{\w+\}/.test(text), text);
+      }
+      kinds.add(step.reason.kind);
+      assert.equal(game.cells[step.index], N.EMPTY);
+      game.setCell(step.index, step.value, true);
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['intersection', 'line', 'trial']);
+});
 
 test('all built-in puzzles have valid dimensions, unique IDs, valid palettes, categories, and four locales', () => {
   assert.ok(N.PUZZLES.length >= 100, `expected at least 100 puzzles, got ${N.PUZZLES.length}`);

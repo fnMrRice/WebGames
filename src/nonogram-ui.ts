@@ -901,15 +901,22 @@ function nonogramGames(): Game[] {
 
   function doHint() {
     if (game.won) return;
-    const wasWon = game.won;
-    const res = game.hint(autoCross);
-    if (!res) return;
-    hintCell = res.index;
-    hintUntil = performance.now() + 700;
-    if (game.won && !wasWon) onWin();
-    else tone(680);
-    persist();
-    render();
+    const step = game.nextHint();
+    modal(text().hint);
+    paragraph(explainNonogramHint(game, step, locale()));
+    if ('problem' in step) return;
+    if (autoCross) paragraph(text().autoCrossHelp);
+    action(text().applyHint, () => {
+      closeModal();
+      game.setCell(step.index, step.value, autoCross);
+      hintCell = step.index;
+      hintUntil = performance.now() + 700;
+      if (game.won) onWin();
+      else tone(680);
+      persist();
+      render();
+    });
+    action(t.cancel, closeModal, false);
   }
 
   function doReset() {

@@ -107,15 +107,12 @@ function loopyGame(): Game {
       return game.undo();
     },
     hint: tx => {
-      const h = game.hint();
+      const h = PathHints.loopy(game);
       if (!h) return null;
-      hintEdge = h.edge;
+      hintEdge = h.index;
       hintAt = performance.now();
-      return h.action === 'remove'
-        ? tx.loopyHintRemove
-        : h.action === 'line'
-          ? tx.loopyHintLine
-          : tx.loopyHintCross;
+      const action = h.on ? tx.loopyHintLine : game.edges[h.index] === 1 ? tx.loopyHintRemove : tx.loopyHintCross;
+      return h.reason + '\n' + action;
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy } = layout(width, height);

@@ -102,7 +102,7 @@ namespace Tents {
     colClues: readonly number[],
     limit = 2,
     nodeLimit = 30000
-  ): { count: number; solution: boolean[] | null } {
+  ): { count: number; solution: boolean[] | null; truncated: boolean } {
     const n = w * h;
     // state: 0 = unknown, 1 = tent, -1 = grass/tree
     const state = new Int8Array(n);
@@ -321,7 +321,7 @@ namespace Tents {
     }
 
     search();
-    return { count: solutions, solution: firstSol };
+    return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
   function tryBuildCandidate(
@@ -388,7 +388,7 @@ namespace Tents {
     }
 
     const check = countSolutions(w, h, trees, rowClues, colClues, 2, 18000);
-    if (check.count !== 1) return null;
+    if (check.count !== 1 || check.truncated) return null;
     return { trees, rowClues, colClues, solution };
   }
 

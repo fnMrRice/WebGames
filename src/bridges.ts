@@ -124,7 +124,7 @@ namespace Bridges {
     crosses: readonly (readonly number[])[],
     limit = 2,
     nodeLimit = 24000
-  ): { count: number; solution: BridgeCount[] | null } {
+  ): { count: number; solution: BridgeCount[] | null; truncated: boolean } {
     const nIsl = islands.length;
     const nEdge = edges.length;
     const islEdges: number[][] = Array.from({ length: nIsl }, () => []);
@@ -279,7 +279,7 @@ namespace Bridges {
     }
 
     search();
-    return { count: solutions, solution: firstSol };
+    return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
   function tryBuildCandidate(
@@ -390,7 +390,7 @@ namespace Bridges {
 
     const islands: Island[] = coords.map((pt, id) => ({ id, r: pt.r, c: pt.c, req: deg[id]! }));
     const check = countSolutions(islands, edges, crosses, 2, 16000);
-    if (check.count !== 1) return null;
+    if (check.count !== 1 || check.truncated) return null;
 
     return {
       width: w,

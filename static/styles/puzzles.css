@@ -71,6 +71,7 @@ body.cover #pzBoard { visibility:hidden }
 
 .pz-message h2 { margin:0 0 6px; font-size:16px; line-height:1.3; color:var(--ink) }
 .pz-message p { margin:0; font-size:13.5px; line-height:1.5; color:var(--muted) }
+.pz-message p.is-hint { white-space:pre-line; overflow-wrap:anywhere; line-height:1.65; color:var(--ink); max-height:15em; overflow:auto }
 
 .pz-progress { display:grid; gap:6px }
 .pz-progress .row { display:flex; justify-content:space-between; font-size:13px; color:var(--muted) }
