@@ -82,7 +82,7 @@
 | SQ-1 | [公式开局](index.html#sq1?start=%281,0%29%20%2F) | `(1,-2)` 表示上层顺时针 30°、下层逆时针 60°，各自从该面看。`/` 将右半边翻转 180°。切缝未对齐时不能翻转，含非法翻转的公式整条拒绝执行。 |
 | 斜转 | [随机开局](index.html#skewb?fresh=1) | `R L U B` 沿四条对角线转动 120°，`r l d f` 分别转动另一半。 |
 
-异形魔方支持公式开局。离线求解器只读取当前局面，先在后台计算，再逐步验证解法。粽子会同时校正中心朝向。SQ-1 的「公式解法」按 Vandenbergh 复形、角块、棱块分阶段还原；「最少步骤」由内联的 TNoodle WASM 两阶段引擎按 WCA 计步求解（上下层可同时转动算一步），尽量缩短步骤数。SQ-0、SQ-2 和圆心 SQ 也支持「最少步骤」，没有分阶段公式的型号只显示该项。各解法均不保证严格最短。支持单步、自动播放、暂停或直接还原。
+异形魔方支持公式开局。Rust/WASM 求解器在后台按当前局面计算，快速模式也会使用已知的转动历史。显示解法前会回放验证。粽子会同时校正中心朝向。SQ-1 的「公式解法」按 Vandenbergh 复形、角块、棱块分阶段还原；「最少步骤」由内联的 TNoodle WASM 两阶段引擎按 WCA 计步求解（上下层可同时转动算一步），尽量缩短步骤数。SQ-0、SQ-2 和圆心 SQ 也支持「最少步骤」，没有分阶段公式的型号只显示该项。各解法均不保证严格最短。支持单步、自动播放、暂停或直接还原。
 
 ### N 阶魔方
 
@@ -94,7 +94,7 @@
 - 自动求解在本地完成，支持单步、播放、暂停及「直接还原」。二、三阶可选层先法和最少步骤，四阶及以上还可选降阶法。
   - **层先法**从底层向顶层逐层还原。二阶先还原底层角块，三阶从底层十字开始。四阶及以上先调整奇偶性和固定中心方向，再按层用三循环归位各块。播放时显示目标层及当前公式，高阶可能需要数千步。
   - **降阶法**先拼中心、合并棱块并处理奇偶情况，再按三阶层先法还原。
-  - **最少步骤**会在适用时优先尝试已知的短逆序列。也可以用 cubejs 求解角块和中棱，再处理其余块。
+  - **最少步骤**会在适用时优先尝试已知的短逆序列。从局面求解时，使用 TNoodle 的 min2phase 求解角块和中棱，再处理其余块。
 
 ## 经典数独
 
@@ -437,7 +437,7 @@ npm ci
 npm run build
 ```
 
-构建会生成 SVG、第三方库、完整测试包和浏览器分包，并将子模块 `third_party/tnoodle-rs` 中的 SQ-1 求解器（TNoodle sq12phase，GPL-3.0-or-later）编译为 WASM，内联到 `dist/games/cube-worker.js`。生成的 `dist/` 无需提交。
+构建会生成 SVG、第三方库、完整测试包和浏览器分包，并将 [Rust 魔方求解器](wasm/cube) 和 TNoodle 的 min2phase、sq12phase 编译为 WASM，内联到 `dist/games/cube-worker.js`。生成的 `dist/` 无需提交。构建后可执行 `npm run bench:cube -- 20` 查看[求解性能和回放验证结果](wasm/cube/README.md)。
 
 修改代码后运行 `npm run check` 检查 TypeScript，再运行 `npm test` 重新构建并执行全套测试。若只需类型检查，安装 npm 依赖后即可执行 `npm run check`。
 
@@ -473,7 +473,7 @@ npm test
 
 ## 参考与致谢
 
-游戏逻辑和界面主要使用 TypeScript 编写。魔方渲染使用 Three.js，部分求解流程使用 cubejs 和 [tnoodle-rs](third_party/tnoodle-rs) 的 SQ-1 求解器。以下项目也是玩法、命名和评分的参考。
+游戏逻辑和界面主要使用 TypeScript 编写。魔方渲染使用 Three.js，求解使用 Rust 编写，集成 [tnoodle-rs](third_party/tnoodle-rs) 的两阶段搜索。以下项目也是玩法、命名和评分的参考。
 
 - **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)**（MIT 协议）：本项目中的 `Light Up`、`Tents`、`Loopy`、`Bridges`、`Towers`、`Unequal`、`Calcudoku`、`Unruly`、`Mosaic`、`Rectangles`、`Pearl`、`Islands`、`Singles`、`Dominosa`、`Flip`、`Galaxies`、`Signpost`、`Net`、`Tracks`、`Magnets`、`Range`、`Filling`、`Undead`、`Palisade`、`Untangle`、`Map`、`Flood`、`Fifteen` 等谜题玩法及规避商标冲突的通用英文命名均受其启发。
 - **公共领域与社区经典逻辑谜题**：经典数独与异形数独、无猜扫雷、蜂巢扫雷（Hexcells 风格六边形计数）、黑白/彩色数织（Nonogram）、星辰战（Star Battle）、数和（Cross Sums / Kakuro）、证词推理（Clues，受斑马谜题与 Clues by Sam 风格启发）、骑士与无赖（Knights & Knaves）、斑马逻辑表（Logic Grid / Zebra Puzzle）、字母算式（Cryptarithm）。
@@ -481,4 +481,4 @@ npm test
 
 ## 开源协议
 
-仓库根目录的 [LICENSE](LICENSE) 为 MIT。SQ-1 的 [WASM 入口](wasm/sq1-tnoodle/Cargo.toml)和 [tnoodle-rs 子模块](third_party/tnoodle-rs) 标注为 GPL-3.0-or-later。Three.js 和 cubejs 的许可文本随对应的 `dist/vendor/` 脚本保留。
+仓库根目录的 [LICENSE](LICENSE) 为 MIT。[魔方求解器](wasm/cube/Cargo.toml)和 [tnoodle-rs 子模块](third_party/tnoodle-rs) 标注为 GPL-3.0-or-later。Three.js 的许可文本随对应的 `dist/vendor/` 脚本保留。

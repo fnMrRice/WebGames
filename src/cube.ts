@@ -63,6 +63,7 @@ namespace Rubik {
     perms: Map<string, Uint16Array>;
   }
   const spins = new WeakMap<Uint16Array, Uint8Array>();
+  const affected = new WeakMap<Uint16Array, Uint16Array>();
   const geometries = new Map<number, Geometry>();
   function geometry(order: number): Geometry {
     const cached = geometries.get(order);
@@ -124,9 +125,11 @@ namespace Rubik {
     const q = quarterTurns(move);
     const perm = new Uint16Array(faces.length);
     const deltas = new Uint8Array(faces.length);
+    const moved: number[] = [];
     const area = n * n;
     faces.forEach((f, i) => {
       if (!layers.includes(f.pos[axis])) { perm[i] = i; return; }
+      moved.push(i);
       const dest = index.get(key(rotate(f.pos, axis, q), rotate(f.normal, axis, q)))!;
       perm[i] = dest;
       const right = rotate(FACE_FRAMES[Math.floor(i / area)]!.right, axis, q);
@@ -135,6 +138,7 @@ namespace Rubik {
       deltas[i] = dot(frame.right) === 1 ? 0 : dot(frame.down) === 1 ? 1 : dot(frame.right) === -1 ? 2 : 3;
     });
     spins.set(perm, deltas);
+    affected.set(perm, Uint16Array.from(moved));
     perms.set(id, perm);
     return perm;
   }
@@ -162,9 +166,23 @@ namespace Rubik {
   }
 
   export function applyMoves(state: State, moves: readonly Move[]): number[] {
-    let s = state.slice();
-    for (const m of moves) s = applyMove(s, m);
-    return s;
+    if (moves.length < 2) return moves.length ? applyMove(state, moves[0]!) : state.slice();
+    // A high-order solution can contain thousands of slice turns. Only copy
+    // the selected stickers, including centers that rotate in place.
+    const n = orderOf(state), arrows = directed(state);
+    const result = state.slice(), scratch = new Array<number>(state.length);
+    for (const move of moves) {
+      const perm = permutation(move, n);
+      const ids = affected.get(perm)!;
+      const delta = arrows ? spins.get(perm)! : undefined;
+      for (let i = 0; i < ids.length; i++) scratch[i] = result[ids[i]!]!;
+      for (let i = 0; i < ids.length; i++) {
+        const src = ids[i]!;
+        const value = scratch[i]! + (delta ? 6 * delta[src]! : 0);
+        result[perm[src]!] = delta && value >= 30 ? value - 24 : value;
+      }
+    }
+    return result;
   }
 
   export function isSolved(state: State): boolean {

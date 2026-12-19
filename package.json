@@ -7,7 +7,7 @@
     "svg": "node tools/build-svg.mjs",
     "vendor": "node tools/build-vendor.mjs",
     "bench:cube": "node tools/bench-cube.mjs",
-    "build:wasm": "node tools/build-sq1-wasm.mjs",
+    "build:wasm": "node tools/build-cube-wasm.mjs",
     "build": "npm run svg && npm run build:wasm && tsc -p tsconfig.json && npm run vendor && node tools/build-bundles.mjs",
     "check": "node tools/build-svg.mjs && tsc -p tsconfig.json --noEmit && tsc -p tools --noEmit && tsc -p tools/jigsaw.json --noEmit",
     "bank:jigsaw": "tsc -p tools/jigsaw.json && node .cache/build-jigsaw.cjs",
@@ -16,7 +16,6 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "cubejs": "1.3.2",
     "esbuild": "0.28.2",
     "hodoku-core-js": "1.4.0",
     "sudoku": "0.0.4",

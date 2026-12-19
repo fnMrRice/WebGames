@@ -35,7 +35,7 @@ async function fixture(t) {
   const assets = [
     'LICENSE', 'third_party/tnoodle-rs/LICENSE',
     ...BUNDLES.map(bundle => bundle.out),
-    'dist/vendor/three.min.js', 'dist/vendor/cube-solver.js',
+    'dist/vendor/three.min.js',
     'static/styles/style.css', 'static/styles/puzzles.css',
   ];
   for (const asset of assets) write(asset, asset);
@@ -72,7 +72,7 @@ test('a custom empty directory can be reused and a failed build preserves its co
     assert.equal(result.status, 0, result.stderr);
     assert.equal(JSON.parse(read('custom/version.json')).version, version);
   }
-  for (const missing of ['dist/vendor/cube-solver.js', 'dist/games/cube-worker.js']) {
+  for (const missing of ['dist/vendor/three.min.js', 'dist/games/cube-worker.js']) {
     fs.unlinkSync(file(missing));
     const failed = run('custom', 'v3');
     assert.notEqual(failed.status, 0);

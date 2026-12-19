@@ -74,19 +74,66 @@ test('cube: reject impossible painted layouts before invoking solver', () => {
   assert.equal(swap([10, 19]), 'parity');
 });
 
-test('cube: offline cubejs worker solves scrambled and reoriented positions', () => {
-  const script = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
-  const worker = vm.runInNewContext(script + '\ncubeSolverWorker.toString()');
+test('cube: offline Rust/WASM worker solves scrambled and reoriented positions', () => {
+  const worker = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
   let reply;
-  const env = { postMessage: value => { reply = value; } };
-  vm.runInNewContext('var self = this, WorkerGlobalScope = Object; (' + worker + ').call(self)', env);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + worker + '\ncubeWorkerMain();', env);
   for (const alg of ["R U R' U' F2", "M S2 x E' Rw z y L2 U F' B D2 B2 R' F L2 U2 D' B"]) {
     const state = position(alg);
-    env.onmessage({ data: { cmd: 'solve', id: 37, facelets: cube.toFaceletString(state) } });
+    env.onmessage({ data: { id: 37, state } });
     assert.equal(reply.id, 37);
     assert.ok(reply.ok, reply.error);
     assert.ok(cube.isSolved(cube.applyMoves(state, moves(reply.solution))));
   }
+});
+
+test('cube: bulk replay agrees with individual moves on narrow slices, center spins and whole rotations', () => {
+  for (const n of [2, 3, 6, 17]) for (const marked of [false, true]) {
+    const state = cube.solved(n, marked);
+    const slices = n > 2 ? "M E2 S' " : '';
+    const parsed = cube.parse("R U' F2 Rw x y2 z " + slices + n + "L " + n + "Fw", n);
+    assert.ok(parsed.ok);
+    assert.deepEqual(cube.applyMoves(state, parsed.moves), parsed.moves.reduce(cube.applyMove, state));
+    assert.deepEqual(state, cube.solved(n, marked));
+  }
+});
+
+test('cube: a single WASM worker switches between inverse shortcuts and position-only searches', () => {
+  const { Twisty } = vm.runInNewContext(source + '\n({Twisty})', { registerBundle() {} });
+  const worker = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
+  let reply, seed = 260619;
+  const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + worker + '\ncubeWorkerMain();', env);
+  for (const id of ['pyra4', 'pyra5', 'morph4', 'morph5', 'megaminx', 'sq0_4', 'sq2_3', 'ssq_2', 'pyra4']) {
+    const p = Twisty.getPuzzle(id);
+    const scramble = p.scramble(rand);
+    const state = Twisty.tryMoves(p, p.solved(), scramble);
+    for (const history of [p.format(scramble), '']) {
+      env.onmessage({ data: { id, puzzle: id, state, history } });
+      assert.ok(reply.ok, id + ' ' + reply.error);
+      assert.equal(reply.reversed, !!history, id);
+      const parsed = p.parse(reply.solution, 100000);
+      assert.ok(parsed.ok, id + ' ' + reply.solution);
+      const end = Twisty.tryMoves(p, state, parsed.moves);
+      assert.ok(end && p.isSolved(end), id + ' ' + reply.solution);
+    }
+  }
+  const invalid = cube.solved();
+  invalid[3] += 2 ** 32;
+  for (const state of [invalid, [], [0, 1, 2], Array(54).fill(0)]) {
+    env.onmessage({ data: { id: 1, state } });
+    assert.equal(reply.ok, false);
+  }
+  const state = cube.applyMoves(cube.solved(4), moves("R F2 D"));
+  env.onmessage({ data: { id: 2, state, history: 'R F F D' } });
+  assert.equal(reply.solution, "D' F2 R'");
+  assert.equal(reply.reversed, true);
+  env.onmessage({ data: { id: 3, state, history: 'R F F D', method: 'layer' } });
+  assert.ok(reply.ok, reply.error);
+  assert.equal(reply.reversed, false);
+  assert.ok(reply.stages.length);
 });
 
 test('cube: every order supports all slice depths, wide turns, rotations and directed saves', () => {
@@ -138,12 +185,10 @@ test('cube: arrows affect victory and reject incompatible pieces and fixed cente
 });
 
 test('cube: combined offline worker solves from stickers only, including colors already solved', () => {
-  const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
   const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
   let reply;
-  const env = { postMessage: value => { reply = value; } };
-  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + vendor + nx +
-    '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + nx + '\ncubeWorkerMain();', env);
   for (const [n, arrows, alg] of [
     [2, false, "U F R B' R2"], [3, true, "(U R F R')7"], [3, true, "(U R L U2 R' L')2"],
     [4, false, "2R"], [4, true, "Rw U2 2B Lw' x 2D F R U B2"],
@@ -161,12 +206,10 @@ test('cube: combined offline worker solves from stickers only, including colors 
 });
 
 test('cube: small-cube layer formulas and big-cube reduction have valid stage boundaries', () => {
-  const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
   const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
   let reply;
-  const env = { postMessage: value => { reply = value; } };
-  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + vendor + nx +
-    '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + nx + '\ncubeWorkerMain();', env);
   const cases = [
     [2, false, "U F R B' R2 U' F"],
     [2, true, "R U2 F' R' U F2 x y"],
@@ -210,7 +253,7 @@ test('cube: small-cube layer formulas and big-cube reduction have valid stage bo
 test('cube: only big cubes offer reduction and the worker enforces the same choices', () => {
   const worker = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
   let reply;
-  const env = { postMessage: value => { reply = value; } };
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
   vm.runInNewContext('var self = this;\n' + worker + '\ncubeWorkerMain();', env);
   for (let n = 2; n <= cube.MAX_ORDER; n++) {
     const methods = n < 4 ? ['layer', 'fast'] : ['layer', 'reduction', 'fast'];
@@ -223,9 +266,9 @@ test('cube: only big cubes offer reduction and the worker enforces the same choi
 });
 
 test('cube: large-cube formulas solve from bottom to top and preserve all completed layers', () => {
-  // Deliberately omit cubejs, scramble history and the fast solver's reverse path.
+  // Solve from the position alone, without scramble history.
   let reply;
-  const env = { postMessage: value => { reply = value; } };
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
   const worker = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
   vm.runInNewContext('var self = this;\n' + worker + '\ncubeWorkerMain();', env);
   let seed = 916;
@@ -281,12 +324,10 @@ test('cube: large-cube formulas solve from bottom to top and preserve all comple
 
 test('twisty: SQ-2/4, SQ formula solver, Mirror, Megaminx, and Gear Cube models & solvers', () => {
   const { Twisty } = vm.runInNewContext(source + '\n({Twisty})', { registerBundle() {} });
-  const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
   const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
   let reply;
-  const env = { postMessage: value => { reply = value; } };
-  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + vendor + nx +
-    '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + nx + '\ncubeWorkerMain();', env);
 
   // Piece counts & group sanity
   assert.equal(Twisty.SQ2.pieces.length, 16);
@@ -350,12 +391,10 @@ test('twisty: SQ-2/4, SQ formula solver, Mirror, Megaminx, and Gear Cube models 
 
 test('twisty: SQ1/SQ2 2-6 layers, Morphix & Pyraminx 2-5 orders, and Pyraminx 2D painter', () => {
   const { Twisty } = vm.runInNewContext(source + '\n({Twisty})', { registerBundle() {} });
-  const vendor = fs.readFileSync(require.resolve('../dist/vendor/cube-solver.js'), 'utf8');
   const nx = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
   let reply;
-  const env = { postMessage: value => { reply = value; } };
-  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + vendor + nx +
-    '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + nx + '\ncubeWorkerMain();', env);
 
   // SQ-1 & SQ-2 across 2..6 layers: scramble + invert returns to solved; SQ-2 never blocks '/'
   for (const layers of [2, 3, 4, 5, 6]) {

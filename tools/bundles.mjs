@@ -28,7 +28,8 @@ export const BUNDLES = [
   },
   {
     out: 'dist/games/cube-worker.js',
-    files: ['src/cube.ts', 'src/cube-solver.ts', 'src/twisty.ts', 'src/twisty-solver.ts', 'src/sq1-tnoodle.ts'],
+    files: ['src/cube-solver.ts'],
+    models: ['src/cube.ts', 'src/twisty.ts', 'src/cube-poly-data.ts'],
     worker: true,
   },
   {

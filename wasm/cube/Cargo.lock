@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "sq1-tnoodle"
+name = "cube-solver"
 version = "0.1.0"

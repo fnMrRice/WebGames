@@ -155,9 +155,8 @@ test('twisty: blocked SQ-1 cuts are rejected atomically and wraparound corners s
 
 test('twisty: SQ-1 TNoodle WASM solver handles random and off-slice states', () => {
   let reply;
-  const env = { postMessage: value => { reply = value; } };
-  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + read('vendor/cube-solver.js') +
-    read('games/cube-worker.js') + '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + read('games/cube-worker.js') + '\ncubeWorkerMain();', env);
   function solve(state) {
     env.onmessage({ data: { id: 1, puzzle: 'sq1', method: 'fast', state } });
     assert.ok(reply.ok, reply.error);
@@ -181,9 +180,8 @@ test('twisty: SQ-1 TNoodle WASM solver handles random and off-slice states', () 
 
 test('twisty: SQ-0, SQ-2 and super-SQ fast solvers return working solutions', () => {
   let reply, seq = 0;
-  const env = { postMessage: value => { reply = value; } };
-  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + read('vendor/cube-solver.js') +
-    read('games/cube-worker.js') + '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + read('games/cube-worker.js') + '\ncubeWorkerMain();', env);
   const ids = [
     'sq0_2', 'sq0_3', 'sq0_4', 'sq0_5', 'sq0_6',
     'sq2_2', 'sq2_3', 'sq2_4', 'sq2_5', 'sq2_6',
@@ -210,9 +208,8 @@ test('twisty: SQ-0, SQ-2 and super-SQ fast solvers return working solutions', ()
 
 test('twisty: offline worker solves from positions alone and every returned move is legal', () => {
   let reply, id = 0;
-  const env = { postMessage: value => { reply = value; } };
-  vm.runInNewContext('var self = this, WorkerGlobalScope = Object;\n' + read('vendor/cube-solver.js') +
-    read('games/cube-worker.js') + '\ncubeSolverWorker.call(self); cubeWorkerMain();', env);
+  const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
+  vm.runInNewContext('var self = this;\n' + read('games/cube-worker.js') + '\ncubeWorkerMain();', env);
   function check(p, moves, limit = 1000) {
     const state = t.tryMoves(p, p.solved(), moves);
     assert.ok(state);

@@ -82,7 +82,7 @@ Select any cube variant from the **Cubes** category in the lobby. Each variant s
 | SQ-1 | [Formula](index.html#sq1?start=%281,0%29%20%2F) | `(1,-2)` turns top clockwise 30° and bottom counterclockwise 60° (each viewed from its face). `/` flips the right half 180°. Unaligned slices cannot flip, and formulas with illegal flips are rejected in full. |
 | Skewb | [Random](index.html#skewb?fresh=1) | `R L U B` turn 120° around the four diagonals; `r l d f` turn the opposite halves. |
 
-Twisty puzzles support formula starts. The offline solver reads only the current state, computes in the background, and verifies each step. Mastermorphix also aligns center orientations. SQ-1 offers **Formula solve** (the Vandenbergh method: restore the square, then permute corners and edges) and **Minimum steps** (a short solution computed by the inlined TNoodle WASM two-phase engine, counted in WCA moves — simultaneous top/bottom turns count as one move). SQ-0, SQ-2, and Super SQ also offer **Minimum steps**; models without staged formulas show only that option. No method is guaranteed to be strictly shortest. Solutions support stepping, auto-play, pause, and instant solve.
+Twisty puzzles support formula starts. The offline Rust/WASM solver runs in a worker and can solve directly from the current position. Fast mode can also use the move history. Each solution is replayed before display. Mastermorphix also aligns center orientations. SQ-1 offers **Formula solve** (the Vandenbergh method: restore the square, then permute corners and edges) and **Minimum steps** (a short solution computed by the inlined TNoodle WASM two-phase engine, counted in WCA moves — simultaneous top/bottom turns count as one move). SQ-0, SQ-2, and Super SQ also offer **Minimum steps**; models without staged formulas show only that option. No method is guaranteed to be strictly shortest. Solutions support stepping, auto-play, pause, and instant solve.
 
 ### N×N Cubes
 
@@ -94,7 +94,7 @@ Twisty puzzles support formula starts. The offline solver reads only the current
 - Offline auto-solving supports step, play, pause, and instant solve. 2×2 and 3×3 offer **Layer by layer** and **Minimum steps**; 4×4 and above also offer **Reduction**:
   - **Layer by layer**: Solves bottom to top, showing target layer and current algorithm during playback (higher orders may take thousands of moves).
   - **Reduction**: Builds centers, pairs edges, resolves parity, and finishes as a 3×3.
-  - **Minimum steps**: Uses known short inverse sequences when applicable, or solves corners and middle edges via `cubejs` before finishing remaining pieces.
+  - **Minimum steps**: Uses known short inverse sequences when applicable, or solves corners and middle edges with TNoodle min2phase before finishing remaining pieces.
 
 ## Classic Sudoku
 
@@ -250,7 +250,7 @@ npm ci
 npm run build
 ```
 
-The build generates SVG assets, vendor scripts, the full test bundle and browser bundles. It compiles the SQ-1 solver from `third_party/tnoodle-rs` (TNoodle's sq12phase, GPL-3.0-or-later) to WASM and embeds it in `dist/games/cube-worker.js`. Git ignores the generated `dist/` directory.
+The build generates SVG assets, vendor scripts, the full test bundle and browser bundles. It compiles the [Rust cube solvers](wasm/cube) with TNoodle min2phase and sq12phase to WASM and embeds it in `dist/games/cube-worker.js`. Git ignores the generated `dist/` directory. After building, run `npm run bench:cube -- 20` to [benchmark the worker and verify each solution](wasm/cube/README.md).
 
 Run `npm run check` for TypeScript checks with just the npm dependencies installed. Run `npm test` to rebuild and run the full suite. After a build, use `node --test tests/shell.test.cjs tests/catalog.test.cjs` for the lobby and routing tests.
 
@@ -286,7 +286,7 @@ If `serate` is already compiled, point `SE_CLASSPATH` to it and its dependencies
 
 ## Credits & References
 
-The game logic and UI are primarily written in TypeScript. Cube rendering uses Three.js. The solvers also use cubejs and the SQ-1 solver from [tnoodle-rs](third_party/tnoodle-rs). The following projects informed the rules, names and ratings.
+The game logic and UI are primarily written in TypeScript. Cube rendering uses Three.js. The cube solvers use Rust and the two-phase engines from [tnoodle-rs](third_party/tnoodle-rs). The following projects informed the rules, names and ratings.
 
 - **[Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)** (MIT License): `Light Up`, `Tents`, `Loopy`, `Bridges`, `Towers`, `Unequal`, `Calcudoku`, `Unruly`, `Mosaic`, `Rectangles`, `Pearl`, `Islands`, `Singles`, `Dominosa`, `Flip`, `Galaxies`, `Signpost`, `Net`, `Tracks`, `Magnets`, `Range`, `Filling`, `Undead`, `Palisade`, `Untangle`, `Map`, `Flood`, `Fifteen`.
 - **Public-domain & community classics**: Classic & Jigsaw Sudoku, No-Guess Minesweeper, Hexcells-style hexagonal mines, B&W & Color Nonogram, Star Battle, Cross Sums (Kakuro), Clues, Knights & Knaves, Logic Grid (Zebra Puzzle), and Cryptarithm.
@@ -294,4 +294,4 @@ The game logic and UI are primarily written in TypeScript. Cube rendering uses T
 
 ## License
 
-The [repository license](LICENSE) is MIT. The SQ-1 [WASM wrapper](wasm/sq1-tnoodle/Cargo.toml) and [tnoodle-rs submodule](third_party/tnoodle-rs) specify GPL-3.0-or-later. The generated Three.js and cubejs scripts in `dist/vendor/` retain their license texts.
+The [repository license](LICENSE) is MIT. The [Rust cube solver](wasm/cube/Cargo.toml) and [tnoodle-rs submodule](third_party/tnoodle-rs) specify GPL-3.0-or-later. The generated Three.js script in `dist/vendor/` retains its license text.

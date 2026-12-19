@@ -30,7 +30,6 @@ const localAssets = new Set([
   'third_party/tnoodle-rs/LICENSE',
   ...BUNDLES.map(bundle => bundle.out),
   'dist/vendor/three.min.js',
-  'dist/vendor/cube-solver.js',
   ...readdirSync('static/styles', { recursive: true })
     .filter(name => name.endsWith('.css'))
     .map(name => join('static/styles', name)),

@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 只改 TypeScript 类型或工具 | `npm run check` | 生成 SVG 源文件，检查主程序和两套题库工具，不更新 `dist/` |
 | 刷新浏览器可运行的版本 | `npm run build` | 编译 WASM 和 TypeScript，生成全部运行时依赖及分包 |
+| 魔方性能测试 | `npm run bench:cube -- 20` | 测试构建后的 Worker，分别报告加载、首次求解、热运行 P50 和 P95，每份解法独立回放 |
 | 检查大厅和游戏切换 | `node --test tests/catalog.test.cjs tests/shell.test.cjs` | 使用上一次构建的真实脚本，在 Node 的 VM 中模拟存储、导航和资源加载 |
 | 检查某个玩法 | `node --test tests/fifteen.test.cjs` | 用上一次的 `dist/game.js` 验证十五数码的棋盘逻辑 |
 | 只改发布工具 | `node --test tests/stage-pages.test.cjs` | 用临时目录验证产物和失败时的数据保护，无需 Rust |
@@ -48,8 +49,8 @@
 | `src/svg-assets.ts` | `tools/build-svg.mjs` 将 `static/svg/icons/` 和 `static/svg/previews/` 内联到源码。修改原始 SVG 即可 |
 | `dist/game.js` | TypeScript 按 `tsconfig.json` 顺序生成的完整脚本，供测试读取 |
 | `dist/core.js`、`dist/games/*.js` | [分包清单](../tools/bundles.mjs) 指定源码顺序，[构建脚本](../tools/build-bundles.mjs) 逐文件转译并组合成浏览器经典脚本 |
-| `dist/games/cube-worker.js` | 内联由 Rust 生成的 SQ-1 WASM。构建和内联共用 [SQ-1 路径配置](../tools/sq1-paths.mjs) |
-| `dist/vendor/` | `tools/build-vendor.mjs` 生成 Three.js 子集和 cubejs 求解器。可通过 `npm run vendor` 单独重建 |
+| `dist/games/cube-worker.js` | 内联 [Rust 魔方求解器](../wasm/cube/README.md)编译的 WASM 和固定模型表。构建和内联共用 [WASM 路径配置](../tools/cube-paths.mjs) |
+| `dist/vendor/` | `tools/build-vendor.mjs` 生成 Three.js 子集。可通过 `npm run vendor` 单独重建 |
 
 项目支持直接打开本地文件。增加游戏时，确保 `tsconfig.json` 的全量编译和 `tools/bundles.mjs` 的独立转译都能运行。跨文件引用 TypeScript 命名空间成员时显式写出命名空间，避免完整包可用而浏览器分包缺少变量。
 
@@ -71,4 +72,4 @@ node tools/stage-pages.mjs pages-dist
 3. 进入十五数码，按空格暂停，确认方向键不会移动棋盘。恢复后滑动一次，刷新并撤销。
 4. 进入扫雷，仅插一面旗后返回大厅并刷新，确认该卡片仍可继续。
 
-若源码构建报缺少 SQ-1 源码，执行 `git submodule update --init --recursive`。若 Rust 报缺少目标，执行 `rustup target add wasm32-unknown-unknown`。普通构建无需 Java，只有[重新生成数独测试样本](../README.md#数独测试样本)才涉及额外工具。
+若源码构建报缺少 TNoodle 源码，执行 `git submodule update --init --recursive`。若 Rust 报缺少目标，执行 `rustup target add wasm32-unknown-unknown`。普通构建无需 Java，只有[重新生成数独测试样本](../README.md#数独测试样本)才涉及额外工具。

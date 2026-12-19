@@ -166,7 +166,8 @@ test('the browser bundles and the type-checked build cover the same implementati
   const { files } = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8'));
   const outputs = new Set(BUNDLES.map(bundle => bundle.out));
   assert.equal(outputs.size, BUNDLES.length);
-  assert.deepEqual(new Set(BUNDLES.flatMap(bundle => bundle.files)), new Set(files.filter(f => !f.endsWith('.d.ts'))));
+  const inputs = BUNDLES.flatMap(({ files, models = [] }) => [...files, ...models]);
+  assert.deepEqual(new Set(inputs), new Set(files.filter(f => !f.endsWith('.d.ts'))));
   for (const entry of env.createCatalog()) {
     for (const src of entry.scripts) {
       if (!src.startsWith('dist/vendor/')) assert.ok(outputs.has(src), `missing bundle for ${entry.id}: ${src}`);

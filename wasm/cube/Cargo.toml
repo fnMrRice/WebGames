@@ -1,9 +1,9 @@
 [package]
-name = "sq1-tnoodle"
+name = "cube-solver"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 license = "GPL-3.0-or-later"
-description = "Square-1 two-phase solver from TNoodle (sq12phase), compiled to WebAssembly"
+description = "WebGames cube and twisty puzzle solvers for WebAssembly"
 publish = false
 
 [lib]

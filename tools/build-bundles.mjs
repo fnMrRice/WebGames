@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { BUNDLES } from './bundles.mjs';
-import { wasmPath } from './sq1-paths.mjs';
+import { wasmPath } from './cube-paths.mjs';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
@@ -16,32 +17,36 @@ const compilerOptions = {
   removeComments: false,
 };
 
-for (const bundle of BUNDLES) {
-  const parts = [];
-  for (const rel of bundle.files) {
-    const abs = path.join(ROOT, rel);
-    const source = fs.readFileSync(abs, 'utf8');
-    const result = ts.transpileModule(source, {
-      compilerOptions,
-      fileName: rel,
-      reportDiagnostics: true,
-    });
-    if (result.diagnostics && result.diagnostics.length > 0) {
-      const msg = result.diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n');
-      throw new Error(`Transpile error in ${rel}:\n${msg}`);
-    }
-    parts.push(`// --- ${rel} ---\n${result.outputText}`);
+function transpile(rel) {
+  const abs = path.join(ROOT, rel);
+  const source = fs.readFileSync(abs, 'utf8');
+  const result = ts.transpileModule(source, {
+    compilerOptions,
+    fileName: rel,
+    reportDiagnostics: true,
+  });
+  if (result.diagnostics && result.diagnostics.length > 0) {
+    const msg = result.diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n');
+    throw new Error(`Transpile error in ${rel}:\n${msg}`);
   }
+  return `// --- ${rel} ---\n${result.outputText}`;
+}
+
+for (const bundle of BUNDLES) {
+  const parts = bundle.files.map(transpile);
   const outPath = path.join(ROOT, bundle.out);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   let prefix = '';
   if (bundle.worker) {
     if (!fs.existsSync(wasmPath)) {
-      throw new Error(`SQ-1 WASM 未找到：${wasmPath}\n请先运行 npm run build:wasm（需要 Rust 工具链与 wasm32-unknown-unknown target）。`);
+      throw new Error(`魔方求解 WASM 未找到：${wasmPath}\n请先运行 npm run build:wasm（需要 Rust 工具链与 wasm32-unknown-unknown target）。`);
     }
+    // Compile the fixed piece/rotation tables once. A solve worker never
+    // needs to construct 3D adapters, meshes or notation parsers at startup.
+    const models = runInNewContext(bundle.models.map(transpile).join('\n') + '\nCubePolyData.tables()');
     // Inline the module so the worker stays a single self-contained script (file:// friendly).
     const base64 = fs.readFileSync(wasmPath).toString('base64');
-    prefix = `const SQ1_TNOODLE_WASM_BASE64 = ${JSON.stringify(base64)};\n`;
+    prefix = `const CUBE_MODELS = ${JSON.stringify(models)};\nconst CUBE_WASM_BASE64 = ${JSON.stringify(base64)};\n`;
   }
   const code = `"use strict";\n${prefix}${parts.join('\n')}`;
   // A classic script can supply the worker source even when opened via file://.
