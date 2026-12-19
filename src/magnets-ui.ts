@@ -78,11 +78,17 @@ function magnetsGame(): Game {
     hint: tx => {
       const h = GridHints.magnets(game);
       if (!h) return null;
-      hintSlot = h.slotId;
-      hintAt = performance.now();
+      const intro = hintText(
+        '每个槽都可以是 +−、−+ 或中性。分别核对每行每列还缺几个正极和负极，并排除让同极上下或左右相邻的摆法。',
+        '每個槽都可以是 +−、−+ 或中性。分別核對每行每列還缺幾個正極和負極，並排除讓同極上下或左右相鄰的擺法。',
+        'Try +−, −+ or neutral in each slot. Check the remaining positive and negative totals in each row and column. Like poles cannot touch horizontally or vertically.',
+        '各枠で +−、−+、中性を考えます。行と列ごとに正極と負極の残りの数を調べ、同じ極が上下左右に隣り合う配置を除きます。');
       const action = h.target === 3 ? hintText('将此槽标为中性 ××。', '將此槽標為中性 ××。',
         'Mark this slot as neutral ××.', 'この枠は中性の ×× にします。') : tx.magnetsHintSet;
-      return h.reason + '\n' + action;
+      return puzzleShell.countHint(h, intro, action, visible => {
+        hintSlot = visible ? h.slotId : -1;
+        if (visible) hintAt = performance.now();
+      }, () => game.setSlot(h.slotId, h.target));
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);

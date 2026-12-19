@@ -356,8 +356,10 @@ namespace Zebra {
     const steps = proof.map(clue => {
       marks.push(clue);
       const next = candidates(cat, item);
-      // A prerequisite may constrain a linked item before narrowing the target.
-      const support = next.length < previous.length ? [] : mentions(clue)
+      // If this clue never mentions the target, also show the linked items
+      // that explain why the target lost a house.
+      const refs = mentions(clue);
+      const support = next.length < previous.length && refs.some(isTarget) ? [] : refs
         .filter(ref => !isTarget(ref))
         .map(ref => ({ ...ref, houses: candidates(ref.cat, ref.item) }))
         .filter(ref => ref.houses.length < houses);
@@ -367,24 +369,33 @@ namespace Zebra {
     return { ...target, wrongHouse: correction?.house ?? null, initial, steps };
   }
 
-  export function formatHint(puzzle: ZebraPuzzle, hint: Hint, tx: ZebraMessages): string {
+  export function hintPages(puzzle: ZebraPuzzle, hint: Hint, tx: ZebraMessages): string[] {
     const item = itemName(hint.cat, hint.item, tx);
     const list = (houses: number[]) => houses.map(h => h + 1).join(', ');
-    const lines = [hint.wrongHouse === null ? tx.hintGrid : tx.hintRecheck];
-    lines.push(tx.hintCandidates.replace('{item}', item).replace('{houses}', list(hint.initial)));
+    const pages = [
+      (hint.wrongHouse === null ? tx.hintGrid : tx.hintRecheck) + '\n' +
+      tx.hintCandidates.replace('{item}', item).replace('{houses}', list(hint.initial)),
+    ];
     let previous = hint.initial;
     for (const { clueIndex, candidates, support } of hint.steps) {
       const clue = formatClue(puzzle.houses, puzzle.clues[clueIndex]!, tx);
       const evidence = support.map(ref => `${itemName(ref.cat, ref.item, tx)} [${list(ref.houses)}]`);
-      if (candidates.length < previous.length) evidence.push(`${item} [${list(candidates)}]`);
-      lines.push(`#${clueIndex + 1} · ${clue}${evidence.length ? ' → ' + evidence.join(' · ') : ''}`);
+      const change = candidates.length < previous.length ? ` → [${list(candidates)}]` : '';
+      evidence.push(`${item} [${list(previous)}]${change}`);
+      pages.push(`#${clueIndex + 1} · ${clue}\n${evidence.join(' · ')}`);
       previous = candidates;
     }
-    lines.push(tx.hintMsg.replace('{item}', item).replace('{h}', String(hint.house + 1)));
+    // Put the last narrowing and the resulting check mark on the same page.
+    const last = pages.length - 1;
+    pages[last] += '\n' + tx.hintMsg.replace('{item}', item).replace('{h}', String(hint.house + 1));
     if (hint.wrongHouse !== null && hint.wrongHouse !== hint.house) {
-      lines.push(tx.hintRemove.replace('{h}', String(hint.wrongHouse + 1)).replace('{item}', item));
+      pages[last] += '\n' + tx.hintRemove.replace('{h}', String(hint.wrongHouse + 1)).replace('{item}', item);
     }
-    return lines.join('\n');
+    return hint.steps.length > 1 ? pages : [pages.join('\n')];
+  }
+
+  export function formatHint(puzzle: ZebraPuzzle, hint: Hint, tx: ZebraMessages): string {
+    return hintPages(puzzle, hint, tx).join('\n');
   }
 
   export function itemName(cat: number, item: number, tx: ZebraMessages): string {

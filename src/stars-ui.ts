@@ -101,10 +101,18 @@ function starsGame(): Game {
     hint: tx => {
       const h = GridHints.stars(game);
       if (!h) return null;
-      hintIdx = h.index;
-      hintAt = performance.now();
-      const action = h.on ? tx.starsHintPlace : game.marks[h.index] === 1 ? tx.starsHintRemove : hintText('在高亮格打叉。', '在高亮格打叉。', 'Cross out this square.', 'このマスに×を付けます。');
-      return h.reason + '\n' + action;
+      const intro = hintText(
+        '每行、每列、每个区域都恰好有一颗星。排除与已确定的星相邻的格子，包括对角，再比较各处还剩哪些位置。',
+        '每行、每列、每個區域都恰好有一顆星。排除與已確定的星相鄰的格子，包括對角，再比較各處還剩哪些位置。',
+        'Each row, column and region needs exactly one star. Rule out every neighbor of a confirmed star, including diagonals, then compare the remaining positions.',
+        '各行、各列、各領域に星は一つずつです。確定した星に斜めも含めて隣接するマスを除き、残る候補を比べましょう。');
+      const next = h.on ? 1 : game.marks[h.index] === 1 ? 0 : 2;
+      const action = next === 1 ? tx.starsHintPlace : next === 0 ? tx.starsHintRemove
+        : hintText('在高亮格打叉。', '在高亮格打叉。', 'Cross out this square.', 'このマスに×を付けます。');
+      return puzzleShell.countHint(h, intro, action, visible => {
+        hintIdx = visible ? h.index : -1;
+        if (visible) hintAt = performance.now();
+      }, () => game.setMark(h.index, next));
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);

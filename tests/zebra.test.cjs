@@ -68,3 +68,40 @@ test('Zebra: every displayed candidate house admits a layout with the stated evi
   assert.equal(correction.house, hint.house);
   assert.equal(Zebra.getHint({ ...p, clues: [] }, grid), null);
 });
+
+test('Zebra reveals one clue at a time and saves the forced house for the last page', () => {
+  const p = Zebra.generate('hard', 'AUD0');
+  const grid = Array.from({ length: p.categories }, () => Array(p.houses ** 2).fill(0));
+  const h = Zebra.getHint({ ...p, solution: [] }, grid);
+  assert.ok(h.steps.length > 1);
+  for (const tx of Object.values(zebraText)) {
+    const pages = Zebra.hintPages(p, h, tx);
+    const item = Zebra.itemName(h.cat, h.item, tx);
+    const conclusion = tx.hintMsg.replace('{item}', item).replace('{h}', String(h.house + 1));
+    assert.equal(pages.length, h.steps.length + 1);
+    assert.ok(pages[0].includes(tx.hintGrid));
+    h.steps.forEach(({ clueIndex, candidates }, i) => {
+      const clue = Zebra.formatClue(p.houses, p.clues[clueIndex], tx);
+      assert.ok(pages[i + 1].includes(clue));
+      assert.ok(!pages.slice(0, i + 1).join('\n').includes(clue));
+      assert.ok(pages[i + 1].includes('[' + candidates.map(n => n + 1).join(', ') + ']'));
+      if (i < h.steps.length - 1) assert.ok(candidates.length > 1);
+    });
+    assert.ok(pages.at(-1).endsWith(conclusion));
+    assert.ok(!pages.slice(0, -1).join('\n').includes(conclusion));
+    assert.equal(pages.join('\n'), Zebra.formatHint(p, h, tx));
+  }
+});
+
+test('Zebra keeps a single clue and its correction on one page', () => {
+  const p = { houses: 3, categories: 1, clues: [0, 1].map(house =>
+    ({ kind: 'at_house', c1: 0, v1: house, c2: 0, v2: 0, house })) };
+  const marks = [Array(9).fill(0)];
+  for (const mark of [0, 1]) {
+    marks[0][3] = mark;
+    const h = Zebra.getHint(p, marks);
+    assert.equal(h.steps.length, 1);
+    assert.equal(Zebra.hintPages(p, h, zebraText.en).length, 1);
+    assert.equal(h.wrongHouse, mark ? 1 : null);
+  }
+});

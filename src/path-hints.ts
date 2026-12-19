@@ -100,7 +100,15 @@ namespace PathHints {
       const count = i === start || i === end ? 1 : !r || !c ? 0 : r === w || c === h ? 2 : [0,2];
       m.add(cell(w,i) + ' (R=' + r + ', C=' + c + ')' + t(' 进出轨道', ' 進出軌道', ' incident tracks', ' 出入りする線路'), edges, count);
       // Empty excludes every incident edge. Otherwise at least one edge is required.
-      for (const e of edges) m.add(m.names[empty(i)] + ' / ' + m.names[e] + ' ', [empty(i),e], [0,1]);
+      for (const e of edges) {
+        const at = cell(w,i), edge = m.names[e]!;
+        m.add(m.names[empty(i)] + ' / ' + edge + ' ', [empty(i),e], [0,1], free =>
+          free[0] === empty(i)
+            ? t(`${edge} 经过 ${at}，所以 ${at} 不能留空。`, `${edge} 經過 ${at}，所以 ${at} 不能留空。`,
+              `${edge} passes through ${at}, so ${at} cannot be empty.`, `${edge} は ${at} を通るため、${at} は空きマスにできません。`)
+            : t(`${at} 必须留空，所以不能铺设 ${edge}。`, `${at} 必須留空，所以不能鋪設 ${edge}。`,
+              `${at} must be empty, ruling out ${edge}.`, `${at} は空きマスなので、${edge} は引けません。`));
+      }
       m.add(cell(w,i) + t(' 空格标记或进出轨道', ' 空格標記或進出軌道', ' empty marker or incident tracks', ' 空き印または線路'), [empty(i),...edges], [1,2]);
     });
     lockedEdges.forEach((locked,i) => { if (locked) m.add(m.names[i] + t(' 固定轨道', ' 固定軌道', ' fixed track', ' 固定線路'), [i], 1); });

@@ -102,10 +102,17 @@ function tracksGame(): Game {
     hint: tx => {
       const h = PathHints.tracks(game);
       if (!h) return null;
-      hintEdge = h.index;
-      hintAt = performance.now();
-      const action = h.on ? tx.tracksHintAdd : game.edges[h.index] === 1 ? tx.tracksHintRemove : tx.loopyHintCross;
-      return h.reason + '\n' + action;
+      const intro = hintText(
+        '用每行、每列的格数减去提示数，算出要留几个空格。空格不接轨道，起终点各接一段，其他经过的格子各接两段。',
+        '用每行、每列的格數減去提示數，算出要留幾個空格。空格不接軌道，起終點各接一段，其他經過的格子各接兩段。',
+        'Subtract each row or column clue from its length to count empty cells. An empty cell has no track, an endpoint has one connection, and every other track cell has two.',
+        '行や列のマス数からヒントの数を引くと空きマス数が分かります。空きマスの線路は 0 本、始点と終点は各 1 本、他の通過マスは各 2 本です。');
+      const next = h.on ? 1 : game.edges[h.index] === 1 ? 0 : 2;
+      const action = next === 1 ? tx.tracksHintAdd : next === 0 ? tx.tracksHintRemove : tx.loopyHintCross;
+      return puzzleShell.countHint(h, intro, action, visible => {
+        hintEdge = visible ? h.index : -1;
+        if (visible) hintAt = performance.now();
+      }, () => game.setEdge(h.index, next));
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);

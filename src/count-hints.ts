@@ -1,9 +1,27 @@
 /** A rule counts selected candidates. Marks are 0 undecided, 1 in, 2 out.
  * Non-contiguous counts matter at loop vertices, where degree one is illegal. */
 namespace CountHints {
-  interface Rule { label: string; ids: number[]; allowed: number[] }
+  interface Rule {
+    label: string;
+    ids: number[];
+    allowed: number[];
+    describe?: (remaining: readonly number[]) => string;
+  }
   interface Step { rule: Rule; yes: number; free: number[]; on: boolean; parents: Step[] }
-  export interface Hint { index: number; on: boolean; reason: string; kind: 'rule' | 'contradiction' }
+  /** Keep the logical boundaries, so the UI never needs to parse translated text. */
+  export interface Proof {
+    focus: string;
+    assumption: string | undefined;
+    deductions: string[];
+    conclusion: string;
+  }
+  export interface Hint {
+    index: number;
+    on: boolean;
+    reason: string;
+    kind: 'rule' | 'contradiction';
+    proof?: Proof;
+  }
   interface Search {
     source: object;
     rules: string;
@@ -47,7 +65,8 @@ namespace CountHints {
       ` needs ${need}, with ${yes} selected and ${left} open`, `は必要数 ${need}、選択済み ${yes}、未定 ${left}`);
   }
 
-  function explain(steps: Step[], names: string[], showTargets = false): string {
+  function explain(steps: Step[], names: string[], showTargets = false) {
+    let first = '';
     const lines = new Set<string>();
     const seen = new Set<Step>();
     function visit(step: Step) {
@@ -57,18 +76,22 @@ namespace CountHints {
       const result = step.on ? hintText('剩余全选', '剩餘全選', 'select all remaining', '残りをすべて選択')
         : hintText('剩余全排除', '剩餘全排除', 'exclude all remaining', '残りをすべて除外');
       const where = step.free.length <= 3 && (showTargets || !steps.includes(step)) ? ' (' + step.free.map(i => names[i]).join(', ') + ')' : '';
-      lines.add(counts(step.rule, step.yes, step.free.length) + ' → ' + result + where);
+      const premise = counts(step.rule, step.yes, step.free.length);
+      if (!first) first = premise;
+      lines.add(step.rule.describe?.(step.free) ?? (premise + ' → ' + result + where));
     }
     steps.forEach(visit);
-    return Array.from(lines).join('\n');
+    return { first, lines: Array.from(lines) };
   }
 
   export class Model {
     private readonly rules: Rule[] = [];
     constructor(readonly names: string[], readonly marks: readonly number[], private readonly placementsOnly = false) {}
 
-    add(label: string, group: number[], allowed: number | number[]) {
-      this.rules.push({label, ids: group, allowed: typeof allowed === 'number' ? [allowed] : allowed});
+    add(label: string, group: number[], allowed: number | number[], describe?: Rule['describe']) {
+      const rule: Rule = {label, ids: group, allowed: typeof allowed === 'number' ? [allowed] : allowed};
+      if (describe) rule.describe = describe;
+      this.rules.push(rule);
     }
 
     // The propagation engine never reads the reference solution.
@@ -107,19 +130,31 @@ namespace CountHints {
       const given = this.propagate([...blank]);
       if (given.conflict) return null;
 
-      const hint = (index: number, on: boolean, kind: Hint['kind'], lines: string[], reset: boolean): Hint => ({
-        index, on, kind, reason:[
-          reset ? hintText('从题面重新推导，忽略未经证实的标记。', '從題面重新推導，忽略未經證實的標記。',
-            'Start from the clues alone, ignoring player marks unless proven.', '未確認の印を使わず、問題の条件だけで考えます。') : '',
-          ...lines, this.names[index] + ' → ' + choice(on),
-        ].filter(Boolean).join('\n')
-      });
+      const hint = (index: number, on: boolean, reset: boolean, focus: string, deductions: string[],
+                    result: string, assumption?: string): Hint => {
+        const reminder = reset ? hintText('从题面重新推导，忽略未经证实的标记。', '從題面重新推導，忽略未經證實的標記。',
+          'Start from the clues alone, ignoring player marks unless proven.', '未確認の印を使わず、問題の条件だけで考えます。') : '';
+        const conclusion = result + '\n' + this.names[index] + ' → ' + choice(on);
+        const reason = [reminder, assumption, ...deductions, conclusion].filter(Boolean).join('\n');
+        const move: Hint = {index, on, reason, kind: assumption ? 'contradiction' : 'rule'};
+        // A short local deduction is already readable in a single hint.
+        if (deductions.length >= 2 || (assumption && deductions.length)) {
+          move.proof = {focus:[reminder,focus].filter(Boolean).join('\n'), assumption, deductions, conclusion};
+        }
+        return move;
+      };
+      const startingClue = (i: number, base: readonly number[]) => {
+        const rule = this.rules.find(r => r.ids.includes(i));
+        return rule ? counts(rule, rule.ids.filter(j => base[j] === 1).length, rule.ids.filter(j => !base[j]).length) : '';
+      };
       const direct = (keys: number[], proofs: Map<number, Step>, reset: boolean) => {
         const forced = keys.filter(i => proofs.has(i) && valid(i,proofs.get(i)!.on));
         if (!forced.length) return null;
         const i = forced.find(j => !proofs.get(j)!.parents.length) ?? forced[0]!;
         const step = proofs.get(i)!;
-        return hint(i, step.on, 'rule', [explain([step], this.names)], reset);
+        const { first, lines } = explain([step], this.names);
+        const result = lines.pop()!;
+        return hint(i, step.on, reset, first, lines, result);
       };
       const fix = direct(filled, given.proofs, true);
       if (fix) return fix;
@@ -132,10 +167,9 @@ namespace CountHints {
           state[i] = on ? 1 : 2;
           const fail = this.propagate(state).conflict;
           if (!fail) continue;
-          return hint(i,!on,'contradiction',[
-            assume(i,on), explain(fail.parents, this.names),
-            counts(fail.rule,fail.yes,fail.free.length) + hintText('，无法满足。', '，無法滿足。', ', impossible.', 'で矛盾。'),
-          ],reset);
+          const conflict = counts(fail.rule,fail.yes,fail.free.length) +
+            hintText('，无法满足。', '，無法滿足。', ', impossible.', 'で矛盾。');
+          return hint(i,!on,reset,startingClue(i,base),explain(fail.parents,this.names).lines,conflict,assume(i,on));
         }
         return null;
       };
@@ -150,17 +184,16 @@ namespace CountHints {
         const trial = this.propagate(state);
         const nearby = Array.from(new Set(trial.proofs.values()))
           .filter(step => step.rule.ids.includes(i) && step.parents.length === 0).slice(0,2);
-        const evidence = nearby.length ? explain(nearby,this.names,true) :
+        const evidence = nearby.length ? explain(nearby,this.names,true).lines :
           this.rules.filter(rule => rule.ids.includes(i)).slice(0,2).map(rule =>
             counts(rule,rule.ids.filter(j => before[j] === 1).length,rule.ids.filter(j => !before[j]).length)
-          ).join('\n');
-        return hint(i,on,'contradiction',[
-          assume(i,!on), evidence, search.rules,
+          );
+        return hint(i,on,reset,startingClue(i,base),[...evidence,search.rules],
           hintText('逐一排查后，此假设下的完整解有 0 个，反过来则能完成棋盘。',
             '逐一排查後，此假設下的完整解有 0 個，反過來則能完成棋盤。',
             'Exhaustive search rules this out. The opposite admits a complete board.',
             '仮定に合う完成形は0通りで、逆の場合は完成できます。'),
-        ],reset);
+          assume(i,!on));
       };
 
       // A player can make several mutually consistent yet impossible marks.

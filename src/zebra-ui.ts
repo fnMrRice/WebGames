@@ -7,6 +7,7 @@ const zebraGame = (): Game => {
   let history: Zebra.GridMark[][][] = [];
   let elapsed = 0;
   let hint: Zebra.Hint | null = null;
+  let hintStage = 0;
   let timerHandle = 0;
   let lastTick = 0;
   let mounted = false;
@@ -184,11 +185,38 @@ const zebraGame = (): Game => {
     renderView();
   }
 
+  function showHint(stage = 0) {
+    if (!hint) hint = Zebra.getHint(puzzle, grid);
+    if (!hint) return;
+    const total = Zebra.hintPages(puzzle, hint, tx()).length;
+    if (stage < 0 || stage >= total) return;
+    hintStage = stage;
+    renderView();
+    get('#zebraView').querySelector(total > 1 ? '.pz-hint-nav' : '.cl-feedback')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function closeHint() {
+    hint = null;
+    renderView();
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (!mounted || dialog.open || get('#zebraView').inert || e.defaultPrevented ||
+        e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea, select'))) return;
+    if (e.key === 'Escape' && hint) closeHint();
+    else if (e.key.toLowerCase() === 'h') showHint(hint ? hintStage + 1 : 0);
+    else return;
+    e.preventDefault();
+  }
+
   function renderView() {
     const root = get('#zebraView');
     const m = tx();
     const v = Zebra.validate(puzzle, grid);
     const badClueSet = new Set(v.badClues);
+    const pages = hint ? Zebra.hintPages(puzzle, hint, m) : [];
+    const revealed = hintStage === pages.length - 1 ? hint : null;
 
     root.innerHTML = '';
 
@@ -275,7 +303,7 @@ const zebraGame = (): Game => {
           td.className = 'zb-cell';
           if (mark === 1) { td.classList.add('yes'); td.textContent = '✓'; }
           else if (mark === 2) { td.classList.add('no'); td.textContent = '×'; }
-          if (hint && hint.cat === c && hint.house === h && hint.item === item) {
+          if (revealed && revealed.cat === c && revealed.house === h && revealed.item === item) {
             td.classList.add('hinted');
           }
           td.onclick = () => clickCell(c, h, item, false);
@@ -330,13 +358,7 @@ const zebraGame = (): Game => {
     hintBtn.type = 'button';
     hintBtn.title = m.hint;
     hintBtn.innerHTML = '<svg><use href="#bulb"/></svg>';
-    hintBtn.onclick = () => {
-      const h = Zebra.getHint(puzzle, grid);
-      if (!h) return;
-      hint = h;
-      renderView();
-      root.querySelector('.cl-feedback')?.scrollIntoView({ block: 'nearest' });
-    };
+    hintBtn.onclick = () => showHint(hint ? hintStage + 1 : 0);
     tools.appendChild(hintBtn);
 
     const resetBtn = document.createElement('button');
@@ -379,8 +401,16 @@ const zebraGame = (): Game => {
       const fb = document.createElement('div');
       fb.className = 'cl-feedback';
       fb.setAttribute('role', 'status');
-      fb.textContent = Zebra.formatHint(puzzle, hint, m);
+      fb.textContent = pages[hintStage]!;
       topPanel.appendChild(fb);
+      if (pages.length > 1) {
+        // An incorrect check can also have created crosses elsewhere. Let the
+        // player undo it rather than applying a second conflicting check.
+        const apply = revealed?.wrongHouse === null
+          ? () => clickCell(revealed.cat, revealed.house, revealed.item, false)
+          : undefined;
+        topPanel.appendChild(hintNavigation(hintStage, pages.length, showHint, closeHint, apply));
+      }
     }
 
     const newBtn = document.createElement('button');
@@ -450,11 +480,14 @@ const zebraGame = (): Game => {
       if (grid.length === 0) {
         if (!loadSave()) initFor(Zebra.generate('easy'));
       }
+      window.addEventListener('keydown', onKeyDown);
       renderView();
       startTimer();
     },
     leave: () => {
       mounted = false;
+      window.removeEventListener('keydown', onKeyDown);
+      hint = null;
       stopTimer();
       persist();
     },

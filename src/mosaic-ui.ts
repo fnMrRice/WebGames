@@ -77,10 +77,16 @@ function mosaicGame(): Game {
     hint: tx => {
       const h = GridHints.mosaic(game);
       if (!h) return null;
-      hintIdx = h.index;
-      hintAt = performance.now();
+      const intro = hintText(
+        '数字统计本格和周围八格中的黑格，超出边界的不算。用数字减去已知黑格数，再和范围内的未定格数比较。',
+        '數字統計本格和周圍八格中的黑格，超出邊界的不算。用數字減去已知黑格數，再和範圍內的未定格數比較。',
+        'Each clue counts dark cells in its own square and the eight surrounding squares that are on the board. Subtract known dark cells and compare the remainder with the undecided cells.',
+        '数字は自分のマスと周囲 8 マスのうち盤内にある黒マスの数です。確定した黒マスの数を引き、残りを未確定のマス数と比べましょう。');
       const action = h.on ? tx.mosaicHintDark : tx.mosaicHintLight;
-      return h.reason + '\n' + action;
+      return puzzleShell.countHint(h, intro, action, visible => {
+        hintIdx = visible ? h.index : -1;
+        if (visible) hintAt = performance.now();
+      }, () => game.setMark(h.index, h.on ? 1 : 2));
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

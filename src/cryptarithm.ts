@@ -369,20 +369,26 @@ namespace Cryptarithm {
     return null;
   }
 
-  export function formatHint(hint: Hint, tx: CryptarithmMessages): string {
+  export function hintPages(hint: Hint, tx: CryptarithmMessages): string[] {
     const { letter, digit, steps } = hint;
-    const lines = hint.correcting ? [tx.hintRecheck] : [];
-    if (!steps.length) {
-      lines.push(tx.hintLeading.replace('{letter}', letter));
-    } else {
-      lines.push(tx.hintColumns);
-      for (const [i, step] of steps.entries()) {
-        const carry = step.carries.length ? ` · c${i + 1} ∈ [${step.carries.join(', ')}]` : '';
-        lines.push(step.equation + carry);
-        if (step.candidates.length) lines.push(`→ ${letter} ∈ [${step.candidates.join(', ')}]`);
+    const intro = steps.length ? tx.hintColumns : tx.hintLeading.replace('{letter}', letter);
+    const pages = [hint.correcting ? tx.hintRecheck + '\n' + intro : intro];
+    for (const [i, step] of steps.entries()) {
+      const carry = step.carries.length ? ` · c${i + 1} ∈ [${step.carries.join(', ')}]` : '';
+      let line = step.equation + carry;
+      if (step.candidates.length) {
+        const previous = steps[i - 1]?.candidates;
+        const before = previous && previous.length > step.candidates.length ? `[${previous.join(', ')}] → ` : '';
+        line += `\n${letter} ∈ ${before}[${step.candidates.join(', ')}]`;
       }
+      pages.push(line);
     }
-    lines.push(tx.hintMsg.replace('{letter}', letter).replace('{digit}', String(digit)));
-    return lines.join('\n');
+    // The last column is the first to leave a single digit. Reveal both together.
+    pages[pages.length - 1] += '\n' + tx.hintMsg.replace('{letter}', letter).replace('{digit}', String(digit));
+    return steps.length > 1 ? pages : [pages.join('\n')];
+  }
+
+  export function formatHint(hint: Hint, tx: CryptarithmMessages): string {
+    return hintPages(hint, tx).join('\n');
   }
 }

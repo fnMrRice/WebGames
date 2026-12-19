@@ -61,6 +61,8 @@ test('Cryptarithm: proves the extra leading digit and shows carries from partial
   assert.deepEqual(Array.from(units.steps[0].carries), [1]);
   assert.deepEqual(Array.from(units.steps[0].candidates), [7]);
   for (const tx of Object.values(cryptarithmText)) {
+    assert.equal(Cryptarithm.hintPages(leading, tx).length, 1);
+    assert.equal(Cryptarithm.hintPages(units, tx).length, 1);
     assert.ok(Cryptarithm.formatHint(leading, tx).includes('9 + 9 + 1 = 19'));
     const text = Cryptarithm.formatHint(units, tx);
     assert.ok(text.includes(units.steps[0].equation) && !text.includes('{'));
@@ -72,4 +74,30 @@ test('Cryptarithm: proves the extra leading digit and shows carries from partial
   assert.ok(fix.steps[0].candidates.length > 1);
   assert.deepEqual(Array.from(fix.steps.at(-1).candidates), [5]);
   assert.equal(Cryptarithm.getHint(withoutAnswer, p.solution), null);
+});
+
+test('Cryptarithm walks through the carries and candidates without revealing later equations', () => {
+  const p = { ...Cryptarithm.generate('hard', 'MONEY'), solution: {} };
+  for (const mapping of [{ M: 1 }, { E: 1 }]) {
+    const h = Cryptarithm.getHint(p, mapping);
+    assert.ok(h.steps.length > 1);
+    for (const tx of Object.values(cryptarithmText)) {
+      const pages = Cryptarithm.hintPages(h, tx);
+      const conclusion = tx.hintMsg.replace('{letter}', h.letter).replace('{digit}', String(h.digit));
+      assert.equal(pages.length, h.steps.length + 1);
+      assert.ok(pages[0].includes(tx.hintColumns));
+      assert.equal(pages[0].includes(tx.hintRecheck), h.correcting);
+      h.steps.forEach(({ equation, carries, candidates }, i) => {
+        const page = pages[i + 1];
+        assert.ok(page.includes(equation));
+        assert.ok(!pages.slice(0, i + 1).join('\n').includes(equation));
+        if (carries.length) assert.ok(page.includes(`c${i + 1} ∈ [${carries.join(', ')}]`));
+        if (candidates.length) assert.ok(page.includes('[' + candidates.join(', ') + ']'));
+        if (i < h.steps.length - 1) assert.notEqual(candidates.length, 1);
+      });
+      assert.ok(pages.at(-1).endsWith(conclusion));
+      assert.ok(!pages.slice(0, -1).join('\n').includes(conclusion));
+      assert.equal(pages.join('\n'), Cryptarithm.formatHint(h, tx));
+    }
+  }
 });

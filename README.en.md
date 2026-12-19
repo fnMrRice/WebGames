@@ -143,6 +143,8 @@ In the canvas puzzles, click the lightbulb or press `H` to see the clues and ded
 
 Grid, path and number hints use clues and the current board to explain candidate eliminations, counts and contradictions. When Net has multiple solutions, hints name the rotations that make a move necessary. Games such as Map label valid alternatives. Flood, Fifteen and Untangle show simulated outcomes. Twisty puzzles explain an inverse move or its effect on a verified solution. The [solver audit](docs/solver-audit.md) describes the algorithms, limits and tests in Chinese.
 
+Tracks, Dominosa, Rectangles, Mosaic, Stars, Magnets, Zebra and Cryptarithm reveal longer deductions one step at a time. Click the bulb or press `H` to advance, **Previous** to review and `Esc` to close. Only the last step highlights the target. When available, **Apply** plays the move and **Undo** reverses it. Short hints appear in full. If a cryptarithm contains H, that key selects the letter, so use the bulb for hints.
+
 ### Sudoku
 
 Both Classic and Jigsaw Sudoku support progressive hints (`H` to open, **Previous** to step back, `Esc` to close):

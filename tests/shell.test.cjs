@@ -56,7 +56,7 @@ function openPage(route, saves = new Map()) {
     console: { error() {} },
   });
   const { registerBundle, messages, catalog } = vm.runInContext(core + '\n({ registerBundle, messages, catalog: createCatalog() })', context);
-  const keyDown = key => keys.forEach(fn => fn({ key, preventDefault() {} }));
+  const keyDown = (key, options = {}) => keys.forEach(fn => fn({ key, preventDefault() {}, ...options }));
   async function loadAssets(...paths) {
     for (const path of paths) {
       const asset = assets.at(-1);
@@ -102,8 +102,87 @@ test('each canvas game loads its explanation with the lazy kit and leaves saves 
     const message = page.get('#puzzleView .pz-message p').textContent;
     assert.ok(message?.length > 35 && /\n/.test(message), id + ' — ' + message);
     assert.doesNotMatch(message, /undefined|NaN|\{[a-z]+\}/, id);
+    if (!['tracks', 'mosaic', 'stars', 'dominosa', 'rectangles', 'magnets'].includes(id)) {
+      assert.equal(page.get('#pzHintPages').hidden, true, id);
+    }
     assert.deepEqual(Array.from(saves), before, id);
   }
+});
+
+async function openHints(id, seed = 'AUD0') {
+  const saves = new Map();
+  const page = openPage('?difficulty=easy&seed=' + seed + '#' + id, saves);
+  await page.loadAssets('static/styles/puzzles.css', 'dist/games/puzzles-kit.js', 'dist/games/' + id + '.js');
+  const nav = page.get('#pzHintPages');
+  const action = name => descendants(nav).find(el => el.dataset.action === name);
+  const text = () => page.get('#puzzleView .pz-message p').textContent;
+  return { ...page, nav, action, text, saves };
+}
+
+test('Tracks steps withhold the conclusion, survive pause and only apply on request', async () => {
+  const { get, nav, action, keyDown, text, saves } = await openHints('tracks');
+  const before = Array.from(saves);
+  const edges = () => JSON.parse(saves.get('mountain.puzzle.tracks.v1')).game.edges;
+  const original = edges();
+  const title = () => get('#puzzleView .pz-message h2').textContent;
+  keyDown('h');
+  const first = text();
+  assert.equal(title(), 'Look at the clues');
+  assert.equal(action('back').disabled, true);
+  assert.equal(action('apply'), undefined);
+  assert.doesNotMatch(first, /Suppose|→ exclude/);
+  keyDown('h', { repeat:true });
+  assert.equal(text(), first);
+  get('#pzHint').click();
+  const middle = text();
+  assert.match(middle, /Suppose we select R1C1–R1C2/);
+  assert.match(middle, /cannot be empty/);
+  assert.doesNotMatch(middle, /R1C1–R1C2 → exclude/);
+  keyDown(' ');
+  assert.equal(nav.hidden, true);
+  assert.equal(action('next'), undefined);
+  keyDown(' ');
+  assert.equal(text(), middle);
+  action('next').click();
+  const end = text();
+  assert.match(end, /impossible[\s\S]+R1C1–R1C2 → exclude/);
+  assert.equal(action('next'), undefined);
+  keyDown('h');
+  assert.equal(text(), end);
+  action('back').click();
+  assert.equal(text(), middle);
+  assert.equal(action('apply'), undefined);
+  keyDown('h', { shiftKey:true });
+  assert.equal(text(), first);
+  keyDown('Escape');
+  assert.equal(nav.hidden, true);
+  assert.deepEqual(Array.from(saves), before);
+  keyDown('h');
+  action('next').click();
+  action('next').click();
+  action('apply').click();
+  assert.equal(nav.hidden, true);
+  assert.equal(edges()[0], 2);
+  keyDown('z');
+  assert.deepEqual(edges(), original);
+});
+
+test('a short Tracks proof stays inline, while a longer chain can be closed or reset', async () => {
+  const quick = await openHints('tracks', 'AUD1');
+  quick.keyDown('h');
+  assert.equal(quick.nav.hidden, true);
+  assert.match(quick.text(), /→ exclude/);
+  const chain = await openHints('tracks', 'PLAN');
+  chain.keyDown('h');
+  assert.equal(chain.nav.hidden, false);
+  chain.action('next').click();
+  assert.equal(chain.get('#puzzleView .pz-message h2').textContent, 'Narrow the options');
+  chain.action('dismiss').click();
+  assert.equal(chain.nav.hidden, true);
+  chain.keyDown('h');
+  chain.keyDown('r');
+  assert.equal(chain.nav.hidden, true);
+  assert.equal(chain.action('apply'), undefined);
 });
 
 test('Fifteen keyboard moves respect pause, update the win overlay and restore undo after reload', async () => {

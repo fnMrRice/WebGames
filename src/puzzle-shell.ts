@@ -1,3 +1,51 @@
+interface PuzzleGuide {
+  pages: { title: string; text: string }[];
+  highlight: (visible: boolean) => void;
+  apply: () => boolean;
+}
+
+/** The controls are outside the live region. Only the current step is in the DOM. */
+function hintNavigation(stage: number, total: number, go: (index: number) => void,
+                        close: () => void, apply?: () => void): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'pz-hint-nav';
+  const counter = document.createElement('span');
+  counter.textContent = `${stage + 1} / ${total}`;
+  row.append(counter);
+  function control(action: string, text: string, click: () => void) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.action = action;
+    b.textContent = text;
+    b.onclick = () => {
+      const root = row.closest('main');
+      const focused = document.activeElement === b;
+      click();
+      // Rendering a different step replaces this button. Keep keyboard focus
+      // on navigation, never on an action that changes the board.
+      if (focused && root) {
+        const nav = root.querySelector('.pz-hint-nav');
+        const next = nav?.querySelector<HTMLButtonElement>(`[data-action="${action}"]:enabled`)
+          ?? nav?.querySelector<HTMLButtonElement>('button:enabled')
+          ?? root.querySelector<HTMLButtonElement>('#pzHint, .cl-tools button:nth-child(2)');
+        next?.focus({preventScroll:true});
+      }
+    };
+    row.append(b);
+    return b;
+  }
+  control('back', hintText('上一步','上一步','Previous','戻る'), () => go(stage - 1)).disabled = stage === 0;
+  if (stage + 1 < total) {
+    control('next', hintText('下一步','下一步','Next','次へ'), () => go(stage + 1));
+  } else if (apply) {
+    control('apply', hintText('应用','套用','Apply','適用'), apply);
+  }
+  const dismiss = control('dismiss', '×', close);
+  dismiss.title = hintText('关闭提示','關閉提示','Close hint','ヒントを閉じる');
+  dismiss.setAttribute('aria-label', dismiss.title);
+  return row;
+}
+
 interface PuzzleRenderInfo {
   readonly statLabel: string;
   readonly statValue: string;
@@ -24,7 +72,7 @@ interface PuzzleController {
   newGame(difficulty: PuzzleCore.Difficulty, seed?: string): void;
   reset(): void;
   undo(): boolean;
-  hint(tx: PuzzlesMessages): string | null;
+  hint(tx: PuzzlesMessages): string | PuzzleGuide | null;
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, colors: PuzzleThemeColors, now: number): void;
   onPointerDown(x: number, y: number, button: number, altMode: boolean, width: number, height: number): boolean;
   onPointerMove?(x: number, y: number, buttons: number, altMode: boolean, width: number, height: number): boolean;
@@ -58,6 +106,8 @@ const puzzleShell = (() => {
   let paused = false;
   let lastTick = performance.now();
   let bannerText: string | null = null;
+  let guide: PuzzleGuide | null = null;
+  let stage = 0;
   let rafId = 0;
   let canvasW = 480;
   let canvasH = 480;
@@ -67,6 +117,58 @@ const puzzleShell = (() => {
   const board = () => get('#pzBoard');
   const tx = () => puzzlesText[(document.documentElement.lang as Locale) in puzzlesText
     ? (document.documentElement.lang as Locale) : 'en'];
+
+  // Controllers opt in individually. A single rule and short deductions
+  // still show the original hint immediately.
+  function countHint(move: CountHints.Hint, intro: string, action: string,
+                     highlight: PuzzleGuide['highlight'], apply: PuzzleGuide['apply']): string | PuzzleGuide {
+    if (!move.proof) {
+      highlight(true);
+      return move.reason + '\n' + action;
+    }
+    const { focus, assumption, deductions, conclusion } = move.proof;
+    const pages = [{
+      title: hintText('观察线索','觀察線索','Look at the clues','手掛かりを確認'),
+      text: [intro, focus].filter(Boolean).join('\n'),
+    }];
+    // Keep each deduction intact and leave the final inference for the reveal.
+    // Repeat the premise on each page so an assumption never looks like a fact.
+    const title = assumption ? hintText('检验假设','檢驗假設','Test the assumption','仮定を検証')
+      : hintText('逐项排除','逐項排除','Narrow the options','候補を絞る');
+    for (let i = 0; i < deductions.length; i += 4) {
+      const text = [assumption, ...deductions.slice(i, i + 4)].filter(Boolean).join('\n');
+      pages.push({title, text});
+    }
+    pages.push({
+      title: hintText('得出结论','得出結論','Conclusion','結論'),
+      text: [assumption, conclusion, action].filter(Boolean).join('\n'),
+    });
+    return {pages, highlight, apply};
+  }
+
+  function clearHint() {
+    guide?.highlight(false);
+    guide = null;
+    stage = 0;
+    bannerText = null;
+  }
+
+  function showStep(index: number) {
+    if (!guide || paused || !guide.pages[index]) return;
+    stage = index;
+    guide.highlight(index === guide.pages.length - 1);
+    renderUI();
+  }
+
+  function dismissHint() {
+    clearHint();
+    renderUI();
+  }
+
+  function applyStep() {
+    if (!active || paused || !guide || stage !== guide.pages.length - 1 || active.getInfo(tx()).won) return;
+    if (guide.apply()) finishMove(active, false, 520);
+  }
 
   function readColors(): PuzzleThemeColors {
     const cs = getComputedStyle(document.body);
@@ -162,13 +264,24 @@ const puzzleShell = (() => {
 
     const msgH = get('#puzzleView .pz-message h2');
     const msgP = get('#puzzleView .pz-message p');
-    msgP.classList.toggle('is-hint', !!bannerText && !paused && !info.won);
+    const page = !paused && !info.won && guide ? guide.pages[stage] : null;
+    msgP.classList.toggle('is-hint', !!page || (!!bannerText && !paused && !info.won));
+    const nav = get('#pzHintPages');
+    nav.hidden = !page;
+    nav.replaceChildren();
+    if (guide && page) {
+      nav.append(hintNavigation(stage, guide.pages.length, showStep, dismissHint, applyStep));
+      msgP.scrollTop = 0;
+    }
     if (paused) {
       msgH.textContent = m.paused;
       msgP.textContent = m.resume;
     } else if (info.won) {
       msgH.textContent = m.won;
       msgP.textContent = m.wonSub.replace('{time}', formatTime(active.getElapsed()));
+    } else if (guide && page) {
+      msgH.textContent = page.title;
+      msgP.textContent = page.text;
     } else if (bannerText) {
       msgH.textContent = m.hint;
       msgP.textContent = bannerText;
@@ -298,7 +411,7 @@ const puzzleShell = (() => {
     startBtn.textContent = m.start;
     startBtn.onclick = () => {
       paused = false;
-      bannerText = null;
+      clearHint();
       ctrl.newGame(chosenDiff, input.value.trim() || undefined);
       ctrl.setElapsed(0);
       ctrl.persist();
@@ -311,6 +424,7 @@ const puzzleShell = (() => {
   }
 
   function finishMove(controller: PuzzleController, wasWon: boolean, frequency: number) {
+    clearHint();
     controller.persist();
     if (!wasWon && controller.getInfo(tx()).won) {
       tone(523, 0);
@@ -326,7 +440,6 @@ const puzzleShell = (() => {
   function triggerDigit(digit: number) {
     if (!active || paused || !active.onDigit) return;
     const wasWon = active.getInfo(tx()).won;
-    bannerText = null;
     if (active.onDigit(digit, altMode)) {
       finishMove(active, wasWon, digit === 0 ? 300 : altMode ? 360 : 500);
     }
@@ -358,10 +471,13 @@ const puzzleShell = (() => {
       cv.setPointerCapture(ev.pointerId);
       const [x, y] = pointerCoords(ev);
       const wasWon = active.getInfo(tx()).won;
-      bannerText = null;
+      const hadHint = !!guide || !!bannerText;
+      clearHint();
       const changed = active.onPointerDown(x, y, ev.button, altMode, canvasW, canvasH);
       if (changed) {
         finishMove(active, wasWon, ev.button === 2 || altMode ? 320 : 480);
+      } else if (hadHint || bannerText) {
+        renderUI();
       } else {
         drawNow();
       }
@@ -372,6 +488,7 @@ const puzzleShell = (() => {
       const [x, y] = pointerCoords(ev);
       const changed = active.onPointerMove(x, y, ev.buttons, altMode, canvasW, canvasH);
       if (changed) {
+        clearHint();
         active.persist();
         renderUI();
       } else {
@@ -403,8 +520,8 @@ const puzzleShell = (() => {
     button('pzSetup').onclick = openSetup;
     button('pzUndo').onclick = () => {
       if (!active || paused) return;
-      bannerText = null;
       if (active.undo()) {
+        clearHint();
         tone(340);
         active.persist();
         renderUI();
@@ -412,7 +529,18 @@ const puzzleShell = (() => {
     };
     button('pzHint').onclick = () => {
       if (!active || paused || active.getInfo(tx()).won) return;
+      if (guide) {
+        showStep(stage + 1);
+        return;
+      }
       const msg = active.hint(tx());
+      if (msg && typeof msg !== 'string') {
+        guide = msg;
+        bannerText = null;
+        showStep(0);
+        tone(660);
+        return;
+      }
       bannerText = msg || hintText('目前未能证明下一步。请检查已有标记或换一组线索。',
         '目前未能證明下一步。請檢查已有標記或換一組線索。',
         'No next move has been proved. Check your marks or try another clue.',
@@ -423,7 +551,7 @@ const puzzleShell = (() => {
     button('pzReset').onclick = () => {
       if (!active) return;
       paused = false;
-      bannerText = null;
+      clearHint();
       active.reset();
       active.setElapsed(0);
       active.persist();
@@ -449,7 +577,7 @@ const puzzleShell = (() => {
       if (!active) return;
       const diff = active.getInfo(tx()).difficulty;
       paused = false;
-      bannerText = null;
+      clearHint();
       active.newGame(diff);
       active.setElapsed(0);
       active.persist();
@@ -471,13 +599,19 @@ const puzzleShell = (() => {
       if (k === 'z') {
         ev.preventDefault();
         button('pzUndo').click();
+      } else if (k === 'escape' && guide) {
+        ev.preventDefault();
+        dismissHint();
       } else if (k === 'h') {
         ev.preventDefault();
-        button('pzHint').click();
+        if (ev.repeat) return;
+        if (ev.shiftKey && guide) showStep(stage - 1);
+        else button('pzHint').click();
       } else if (k === 'r') {
         ev.preventDefault();
         button('pzReset').click();
       } else if (k === ' ') {
+        if (ev.target instanceof HTMLElement && ev.target.closest('.pz-hint-nav')) return;
         ev.preventDefault();
         button('pzPause').click();
       } else if (k >= '1' && k <= '9' && active.numberPad && Number(k) <= active.numberPad()) {
@@ -496,7 +630,6 @@ const puzzleShell = (() => {
         const wasWon = active.getInfo(tx()).won;
         const result = active.onArrow(...arrows[k]);
         if (result === 'move') {
-          bannerText = null;
           finishMove(active, wasWon, 480);
         } else if (result) drawNow();
       }
@@ -528,15 +661,16 @@ const puzzleShell = (() => {
         }
       },
       render: () => {
+        clearHint();
         active = controller;
         paused = false;
-        bannerText = null;
         altMode = false;
         renderUI();
         startLoop();
       },
       leave: () => {
         if (active === controller) {
+          clearHint();
           controller.clearTransient?.();
           controller.persist();
           active = null;
@@ -553,8 +687,9 @@ const puzzleShell = (() => {
   }
 
   function setBanner(msg: string | null) {
+    clearHint();
     bannerText = msg;
   }
 
-  return { register, setBanner };
+  return { register, setBanner, countHint };
 })();

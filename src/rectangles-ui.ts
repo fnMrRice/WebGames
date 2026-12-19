@@ -83,10 +83,16 @@ function rectanglesGame(): Game {
     hint: tx => {
       const h = GridHints.rectangles(game);
       if (!h) return null;
-      hintRect = h.rect;
-      hintAt = performance.now();
+      const intro = hintText(
+        '先把数字拆成几组长和宽。每个矩形只能含一个数字，再看哪些画法能让每格恰好被覆盖一次。',
+        '先把數字拆成幾組長和寬。每個矩形只能含一個數字，再看哪些畫法能讓每格恰好被覆蓋一次。',
+        'Try each pair of side lengths whose product is the clue. Keep rectangles with just one clue and check how each cell can be covered exactly once.',
+        '数字を縦と横の長さの積に分けます。数字を一つだけ含む長方形のうち、各マスを重ならずに覆える組み合わせを考えましょう。');
       const action = tx.rectanglesHint.replace('{n}', String(h.area));
-      return h.reason + '\n' + action;
+      return puzzleShell.countHint(h, intro, action, visible => {
+        hintRect = visible ? h.rect : null;
+        if (visible) hintAt = performance.now();
+      }, () => game.addRect(h.rect));
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);

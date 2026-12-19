@@ -6,7 +6,7 @@ const cryptarithmGame = (): Game => {
   let history: Record<string, number>[] = [];
   let selectedLetter = '';
   let elapsed = 0;
-  let hint: Cryptarithm.Hint | null = null;
+  let hint: { proof: Cryptarithm.Hint; stage: number; total: number } | null = null;
   let timerHandle = 0;
   let lastTick = 0;
   let mounted = false;
@@ -79,7 +79,34 @@ const cryptarithmGame = (): Game => {
     }
   }
 
+  function revealedHint() {
+    return hint && hint.stage === hint.total - 1 ? hint.proof : null;
+  }
+
+  function showHint(stage = 0) {
+    const proof = hint?.proof ?? Cryptarithm.getHint(puzzle, mapping);
+    if (!proof) return;
+    const total = hint?.total ?? Cryptarithm.hintPages(proof, tx()).length;
+    if (stage < 0 || stage >= total) return;
+    hint = { proof, stage, total };
+    renderView();
+    get('#cryptarithmView').querySelector(total > 1 ? '.pz-hint-nav' : '.cl-feedback')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function closeHint() {
+    hint = null;
+    renderView();
+  }
+
+  function selectLetter(ch: string) {
+    selectedLetter = ch;
+    closeHint();
+  }
+
   function assignDigit(digit: number | null) {
+    // The suggested letter is only a temporary selection while the conclusion
+    // is visible. Back and Close restore the player's own selection.
+    selectedLetter = revealedHint()?.letter ?? selectedLetter;
     if (!selectedLetter) return;
     history.push({ ...mapping });
     if (history.length > 150) history.shift();
@@ -99,9 +126,13 @@ const cryptarithmGame = (): Game => {
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (!mounted || dialog.open || get('#cryptarithmView').inert) return;
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.key >= '0' && e.key <= '9') {
+    if (!mounted || dialog.open || get('#cryptarithmView').inert || e.defaultPrevented ||
+        e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea, select'))) return;
+    if (e.key === 'Escape' && hint) {
+      e.preventDefault();
+      closeHint();
+    } else if (e.key >= '0' && e.key <= '9') {
       e.preventDefault();
       assignDigit(Number(e.key));
     } else if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -110,8 +141,10 @@ const cryptarithmGame = (): Game => {
     } else if (e.key.length === 1) {
       const up = e.key.toUpperCase();
       if (puzzle.letters.includes(up)) {
-        selectedLetter = up;
-        renderView();
+        selectLetter(up);
+      } else if (up === 'H' && !e.repeat) {
+        e.preventDefault();
+        showHint(hint ? hint.stage + 1 : 0);
       }
     }
   }
@@ -181,6 +214,8 @@ const cryptarithmGame = (): Game => {
     const v = Cryptarithm.validate(puzzle, mapping);
     const conflictSet = new Set<string>([...v.leadZeroLetters, ...v.dupLetters]);
     const usedDigits = new Set<number>(Object.values(mapping));
+    const revealed = revealedHint();
+    const selected = revealed?.letter ?? selectedLetter;
 
     root.innerHTML = '';
 
@@ -203,9 +238,9 @@ const cryptarithmGame = (): Game => {
       for (const ch of word) {
         const tile = document.createElement('div');
         tile.className = 'cr-tile';
-        if (ch === selectedLetter) tile.classList.add('selected');
+        if (ch === selected) tile.classList.add('selected');
         if (conflictSet.has(ch)) tile.classList.add('conflict');
-        if (ch === hint?.letter) tile.classList.add('hinted');
+        if (ch === revealed?.letter) tile.classList.add('hinted');
         if (v.solved) tile.classList.add('solved');
 
         const lEl = document.createElement('span');
@@ -218,10 +253,7 @@ const cryptarithmGame = (): Game => {
 
         tile.appendChild(lEl);
         tile.appendChild(dEl);
-        tile.onclick = () => {
-          selectedLetter = ch;
-          renderView();
-        };
+        tile.onclick = () => selectLetter(ch);
         row.appendChild(tile);
       }
       return row;
@@ -242,14 +274,11 @@ const cryptarithmGame = (): Game => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cr-chip';
-      if (ch === selectedLetter) btn.classList.add('selected');
+      if (ch === selected) btn.classList.add('selected');
       if (conflictSet.has(ch)) btn.classList.add('conflict');
       const val = mapping[ch];
       btn.textContent = `${ch} = ${val === undefined ? '?' : val}`;
-      btn.onclick = () => {
-        selectedLetter = ch;
-        renderView();
-      };
+      btn.onclick = () => selectLetter(ch);
       chips.appendChild(btn);
     }
     board.appendChild(chips);
@@ -313,14 +342,7 @@ const cryptarithmGame = (): Game => {
     hintBtn.type = 'button';
     hintBtn.title = m.hint;
     hintBtn.innerHTML = '<svg><use href="#bulb"/></svg>';
-    hintBtn.onclick = () => {
-      const h = Cryptarithm.getHint(puzzle, mapping);
-      if (!h) return;
-      selectedLetter = h.letter;
-      hint = h;
-      renderView();
-      root.querySelector('.cl-feedback')?.scrollIntoView({ block: 'nearest' });
-    };
+    hintBtn.onclick = () => showHint(hint ? hint.stage + 1 : 0);
     tools.appendChild(hintBtn);
 
     const resetBtn = document.createElement('button');
@@ -370,8 +392,12 @@ const cryptarithmGame = (): Game => {
       const fb = document.createElement('div');
       fb.className = 'cl-feedback';
       fb.setAttribute('role', 'status');
-      fb.textContent = Cryptarithm.formatHint(hint, m);
+      fb.textContent = Cryptarithm.hintPages(hint.proof, m)[hint.stage]!;
       msgPanel.appendChild(fb);
+      if (hint.total > 1) {
+        const apply = revealed ? () => assignDigit(revealed.digit) : undefined;
+        msgPanel.appendChild(hintNavigation(hint.stage, hint.total, showHint, closeHint, apply));
+      }
     }
 
     const prog = document.createElement('progress');
@@ -426,6 +452,7 @@ const cryptarithmGame = (): Game => {
     },
     leave: () => {
       mounted = false;
+      hint = null;
       window.removeEventListener('keydown', onKeyDown);
       stopTimer();
       persist();
