@@ -71,6 +71,59 @@ test('cube view coalesces camera changes and picks the correct tile even at orde
   checkEvents();
 });
 
+test('packed layers keep all stickers, colors and arrows on turn, cancel, and commit', () => {
+  const { Rubik, canvas, stats } = setup();
+  const view = Rubik.createView(canvas, () => {});
+  function snapshot() {
+    // Compare instance contents independently of the temporary pivot order.
+    const rows = [];
+    for (const mesh of stats.meshes) {
+      for (let i = 0; i < mesh.count; i++) {
+        const matrix = mesh.instanceMatrix.array.subarray(16 * i, 16 * i + 16);
+        const color = mesh.instanceColor?.array.subarray(3 * i, 3 * i + 3);
+        rows.push(matrix.join(',') + '|' + (color?.join(',') ?? 'body'));
+      }
+    }
+    return rows.sort();
+  }
+  let state = Rubik.solved(6, true);
+  view.show(state);
+  for (const move of Rubik.parse("R 2F' M U2 3Rw x y z D B Lw", 6).moves) {
+    const original = snapshot();
+    view.animate(move, 0);
+    assert.deepEqual(snapshot(), original);
+    view.animate(move, .6);
+    view.show(state);
+    assert.deepEqual(snapshot(), original);
+    view.animate(move, .9);
+    state = Rubik.applyMove(state, move);
+    view.show(state);
+    const committed = snapshot();
+    view.show(Rubik.solved(2));
+    view.show(state);
+    assert.deepEqual(snapshot(), committed);
+  }
+});
+
+test('a single inner slice does not repack the entire 17x17 arrow cube', () => {
+  const { Rubik, canvas, stats } = setup();
+  const view = Rubik.createView(canvas, () => {});
+  const state = Rubik.solved(17, true);
+  view.show(state);
+  const move = Rubik.parse('2F', 17).moves[0];
+  let writes = 0;
+  for (const mesh of stats.meshes) {
+    const write = mesh.setMatrixAt.bind(mesh);
+    mesh.setMatrixAt = (...args) => { writes++; write(...args); };
+  }
+  view.animate(move, .1);
+  const initialWrites = writes;
+  view.animate(move, .7);
+  assert.equal(writes, initialWrites);
+  view.show(Rubik.applyMove(state, move));
+  assert.ok(writes > 0 && writes < 1000, 'matrix writes: ' + writes);
+});
+
 test('twisty view batches plastic and stickers, picks a piece and computes animation once per turn', () => {
   const { Twisty, canvas, stats, swipe, checkEvents } = setup();
   const view = Twisty.createTwistyView(canvas, move => stats.moves.push(move));

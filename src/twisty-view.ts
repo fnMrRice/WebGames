@@ -252,13 +252,15 @@ namespace Twisty {
       ? new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }) : undefined;
     const fallback = renderer ? null : canvas.getContext('2d');
     const scene = new THREE.Scene();
-    const pivotA = new THREE.Group(), pivotB = new THREE.Group();
+    // These groups are transform sources for the two batches, not visible
+    // meshes. Keep them out of the renderer's per-frame scene traversal.
+    const rest = new THREE.Group(), pivotA = new THREE.Group(), pivotB = new THREE.Group();
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 250);
     const sun = new THREE.DirectionalLight(0xffffff, 2.1);
     sun.position.set(4, 8, 5);
     const fill = new THREE.DirectionalLight(0xdbeaff, 1.15);
     fill.position.set(-4, -2, -5);
-    scene.add(pivotA, pivotB, sun, fill, new THREE.AmbientLight(0xffffff, 1.85));
+    scene.add(sun, fill, new THREE.AmbientLight(0xffffff, 1.85));
 
     const plastic = new THREE.MeshStandardMaterial({
       color: '#151a23',
@@ -269,7 +271,8 @@ namespace Twisty {
     });
     let paint: THREE.MeshStandardMaterial | undefined;
     type Part = { geometry: THREE.BufferGeometry; id: number; color?: THREE.Color };
-    const batches: { mesh: THREE.BatchedMesh; ids: number[] }[] = [];
+    const batches: THREE.BatchedMesh[] = [];
+    const instances: { mesh: THREE.BatchedMesh; index: number }[][] = [];
     let image: ImageData | undefined, depth = new Float32Array(0);
     let anim: AnimSpec | undefined;
     let poses: readonly PiecePose[] = [];
@@ -287,7 +290,6 @@ namespace Twisty {
       if (!meshes.length) return;
       if (renderer) renderer.render(scene, camera);
       else if (fallback) {
-        scene.updateMatrixWorld(true);
         camera.updateMatrixWorld(true);
         if (!image || image.width !== canvas.width || image.height !== canvas.height) {
           image = fallback.createImageData(canvas.width, canvas.height);
@@ -333,41 +335,43 @@ namespace Twisty {
       for (const part of parts) {
         const index = mesh.addInstance(mesh.addGeometry(part.geometry));
         ids[index] = part.id;
+        (instances[part.id] ??= []).push({ mesh, index });
         if (part.color) mesh.setColorAt(index, part.color);
         part.geometry.dispose();
       }
       mesh.userData.ids = ids;
-      batches.push({ mesh, ids });
+      batches.push(mesh);
       if (pickable) stickerMeshes.push(mesh);
       scene.add(mesh);
     }
 
-    function updateBatches() {
-      scene.updateMatrixWorld(true);
-      for (const { mesh, ids } of batches) {
-        for (let i = 0; i < ids.length; i++) {
-          const id = ids[i]!;
-          mesh.setMatrixAt(i, (spinGroups[id] ?? pieceGroups[id]!).matrixWorld);
-        }
-      }
+    function updatePiece(id: number) {
+      const world = (spinGroups[id] ?? pieceGroups[id]!).matrixWorld;
+      for (const { mesh, index } of instances[id] ?? []) mesh.setMatrixAt(index, world);
+    }
+
+    function updatePivot(pivot: THREE.Group, ids: readonly number[]) {
+      pivot.updateMatrixWorld(true);
+      for (const id of ids) updatePiece(id);
     }
 
     function detachPivots() {
       anim = undefined;
       pivotA.quaternion.identity();
       pivotB.quaternion.identity();
-      if (pivotA.children.length) scene.add(...pivotA.children);
-      if (pivotB.children.length) scene.add(...pivotB.children);
+      if (pivotA.children.length) rest.add(...pivotA.children);
+      if (pivotB.children.length) rest.add(...pivotB.children);
     }
 
     function clearMeshes() {
       detachPivots();
-      if (pieceGroups.length) scene.remove(...pieceGroups);
-      for (const { mesh } of batches) {
+      if (pieceGroups.length) rest.remove(...pieceGroups);
+      for (const mesh of batches) {
         scene.remove(mesh);
         mesh.dispose();
       }
       batches.length = 0;
+      instances.length = 0;
       paint?.dispose();
       pieceGroups = [];
       spinGroups = [];
@@ -416,7 +420,7 @@ namespace Twisty {
         }
         pieceGroups.push(group);
         spinGroups.push(isGear ? target : undefined);
-        scene.add(group);
+        rest.add(group);
       }
       batch(bodies, plastic, isGear);
       batch(stickers, paint, true);
@@ -438,7 +442,8 @@ namespace Twisty {
           else sg.quaternion.identity();
         }
       }
-      updateBatches();
+      rest.updateMatrixWorld(true);
+      for (const pose of poses) updatePiece(pose.meshId);
       draw();
     }
 
@@ -475,7 +480,8 @@ namespace Twisty {
           group.quaternion.set(...(start ? Twisty.qMul(start, delta) : delta));
         }
       }
-      updateBatches();
+      updatePivot(pivotA, anim.movingMeshIds);
+      if (anim.extra) updatePivot(pivotB, anim.extra.movingMeshIds);
       draw();
     }
 

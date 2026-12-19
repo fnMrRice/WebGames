@@ -112,6 +112,32 @@ namespace Rubik {
     let arrowColors: THREE.Color[] = [];
     let marked = false;
     let animating = false;
+    let previous: State | undefined;
+    const bodyHoles: number[] = [], stickerHoles: number[] = [];
+
+    // Pack moving instances into the pivot. Fill the holes left at the
+    // front with stationary instances from the tail. The untouched majority
+    // of a 17x17 cube stays in place throughout a narrow turn.
+    function partition(total: number, moving: (i: number) => boolean, holes: number[],
+      move: (src: number, dest: number) => void, fill: (src: number, dest: number) => void) {
+      let count = 0;
+      for (let i = 0; i < total; i++) {
+        if (moving(i)) {
+          holes.push(i);
+          move(i, count++);
+        }
+      }
+      let tail = total - 1;
+      for (let i = 0; i < holes.length; i++) {
+        if (holes[i]! >= total - count) {
+          holes.length = i;
+          break;
+        }
+        while (moving(tail)) tail--;
+        fill(tail--, holes[i]!);
+      }
+      return count;
+    }
 
     let staticBodies: THREE.InstancedMesh | undefined;
     let movingBodies: THREE.InstancedMesh | undefined;
@@ -139,6 +165,8 @@ namespace Rubik {
     function rebuild(order: number) {
       n = order;
       animating = false;
+      previous = undefined;
+      bodyHoles.length = stickerHoles.length = 0;
       pivot.rotation.set(0, 0, 0);
       disposeMesh(staticBodies, scene);
       disposeMesh(movingBodies, pivot);
@@ -240,15 +268,18 @@ namespace Rubik {
         movingArrows.count = 0;
         movingArrows.visible = false;
         staticBodies.count = pieceMatrices.length;
-        for (let i = 0; i < pieceMatrices.length; i++) staticBodies.setMatrixAt(i, pieceMatrices[i]!);
-        staticBodies.instanceMatrix.needsUpdate = true;
+        for (const i of bodyHoles) staticBodies.setMatrixAt(i, pieceMatrices[i]!);
+        if (bodyHoles.length) staticBodies.instanceMatrix.needsUpdate = true;
         staticStickers.count = stickerMatrices.length;
-        for (let i = 0; i < stickerMatrices.length; i++) staticStickers.setMatrixAt(i, stickerMatrices[i]!);
-        staticStickers.instanceMatrix.needsUpdate = true;
+        for (const i of stickerHoles) staticStickers.setMatrixAt(i, stickerMatrices[i]!);
+        if (stickerHoles.length) staticStickers.instanceMatrix.needsUpdate = true;
       }
       marked = Rubik.directed(state);
       if (staticStickers && staticArrows) {
+        let hole = 0;
         for (let i = 0; i < state.length; i++) {
+          if (stickerHoles[hole] === i) hole++;
+          else if (previous?.[i] === state[i]) continue;
           const v = state[i]!, color = v % 6;
           const col = palette[color]!;
           stickerColors[i] = col;
@@ -270,6 +301,8 @@ namespace Rubik {
           if (staticArrows.instanceColor) staticArrows.instanceColor.needsUpdate = true;
         }
       }
+      previous = state;
+      bodyHoles.length = stickerHoles.length = 0;
       if (changed) orbit();
       draw();
     }
@@ -283,39 +316,29 @@ namespace Rubik {
         rotationAngle = quarterTurns(move) * Math.PI / 2;
         animating = true;
         const movingLayer = new Set(layers);
-        let sb = 0, mb = 0;
-        for (let i = 0; i < pieceCoords.length; i++) {
-          if (movingLayer.has(pieceCoords[i]![axis])) movingBodies.setMatrixAt(mb++, pieceMatrices[i]!);
-          else staticBodies.setMatrixAt(sb++, pieceMatrices[i]!);
-        }
-        staticBodies.count = sb;
+        const mb = partition(pieceCoords.length, i => movingLayer.has(pieceCoords[i]![axis]), bodyHoles,
+          (i, j) => movingBodies!.setMatrixAt(j, pieceMatrices[i]!),
+          (i, j) => staticBodies!.setMatrixAt(j, pieceMatrices[i]!));
+        staticBodies.count = pieceCoords.length - mb;
         movingBodies.count = mb;
-        staticBodies.instanceMatrix.needsUpdate = true;
+        if (bodyHoles.length) staticBodies.instanceMatrix.needsUpdate = true;
         movingBodies.instanceMatrix.needsUpdate = true;
 
-        let ss = 0, ms = 0;
-        for (let i = 0; i < faces.length; i++) {
-          if (movingLayer.has(faces[i]!.pos[axis])) {
-            movingStickers.setMatrixAt(ms, stickerMatrices[i]!);
-            movingStickers.setColorAt(ms, stickerColors[i]!);
-            if (marked) {
-              movingArrows.setMatrixAt(ms, arrowMatrices[i]!);
-              movingArrows.setColorAt(ms, arrowColors[i]!);
-            }
-            ms++;
-          } else {
-            staticStickers.setMatrixAt(ss, stickerMatrices[i]!);
-            staticStickers.setColorAt(ss, stickerColors[i]!);
-            if (marked) {
-              staticArrows.setMatrixAt(ss, arrowMatrices[i]!);
-              staticArrows.setColorAt(ss, arrowColors[i]!);
-            }
-            ss++;
+        function copySticker(stickers: THREE.InstancedMesh, arrows: THREE.InstancedMesh, i: number, j: number) {
+          stickers.setMatrixAt(j, stickerMatrices[i]!);
+          stickers.setColorAt(j, stickerColors[i]!);
+          if (marked) {
+            arrows.setMatrixAt(j, arrowMatrices[i]!);
+            arrows.setColorAt(j, arrowColors[i]!);
           }
         }
+        const ms = partition(faces.length, i => movingLayer.has(faces[i]!.pos[axis]), stickerHoles,
+          (i, j) => copySticker(movingStickers!, movingArrows!, i, j),
+          (i, j) => copySticker(staticStickers!, staticArrows!, i, j));
+        const ss = faces.length - ms;
         staticStickers.count = ss;
         movingStickers.count = ms;
-        staticStickers.instanceMatrix.needsUpdate = true;
+        if (stickerHoles.length) staticStickers.instanceMatrix.needsUpdate = true;
         movingStickers.instanceMatrix.needsUpdate = true;
         if (staticStickers.instanceColor) staticStickers.instanceColor.needsUpdate = true;
         if (movingStickers.instanceColor) movingStickers.instanceColor.needsUpdate = true;

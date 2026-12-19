@@ -59,4 +59,6 @@ Windows，Intel Core i7-12700K，Node v26.2.0，随机种子 260619。耗时单�
 
 ## 3D 回归检查
 
+构建后运行 `npm run bench:cube:3d` 可在真实浏览器中测量拖动视角和连续转动。参见[帧率测试方法与测量结果](../../docs/cube-3d-performance.md)。
+
 执行 `node --test tests/cube-render.test.cjs tests/twisty.test.cjs` 检查点选、相机事件合并、双轴转动、齿轮落位和批量绘制。相同模型下五魔方的可见网格从 194 个减少到 2 个，齿轮球从 80 个减少到 2 个，齿轮球三角形数从 158,592 降至 39,648。网格数按 Three.js 场景统计，实际绘制调用次数和帧率取决于设备和 WebGL 多重绘制支持。

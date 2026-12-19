@@ -18,10 +18,9 @@
   const line = values => { out.textContent += values.join('\t') + '\n'; };
   const percentile = (xs, p = .95) => [...xs].sort((a, b) => a - b)[Math.ceil(xs.length * p) - 1] ?? 0;
   const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-  let renderer, recording, hidden = false;
+  let renderer, recording, hidden = false, incomplete = 0;
   document.addEventListener('visibilitychange', () => { hidden ||= document.hidden; });
   window.watchRenderer = (instance, win) => {
-    renderer = instance;
     let tick;
     const raf = win.requestAnimationFrame.bind(win);
     win.requestAnimationFrame = fn => raf(t => {
@@ -39,6 +38,7 @@
     });
     const render = instance.render.bind(instance);
     instance.render = (...args) => {
+      renderer = instance;
       const start = performance.now();
       render(...args);
       if (!recording || tick === undefined) return;
@@ -53,7 +53,11 @@
     if (hidden || document.hidden) throw Error('页面在后台，结果无效，请在前台重新运行');
     const rows = recording;
     recording = null;
-    if (rows.length < 3) throw Error('Insufficient rendered frames: ' + name + ' ' + mode);
+    if (rows.length < 3) {
+      incomplete++;
+      line([name, mode, '有效帧不足，请单独复测']);
+      return;
+    }
     const dt = rows.slice(1).map((r, i) => r.t - rows[i].t);
     const slow = dt.flatMap((ms, i) => ms > 25 ? [rows[i]] : []);
     const fps = 1000 * dt.length / (rows.at(-1).t - rows[0].t);
@@ -82,10 +86,18 @@
     status.textContent = name + ' 加载中，请保持此页可见';
     if (key) set(key, size);
     if (id === 'cube') set('order', { n: size, arrows: name === '17a' });
-    renderer = undefined;
     const sq = id.includes('sq');
     const first = sq ? '/' : 'R';
-    box.src = '/index.html?case=' + name + '#' + id + '?start=' + encodeURIComponent(first);
+    const hash = '#' + id + '?start=' + encodeURIComponent(first) + (id === 'cube'
+      ? '&size=' + size + '&mode=' + (name === '17a' ? 'arrows' : 'plain') : '');
+    // Keep the game's two WebGL contexts alive across all models just as
+    // normal lobby navigation does. A new iframe per test can exhaust them.
+    if (renderer) {
+      renderer = undefined;
+      box.contentWindow.location.hash = hash;
+    } else {
+      box.src = '/index.html' + hash;
+    }
     const deadline = performance.now() + 15000;
     while (!renderer) {
       if (performance.now() > deadline) throw Error('WebGL2 unavailable or failed to load ' + name);
@@ -93,6 +105,8 @@
     }
     const canvas = renderer.domElement, doc = canvas.ownerDocument;
     const gl = renderer.getContext();
+    if (gl.isContextLost()) throw Error('Lost WebGL context');
+    doc.querySelector('#cubeView').click();
     if (name === selected[0][0]) {
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       line([ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
@@ -135,12 +149,7 @@
     submit(doc, commands.join(' '));
     while (run.disabled) await frame();
     report(name, 'turn', canvas);
-    renderer.dispose();
-    renderer.forceContextLoss();
-    box.src = 'about:blank';
-    await frame();
   }
-  box.hidden = true;
-  box.style.display = 'none';
-  status.textContent = '完成 ' + selected.length + ' 组 WebGL 测试';
+  box.remove();
+  status.textContent = '完成 ' + selected.length + ' 组 WebGL 测试' + (incomplete ? '，' + incomplete + ' 项有效帧不足' : '');
 })().catch(e => { document.querySelector('#status').textContent = '测试失败 ' + e.message; });

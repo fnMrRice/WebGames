@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require.resolve('../dist/games/cube.js'), 'utf8');
 
 // Keep the controller, notation parser and move history real. Stub rendering and solver timing.
-function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', solution = "B' D' F2 U' R'", stages = [] } = {}) {
+function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', solution = "B' D' F2 U' R'", stages = [], speed = 3 } = {}) {
   class Element {
     children = [];
     selectedOptions = [];
@@ -34,16 +34,28 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
       this.onmessage({ data: { id, ok: true, solution, stages } });
     }
   }
+  let time = 0, pending;
+  const animations = [];
+  function tick(ms) {
+    const frame = pending;
+    assert.ok(frame, 'expected an animation frame');
+    pending = undefined;
+    time += ms;
+    frame(time);
+  }
   const game = vm.runInNewContext(source + '\nRubik.createView = Twisty.createTwistyView = view; Rubik.games()[0]', {
     get, button: id => get('#' + id), Option: Element, dialog: new Element(),
     modal() {}, closeModal() {}, content: get('#content'),
     document: { hidden: true, createElement: () => new Element(), addEventListener() {} },
-    window: { addEventListener() {} }, performance, clearInterval, cancelAnimationFrame() {},
+    window: { addEventListener() {} }, performance: { now: () => time }, clearInterval,
+    requestAnimationFrame(fn) { pending = fn; return 1; },
+    cancelAnimationFrame() { pending = undefined; },
     language: 'en', activeLocale: () => 'en', t: {}, cubeTitles: { [puzzle]: { en: puzzle } },
     cubeEntries: [{ id: puzzle }], cubeOrder: () => ({ n: 3, arrows: false }),
-    view: () => ({ lock() {}, show() {} }), cubePuzzleId: () => adapter, hasCubeVariants: id => id === 'sq1',
+    view: () => ({ lock() {}, show() {}, animate(move) { animations.push(move.base); } }),
+    cubePuzzleId: () => adapter, hasCubeVariants: id => id === 'sq1',
     cubeVariants: { sq1: { ids: ['sq2', 'sq1', 'sq4', 'sq1_5', 'sq1_6'] } },
-    cubeSlot: () => 'cube', read: key => key === 'cube.speed' ? 3 : undefined, save() {}, isObject: () => false,
+    cubeSlot: () => 'cube', read: key => key === 'cube.speed' ? speed : undefined, save() {}, isObject: () => false,
     registerBundle() {}, label() {}, displayTime() {}, roundControls() {}, tone() {},
     Worker, Blob, URL, loadScript() {}, cubeWorkerMain() {},
   });
@@ -63,8 +75,41 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
         return { alg: code.textContent, fill, run };
       });
   }
-  return { get, input: get('#cubeCommand'), submit, solve, book };
+  return { get, input: get('#cubeCommand'), submit, solve, book, tick, animations };
 }
+
+test('cube: continuous animation commits once per turn and can pause between solution steps', async () => {
+  const { get, solve, tick, animations } = openCube({ speed: 2 });
+  await solve();
+  get('#cubePlay').click();
+  tick(60);
+  tick(55);
+  assert.equal(get('#cubeCount').textContent, '1');
+  tick(10);
+  assert.deepEqual(animations, ['B', 'D']);
+  get('#cubePlay').click();
+  tick(105);
+  assert.equal(get('#cubeCount').textContent, '2');
+  assert.equal(get('#cubeStep').disabled, false);
+  get('#cubeFinish').click();
+  assert.equal(get('#cubeHistory').textContent, "B' D' F2 U' R'");
+  assert.equal(get('#cubeStep').disabled, true);
+});
+
+test('cube: running a formula updates the move list while controls stay locked', () => {
+  const { get, input, submit, tick } = openCube({ speed: 2 });
+  input.value = 'F2 D L';
+  submit();
+  tick(115);
+  assert.equal(get('#cubeCount').textContent, '0');
+  tick(42);
+  assert.equal(get('#cubeHistory').textContent, 'F2');
+  assert.equal(get('#cubeRun').disabled, true);
+  tick(115);
+  tick(115);
+  assert.equal(get('#cubeHistory').textContent, 'F2 D L');
+  assert.equal(get('#cubeRun').disabled, false);
+});
 
 test('cube: a quick formula fills the command, then runs and undoes one turn at a time', () => {
   const { get, input, submit } = openCube({ start: '' });

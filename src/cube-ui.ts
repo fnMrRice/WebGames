@@ -203,8 +203,15 @@ namespace Rubik {
     }
     dialog.addEventListener('toggle', () => { if (active) syncClock(); });
     function slot() { return cubeSlot(puzzle?.id ?? 'cube', { n, arrows }); }
+    let savedInitial: State | undefined, encodedInitial = '';
     function persist() {
-      save(slot(), { initial: puzzle ? puzzle.serialize(initial) : toColorString(initial),
+      // A full arrow position can have 1,734 stickers. The starting state
+      // is immutable for the whole game, including undo and playback.
+      if (initial !== savedInitial) {
+        encodedInitial = puzzle ? puzzle.serialize(initial) : toColorString(initial);
+        savedInitial = initial;
+      }
+      save(slot(), { initial: encodedInitial,
         algorithm, history: describe(history), elapsed: elapsedMs(), assisted, playing: playing() });
     }
     function restore(data: unknown): boolean {
@@ -356,6 +363,10 @@ namespace Rubik {
       return c.whySequence.replace('{move}', token).replace('{a}', String(difference(state)))
         .replace('{b}', String(difference(turn(state, move))));
     }
+    function updateHistory() {
+      get('#cubeCount').textContent = String(history.length);
+      get('#cubeHistory').textContent = describe(history.slice(isSqPuzzle(puzzle) ? -5 : -10));
+    }
     function status() {
       const c = text(), done = won(), busy = !!queue.length;
       const showing = solving || solution.length > 0;
@@ -372,7 +383,7 @@ namespace Rubik {
       input.placeholder = puzzle ? notation(puzzle).example : c.commandPlaceholder;
       button('cubeLock').setAttribute('aria-pressed', String(viewOnly));
       button('cubeArrows').setAttribute('aria-pressed', String(arrows));
-      get('#cubeCount').textContent = String(history.length);
+      updateHistory();
       if (active) roundControls(host, {
         level: order.hidden ? '' : order.selectedOptions[0]?.text ?? n + '×' + n, time: clock(elapsedMs()),
         finished: done || busy || solving, sync: syncClock,
@@ -386,7 +397,6 @@ namespace Rubik {
           action(t.newGame, chooseScramble);
         },
       });
-      get('#cubeHistory').textContent = describe(history.slice(isSq ? -5 : -10));
       get('#cubeMessage h2').textContent = done ? c.wonTitle :
         !puzzle && playing() ? c.playingTitle : cubeTitles[entryIdOf(puzzle)][activeLocale()];
       get('#cubeMessage p').hidden = showing && !done;
@@ -520,10 +530,9 @@ namespace Rubik {
 
     // Commit one move only when its animation completes. Reset, exit and
     // cancelling a solution can always snap back to the last committed state.
-    function advance() {
+    function advance(startTime = performance.now()) {
       const move = queue[0]!;
       const duration = currentView() ? speeds[speed]! * (move.turns === 2 ? 1.35 : 1) : 0;
-      const startTime = performance.now();
       function renderTurn(now: number) {
         if (now - startTime < duration) {
           const progress = Math.max(0, (now - startTime) / duration);
@@ -541,14 +550,27 @@ namespace Rubik {
           if (solution.length) step++;
         } while (!duration && queue.length);
         draw();
+        if (queue.length) {
+          // While a formula is running the controls stay locked. Rebuild
+          // the complete status once at the end, including victory checks.
+          updateHistory();
+          persist();
+          advance(now);
+          return;
+        }
         if (step >= (playUntil || solution.length)) {
           autoplay = false;
           playUntil = 0;
         }
-        status();
         persist();
-        if (queue.length) advance();
-        else if (autoplay) frame = requestAnimationFrame(() => { if (autoplay) nextStep(); });
+        if (autoplay && duration) {
+          queue.push(solution[step]!);
+          status();
+          advance(now);
+          return;
+        }
+        status();
+        if (autoplay) frame = requestAnimationFrame(() => { if (autoplay) nextStep(); });
         else if (won()) { tone(660); tone(880, .12); }
         else if (duration) tone(320);
       }
