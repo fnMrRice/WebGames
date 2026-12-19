@@ -2,8 +2,8 @@
 
 所有魔方的求解都在同一个 Web Worker 里执行。Rust 模块按需创建搜索表，同一 Worker 连续求解可复用实例、搜索表和输入输出缓冲区。
 
-- [nx](src/nx.rs) 处理 2 至 17 阶魔方、箭头朝向、层先法、降阶法和快速求解。快速模式的三阶部分调用 TNoodle min2phase。
-- [sq](src/sq.rs) 处理 SQ-0、SQ-1、SQ-2、圆心 SQ 及多层变体。标准 SQ-1 快速求解使用 TNoodle sq12phase。
+- [nx](src/nx.rs) 处理 2 至 17 阶魔方、箭头朝向、层先法、降阶法和快速求解。快速模式用专门的角块搜索处理偶数阶，奇数阶的三阶部分调用 TNoodle min2phase。
+- [sq](src/sq.rs) 处理 SQ-0、SQ-1、SQ-2、圆心 SQ 及多层变体。标准 SQ-1 快速求解在复形后进行双向搜索，超出搜索深度时调用 TNoodle sq12phase。
 - [poly](src/poly.rs) 处理金字塔、粽子、镜面、斜转、五魔方和齿轮系列。构建脚本从[游戏模型](../../src/cube-poly-data.ts)生成固定的旋转和位置映射，Worker 启动时无需创建 3D 模型。
 
 [入口](src/lib.rs)接收局面、可选模型表、型号、解法和可选的转动历史，返回动作及阶段范围。[Worker](../../src/cube-solver.ts) 在调用 WASM 前后分别读取内存视图，以允许搜索期间扩容。[界面](../../src/cube-ui.ts)独立回放每个结果。如果快速模式返回的历史逆序列不能还原当前局面，界面会去掉历史重新求解。所有型号均支持直接从局面求解。
@@ -18,13 +18,16 @@ rustup target add wasm32-unknown-unknown
 npm ci
 npm run build
 npm run bench:cube -- 20
+npm run bench:cube -- 4 --all
 ```
 
 [基准脚本](../../tools/bench-cube.mjs)读取已生成的 `dist/games/cube-worker.js`。修改源码后需重新构建。可用环境变量 `CUBE_CASE` 按名称筛选，例如在 PowerShell 中执行 `$env:CUBE_CASE='3x3/fast'`。脚本在找不到匹配用例、无法解析解法、动作非法或未还原时以失败状态退出。
 
 每组使用独立的 Node VM 环境加载 Worker，先求解一次，再测量 20 个不同的打乱。加载耗时单列为 `load_ms`，首次求解包含 WASM 实例化和首次建表。热运行分位数按耗时从小到大排列，取向上取整的对应位次。计时覆盖消息处理函数至返回解法，排除构造打乱、跨线程调度、界面渲染和独立回放。所有样本均不传转动历史。
 
-## 本机测量
+默认测试 33 组。`--all` 扩展到 140 组，包括 2 至 17 阶的各解法和箭头模式，以及不同层数的 SQ 系列。设置 `CUBE_WORKER` 可改用指定路径的 Worker 进行同样本对比。最新结果见[求解性能测试](../../docs/cube-solver-performance.md)。
+
+## 首次迁移到 Rust 的历史测量（40a6862）
 
 Windows，Intel Core i7-12700K，Node v26.2.0，随机种子 260619。耗时单位为毫秒，平均步数按热运行样本计算。旧版为迁移前的 TypeScript、cubejs 和 SQ-1 WASM 组合。两次运行对比使用相同样本。横线表示未采集旧版数据。新版 24 组共 504 份解法均通过回放。
 

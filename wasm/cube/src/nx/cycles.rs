@@ -3,7 +3,6 @@
 
 use super::model::*;
 use std::cell::RefCell;
-use std::collections::HashMap;
 
 type Triple = [usize; 3];
 type CyclePlan = Vec<(usize, Vec<Triple>)>;
@@ -11,14 +10,14 @@ type CyclePlan = Vec<(usize, Vec<Triple>)>;
 // Only the relative order of slice depths matters to the 24-slot graph.
 // Store these few BFS trees in the worker across orders and requests.
 thread_local! {
-    static PLANNERS: RefCell<Vec<TriplePlanner>> = const { RefCell::new(Vec::new()) };
+    static PLANNERS: RefCell<Vec<([i32; 3], TriplePlanner)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Breadth-first tree of setup moves for an ordered triple of stickers.
 /// Each edge is a permutation of slots under one legal turn.
 pub struct TriplePlanner {
     size: usize,
-    root: usize,
+    width: usize,
     generators: Vec<Vec<usize>>,
     previous: Vec<usize>,
     via: Vec<usize>,
@@ -31,18 +30,33 @@ fn encode(n: usize, [a, b, c]: Triple) -> usize {
 }
 
 impl TriplePlanner {
-    pub fn new(size: usize, seed: Triple, generators: Vec<Vec<usize>>) -> Self {
+    pub fn new(size: usize, seed: Triple, generators: Vec<Vec<usize>>, width: usize) -> Self {
         let root = encode(size, seed);
-        let mut previous = vec![usize::MAX; size.pow(3)];
-        previous[root] = root;
-        Self {
+        let mut planner = Self {
             size,
-            root,
+            width,
             generators,
-            previous,
+            previous: vec![usize::MAX; size.pow(3)],
             via: vec![0; size.pow(3)],
-            frontier: vec![root],
+            frontier: Vec::new(),
             head: 0,
+        };
+        planner.record(seed, root, usize::MAX);
+        planner
+    }
+
+    // (A B C) = (B C A) = (C A B). On multi-sticker pieces, rotating
+    // all three sticker indices equally also describes the same cycle.
+    // Give all aliases the same shortest setup but only expand one.
+    fn record(&mut self, triple: Triple, parent: usize, turn: usize) {
+        self.frontier.push(encode(self.size, triple));
+        for delta in 0..self.width {
+            let [a, b, c] = triple.map(|s| s / self.width * self.width + (s + delta) % self.width);
+            for alias in [[a, b, c], [b, c, a], [c, a, b]] {
+                let i = encode(self.size, alias);
+                self.previous[i] = parent;
+                self.via[i] = turn;
+            }
         }
     }
 
@@ -53,17 +67,16 @@ impl TriplePlanner {
             let &here = self.frontier.get(self.head).ok_or("Unreachable cycle")?;
             self.head += 1;
             let (x, y, z) = (here / (n * n), here / n % n, here % n);
-            for (k, p) in self.generators.iter().enumerate() {
-                let next = encode(n, [p[x], p[y], p[z]]);
-                if self.previous[next] == usize::MAX {
-                    self.previous[next] = here;
-                    self.via[next] = k;
-                    self.frontier.push(next);
+            for k in 0..self.generators.len() {
+                let p = &self.generators[k];
+                let next = [p[x], p[y], p[z]];
+                if self.previous[encode(n, next)] == usize::MAX {
+                    self.record(next, here, k);
                 }
             }
         }
         let mut setup = Vec::new();
-        while goal != self.root {
+        while self.via[goal] != usize::MAX {
             setup.push(self.via[goal]);
             goal = self.previous[goal];
         }
@@ -239,7 +252,7 @@ impl Orbit {
         Ok(dest)
     }
 
-    fn seed(&self, geo: &mut Geometry) -> Result<(Vec<Turn>, Triple), String> {
+    fn seed(&self, geo: &Geometry) -> Result<(Vec<Turn>, Triple), String> {
         match self.width {
             3 => return Ok((alg("R' F R' B2 R F' R' B2 R2"), [0, 6, 9])),
             2 => return Ok((alg("M U R U' M' U R' U'"), [6, 16, 15])),
@@ -288,7 +301,7 @@ impl Orbit {
 
     pub fn plan(
         &self,
-        geo: &mut Geometry,
+        geo: &Geometry,
         dest: Vec<usize>,
         layered: bool,
     ) -> Result<Vec<(usize, Vec<Turn>)>, String> {
@@ -303,8 +316,7 @@ impl Orbit {
             return Ok(vec![]);
         }
         let (seed, root) = self.seed(geo)?;
-        let mut generators = Vec::new();
-        let mut turns = Vec::new();
+        let mut turns = Vec::with_capacity(54);
         let mut layers = vec![];
         for &offset in std::iter::once(&(n as i32 - 1)).chain(self.offsets.iter()) {
             for layer in [offset, -offset] {
@@ -318,34 +330,50 @@ impl Orbit {
                             q,
                             ..Turn::layer(n, axis, layer, 1)
                         };
-                        let p = geo.perm(turn);
-                        let dest = self
-                            .slots
-                            .iter()
-                            .map(|&s| {
-                                self.slots
-                                    .iter()
-                                    .position(|&v| v == p.dest[s])
-                                    .ok_or("Invalid orbit")
-                            })
-                            .collect::<Result<_, _>>()?;
                         turns.push(turn);
-                        generators.push(dest);
                     }
                 }
             }
         }
-        // Different depths often induce the same 24-slot permutation graph.
-        // Reuse the search tree, retaining each depth's own turn notation.
+        // Every orbit enumerates its slots by the same rotations from its
+        // first sticker. Rank its absolute coordinates by slice depth, with
+        // sign to distinguish the two handednesses of off-diagonal centers.
+        // Equal signatures therefore have the same generator permutations.
+        let signature = geo.positions[self.slots[0]].map(|x| {
+            let rank = if x.abs() == n as i32 - 1 {
+                1
+            } else if self.offsets.first() == Some(&x.abs()) {
+                2
+            } else {
+                3
+            };
+            x.signum() * rank
+        });
         PLANNERS.with_borrow_mut(|planners| {
-            let idx = planners
-                .iter()
-                .position(|p| p.root == encode(24, root) && p.generators == generators)
-                .unwrap_or_else(|| {
-                    planners.push(TriplePlanner::new(24, root, generators));
-                    planners.len() - 1
-                });
-            let planner = &mut planners[idx];
+            let planner = if let Some((_, p)) = planners.iter_mut().find(|(s, _)| *s == signature) {
+                p
+            } else {
+                let mut generators = Vec::with_capacity(turns.len());
+                for &turn in &turns {
+                    let p = geo.perm(turn);
+                    let dest = self
+                        .slots
+                        .iter()
+                        .map(|&s| {
+                            self.slots
+                                .iter()
+                                .position(|&v| v == p.dest[s])
+                                .ok_or("Invalid orbit")
+                        })
+                        .collect::<Result<_, _>>()?;
+                    generators.push(dest);
+                }
+                planners.push((
+                    signature,
+                    TriplePlanner::new(24, root, generators, self.width),
+                ));
+                &mut planners.last_mut().unwrap().1
+            };
             let mut out = Vec::new();
             for (slot, triples) in batches {
                 let mut seq = vec![];
@@ -365,20 +393,13 @@ impl Orbit {
 
 /// A wing or movable center has 24 addresses under whole-cube rotations.
 /// Keep one wing sticker in the orbit and the other as its orientation key.
-pub(super) fn orbits(geo: &mut Geometry) -> Vec<Orbit> {
+pub(super) fn orbits(geo: &Geometry) -> Vec<Orbit> {
     let n = geo.n;
     if n < 4 {
         return vec![];
     }
     let rotations = b"xyz".map(|face| geo.perm(Turn::new(face, 1)).dest.clone());
-    let mut first = HashMap::new();
-    let mut mate = vec![0; 6 * n * n];
-    for (i, &pos) in geo.positions.iter().enumerate() {
-        if let Some(j) = first.insert(pos, i) {
-            mate[i] = j;
-            mate[j] = i;
-        }
-    }
+    let mate = &geo.mates;
     let mut seen = vec![false; 6 * n * n];
     let mut out = Vec::new();
     for (start, &pos) in geo.positions.iter().enumerate() {

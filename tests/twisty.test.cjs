@@ -153,10 +153,12 @@ test('twisty: blocked SQ-1 cuts are rejected atomically and wraparound corners s
   assert.deepEqual(t.tryMoves(SQ1, offset, parse(SQ1, '(1,-1) / /')), home);
 });
 
-test('twisty: SQ-1 TNoodle WASM solver handles random and off-slice states', () => {
+test('twisty: SQ-1 WASM search handles random and off-slice states after prewarming', () => {
   let reply;
   const env = { atob, TextDecoder, postMessage: value => { reply = value; } };
   vm.runInNewContext('var self = this;\n' + read('games/cube-worker.js') + '\ncubeWorkerMain();', env);
+  env.onmessage({ data: { warmup: 'sq1' } });
+  assert.equal(reply, undefined);
   function solve(state) {
     env.onmessage({ data: { id: 1, puzzle: 'sq1', method: 'fast', state } });
     assert.ok(reply.ok, reply.error);

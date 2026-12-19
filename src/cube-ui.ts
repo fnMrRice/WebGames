@@ -620,6 +620,51 @@ namespace Rubik {
       persist();
       status();
     }
+    async function loadSolver() {
+      if (worker) return worker;
+      await loadScript('dist/games/cube-worker.js');
+      if (worker) return worker;
+      const url = URL.createObjectURL(new Blob(['(', cubeWorkerMain.toString(), ')();'],
+        { type: 'text/javascript' }));
+      try { worker = new Worker(url); }
+      finally { URL.revokeObjectURL(url); }
+      worker.onerror = e => {
+        if (solving) failure(e.message || text().solve);
+        else { worker?.terminate(); worker = undefined; }
+      };
+      worker.onmessage = ({ data }) => {
+        if (data.id !== request) return;
+        const parsed = data.ok && typeof data.solution === 'string'
+          ? (puzzle ? puzzle.parse(data.solution, 100000) : parse(data.solution, n, 100000)) : null;
+        const end = parsed?.ok && (puzzle
+          ? Twisty.tryMoves(puzzle, state, parsed.moves as Twisty.Move[])
+          : applyMoves(state, parsed.moves as Move[]));
+        if (!parsed?.ok || !end || !atHome(end)) {
+          // A saved history can be stale. Discard the shortcut and ask
+          // for a solution from the stickers alone, once.
+          if (data.reversed) worker!.postMessage({ id: request, state, method, puzzle: puzzle?.id });
+          else failure(data.error || text().solve);
+          return;
+        }
+        const stageList = Array.isArray(data.stages) ? data.stages as StageInfo[] : [];
+        offer(parsed.moves, end, stageList, data.reversed === true);
+      };
+      return worker;
+    }
+    // Hide WASM startup behind explicit interest in solving. A failed
+    // speculative load is handled normally if the user later clicks.
+    function warmSolver() {
+      if (solving || !playing() || queue.length) return;
+      void loadSolver().then(w => {
+        if (solving || w !== worker || !playing()) return;
+        const fast = method === 'fast';
+        const warmup = fast && !puzzle && n === 3 && !arrows ? '333'
+          : fast && puzzle?.id === 'sq1' ? 'sq1' : 'engine';
+        w.postMessage({ warmup });
+      }).catch(() => {});
+    }
+    button('cubeSolve').onpointerenter = warmSolver;
+    button('cubeSolve').onfocus = warmSolver;
     async function solve() {
       if (!playing() || solving || queue.length) return;
       clearSolution();
@@ -627,34 +672,10 @@ namespace Rubik {
       solving = true;
       status();
       try {
-        if (!worker) {
-          await loadScript('dist/games/cube-worker.js');
-          if (id !== request) return;
-          const url = URL.createObjectURL(new Blob(['(', cubeWorkerMain.toString(), ')();'],
-            { type: 'text/javascript' }));
-          try { worker = new Worker(url); }
-          finally { URL.revokeObjectURL(url); }
-          worker.onerror = e => failure(e.message || text().solve);
-          worker.onmessage = ({ data }) => {
-            if (data.id !== request) return;
-            const parsed = data.ok && typeof data.solution === 'string'
-              ? (puzzle ? puzzle.parse(data.solution, 100000) : parse(data.solution, n, 100000)) : null;
-            const end = parsed?.ok && (puzzle
-              ? Twisty.tryMoves(puzzle, state, parsed.moves as Twisty.Move[])
-              : applyMoves(state, parsed.moves as Move[]));
-            if (!parsed?.ok || !end || !atHome(end)) {
-              // A saved history can be stale. Discard the shortcut and ask
-              // for a solution from the stickers alone, once.
-              if (data.reversed) worker!.postMessage({ id: request, state, method, puzzle: puzzle?.id });
-              else failure(data.error || text().solve);
-              return;
-            }
-            const stageList = Array.isArray(data.stages) ? data.stages as StageInfo[] : [];
-            offer(parsed.moves, end, stageList, data.reversed === true);
-          };
-        }
+        const solver = await loadSolver();
+        if (id !== request) return;
         const useHistory = method === 'fast' && (puzzle || n !== 3 || arrows) && (algorithm || atHome(initial));
-        worker.postMessage({ id, state, method, puzzle: puzzle?.id,
+        solver.postMessage({ id, state, method, puzzle: puzzle?.id,
           history: useHistory ? algorithm + ' ' + describe(history) : '' });
       } catch (err) {
         if (id === request) failure(String(err));

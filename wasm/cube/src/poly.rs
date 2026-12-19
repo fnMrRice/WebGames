@@ -1,7 +1,11 @@
 //! Polyhedral puzzles. The renderer exports the static clockwise generators
 //! (cube-poly-data.ts). Search, pruning and cycle planning run here in Rust.
 use crate::{Solution, nx};
-use std::{array, cell::RefCell, collections::HashMap};
+use std::{
+    array,
+    cell::{OnceCell, RefCell},
+    collections::HashMap,
+};
 
 type Res<T> = Result<T, String>;
 const MODEL_ERR: &str = "Invalid puzzle model";
@@ -45,6 +49,7 @@ struct Turns<const N: usize> {
     tables: Vec<Vec<[u8; N]>>,
     centers: [bool; N],
     gear_edges: Vec<usize>,
+    reverse: OnceCell<Frontier<N>>,
 }
 
 impl<const N: usize> Turns<N> {
@@ -106,6 +111,7 @@ impl<const N: usize> Turns<N> {
             tables,
             centers,
             gear_edges,
+            reverse: OnceCell::new(),
         })
     }
 
@@ -174,8 +180,9 @@ impl<const N: usize> Turns<N> {
         out
     }
 
-    // Expand one complete radius at a time. The first intersection has
-    // minimum length, including when the two search radii differ.
+    // All requests share the same solved half of a meet-in-the-middle
+    // search. Keep the complete small radius in the worker. A forward hit
+    // at layer k then gives a shortest solution of length k + radius.
     fn short(&self, state: [u8; N], depth: usize) -> Option<Solution> {
         self.short_path(state, depth).map(|path| self.output(path))
     }
@@ -184,40 +191,68 @@ impl<const N: usize> Turns<N> {
         if state == [0; N] {
             return Some(Vec::new());
         }
-        let mut fwd = Frontier::new(state);
-        let mut bwd = Frontier::new([0; N]);
-        for _ in 0..depth {
-            let (src, dst) = if fwd.remaining() <= bwd.remaining() {
-                (&mut fwd, &bwd)
-            } else {
-                (&mut bwd, &fwd)
-            };
-            let end = src.nodes.len();
-            if src.head == end {
-                break;
+        // A Megaminx turn moves five corners and five edges. No four
+        // turns can restore more than 40 displaced pieces.
+        if N == 62 && state.iter().filter(|&&s| s != 0).count() > 10 * depth {
+            return None;
+        }
+        let radius = (depth / 2).min(if N == 10 { 4 } else { 6 });
+        let bwd = self.reverse.get_or_init(|| {
+            let mut tree = Frontier::new([0; N]);
+            for _ in 0..radius {
+                tree.expand(self, None);
+                if tree.head == tree.nodes.len() {
+                    break;
+                }
             }
-            for parent in src.head..end {
-                let (cur, _, prev) = src.nodes[parent];
-                for m in 0..self.tables.len() {
-                    if self.inverse(m) == prev {
+            tree
+        });
+        let finish = |mut path: Vec<usize>, hit| {
+            path.extend(bwd.backtrack(hit).into_iter().map(|m| self.inverse(m)));
+            path
+        };
+        if let Some(&hit) = bwd.ids.get(&state) {
+            return Some(finish(Vec::new(), hit));
+        }
+        if bwd.head == bwd.nodes.len() {
+            return None;
+        }
+        if depth == 4 {
+            // A two-ply scan needs no forward queue or visited map. Probe
+            // the prefix filter before evaluating the full second turn.
+            let first: Vec<_> = (0..self.tables.len())
+                .map(|m| self.next(&state, m))
+                .collect();
+            for (m, s) in first.iter().enumerate() {
+                if let Some(&hit) = bwd.ids.get(s) {
+                    return Some(finish(vec![m], hit));
+                }
+            }
+            for (m, s) in first.iter().enumerate() {
+                for (t, table) in self.tables.iter().enumerate() {
+                    if m / self.powers == t / self.powers {
                         continue;
                     }
-                    let next = self.next(&cur, m);
-                    let std::collections::hash_map::Entry::Vacant(entry) = src.ids.entry(next)
-                    else {
-                        continue;
-                    };
-                    entry.insert(src.nodes.len());
-                    src.nodes.push((next, parent, m));
-                    if dst.ids.contains_key(&next) {
-                        let mut path = fwd.backtrack(&next);
-                        path.reverse();
-                        path.extend(bwd.backtrack(&next).into_iter().map(|m| self.inverse(m)));
-                        return Some(path);
+                    let idx = prefix::<N>(|i| table[s[i] as usize][i]);
+                    if bwd.prefix[idx]
+                        && let Some(&hit) = bwd.ids.get(&self.next(s, t))
+                    {
+                        return Some(finish(vec![m, t], hit));
                     }
                 }
             }
-            src.head = end;
+            return None;
+        }
+        let mut fwd = Frontier::new(state);
+        for _ in radius..depth {
+            if let Some((id, hit)) = fwd.expand(self, Some(bwd)) {
+                let mut path = fwd.backtrack(id);
+                path.reverse();
+                return Some(finish(path, hit));
+            }
+            if fwd.head == fwd.nodes.len() {
+                break;
+            }
         }
         None
     }
@@ -232,6 +267,17 @@ struct Frontier<const N: usize> {
     ids: HashMap<[u8; N], usize>,
     nodes: Vec<([u8; N], usize, usize)>,
     head: usize,
+    prefix: Vec<bool>,
+}
+
+// A cheap rejection filter only. Always verify the complete position on
+// a hit, including when two different prefixes share the same bucket.
+fn prefix<const N: usize>(pose: impl Fn(usize) -> u8) -> usize {
+    let mut key = 0u32;
+    for k in 0..6 {
+        key = key.wrapping_mul(61).wrapping_add(pose(k * N / 6) as u32);
+    }
+    (key.wrapping_mul(0x9e3779b1) >> 19) as usize
 }
 
 impl<const N: usize> Frontier<N> {
@@ -240,13 +286,40 @@ impl<const N: usize> Frontier<N> {
             ids: HashMap::from([(root, 0)]),
             nodes: vec![(root, 0, usize::MAX)],
             head: 0,
+            prefix: vec![false; 8192],
         }
     }
-    fn remaining(&self) -> usize {
-        self.nodes.len() - self.head
+    fn expand(&mut self, turns: &Turns<N>, other: Option<&Self>) -> Option<(usize, usize)> {
+        let end = self.nodes.len();
+        for parent in self.head..end {
+            let (cur, _, prev) = self.nodes[parent];
+            for m in 0..turns.tables.len() {
+                if turns.inverse(m) == prev {
+                    continue;
+                }
+                let next = turns.next(&cur, m);
+                let std::collections::hash_map::Entry::Vacant(entry) = self.ids.entry(next) else {
+                    continue;
+                };
+                let id = self.nodes.len();
+                entry.insert(id);
+                self.nodes.push((next, parent, m));
+                let idx = prefix::<N>(|i| next[i]);
+                if let Some(tree) = other {
+                    if tree.prefix[idx]
+                        && let Some(&hit) = tree.ids.get(&next)
+                    {
+                        return Some((id, hit));
+                    }
+                } else {
+                    self.prefix[idx] = true;
+                }
+            }
+        }
+        self.head = end;
+        None
     }
-    fn backtrack(&self, state: &[u8; N]) -> Vec<usize> {
-        let mut i = self.ids[state];
+    fn backtrack(&self, mut i: usize) -> Vec<usize> {
         let mut path = Vec::new();
         while i != 0 {
             path.push(self.nodes[i].2);
@@ -261,50 +334,106 @@ impl<const N: usize> Frontier<N> {
 // pairs of small integer indices and never hashes a search node.
 type Body = [u8; 14];
 
+struct PatternNode {
+    next: [u16; 8],
+    distance: u8,
+    closer: u8,
+    level: u8,
+}
+
+impl PatternNode {
+    // With one unit of slack a move may maintain this bound. With two
+    // units of slack even an uphill move cannot exceed it.
+    fn allowed(&self, depth: u8) -> u8 {
+        match depth - self.distance {
+            0 => self.closer,
+            1 => self.level,
+            _ => u8::MAX,
+        }
+    }
+}
+
 struct Pattern {
-    mask: [bool; 14],
-    ids: HashMap<Body, usize>,
-    next: Vec<[usize; 8]>,
-    dist: Vec<u8>,
+    pieces: [usize; 8],
+    keys: Vec<u64>,
+    ids: Vec<u16>,
+    nodes: Vec<PatternNode>,
 }
 
 impl Pattern {
-    fn build(turns: &Turns<14>, mask: [bool; 14]) -> Res<Self> {
-        let mut ids = HashMap::from([([0; 14], 0)]);
-        let mut states = vec![[0; 14]];
-        let mut dist = vec![0];
-        let mut next = Vec::new();
-        while next.len() < states.len() {
-            let i = next.len();
-            let row = array::from_fn(|m| {
-                let mut state = turns.next(&states[i], m);
-                for j in 0..14 {
-                    if !mask[j] {
-                        state[j] = 0;
-                    }
-                }
-                *ids.entry(state).or_insert_with(|| {
-                    states.push(state);
-                    dist.push(dist[i] + 1);
-                    states.len() - 1
-                })
-            });
-            next.push(row);
-            if states.len() > 12000 {
-                return Err(MODEL_ERR.into());
+    // At most seven pieces, one byte per pose. Store a dense node index
+    // per bucket and compare the full projected key on collisions.
+    fn bucket(&self, key: u64) -> usize {
+        let mask = self.ids.len() - 1;
+        let mut i = (key.wrapping_mul(0x9e3779b97f4a7c15) >> (64 - self.ids.len().trailing_zeros()))
+            as usize;
+        loop {
+            let id = self.ids[i];
+            if id == u16::MAX || self.keys[id as usize] == key {
+                return i;
             }
+            i = (i + 1) & mask;
         }
-        Ok(Self {
-            mask,
-            ids,
-            next,
-            dist,
-        })
+    }
+
+    fn build(turns: &Turns<14>, mask: [bool; 14], capacity: usize) -> Res<Self> {
+        let selected: Vec<usize> = (0..14).filter(|&i| mask[i]).collect();
+        if !(1..=8).contains(&selected.len()) {
+            return Err(MODEL_ERR.into());
+        }
+        // Padding with the first tracked piece keeps the transition fixed-size.
+        let pieces = array::from_fn(|i| selected.get(i).copied().unwrap_or(selected[0]));
+        let mut table = Self {
+            pieces,
+            keys: vec![0],
+            ids: vec![u16::MAX; capacity],
+            nodes: Vec::new(),
+        };
+        table.ids[0] = 0;
+        let mut distances = vec![0];
+        while table.nodes.len() < table.keys.len() {
+            let i = table.nodes.len();
+            let pose = table.keys[i].to_le_bytes();
+            let distance = distances[i];
+            let mut node = PatternNode {
+                next: [0; 8],
+                distance,
+                closer: 0,
+                level: 0,
+            };
+            for (m, cw) in turns.tables[..8].iter().enumerate() {
+                let key = u64::from_le_bytes(array::from_fn(|j| cw[pose[j] as usize][pieces[j]]));
+                let slot = table.bucket(key);
+                if table.ids[slot] == u16::MAX {
+                    if table.keys.len() >= capacity / 2 {
+                        return Err(MODEL_ERR.into());
+                    }
+                    table.ids[slot] = table.keys.len() as u16;
+                    table.keys.push(key);
+                    distances.push(distance + 1);
+                }
+                let id = table.ids[slot];
+                node.next[m] = id;
+                if distances[id as usize] < distance {
+                    node.closer |= 1 << m;
+                }
+                if distances[id as usize] <= distance {
+                    node.level |= 1 << m;
+                }
+            }
+            table.nodes.push(node);
+        }
+        Ok(table)
     }
 
     fn index(&self, state: &Body) -> Res<usize> {
-        let key = array::from_fn(|i| if self.mask[i] { state[i] } else { 0 });
-        self.ids.get(&key).copied().ok_or_else(|| STATE_ERR.into())
+        let key = u64::from_le_bytes(self.pieces.map(|i| state[i]));
+        let id = self.ids[self.bucket(key)];
+        if id == u16::MAX {
+            Err(STATE_ERR.into())
+        } else {
+            Ok(id as usize)
+        }
     }
 }
 
@@ -365,8 +494,10 @@ impl BodySolver {
                 second[i] = count == 2;
             }
         }
-        let a = Pattern::build(&turns, first)?;
-        let b = Pattern::build(&turns, second)?;
+        // Axial twists / center permutations have 81 / 360 states.
+        // The larger edge or corner projection has at most 11,520.
+        let a = Pattern::build(&turns, first, 1024)?;
+        let b = Pattern::build(&turns, second, 32768)?;
         Ok(Self {
             turns,
             tips,
@@ -376,18 +507,23 @@ impl BodySolver {
         })
     }
 
-    fn search(&self, a: usize, b: usize, depth: u8, prev: usize, path: &mut Vec<usize>) -> bool {
+    fn search(&self, a: usize, b: usize, depth: u8, axes: u8, path: &mut Vec<usize>) -> bool {
         if a == 0 && b == 0 {
             return true;
         }
-        if self.a.dist[a].max(self.b.dist[b]) > depth {
-            return false;
-        }
-        for m in 0..8 {
-            if m / 2 == prev {
-                continue;
-            }
-            if self.search(self.a.next[a][m], self.b.next[b][m], depth - 1, m / 2, path) {
+        let x = &self.a.nodes[a];
+        let y = &self.b.nodes[b];
+        let mut moves = axes & x.allowed(depth) & y.allowed(depth);
+        while moves != 0 {
+            let m = moves.trailing_zeros() as usize;
+            moves &= moves - 1;
+            if self.search(
+                x.next[m] as usize,
+                y.next[m] as usize,
+                depth - 1,
+                !(3 << (m & !1)),
+                path,
+            ) {
                 path.push(m);
                 return true;
             }
@@ -408,8 +544,8 @@ impl BodySolver {
         let a = self.a.index(&state)?;
         let b = self.b.index(&state)?;
         let mut path = Vec::new();
-        for depth in self.a.dist[a].max(self.b.dist[b])..=11 {
-            if self.search(a, b, depth, usize::MAX, &mut path) {
+        for depth in self.a.nodes[a].distance.max(self.b.nodes[b].distance)..=11 {
+            if self.search(a, b, depth, u8::MAX, &mut path) {
                 path.reverse();
                 let body = self.turns.apply(state, &path);
                 for m in &mut path {
@@ -500,7 +636,7 @@ impl<const R: usize> Orbit<R> {
             .iter()
             .map(|table| Self::permutation(&slots, &table[0]))
             .collect();
-        let planner = nx::TriplePlanner::new(size, root, generators);
+        let planner = nx::TriplePlanner::new(size, root, generators, width);
         Ok(Self {
             width,
             order,
@@ -760,6 +896,12 @@ thread_local! {
 }
 
 pub fn solve(id: &str, state: &[i32], method: &str, model: &[i32]) -> Res<Solution> {
+    // All three Gear shapes have identical edge gearing and permutations.
+    // Share one reverse tree when the user switches between the three skins.
+    let id = match id {
+        "gearball" | "gearcyl" => "gear",
+        _ => id,
+    };
     MODELS.with_borrow_mut(|models| {
         let current = match models.entry(id.to_owned()) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),

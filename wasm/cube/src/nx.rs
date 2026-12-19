@@ -4,18 +4,19 @@
 
 mod cycles;
 mod model;
+mod pocket;
 mod standard;
 
 use crate::{Solution, Stage};
-use cycles::{Orbit, orbits};
+use cycles::Orbit;
 pub use cycles::{TriplePlanner, plan_cycles};
 use model::*;
-use std::collections::HashMap;
+use std::rc::Rc;
 
 struct Cube {
     n: usize,
     arrows: bool,
-    geo: Geometry,
+    geo: Rc<Geometry>,
     state: Vec<u8>,
     moves: Vec<Turn>,
     stages: Vec<Stage>,
@@ -41,7 +42,7 @@ impl Cube {
         Ok(Self {
             n,
             arrows,
-            geo: Geometry::new(n),
+            geo: Geometry::cached(n),
             state: input.iter().map(|&i| i as u8).collect(),
             moves: vec![],
             stages: vec![],
@@ -63,19 +64,17 @@ impl Cube {
         let core = skeleton(&self.state, n)?;
         let corner_parity = parity(&locations(&core, &CORNERS)?);
         if self.arrows {
-            let mut homes = HashMap::new();
-            let mut sum = 0;
-            for (i, &v) in self.state.iter().enumerate() {
-                let origin = self.geo.positions[home(i, v, n)];
-                if let Some(prev) = homes.insert(self.geo.positions[i], origin)
-                    && prev != origin
-                {
+            let origin = |i| self.geo.positions[home(i, self.state[i], n)];
+            for (i, &mate) in self.geo.mates.iter().enumerate() {
+                if i != mate && origin(i) != origin(mate) {
                     return Err("direction".into());
                 }
-                if i % (n * n) == n * n / 2 {
-                    sum += (v / 6 - 1) as usize;
-                }
             }
+            let sum: usize = self
+                .state
+                .chunks_exact(n * n)
+                .map(|face| (face[n * n / 2] / 6 - 1) as usize)
+                .sum();
             if n % 2 == 1 && (sum % 2 == 1) != corner_parity {
                 return Err("direction".into());
             }
@@ -155,14 +154,18 @@ impl Cube {
     }
 
     fn orbit_moves(&mut self, o: &Orbit, dest: Vec<usize>) -> Result<Vec<Turn>, String> {
-        Ok(o.plan(&mut self.geo, dest, false)?
+        Ok(o.plan(&self.geo, dest, false)?
             .into_iter()
             .flat_map(|(_, s)| s)
             .collect())
     }
 
     fn fast(&mut self, core: [u8; 54], orbits: &[Orbit]) -> Result<(), String> {
-        if !aligned(&core, 3) {
+        if self.n.is_multiple_of(2) && !aligned(&core, 3) {
+            let orient = self.orient_corner(&Geometry::cached(3))?;
+            self.commit(orient);
+            self.commit(pocket::solve(self.corners()?)?);
+        } else if !aligned(&core, 3) {
             let facelets: String = core
                 .into_iter()
                 .map(|c| FACES[c as usize] as char)
@@ -298,7 +301,7 @@ impl Cube {
         let mut layers = vec![vec![]; n];
         let mut schedule = |phase: &'static str, o: &Orbit| -> Result<(), String> {
             let dest = o.destinations(&self.state, self.arrows)?;
-            for (layer, seq) in o.plan(&mut self.geo, dest, true)? {
+            for (layer, seq) in o.plan(&self.geo, dest, true)? {
                 layers[layer - 1].push((phase, seq));
             }
             Ok(())
@@ -364,12 +367,13 @@ pub fn solve(state: &[i32], method: &str) -> Result<Solution, String> {
             return Ok(Solution::default());
         }
     }
-    let orbits = orbits(&mut cube.geo);
-    let core = cube.validate(&orbits)?;
+    let geo = Rc::clone(&cube.geo);
+    let orbits = geo.orbits();
+    let core = cube.validate(orbits)?;
     match method {
-        "fast" => cube.fast(core, &orbits)?,
-        "layer" if n >= 4 => cube.large_layers(&orbits)?,
-        _ => cube.standard(&orbits)?,
+        "fast" => cube.fast(core, orbits)?,
+        "layer" if n >= 4 => cube.large_layers(orbits)?,
+        _ => cube.standard(orbits)?,
     }
     if !cube.solved() {
         return Err("Unsolved cube".into());

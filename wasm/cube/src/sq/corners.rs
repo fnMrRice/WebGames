@@ -28,23 +28,30 @@ struct Tables {
     // cost[k][i] is the fewest rotations needed for permutation i given k slashes.
     cost: Vec<Vec<u8>>,
     slash: Vec<usize>,
+    // Bidirectional mapping between permutation rank and the 16
+    // positions in its rotation orbit, reused during reconstruction.
+    orbit: Vec<u16>,
+    groups: Vec<[u16; 16]>,
 }
 
 static TABLES: LazyLock<Tables> = LazyLock::new(|| {
     let mut slash = vec![usize::MAX; PERMS];
-    let mut groups = Vec::<[usize; 16]>::with_capacity(PERMS / 16);
+    let mut groups = Vec::with_capacity(PERMS / 16);
+    let mut orbit = vec![0u16; PERMS];
     for i in 0..PERMS {
         if slash[i] != usize::MAX {
             continue;
         }
         let perm = unrank(i);
+        let base = groups.len() * 16;
         groups.push(from_fn(|r| {
             let mut p = turn(perm, r as u8);
             let index = rank(p);
             p.swap(0, 5);
             p.swap(1, 4);
             slash[index] = rank(p);
-            index
+            orbit[index] = (base + r) as u16;
+            index as u16
         }));
     }
     // Within a rotation orbit every distinct state costs exactly one move
@@ -61,16 +68,22 @@ static TABLES: LazyLock<Tables> = LazyLock::new(|| {
         for group in &groups {
             let best = group
                 .iter()
-                .map(|&i| layer[i])
+                .map(|&i| layer[i as usize])
                 .min()
                 .unwrap()
                 .saturating_add(1);
             for &i in group {
+                let i = i as usize;
                 layer[i] = layer[i].min(best);
             }
         }
     }
-    Tables { cost, slash }
+    Tables {
+        cost,
+        slash,
+        orbit,
+        groups,
+    }
 });
 
 pub(super) fn solve(state: &[i32], equator: Option<u8>, staged: bool) -> Result<Plan> {
@@ -81,7 +94,12 @@ pub(super) fn solve(state: &[i32], equator: Option<u8>, staged: bool) -> Result<
     if pairs.iter().all(|&p| p == 0) && equator != Some(1) {
         return Ok(Plan::default());
     }
-    let Tables { cost, slash } = &*TABLES;
+    let Tables {
+        cost,
+        slash,
+        orbit,
+        groups,
+    } = &*TABLES;
     let count = (0..=MAX_SLASHES)
         .filter(|&k| staged || equator.is_none_or(|mid| k % 2 == mid as usize))
         .filter(|&k| pairs.iter().all(|&p| cost[k][p] != u8::MAX))
@@ -90,9 +108,12 @@ pub(super) fn solve(state: &[i32], equator: Option<u8>, staged: bool) -> Result<
     let mut moves = Vec::new();
     for k in (0..=count).rev() {
         for (pair, index) in pairs.iter_mut().enumerate() {
-            let p = unrank(*index);
+            let pos = orbit[*index] as usize;
+            let group = &groups[pos / 16];
             for r in 0..16 {
-                let rotated = rank(turn(p, r));
+                // Add the two quarter-turn counts independently, modulo four.
+                let next = ((pos + r) & 3) | ((pos + (r & 12)) & 12);
+                let rotated = group[next] as usize;
                 let rest = if k > 0 {
                     cost[k - 1][slash[rotated]]
                 } else if rotated == 0 {

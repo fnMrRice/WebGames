@@ -12,7 +12,7 @@ struct Macro {
 }
 
 impl Macro {
-    fn new(geo: &mut Geometry, turns: Vec<Turn>) -> Self {
+    fn new(geo: &Geometry, turns: Vec<Turn>) -> Self {
         let mut dest = std::array::from_fn(|i| i as u8);
         for &t in &turns {
             let p = geo.perm(t);
@@ -64,7 +64,7 @@ fn search<const K: usize>(
     Err("Unreachable formula stage".into())
 }
 
-fn turns(geo: &mut Geometry, faces: &[u8]) -> Vec<Macro> {
+fn turns(geo: &Geometry, faces: &[u8]) -> Vec<Macro> {
     let mut out = vec![];
     for &f in faces {
         for q in 1..=3 {
@@ -74,7 +74,7 @@ fn turns(geo: &mut Geometry, faces: &[u8]) -> Vec<Macro> {
     out
 }
 
-fn with_u(geo: &mut Geometry, algorithms: &[&str]) -> Vec<Macro> {
+fn with_u(geo: &Geometry, algorithms: &[&str]) -> Vec<Macro> {
     let mut macros = turns(geo, b"U");
     macros.extend(algorithms.iter().map(|s| Macro::new(geo, alg(s))));
     macros
@@ -216,14 +216,14 @@ impl Cube {
         std::array::from_fn(|i| self.state[(i / 9 * n + pos[i / 3 % 3]) * n + pos[i % 3]] % 6)
     }
 
-    fn corners(&self) -> Result<[usize; 8], String> {
+    pub(super) fn corners(&self) -> Result<[usize; 8], String> {
         locations(&self.composite(), &CORNERS)
     }
     fn edges(&self) -> Result<[usize; 12], String> {
         locations(&self.composite(), &EDGES)
     }
 
-    fn cross(&mut self, geo: &mut Geometry) -> Result<(), String> {
+    fn cross(&mut self, geo: &Geometry) -> Result<(), String> {
         let outer = turns(geo, FACES);
         let mut active = [0; 4];
         // Duplicate the most recently added edge in unused slots. This
@@ -242,7 +242,7 @@ impl Cube {
         Ok(())
     }
 
-    fn bottom_corners(&mut self, geo: &mut Geometry) -> Result<(), String> {
+    fn bottom_corners(&mut self, geo: &Geometry) -> Result<(), String> {
         let pillars = ["R U R' U'", "F U F' U'", "L U L' U'", "B U B' U'"];
         for p in [6, 4, 5, 7] {
             let mut loc = self.corners()?[p];
@@ -264,7 +264,7 @@ impl Cube {
         Ok(())
     }
 
-    fn middle_edges(&mut self, geo: &mut Geometry) -> Result<(), String> {
+    fn middle_edges(&mut self, geo: &Geometry) -> Result<(), String> {
         let inserts = [
             ["U R U' R' U' F' U F", "U' F' U F U R U' R'"],
             ["U F U' F' U' L' U L", "U' L' U L U F U' F'"],
@@ -287,7 +287,7 @@ impl Cube {
         Ok(())
     }
 
-    fn top(&mut self, geo: &mut Geometry) -> Result<(), String> {
+    fn top(&mut self, geo: &Geometry) -> Result<(), String> {
         let top = [0, 1, 2, 3];
         let on_up = |s: &[u8; 4]| s.iter().all(|&i| i < 9);
         if self.n >= 3 {
@@ -337,26 +337,30 @@ impl Cube {
         Ok(())
     }
 
+    pub(super) fn orient_corner(&self, geo: &Geometry) -> Result<Vec<Turn>, String> {
+        let rotations = turns(geo, b"xyz");
+        search([corner(self.corners()?[6])], &rotations, |s| {
+            s[0] == corner(6 * 3)
+        })
+    }
+
     pub(super) fn standard(&mut self, orbits: &[Orbit]) -> Result<(), String> {
-        let mut geo = Geometry::new(3);
+        let geo = Geometry::cached(3);
         if self.n == 2 {
-            let rotations = turns(&mut geo, b"xyz");
-            let seq = search([corner(self.corners()?[6])], &rotations, |s| {
-                s[0] == corner(6 * 3)
-            })?;
+            let seq = self.orient_corner(&geo)?;
             self.phase("orient", "xyz", seq);
         }
         if self.n >= 4 {
             self.reduce(orbits)?;
         }
         if self.n >= 3 {
-            self.cross(&mut geo)?;
+            self.cross(&geo)?;
         }
-        self.bottom_corners(&mut geo)?;
+        self.bottom_corners(&geo)?;
         if self.n >= 3 {
-            self.middle_edges(&mut geo)?;
+            self.middle_edges(&geo)?;
         }
-        self.top(&mut geo)?;
+        self.top(&geo)?;
         if self.arrows && !self.solved() {
             if self.n % 2 == 1 {
                 self.phase(

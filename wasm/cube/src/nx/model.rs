@@ -1,8 +1,10 @@
 //! Sticker geometry and rotations in URFDLB order, as in the browser model.
 //! Coordinates are doubled so even orders never require floating point.
 
-use std::collections::HashMap;
+use super::cycles::{Orbit, orbits};
+use std::cell::{OnceCell, RefCell};
 use std::fmt::Write;
+use std::rc::Rc;
 
 pub(super) const FACES: &[u8; 6] = b"URFDLB";
 pub(super) const CORNERS: [[usize; 3]; 8] = [
@@ -333,13 +335,38 @@ impl Permutation {
 pub(super) struct Geometry {
     pub n: usize,
     pub positions: Vec<Vector>,
-    perms: HashMap<Turn, Permutation>,
+    pub mates: Vec<usize>,
+    orbits: OnceCell<Vec<Orbit>>,
+    perms: Vec<OnceCell<Permutation>>,
+}
+
+// Retain only the last requested order, plus the small 3×3 geometry used
+// by teaching formulas and by the reduced skeleton of larger cubes.
+thread_local! {
+    static CORE: Rc<Geometry> = Rc::new(Geometry::new(3));
+    static LAST: RefCell<Option<Rc<Geometry>>> = const { RefCell::new(None) };
 }
 
 impl Geometry {
-    pub fn new(n: usize) -> Self {
+    pub fn cached(n: usize) -> Rc<Self> {
+        if n == 3 {
+            return CORE.with(Rc::clone);
+        }
+        LAST.with_borrow_mut(|cached| {
+            if let Some(geo) = cached
+                && geo.n == n
+            {
+                return Rc::clone(geo);
+            }
+            let geo = Rc::new(Self::new(n));
+            *cached = Some(Rc::clone(&geo));
+            geo
+        })
+    }
+
+    fn new(n: usize) -> Self {
         let r = n as i32 - 1;
-        let positions = (0..6 * n * n)
+        let positions: Vec<Vector> = (0..6 * n * n)
             .map(|i| {
                 let face = i / (n * n);
                 let col = (i % n) as i32 * 2 - r;
@@ -349,17 +376,58 @@ impl Geometry {
                 })
             })
             .collect();
+        // For an edge use the opposite sticker, for a corner link its
+        // three stickers into a ring and for a center use itself.
+        let mut mates = (0..positions.len()).collect::<Vec<_>>();
+        let mut first = vec![usize::MAX; n.pow(3)];
+        for (i, &pos) in positions.iter().enumerate() {
+            let index = pos
+                .into_iter()
+                .fold(0, |acc, x| acc * n + ((x + r) / 2) as usize);
+            let other = first[index];
+            if other == usize::MAX {
+                first[index] = i;
+            } else {
+                mates.swap(i, other);
+            }
+        }
         Self {
             n,
             positions,
-            perms: HashMap::new(),
+            mates,
+            orbits: OnceCell::new(),
+            perms: (0..(12 * n + 6) * 3).map(|_| OnceCell::new()).collect(),
         }
     }
 
-    pub fn perm(&mut self, turn: Turn) -> &Permutation {
-        self.perms
-            .entry(turn)
-            .or_insert_with(|| Permutation::new(self.n, &self.positions, turn))
+    pub fn orbits(&self) -> &[Orbit] {
+        self.orbits.get_or_init(|| orbits(self))
+    }
+
+    pub fn perm(&self, turn: Turn) -> &Permutation {
+        // Twelve face/slice generators per depth and six axes for M,E,S,x,y,z.
+        let face = match turn.face {
+            b'U' => 0,
+            b'R' => 1,
+            b'F' => 2,
+            b'D' => 3,
+            b'L' => 4,
+            b'B' => 5,
+            b'M' => 6,
+            b'E' => 7,
+            b'S' => 8,
+            b'x' => 9,
+            b'y' => 10,
+            b'z' => 11,
+            _ => unreachable!(),
+        };
+        let base = if face < 6 {
+            (turn.depth - 1) * 12 + usize::from(turn.wide) * 6 + face
+        } else {
+            self.n * 12 + face - 6
+        };
+        self.perms[base * 3 + turn.q as usize - 1]
+            .get_or_init(|| Permutation::new(self.n, &self.positions, turn))
     }
 }
 

@@ -13,6 +13,8 @@ namespace NxSolver {
 
   interface Engine extends WebAssembly.Exports {
     memory: WebAssembly.Memory;
+    cube_init_333(): void;
+    cube_init_sq1(): void;
     cube_prepare(length: number): number;
     cube_solve(stateLength: number, modelLength: number): number;
     cube_result_ptr(): number;
@@ -52,6 +54,12 @@ namespace NxSolver {
     const cached = new Set<string>();
     self.onmessage = ({ data }) => {
       try {
+        if (data.warmup) {
+          engine ??= loadEngine();
+          if (data.warmup === '333') engine.cube_init_333();
+          else if (data.warmup === 'sq1') engine.cube_init_sq1();
+          return;
+        }
         const state: Rubik.State = data.state;
         const method: Rubik.SolveMethod = data.method ?? 'fast';
         const id: string = data.puzzle ?? 'cube';
@@ -70,7 +78,7 @@ namespace NxSolver {
           engine = undefined;
           cached.clear();
         }
-        self.postMessage({ id: data.id, ok: false, error: String(err) });
+        if (!data.warmup) self.postMessage({ id: data.id, ok: false, error: String(err) });
       }
     };
   }

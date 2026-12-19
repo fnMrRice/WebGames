@@ -51,6 +51,7 @@ impl<const N: usize> Solver<N> {
             canonical: turns.canonical.iter().map(project).collect(),
             centers: core_ids.map(|i| turns.centers[i]),
             gear_edges: vec![],
+            reverse: Default::default(),
         };
         let mut axes = Vec::new();
         // Axial pieces are moved by a two-layer turn but not by its tip.

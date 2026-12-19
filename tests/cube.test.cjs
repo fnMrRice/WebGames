@@ -136,6 +136,30 @@ test('cube: a single WASM worker switches between inverse shortcuts and position
   assert.ok(reply.stages.length);
 });
 
+test('cube: prewarming is silent and a long two-layer scramble uses the corner solver', () => {
+  const worker = fs.readFileSync(require.resolve('../dist/games/cube-worker.js'), 'utf8');
+  const replies = [];
+  const env = { atob, TextDecoder, postMessage: value => replies.push(value) };
+  vm.runInNewContext('var self = this;\n' + worker + '\ncubeWorkerMain();', env);
+  env.onmessage({ data: { warmup: 'engine' } });
+  const history = "R U F' R2 U' F2 R D' R' U B F R L D F";
+  for (const n of [2, 6, 2, 3, 4, 2]) {
+    if (n === 3) env.onmessage({ data: { warmup: '333' } });
+    for (const marked of [false, true]) {
+      assert.equal(replies.length, 0);
+      const state = cube.applyMoves(cube.solved(n, marked), moves(history));
+      env.onmessage({ data: { id: n, state, history: n === 2 ? history : '', method: 'fast' } });
+      const reply = replies.shift();
+      assert.ok(reply.ok, reply.error);
+      assert.equal(reply.reversed, false);
+      const result = cube.parse(reply.solution, n, 100000);
+      assert.ok(result.ok);
+      if (n === 2) assert.ok(result.moves.length <= 13);
+      assert.ok(cube.isSolved(cube.applyMoves(state, result.moves)));
+    }
+  }
+});
+
 test('cube: every order supports all slice depths, wide turns, rotations and directed saves', () => {
   let seed = 415;
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;

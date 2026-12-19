@@ -4,6 +4,8 @@
 use super::*;
 use crate::sq12phase::{FullCube, Search};
 use std::collections::{HashMap, VecDeque};
+#[path = "square.rs"]
+mod square;
 
 const HOME: Rings = [
     8, 3, 19, 11, 2, 18, 10, 1, 17, 9, 0, 16, 12, 4, 20, 13, 5, 21, 14, 6, 22, 15, 7, 23,
@@ -61,6 +63,9 @@ fn tnoodle(rings: &Rings, mid: u8) -> FullCube {
 }
 
 fn two_phase(rings: &Rings, mid: u8) -> Result<Vec<Move>> {
+    if let Some(moves) = square::solve(*rings, mid)? {
+        return Ok(moves);
+    }
     // Every alignment can reach every other with one U/D turn. Prefer the
     // smallest adjustment and let the search choose its own first turn,
     // instead of rerunning the full search for every equivalent start.
@@ -117,6 +122,34 @@ fn nearby(start: Rings, mid: u8, mut visit: impl FnMut(Rings, u8, &[Move])) {
 }
 
 fn short(rings: Rings, parity: Option<u8>) -> Option<Vec<Move>> {
+    // Four moves can contain at most two slashes. Each slash breaks at
+    // most four unordered adjacencies, whereas turns preserve all of them.
+    const NEIGHBORS: [u16; 16] = {
+        let mut seen = [0u16; 16];
+        let mut i = 0;
+        while i < 24 {
+            let a = HOME[i] & 15;
+            let b = HOME[if i % 12 == 11 { i - 11 } else { i + 1 }] & 15;
+            if a != b {
+                seen[a as usize] |= 1 << b;
+                seen[b as usize] |= 1 << a;
+            }
+            i += 1;
+        }
+        seen
+    };
+    let mut matches = 0;
+    for row in rings.chunks_exact(12) {
+        let mut prev = row[11] & 15;
+        for &p in row {
+            let next = p & 15;
+            matches += (NEIGHBORS[prev as usize] >> next) & 1;
+            prev = next;
+        }
+    }
+    if matches < 8 {
+        return None;
+    }
     static NEAR: LazyLock<HashMap<(Rings, u8), Vec<Move>>> = LazyLock::new(|| {
         let mut table = HashMap::new();
         nearby(HOME, 0, |r, m, path| {
@@ -224,26 +257,26 @@ static SHAPES: LazyLock<HashMap<u32, Route>> = LazyLock::new(|| {
     routes
 });
 
-fn restore_shape(mut rings: Rings, mut mid: u8) -> Result<Vec<Move>> {
-    let mut moves = Vec::new();
-    if !aligned(&rings) {
-        let (turn, state) = alignments(&rings)
-            .min_by_key(|(_, s)| SHAPES.get(&shape(s, mid)).map_or(u8::MAX, |x| x.depth))
-            .ok_or("SQ-1 cannot align cuts")?;
+fn restore_shape(rings: &mut Rings, mut mid: u8) -> Result<Vec<Move>> {
+    let mut moves = Vec::with_capacity(18);
+    if !aligned(rings) {
+        // All slashable orientations are in the same rotation orbit and
+        // share the same minimum slash count.
+        let (turn, state) = alignments(rings).next().ok_or("SQ-1 cannot align cuts")?;
         moves.push(turn);
-        rings = state;
+        *rings = state;
     }
     for _ in 0..32 {
-        let key = shape(&rings, mid);
+        let key = shape(rings, mid);
         if key == shape(&HOME, 0) {
             return Ok(simplified(moves, 12));
         }
         let route = SHAPES.get(&key).ok_or("Unreachable SQ-1 shape")?;
         moves.push(route.turn);
-        apply(&mut rings, &[route.turn]);
+        apply(rings, &[route.turn]);
         if route.slash {
             moves.push(Slash);
-            slash(&mut rings);
+            slash(rings);
             mid ^= 1;
         }
     }
@@ -369,8 +402,7 @@ fn formula(mut state: Rings, mid: u8) -> Result<Plan> {
     if state == HOME && mid == 0 {
         return Ok(plan);
     }
-    let shape_moves = restore_shape(state, mid)?;
-    apply(&mut state, &shape_moves);
+    let shape_moves = restore_shape(&mut state, mid)?;
     plan.stage("sqShape", "sqShapeAlg", shape_moves);
     if state != HOME {
         let corners = PERMUTATIONS.0.solve(pieces(&state, 1)?)?;
@@ -393,7 +425,7 @@ fn single(state: Rings, parity: Option<u8>, staged: bool, standard: bool) -> Res
                 ..Default::default()
             });
         }
-        // Use TNoodle for standard SQ-1. For its variants, table lookups
+        // Search both phases for standard SQ-1. For variants, table lookups
         // avoid repeating a full search for each possible equator parity.
         if let (true, Some(mid)) = (standard, parity) {
             return Ok(Plan {

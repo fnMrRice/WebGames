@@ -29,8 +29,11 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
     return elements.get(selector);
   }
   get('#cubeCommand').maxLength = 4000;
+  const requests = [];
   class Worker {
-    postMessage({ id }) {
+    postMessage({ id, warmup }) {
+      requests.push(warmup ?? 'solve');
+      if (warmup) return;
       this.onmessage({ data: { id, ok: true, solution, stages } });
     }
   }
@@ -75,8 +78,31 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
         return { alg: code.textContent, fill, run };
       });
   }
-  return { get, input: get('#cubeCommand'), submit, solve, book, tick, animations };
+  return { get, input: get('#cubeCommand'), submit, solve, book, tick, animations, requests };
 }
+
+test('cube: focus warms only the selected search and an immediate click takes priority', async () => {
+  const { get, solve, requests } = openCube();
+  const button = get('#cubeSolve');
+  button.onpointerenter();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(requests, ['engine']);
+  get('#cubeMethod').value = 'fast';
+  get('#cubeMethod').onchange();
+  button.onfocus();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(requests, ['engine', '333']);
+  button.onpointerenter();
+  await solve();
+  assert.deepEqual(requests, ['engine', '333', 'solve']);
+
+  const sq = openCube({ puzzle: 'sq1', start: '(2,0)' });
+  sq.get('#cubeMethod').value = 'fast';
+  sq.get('#cubeMethod').onchange();
+  sq.get('#cubeSolve').onfocus();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sq.requests, ['sq1']);
+});
 
 test('cube: continuous animation commits once per turn and can pause between solution steps', async () => {
   const { get, solve, tick, animations } = openCube({ speed: 2 });

@@ -77,27 +77,58 @@ struct RingPlan {
     swaps: Vec<i8>,
 }
 
-fn ring_plan(ring: &[u8], parity: usize) -> Result<RingPlan> {
-    let mut best: Option<RingPlan> = None;
-    for shift in 0..12 {
-        let mut order: [u8; 12] = from_fn(|i| (ring[i] + 12 - shift) % 12);
-        let mut swaps = Vec::new();
-        for i in 1..12 {
-            let mut j = i;
-            while j > 0 && order[j] < order[j - 1] {
-                order.swap(j, j - 1);
-                swaps.push(j as i8);
-                j -= 1;
-            }
+#[derive(Clone, Copy)]
+struct Choice {
+    shift: u8,
+    cost: usize,
+}
+
+// A separated ring is a permutation of 12 wedges. Its inversion count
+// equals the number of adjacent swaps. Incrementing the target shift
+// turns the smallest label at j into the largest, replacing j inversions
+// with 11-j. Each increment also changes parity.
+fn choices(ring: &[u8]) -> [Choice; 2] {
+    let mut pos = [0; 12];
+    let mut seen = 0u16;
+    let mut cost = 0;
+    for (j, &wedge) in ring.iter().enumerate() {
+        let v = usize::from(wedge % 12);
+        pos[v] = j;
+        cost += (seen >> (v + 1)).count_ones() as usize;
+        seen |= 1 << v;
+    }
+    let mut best = [Choice {
+        shift: 0,
+        cost: usize::MAX,
+    }; 2];
+    for (shift, j) in pos.into_iter().enumerate() {
+        if cost < best[cost % 2].cost {
+            best[cost % 2] = Choice {
+                shift: shift as u8,
+                cost,
+            };
         }
-        if swaps.len() % 2 == parity && best.as_ref().is_none_or(|b| swaps.len() < b.swaps.len()) {
-            best = Some(RingPlan {
-                rotation: shift as i8,
-                swaps,
-            });
+        cost = cost + 11 - 2 * j;
+    }
+    best
+}
+
+fn ring_plan(ring: &[u8], choice: Choice) -> RingPlan {
+    let mut order: [u8; 12] = from_fn(|i| (ring[i] + 12 - choice.shift) % 12);
+    let mut swaps = Vec::with_capacity(choice.cost);
+    for i in 1..12 {
+        let mut j = i;
+        while j > 0 && order[j] < order[j - 1] {
+            order.swap(j, j - 1);
+            swaps.push(j as i8);
+            j -= 1;
         }
     }
-    best.ok_or("Unreachable SQ-2 permutation".into())
+    debug_assert_eq!(swaps.len(), choice.cost);
+    RingPlan {
+        rotation: choice.shift as i8,
+        swaps,
+    }
 }
 
 // Recognize independent ring turns followed by one slash. Otherwise a
@@ -157,12 +188,13 @@ pub(super) fn solve(mut rings: Vec<Rings>, mid: Option<u8>) -> Result<Plan> {
         rings.iter_mut().for_each(slash);
         seq.moves.push(Slash);
     }
+    let mut turns = Vec::with_capacity(rings.len());
     for _ in 0..rounds {
         for first in [true, false] {
-            let turns = rings
-                .iter()
-                .map(|r| setup(r, first))
-                .collect::<Result<Vec<_>>>()?;
+            turns.clear();
+            for r in &rings {
+                turns.push(setup(r, first)?);
+            }
             seq.apply_macro(&turns, EXCHANGE);
             for (r, &t) in rings.iter_mut().zip(&turns) {
                 exchange(r, t);
@@ -174,36 +206,30 @@ pub(super) fn solve(mut rings: Vec<Rings>, mid: Option<u8>) -> Result<Plan> {
     }
     // The adjacent-swap macro performs one swap in each ring. Pick the
     // cheaper common parity and pad shorter rings with cancelling pairs.
-    let plans = |parity| -> Result<(usize, Vec<RingPlan>)> {
-        let rows = rings
-            .iter()
-            .flat_map(|r| r.chunks_exact(12))
-            .map(|row| ring_plan(row, parity))
-            .collect::<Result<Vec<_>>>()?;
-        let count = rows.iter().map(|r| r.swaps.len()).max().unwrap_or(0);
-        Ok((count, rows))
-    };
-    let (count, rows) = [plans(0)?, plans(1)?]
-        .into_iter()
-        .min_by_key(|x| x.0)
-        .unwrap();
-    for j in 0..count {
-        let turns: Vec<_> = rows
-            .chunks_exact(2)
-            .map(|r| {
-                (
-                    *r[0].swaps.get(j).unwrap_or(&1),
-                    -*r[1].swaps.get(j).unwrap_or(&1),
-                )
-            })
-            .collect();
+    let rows = rings.iter().flat_map(|r| r.chunks_exact(12));
+    let candidates: Vec<_> = rows.clone().map(choices).collect();
+    let costs: [usize; 2] = from_fn(|p| candidates.iter().map(|c| c[p].cost).max().unwrap_or(0));
+    let parity = usize::from(costs[1] < costs[0]);
+    let rows: Vec<_> = rows
+        .zip(candidates)
+        .map(|(row, c)| ring_plan(row, c[parity]))
+        .collect();
+    for j in 0..costs[parity] {
+        turns.clear();
+        turns.extend(rows.chunks_exact(2).map(|r| {
+            (
+                *r[0].swaps.get(j).unwrap_or(&1),
+                -*r[1].swaps.get(j).unwrap_or(&1),
+            )
+        }));
         seq.apply_macro(&turns, ADJACENT);
     }
-    let finish: Vec<_> = rows
-        .chunks_exact(2)
-        .map(|r| (-r[0].rotation, r[1].rotation))
-        .collect();
-    seq.flush(&finish);
+    turns.clear();
+    turns.extend(
+        rows.chunks_exact(2)
+            .map(|r| (-r[0].rotation, r[1].rotation)),
+    );
+    seq.flush(&turns);
     Ok(Plan {
         moves: seq.moves,
         ..Default::default()

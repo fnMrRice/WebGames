@@ -47,11 +47,20 @@ pub struct Stage {
 pub fn solve333(facelets: &str) -> Result<Vec<String>, String> {
     // The plain search counts probes. SearchWca uses a wall clock unavailable
     // on wasm32-unknown-unknown.
-    let answer = min2phase::Search::new().solution(facelets, 21, 1_000_000, 0, 0);
+    // One extra turn of headroom in phase two reduces high-percentile
+    // search time for the fast method. See docs/cube-solver-performance.md.
+    let answer = min2phase::Search::new().solution(facelets, 22, 1_000_000, 0, 0);
     if answer.starts_with("Error") {
         return Err(format!("min2phase: {answer}"));
     }
     Ok(answer.split_ascii_whitespace().map(String::from).collect())
+}
+
+// Called in a worker when a user focuses the fast solver. LazyLock also
+// serves a direct solve when no pointer/focus event precedes the click.
+#[unsafe(no_mangle)]
+pub extern "C" fn cube_init_333() {
+    min2phase::Search::init();
 }
 
 // The UI sends canonical move tokens from the original scramble and the
@@ -95,7 +104,14 @@ fn reverse_path(id: &str, state: &[i32], history: &str) -> Option<Vec<String>> {
     let moves = match id {
         "cube" if state.len() != 54 || state[0] >= 6 => {
             let path = inverse(history, 4);
-            if path.len() > (state.len() * 8 / 6).max(12) {
+            // The dedicated pocket-cube search usually beats an inverted
+            // scramble. Keep only genuinely short shortcuts on that puzzle.
+            let limit = if state.len() == 24 {
+                3
+            } else {
+                state.len() * 8 / 6
+            };
+            if path.len() > limit {
                 return None;
             }
             path
