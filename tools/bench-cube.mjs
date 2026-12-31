@@ -1,5 +1,4 @@
-// Time the actual, bundled worker handler on deterministic positions. Generate
-// scrambles and independently replay every answer outside the timed section.
+// Measure the worker and the client replay separately on deterministic positions.
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { cpus } from 'node:os';
@@ -10,7 +9,8 @@ const args = process.argv.slice(2);
 const rounds = Number(args.find(a => !a.startsWith('--')) ?? 10);
 if (!Number.isSafeInteger(rounds) || rounds < 1) throw Error('Expected a positive number of samples');
 const read = file => readFileSync(file, 'utf8');
-const { Rubik, Twisty } = runInNewContext(read('dist/games/cube.js') + '\n({Rubik,Twisty})', { registerBundle() {} });
+const { Rubik, Twisty } = runInNewContext(read('dist/games/cube.js') + '\n({Rubik,Twisty})',
+  { registerBundle() {}, MessageChannel });
 const worker = read(process.env.CUBE_WORKER || 'dist/games/cube-worker.js');
 const seed = 260619;
 function random(x) {
@@ -47,7 +47,13 @@ if (args.includes('--all')) {
 }
 const ms = x => x.toFixed(3);
 console.log(`${process.version} | ${cpus()[0].model.trim()} | seed ${seed} | ${rounds} warm solves per case`);
-console.log('puzzle\tmethod\tload_ms\tfirst_ms\tp50_ms\tp95_ms\tmean_moves');
+console.log('puzzle\tmethod\tload_ms\tfirst_ms\tp50_ms\tp95_ms\tverify_first_ms\tverify_p50_ms\tverify_p95_ms\tmean_moves');
+function timings(values) {
+  const [first, ...warm] = values;
+  warm.sort((a, b) => a - b);
+  const percentile = p => warm[Math.ceil(p * warm.length) - 1];
+  return [first, percentile(.5), percentile(.95)].map(ms);
+}
 let verified = 0;
 for (const [kind, method, variant] of cases) {
   const puzzle = typeof kind === 'string' ? Twisty.getPuzzle(kind) : undefined;
@@ -65,7 +71,7 @@ for (const [kind, method, variant] of cases) {
   const start = performance.now();
   runInNewContext('var self = this;\n' + worker + '\ncubeWorkerMain();', env);
   const load = performance.now() - start;
-  const times = [];
+  const times = [], replay = [];
   let moveCount = 0;
   for (const [id, state] of states.entries()) {
     assert.ok(state);
@@ -75,17 +81,14 @@ for (const [kind, method, variant] of cases) {
     times.push(performance.now() - t);
     assert.equal(response?.id, id);
     assert.ok(response.ok, `${name}/${method} #${id} ${response.error}`);
-    const parsed = puzzle ? puzzle.parse(response.solution, 100000) : Rubik.parse(response.solution, kind, 100000);
-    assert.ok(parsed.ok, name);
-    const end = puzzle ? Twisty.tryMoves(puzzle, state, parsed.moves) : Rubik.applyMoves(state, parsed.moves);
-    assert.ok(end && (puzzle ? puzzle.isSolved(end) : Rubik.isSolved(end)), `${name}/${method} #${id}`);
+    const beginReplay = performance.now();
+    const answer = await Rubik.verifySolution({ state, n: kind, puzzle }, response.solution);
+    replay.push(performance.now() - beginReplay);
+    assert.ok(answer, `${name}/${method} #${id}`);
     verified++;
-    if (id) moveCount += parsed.moves.length;
+    if (id) moveCount += answer.moves.length;
   }
-  const first = times.shift();
-  times.sort((a, b) => a - b);
-  const percentile = p => times[Math.ceil(p * rounds) - 1];
-  console.log([name, method, ms(load), ms(first), ms(percentile(.5)), ms(percentile(.95)),
+  console.log([name, method, ms(load), ...timings(times), ...timings(replay),
     (moveCount / rounds).toFixed(1)].join('\t'));
 }
 assert.ok(verified, 'No matching benchmark cases');

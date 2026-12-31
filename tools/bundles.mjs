@@ -34,7 +34,8 @@ export const BUNDLES = [
   },
   {
     out: 'dist/games/cube.js',
-    files: ['src/cube.ts', 'src/cube-i18n.ts', 'src/cube-view.ts', 'src/twisty.ts', 'src/twisty-view.ts', 'src/cube-setup.ts', 'src/cube-ui.ts'],
+    files: ['src/cube.ts', 'src/cube-i18n.ts', 'src/cube-view.ts', 'src/twisty.ts', 'src/twisty-view.ts',
+      'src/cube-setup.ts', 'src/cube-client.ts', 'src/cube-ui.ts'],
   },
   {
     out: 'dist/games/sudoku.js',

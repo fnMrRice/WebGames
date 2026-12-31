@@ -7,7 +7,7 @@ const source = fs.readFileSync(require.resolve('../dist/games/cube.js'), 'utf8')
 
 // Keep the controller, notation parser and move history real. Stub rendering and solver timing.
 function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', solution = "B' D' F2 U' R'",
-  stages = [], speed = 3, saved, n = 3, arrows = false } = {}) {
+  stages = [], speed = 3, saved, n = 3, arrows = false, manual = false } = {}) {
   class Element {
     children = [];
     selectedOptions = [];
@@ -18,7 +18,7 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
     querySelector(key) { return get(key); }
     querySelectorAll() { return this.children; }
     setAttribute(key, value) { this[key] = value; }
-    click() { if (!this.disabled) this.onclick(); }
+    click() { if (!this.disabled) return this.onclick(); }
     addEventListener() {}
     focus() {}
     select() {}
@@ -30,13 +30,15 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
     return elements.get(selector);
   }
   get('#cubeCommand').maxLength = 4000;
-  const requests = [], messages = [];
+  const requests = [], messages = [], workers = [], events = {};
   class Worker {
+    constructor() { workers.push(this); }
+    terminate() { this.terminated = true; }
     postMessage(message) {
       messages.push(message);
       const { id, warmup } = message;
       requests.push(warmup ?? 'solve');
-      if (warmup) return;
+      if (warmup || manual) return;
       this.onmessage({ data: { id, ok: true, solution, stages } });
     }
   }
@@ -53,7 +55,7 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
     get, button: id => get('#' + id), Option: Element, dialog: new Element(),
     modal() {}, closeModal() {}, content: get('#content'),
     document: { hidden: true, createElement: () => new Element(), addEventListener() {} },
-    window: { addEventListener() {} }, performance: { now: () => time }, clearInterval,
+    window: { addEventListener(name, fn) { events[name] = fn; } }, performance: { now: () => time }, clearInterval,
     requestAnimationFrame(fn) { pending = fn; return 1; },
     cancelAnimationFrame() { pending = undefined; },
     language: 'en', activeLocale: () => 'en', t: {}, cubeTitles: { [puzzle]: { en: puzzle } },
@@ -65,14 +67,13 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
     save(key, value) { if (key === 'cube') saved = JSON.parse(JSON.stringify(value)); },
     isObject: value => value !== null && typeof value === 'object',
     registerBundle() {}, label() {}, displayTime() {}, roundControls() {}, tone() {},
-    Worker, Blob, URL, loadScript() {}, cubeWorkerMain() {},
+    Worker, Blob, URL, MessageChannel, loadScript() {}, cubeWorkerMain() {},
   });
   if (saved === undefined) game.launch({ start });
   game.render();
   const submit = () => get('#cubeForm').onsubmit({ preventDefault() {} });
   async function solve() {
-    get('#cubeSolve').click();
-    await new Promise(resolve => setImmediate(resolve));
+    await get('#cubeSolve').click();
     assert.equal(get('#cubeError').textContent, '');
   }
   function book() {
@@ -83,7 +84,7 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
         return { alg: code.textContent, fill, run };
       });
   }
-  return { game, get, input: get('#cubeCommand'), submit, solve, book, tick, animations, requests, messages,
+  return { game, get, input: get('#cubeCommand'), submit, solve, book, tick, animations, requests, messages, workers, events,
     saved: () => saved };
 }
 
@@ -176,6 +177,84 @@ test('cube: focus warms only the selected search and an immediate click takes pr
   sq.get('#cubeSolve').onfocus();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(sq.requests, ['sq1']);
+});
+
+test('cube: cancelling busy searches releases the worker, ignores old events and keeps idle tables', async () => {
+  const { game, get, workers, messages, events } = openCube({ start: 'R', manual: true });
+  const search = () => get('#cubeSolve').click();
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const first = search();
+  await flush();
+  get('#cubeClose').click();
+  await first;
+  assert.equal(workers[0].terminated, true);
+  const second = search();
+  await flush();
+  assert.equal(workers.length, 2);
+  workers[0].onerror({ message: 'old worker' });
+  workers[0].onmessage({ data: { id: messages[0].id, ok: false } });
+  const response = { id: messages[1].id, ok: true, solution: "R'" };
+  workers[1].onmessage({ data: response });
+  await second;
+  assert.equal(get('#cubeError').textContent, '');
+  get('#cubeClose').click();
+  assert.equal(workers[1].terminated, undefined);
+  const third = search();
+  await flush();
+  assert.equal(workers.length, 2);
+  events.pagehide();
+  await third;
+  assert.equal(workers[1].terminated, true);
+  const fourth = search();
+  await flush();
+  game.leave();
+  await fourth;
+  assert.equal(workers[2].terminated, true);
+});
+
+test('cube: a failed worker reports its error and the next attempt starts a fresh worker', async () => {
+  const { get, workers, messages } = openCube({ start: 'R', manual: true });
+  const first = get('#cubeSolve').click();
+  await new Promise(resolve => setImmediate(resolve));
+  workers[0].onerror({ message: 'worker stopped' });
+  await first;
+  assert.match(get('#cubeError').textContent, /worker stopped/);
+  assert.equal(workers[0].terminated, true);
+  const retry = get('#cubeSolve').click();
+  await new Promise(resolve => setImmediate(resolve));
+  workers[1].onmessage({ data: { id: messages[1].id, ok: true, solution: "R'" } });
+  await retry;
+  assert.equal(get('#cubeError').textContent, '');
+  assert.equal(get('#cubeStep').disabled, false);
+});
+
+test('cube: cancelling batched verification discards the result without losing the idle worker', async () => {
+  const { get, workers, saved } = openCube({ start: 'R', solution: 'U '.repeat(10000) + "R'" });
+  const search = get('#cubeSolve').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(workers.length, 1);
+  assert.equal(saved().assisted, false);
+  get('#cubeClose').click();
+  await search;
+  assert.equal(workers[0].terminated, undefined);
+  assert.equal(saved().assisted, false);
+  assert.equal(get('#cubeSolution').hidden, true);
+});
+
+test('cube: an invalid reverse answer retries from the position once and reports an invalid replay', async () => {
+  const { get, messages, workers } = openCube({ n: 4, start: 'R', manual: true });
+  get('#cubeMethod').value = 'fast';
+  get('#cubeMethod').onchange();
+  const search = get('#cubeSolve').click();
+  for (let i = 0; i < 2; i++) {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(!!messages[i].history, i === 0);
+    workers[0].onmessage({ data: { id: messages[i].id, ok: true, solution: 'F', reversed: true } });
+  }
+  await search;
+  assert.ok(get('#cubeError').textContent);
+  assert.equal(messages.length, 2);
+  assert.equal(get('#cubeCount').textContent, '0');
 });
 
 test('cube: continuous animation commits once per turn and can pause between solution steps', async () => {

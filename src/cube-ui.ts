@@ -1,5 +1,3 @@
-declare function cubeWorkerMain(): void;
-
 namespace Rubik {
   const speeds = [490, 240, 115, 0];
   const undoLimit = 1000;
@@ -9,7 +7,6 @@ namespace Rubik {
     return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
   }
 
-  type Turn = Move | Twisty.Move;
   function notation(puzzle: Twisty.PuzzleAdapter) {
     const c = Rubik.text();
     const id = puzzle.id;
@@ -178,7 +175,8 @@ namespace Rubik {
     let filledUntil = 0, playUntil = 0;
     let verifiedEnd: State | undefined;
     let reverseSolution = false;
-    let worker: Worker | undefined, request = 0, solving = false;
+    const solver = Rubik.createSolverClient();
+    let solving = false;
     let queue: Turn[] = [], undoing = false;
     const atHome = (s: State) => puzzle ? puzzle.isSolved(s) : isSolved(s);
     const playing = () => !atHome(state);
@@ -317,7 +315,11 @@ namespace Rubik {
       syncClock();
       if (document.hidden) persist();
     });
-    window.addEventListener('pagehide', () => { if (active) persist(); });
+    window.addEventListener('pagehide', () => {
+      if (!active) return;
+      if (solving) { stop(); status(); }
+      persist();
+    });
 
     function draw() {
       if (!active) return;
@@ -474,7 +476,7 @@ namespace Rubik {
       fill.onclick = () => fillSolution(activeStage ? activeStage.start + activeStage.count : solution.length);
       const steps = get('#cubeSteps');
       steps.replaceChildren();
-      if (solving && !worker && (puzzle || method === 'fast')) steps.textContent = c.initSolver;
+      if (solving && !solver.ready && (puzzle || method === 'fast')) steps.textContent = c.initSolver;
       const windowSize = isSq ? 16 : 36;
       const first = Math.min(Math.max(0, solution.length - windowSize), Math.max(0, step - 6));
       if (first > 0) steps.append('…');
@@ -493,7 +495,7 @@ namespace Rubik {
       button('cubePlay').textContent = autoplay ? c.pause : c.play;
     }
     function clearSolution() {
-      request++;
+      solver.cancel();
       solving = autoplay = false;
       playUntil = filledUntil = 0;
       solution = [];
@@ -632,84 +634,38 @@ namespace Rubik {
       status();
       advance();
     }
-    function failure(reason: string) {
-      clearSolution();
-      worker?.terminate();
-      worker = undefined;
-      error.textContent = text().solveFailed.replace('{error}', () => reason);
-      status();
-    }
-    function offer(moves: Turn[], end: State, stageList: StageInfo[], reversed = false) {
-      solving = false;
-      assisted = true;
-      verifiedEnd = end;
-      reverseSolution = reversed;
-      solution = moves;
-      stages = stageList;
-      persist();
-      status();
-    }
-    async function loadSolver() {
-      if (worker) return worker;
-      await loadScript('dist/games/cube-worker.js');
-      if (worker) return worker;
-      const url = URL.createObjectURL(new Blob(['(', cubeWorkerMain.toString(), ')();'],
-        { type: 'text/javascript' }));
-      try { worker = new Worker(url); }
-      finally { URL.revokeObjectURL(url); }
-      worker.onerror = e => {
-        if (solving) failure(e.message || text().solve);
-        else { worker?.terminate(); worker = undefined; }
-      };
-      worker.onmessage = ({ data }) => {
-        if (data.id !== request) return;
-        const parsed = data.ok && typeof data.solution === 'string'
-          ? (puzzle ? puzzle.parse(data.solution, 100000) : parse(data.solution, n, 100000)) : null;
-        const end = parsed?.ok && (puzzle
-          ? Twisty.tryMoves(puzzle, state, parsed.moves as Twisty.Move[])
-          : applyMoves(state, parsed.moves as Move[]));
-        if (!parsed?.ok || !end || !atHome(end)) {
-          // A saved history can be stale. Discard the shortcut and ask
-          // for a solution from the stickers alone, once.
-          if (data.reversed) worker!.postMessage({ id: request, state, method, puzzle: puzzle?.id });
-          else failure(data.error || text().solve);
-          return;
-        }
-        const stageList = Array.isArray(data.stages) ? data.stages as StageInfo[] : [];
-        offer(parsed.moves, end, stageList, data.reversed === true);
-      };
-      return worker;
-    }
-    // Hide WASM startup behind explicit interest in solving. A failed
-    // speculative load is handled normally if the user later clicks.
     function warmSolver() {
       if (solving || !playing() || queue.length) return;
-      void loadSolver().then(w => {
-        if (solving || w !== worker || !playing()) return;
-        const fast = method === 'fast';
-        const warmup = fast && !puzzle && n === 3 && !arrows ? '333'
-          : fast && puzzle?.id === 'sq1' ? 'sq1' : 'engine';
-        w.postMessage({ warmup });
-      }).catch(() => {});
+      const fast = method === 'fast';
+      solver.warm(fast && !puzzle && n === 3 && !arrows ? '333'
+        : fast && puzzle?.id === 'sq1' ? 'sq1' : 'engine');
     }
     button('cubeSolve').onpointerenter = warmSolver;
     button('cubeSolve').onfocus = warmSolver;
     async function solve() {
       if (!playing() || solving || queue.length) return;
       clearSolution();
-      const id = request;
       solving = true;
       status();
+      const useHistory = method === 'fast' && moveCount === history.length &&
+        (puzzle || n !== 3 || arrows) && (algorithm || atHome(initial));
+      const historyText = useHistory ? algorithm + ' ' + describe(history) : '';
       try {
-        const solver = await loadSolver();
-        if (id !== request) return;
-        const useHistory = method === 'fast' && moveCount === history.length &&
-          (puzzle || n !== 3 || arrows) && (algorithm || atHome(initial));
-        solver.postMessage({ id, state, method, puzzle: puzzle?.id,
-          history: useHistory ? algorithm + ' ' + describe(history) : '' });
+        const answer = await solver.solve({ state, n, puzzle }, method, historyText);
+        if (!answer) return;
+        solving = false;
+        assisted = true;
+        verifiedEnd = answer.end;
+        reverseSolution = answer.reversed;
+        solution = answer.moves;
+        stages = answer.stages;
+        persist();
       } catch (err) {
-        if (id === request) failure(String(err));
+        clearSolution();
+        const reason = err instanceof Error ? err.message : String(err);
+        error.textContent = text().solveFailed.replace('{error}', () => reason || text().solve);
       }
+      status();
     }
 
     let turnsFor = '';
@@ -839,7 +795,7 @@ namespace Rubik {
         start(base, p.format(parsed.moves));
       };
     };
-    button('cubeSolve').onclick = () => { void solve(); };
+    button('cubeSolve').onclick = solve;
     button('cubeClose').onclick = () => { stop(); status(); };
     button('cubeStep').onclick = nextStep;
     button('cubeFinish').onclick = () => {
