@@ -245,7 +245,7 @@ namespace Undead {
     return { count: solutions, sample, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, seed?: string): UndeadPuzzle {
+  export function generate(difficulty: Difficulty, seed?: string, maxAttempts = 400): UndeadPuzzle {
     const actualSeed = seed || PuzzleCore.randomSeed();
     const rng = PuzzleCore.createRng(`undead:${difficulty}:${actualSeed}`);
     const cfg = CONFIG[difficulty];
@@ -253,22 +253,10 @@ namespace Undead {
     const n = w * h;
     const targetMirrors = Math.max(3, Math.round(n * cfg.mirrorRatio));
 
-    for (let attempt = 0; attempt < 400; attempt++) {
-      const mirrors: CellKind[] = new Array(n).fill(0);
-      const order = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
-      for (let k = 0; k < targetMirrors; k++) {
-        mirrors[order[k]!] = rng() < 0.5 ? 1 : 2;
-      }
-
-      const solution: Monster[] = new Array(n).fill(0);
+    function checked(mirrors: CellKind[], solution: Monster[]): UndeadPuzzle | null {
       const totals: [number, number, number] = [0, 0, 0];
-      for (let i = 0; i < n; i++) {
-        if (mirrors[i] !== 0) continue;
-        const m = (1 + Math.floor(rng() * 3)) as Monster;
-        solution[i] = m;
-        totals[m - 1]!++;
-      }
-      if (totals[0] === 0 || totals[1] === 0 || totals[2] === 0) continue;
+      for (const m of solution) if (m !== 0) totals[m - 1]!++;
+      if (totals.includes(0)) return null;
 
       const rays = buildAllRays(w, h, mirrors);
       const counts = rays.map(ray => {
@@ -285,42 +273,38 @@ namespace Undead {
       const left = counts.slice(2 * w + h, 2 * w + 2 * h);
 
       const res = countSolutions(w, h, mirrors, top, right, bottom, left, totals, 2, 20000);
-      if (res.count === 1 && !res.truncated) {
-        return { width: w, height: h, difficulty, seed: actualSeed, mirrors, top, right, bottom, left, totals, solution };
-      }
+      if (res.count !== 1 || res.truncated) return null;
+      return { width: w, height: h, difficulty, seed: actualSeed, mirrors, top, right, bottom, left, totals, solution };
     }
 
-    // Deterministic unique fallback
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const mirrors: CellKind[] = new Array(n).fill(0);
+      const order = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
+      for (let k = 0; k < targetMirrors; k++) {
+        mirrors[order[k]!] = rng() < 0.5 ? 1 : 2;
+      }
+      const solution = mirrors.map(kind => kind === 0 ? PuzzleCore.randInt(rng, 1, 3) as Monster : 0);
+      const puzzle = checked(mirrors, solution);
+      if (puzzle) return puzzle;
+    }
+
+    // Alternate mirror directions across diagonals. Transposing the board
+    // preserves both mirror orientations and all sightline constraints.
+    const transpose = rng() < 0.5;
     const mirrors: CellKind[] = new Array(n).fill(0);
+    const solution: Monster[] = new Array(n).fill(0);
     for (let i = 0; i < n; i++) {
       const r = Math.floor(i / w);
       const c = i % w;
-      if ((r + c) % 3 === 1) mirrors[i] = (r % 2 === 0) ? 1 : 2;
+      if ((r + c) % 3 === 1) mirrors[i] = (r + c) % 2 === 0 ? 1 : 2;
+      else {
+        const phase = transpose ? c + 2 * r : r + 2 * c;
+        solution[i] = (1 + (phase + 2) % 3) as Monster;
+      }
     }
-    const solution: Monster[] = new Array(n).fill(0);
-    const totals: [number, number, number] = [0, 0, 0];
-    let seq = 0;
-    for (let i = 0; i < n; i++) {
-      if (mirrors[i] !== 0) continue;
-      const m = ((seq++ % 3) + 1) as Monster;
-      solution[i] = m;
-      totals[m - 1]!++;
-    }
-    const rays = buildAllRays(w, h, mirrors);
-    const counts = rays.map(ray => ray.filter(ob => isVisible(solution[ob.cell]!, ob.reflected)).length);
-    return {
-      width: w,
-      height: h,
-      difficulty,
-      seed: actualSeed,
-      mirrors,
-      top: counts.slice(0, w),
-      right: counts.slice(w, w + h),
-      bottom: counts.slice(w + h, 2 * w + h),
-      left: counts.slice(2 * w + h, 2 * w + 2 * h),
-      totals,
-      solution,
-    };
+    const puzzle = checked(mirrors, solution);
+    if (!puzzle) throw new Error('Invalid Undead reserve layout');
+    return puzzle;
   }
 
   export function validate(puzzle: UndeadPuzzle, values: readonly Monster[]): ValidationResult {

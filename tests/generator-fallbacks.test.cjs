@@ -80,3 +80,9 @@ test('Singles counts optional shades even when no number is repeated', () => {
   assert.equal(result.truncated, false);
   assert.equal(result.count, 5);
 });
+
+testFallback('Undead', (game, p) => {
+  assert.ok(p.totals.every(n => n > 0));
+  checkUnique(game, [p.width, p.height, p.mirrors, p.top, p.right, p.bottom, p.left, p.totals],
+    game.validate(p, p.solution));
+});
