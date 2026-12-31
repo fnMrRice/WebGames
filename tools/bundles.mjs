@@ -88,9 +88,16 @@ export const BUNDLES = [
     ],
   },
   {
+    out: 'dist/games/puzzle-core.js',
+    files: ['src/puzzle-core.ts', 'src/hint-navigation.ts'],
+  },
+  {
+    out: 'dist/games/deduction-shell.js',
+    files: ['src/deduction-shell.ts'],
+  },
+  {
     out: 'dist/games/puzzles-kit.js',
     files: [
-      'src/puzzle-core.ts',
       'src/number-hints.ts',
       'src/count-hints.ts',
       'src/grid-hints.ts',

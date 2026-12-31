@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const read = id => fs.readFileSync(require.resolve('../dist/games/' + id + '.js'), 'utf8');
-const kit = new vm.Script(read('puzzles-kit'));
+const kit = new vm.Script(read('puzzle-core') + '\n' + read('puzzles-kit'));
 const grid = {
   lightup: 'LightUp', tents: 'Tents', mosaic: 'Mosaic', islands: 'Islands', singles: 'Singles',
   stars: 'Stars', rectangles: 'Rectangles', dominosa: 'Dominosa', magnets: 'Magnets', range: 'RangePuzzle', flip: 'Flip',

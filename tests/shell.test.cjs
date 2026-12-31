@@ -293,6 +293,8 @@ test('failed resources release the route and can be retried without reloading su
   await retry('onerror'); // Stylesheet
   assets.at(-1).onload();
   await settle();
+  assets.at(-1).onload(); // Shared puzzle-core.js
+  await settle();
   assets.at(-1).onload(); // Shared puzzles-kit.js
   await settle();
   await retry('onerror'); // Game script
@@ -300,7 +302,7 @@ test('failed resources release the route and can be retried without reloading su
   await load('loopy', 'loopy');
   assert.deepEqual(writes, ['replaceState', 'replaceState', 'replaceState']);
   assert.deepEqual(assets.map(el => el.src ?? el.href), [
-    'static/styles/puzzle-controls.css', 'static/styles/puzzles.css', 'static/styles/puzzles.css', 'dist/games/puzzles-kit.js',
+    'static/styles/puzzle-controls.css', 'static/styles/puzzles.css', 'static/styles/puzzles.css', 'dist/games/puzzle-core.js', 'dist/games/puzzles-kit.js',
     'dist/games/loopy.js', 'dist/games/loopy.js', 'dist/games/loopy.js',
   ]);
   assert.equal(get('#notice').hidden, true);

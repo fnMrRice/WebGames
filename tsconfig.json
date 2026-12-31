@@ -38,6 +38,7 @@
     "src/twisty.ts", "src/cube-poly-data.ts", "src/twisty-view.ts",
     "src/app-core.ts", "src/settings.ts", "src/asset-loader.ts", "src/theme-ui.ts",
     "src/shell.ts", "src/cube-view.ts", "src/cube-setup.ts", "src/cube-client.ts", "src/cube-ui.ts",
+    "src/hint-navigation.ts", "src/deduction-shell.ts",
     "src/puzzle-shell.ts", "src/lightup-ui.ts", "src/tents-ui.ts", "src/loopy-ui.ts", "src/bridges-ui.ts",
     "src/towers-ui.ts", "src/unequal-ui.ts", "src/calcudoku-ui.ts", "src/unruly-ui.ts",
     "src/mosaic-ui.ts", "src/rectangles-ui.ts", "src/pearl-ui.ts", "src/islands-ui.ts",

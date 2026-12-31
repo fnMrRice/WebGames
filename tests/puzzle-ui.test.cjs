@@ -70,7 +70,7 @@ function openPuzzle(id, seed = 'DEMO47') {
     },
   });
   const run = code => vm.runInContext(code, context);
-  for (const name of ['puzzles-kit', id]) {
+  for (const name of ['puzzle-core', 'puzzles-kit', id]) {
     run(fs.readFileSync(require.resolve('../dist/games/' + name + '.js'), 'utf8'));
   }
   run('Math.random = () => 0');

@@ -94,7 +94,14 @@ test('Sudoku variants stay together and Cryptarithm appears under Text Deduction
     const ids = Array.from(env.filterCatalog(entries, category), entry => entry.id);
     assert.deepEqual(ids.slice(0, 3), ['sudoku', 'jigsaw', 'calcudoku']);
   }
-  assert.ok(env.filterCatalog(entries, 'deduction').some(entry => entry.id === 'cryptarithm'));
+  const text = env.filterCatalog(entries, 'deduction');
+  assert.ok(text.some(entry => entry.id === 'cryptarithm'));
+  for (const entry of text) {
+    assert.deepEqual(Array.from(entry.scripts), [
+      'dist/games/puzzle-core.js', 'dist/games/deduction-shell.js', 'dist/games/' + entry.id + '.js',
+    ]);
+    assert.ok(!entry.styles.includes('static/styles/puzzles.css'));
+  }
 });
 
 test('cube cards open thirteen games with direct links', () => {

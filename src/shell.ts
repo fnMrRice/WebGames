@@ -80,19 +80,6 @@ function roundControls(root: HTMLElement, options: {
   updateRoundTimer(options.paused ?? root.inert);
 }
 
-function deductionControls(root: HTMLElement, stats: HTMLElement, level: string, seed: string,
-  time: string, finished: boolean, sync: () => void, restart: () => void, setup: () => void,
-  newGame: () => void) {
-  roundControls(root, {
-    level, time, finished, sync, restart, newGame,
-    details: () => roundDetails(level, seed, setup, () => {
-      for (const item of stats.querySelectorAll('.cl-stat-item')) {
-        paragraph(item.lastElementChild!.textContent + ' · ' + item.firstElementChild!.textContent);
-      }
-    }),
-  });
-}
-
 function roundDetails(level: string, seed: string, setup: () => void, extra?: () => void) {
   modal(document.title + ' · ' + t.boardInfo);
   paragraph(t.difficulty + ' · ' + level + '　' + t.time + ' · ' + roundTime.textContent);
