@@ -294,3 +294,23 @@ test('rapid navigation shares pending bundles and ignores late failures from aba
   assert.equal(get('#notice').hidden, true);
   assert.deepEqual(calls.slice(2), ['leave jigsaw', 'render sudoku']);
 });
+
+test('crossing the final extra square with X records a gallery win', async () => {
+  const saves = new Map();
+  const page = openPage('#nonogram', saves);
+  page.get('#nonoBoard').getBoundingClientRect = () => ({ width: 0, height: 0 });
+  await page.loadAssets('static/styles/nonogram.css', 'dist/games/nonogram.js');
+  const key = key => page.get('#nonoCanvas').onkeydown({ key, preventDefault() {} });
+  key('Enter');
+  for (const row of ['.#.#.', '#####', '#####', '.###.', '..#..']) {
+    for (const cell of row) {
+      if (cell === '#') key('Enter');
+      key('ArrowRight');
+    }
+    key('ArrowDown');
+  }
+  assert.equal(saves.has('mountain.nonogram.solved.v1'), false);
+  key('X');
+  assert.deepEqual(JSON.parse(saves.get('mountain.nonogram.solved.v1')), ['mono-5-heart']);
+  assert.equal(JSON.parse(saves.get('mountain.nonogram.mono.v1')).resumable, false);
+});

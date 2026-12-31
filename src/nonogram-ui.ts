@@ -174,6 +174,13 @@ function nonogramGames(): Game[] {
     return list[(curIdx + 1) % list.length]!;
   }
 
+  function finishMove(frequency: number) {
+    if (game.won) onWin();
+    else tone(frequency);
+    persist();
+    render();
+  }
+
   function onWin() {
     if (!Nonogram.isRandomPuzzle(game.puzzle.id)) {
       solvedIds.add(game.puzzle.id);
@@ -632,14 +639,9 @@ function nonogramGames(): Game[] {
     for (let i = 0; i < dragOriginCells.length; i++) game.cells[i] = dragOriginCells[i]!;
     const batch = [...dragEdits.entries()].map(([index, value]) => ({ index, value }));
     dragEdits.clear();
-    const wasWon = game.won;
-    const changes = game.applyBatch(batch, autoCross);
-    if (changes.length > 0) {
-      if (game.won && !wasWon) onWin();
-      else tone(dragValue === Nonogram.CROSS ? 340 : dragValue === Nonogram.EMPTY ? 280 : 520);
-      persist();
-    }
-    render();
+    if (game.applyBatch(batch, autoCross).length) {
+      finishMove(dragValue === Nonogram.CROSS ? 340 : dragValue === Nonogram.EMPTY ? 280 : 520);
+    } else render();
   }
 
   function readPinchMetrics() {
@@ -832,30 +834,13 @@ function nonogramGames(): Game[] {
     else if (key === 'arrowright') focusCol = (focusCol + 1) % w;
     else if (key === 'arrowup') focusRow = (focusRow - 1 + h) % h;
     else if (key === 'arrowdown') focusRow = (focusRow + 1) % h;
-    else if (key === ' ' || key === 'enter') {
+    else if (key === ' ' || key === 'enter' || key === 'x') {
       e.preventDefault();
       if (game.won) return;
       const idx = game.index(focusRow, focusCol);
-      const target = tool === 'cross' ? Nonogram.CROSS : (currentMode === 'mono' ? 1 : activeColor);
+      const target = key === 'x' || tool === 'cross' ? Nonogram.CROSS : (currentMode === 'mono' ? 1 : activeColor);
       const next = game.cells[idx] === target ? Nonogram.EMPTY : target;
-      const wasWon = game.won;
-      if (game.setCell(idx, next, autoCross).length > 0) {
-        if (game.won && !wasWon) onWin();
-        else tone(next === Nonogram.CROSS ? 340 : 520);
-        persist();
-        render();
-      }
-      return;
-    } else if (key === 'x') {
-      e.preventDefault();
-      if (game.won) return;
-      const idx = game.index(focusRow, focusCol);
-      const next = game.cells[idx] === Nonogram.CROSS ? Nonogram.EMPTY : Nonogram.CROSS;
-      if (game.setCell(idx, next, autoCross).length > 0) {
-        tone(340);
-        persist();
-        render();
-      }
+      if (game.setCell(idx, next, autoCross).length) finishMove(target === Nonogram.CROSS ? 340 : 520);
       return;
     } else if (key === 'z') {
       e.preventDefault();
@@ -908,13 +893,10 @@ function nonogramGames(): Game[] {
     if (autoCross) paragraph(text().autoCrossHelp);
     action(text().applyHint, () => {
       closeModal();
-      game.setCell(step.index, step.value, autoCross);
+      if (!game.setCell(step.index, step.value, autoCross).length) return;
       hintCell = step.index;
       hintUntil = performance.now() + 700;
-      if (game.won) onWin();
-      else tone(680);
-      persist();
-      render();
+      finishMove(680);
     });
     action(t.cancel, closeModal, false);
   }
