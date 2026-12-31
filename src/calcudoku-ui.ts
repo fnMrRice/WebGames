@@ -53,7 +53,10 @@ function calcudokuGame(): Game {
     return svgPreviewById('calcudoku');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'calcudoku',
     title: tx => tx.calcudokuTitle,
     intro: tx => tx.calcudokuIntro,
@@ -63,7 +66,7 @@ function calcudokuGame(): Game {
     resumable: () => !game.won && (game.values.some(Boolean) || game.notes.some(Boolean)),
     numberPad: () => game.puzzle.size,
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.calcudokuStat,
         statValue: `${st.filledCount}/${st.totalCells}`,
@@ -102,7 +105,7 @@ function calcudokuGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);
       const n = game.puzzle.size;
-      const st = game.status;
+      const st = status();
       const selR = Math.floor(selected / n);
       const selC = selected % n;
       const selVal = game.values[selected]!;
@@ -203,7 +206,7 @@ function calcudokuGame(): Game {
       }
 
       // Hint pulse
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / n);
         const hc = hintIdx % n;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

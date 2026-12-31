@@ -36,7 +36,7 @@ const untangleGame = (): Game => {
 
   function resumable() {
     return points.some((p, i) => p.x !== puzzle.initial[i]!.x || p.y !== puzzle.initial[i]!.y)
-      && !Untangle.evaluate(puzzle.edges, points).solved;
+      && !status().solved;
   }
 
   loadSave();
@@ -60,7 +60,10 @@ const untangleGame = (): Game => {
     };
   }
 
+  const status = puzzleShell.boardStatus(() => Untangle.evaluate(puzzle.edges, points));
+
   const controller: PuzzleController = {
+    status,
     id: 'untangle',
     title: tx => tx.untangleTitle,
     intro: tx => tx.untangleIntro,
@@ -69,7 +72,7 @@ const untangleGame = (): Game => {
     preview: () => svgPreviewById('untangle'),
     resumable,
     getInfo: tx => {
-      const info = Untangle.evaluate(puzzle.edges, points);
+      const info = status();
       const clearEdges = info.crossingEdges.filter(c => !c).length;
       return {
         statLabel: tx.untangleStat,
@@ -164,7 +167,7 @@ const untangleGame = (): Game => {
       preDragSnap = null;
     },
     draw: (ctx, w, h, colors, now) => {
-      const info = Untangle.evaluate(puzzle.edges, points);
+      const info = status();
 
       // Subtle arena circle
       ctx.fillStyle = colors.surface;
@@ -193,7 +196,7 @@ const untangleGame = (): Game => {
       }
 
       // Hint target ring
-      if (hintNode >= 0 && now < hintTimer) {
+      if (hintNode >= 0 && puzzleShell.highlight(now, hintTimer)) {
         const [hx, hy] = toCanvas(points[hintNode]!, w, h);
         const [txp, typ] = toCanvas(puzzle.solution[hintNode]!, w, h);
         ctx.save();
@@ -215,7 +218,7 @@ const untangleGame = (): Game => {
       for (let i = 0; i < points.length; i++) {
         const [cx, cy] = toCanvas(points[i]!, w, h);
         const isDrag = i === dragging;
-        const isHint = i === hintNode && now < hintTimer;
+        const isHint = i === hintNode && puzzleShell.highlight(now, hintTimer);
         ctx.fillStyle = isDrag
           ? colors.accent
           : isHint

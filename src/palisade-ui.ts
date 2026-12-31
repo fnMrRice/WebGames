@@ -58,16 +58,19 @@ const palisadeGame = (): Game => {
     return -1;
   }
 
+  const status = puzzleShell.boardStatus(() => Palisade.validate(puzzle, marks));
+
   const controller: PuzzleController = {
+    status,
     id: 'palisade',
     title: tx => tx.palisadeTitle,
     intro: tx => tx.palisadeIntro,
     rules: tx => [tx.palisadeRules1, tx.palisadeRules2, tx.palisadeRules3],
     modeLabels: tx => [tx.palisadeModeA, tx.palisadeModeB],
     preview: () => svgPreviewById('palisade'),
-    resumable: () => !Palisade.validate(puzzle, marks).solved && marks.some(m => m !== 0),
+    resumable: () => !status().solved && marks.some(m => m !== 0),
     getInfo: tx => {
-      const v = Palisade.validate(puzzle, marks);
+      const v = status();
       return {
         statLabel: tx.palisadeStat,
         statValue: `${v.validRegions}/${v.totalRegions}`,
@@ -123,7 +126,7 @@ const palisadeGame = (): Game => {
     },
     draw: (ctx, w, h, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(w, h);
-      const v = Palisade.validate(puzzle, marks);
+      const v = status();
       const badClues = new Set(v.badClues);
       const okClues = new Set(v.okClues);
       const compCells = new Set(v.completeRegionCells);
@@ -217,7 +220,7 @@ const palisadeGame = (): Game => {
           ctx.stroke();
         }
 
-        if (e === hintEdge && now < hintTimer) {
+        if (e === hintEdge && puzzleShell.highlight(now, hintTimer)) {
           ctx.strokeStyle = '#f59e0b';
           ctx.lineWidth = 5;
           ctx.lineCap = 'round';

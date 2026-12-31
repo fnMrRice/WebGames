@@ -71,7 +71,10 @@ const fillingGame = (): Game => {
     return r * puzzle.width + c;
   }
 
+  const status = puzzleShell.boardStatus(() => Filling.validate(puzzle, values));
+
   const controller: PuzzleController = {
+    status,
     id: 'filling',
     title: tx => tx.fillingTitle,
     intro: tx => tx.fillingIntro,
@@ -79,10 +82,10 @@ const fillingGame = (): Game => {
     modeLabels: tx => [tx.fillingModeA, tx.fillingModeB],
     numberPad: () => puzzle.maxDigit,
     preview: () => svgPreviewById('filling'),
-    resumable: () => !Filling.validate(puzzle, values).solved &&
+    resumable: () => !status().solved &&
       (values.some((v, i) => v !== puzzle.givens[i]) || notes.some(Boolean)),
     getInfo: tx => {
-      const v = Filling.validate(puzzle, values);
+      const v = status();
       return {
         statLabel: tx.fillingStat,
         statValue: `${v.filledCount}/${v.totalCells}`,
@@ -175,7 +178,7 @@ const fillingGame = (): Game => {
       const ox = Math.floor((w - bw) / 2);
       const oy = Math.floor((h - bh) / 2);
 
-      const v = Filling.validate(puzzle, values);
+      const v = status();
       const badSet = new Set(v.badCells);
       const compSet = new Set(v.completeCells);
       const tints = colors.dark ? DARK_TINTS : LIGHT_TINTS;
@@ -227,7 +230,7 @@ const fillingGame = (): Game => {
           }
         }
 
-        if (i === hintCell && now < hintTimer) {
+        if (i === hintCell && puzzleShell.highlight(now, hintTimer)) {
           ctx.strokeStyle = '#f59e0b';
           ctx.lineWidth = 3;
           ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);

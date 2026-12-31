@@ -34,7 +34,10 @@ function mosaicGame(): Game {
     return svgPreviewById('mosaic');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'mosaic',
     title: tx => tx.mosaicTitle,
     intro: tx => tx.mosaicIntro,
@@ -43,7 +46,7 @@ function mosaicGame(): Game {
     preview,
     resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.mosaicStat,
         statValue: `${st.satisfiedClues}/${st.totalClues}`,
@@ -87,7 +90,7 @@ function mosaicGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);
       const { width: w, height: h, clues } = game.puzzle;
-      const st = game.status;
+      const st = status();
 
       const unkFill = colors.dark ? '#334155' : '#cfd8e3';
       const darkFill = colors.dark ? '#0f172a' : '#25323d';
@@ -141,7 +144,7 @@ function mosaicGame(): Game {
       ctx.lineWidth = 2;
       ctx.strokeRect(ox, oy, bw, bh);
 
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / w);
         const hc = hintIdx % w;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

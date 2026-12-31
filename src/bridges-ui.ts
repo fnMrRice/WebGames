@@ -72,7 +72,10 @@ function bridgesGame(): Game {
     return svgPreviewById('bridges');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'bridges',
     title: tx => tx.bridgesTitle,
     intro: tx => tx.bridgesIntro,
@@ -81,7 +84,7 @@ function bridgesGame(): Game {
     preview,
     resumable: () => !game.won && game.bridges.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       const allSat = st.islandState.every(s => s === 1);
       const subtitle = allSat && !st.connected && st.errorCount === 0
         ? tx.bridgesDisconnected
@@ -128,7 +131,7 @@ function bridgesGame(): Game {
     },
     draw: (ctx, width, height, colors, now) => {
       const { step, ox, oy, radius } = layout(width, height);
-      const st = game.status;
+      const st = status();
 
       // Subtle guide grid dots
       ctx.fillStyle = colors.line;
@@ -203,7 +206,7 @@ function bridgesGame(): Game {
       }
 
       // Hint pulse channel
-      if (hintEdge >= 0 && now - hintAt < 6000) {
+      if (hintEdge >= 0 && puzzleShell.pulse(now, hintAt)) {
         const edge = game.puzzle.edges[hintEdge]!;
         const [x1, y1] = islandCenter(edge.a, step, ox, oy);
         const [x2, y2] = islandCenter(edge.b, step, ox, oy);

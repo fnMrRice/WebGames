@@ -58,7 +58,10 @@ function starsGame(): Game {
     return svgPreviewById('stars');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'stars',
     title: tx => tx.starsTitle,
     intro: tx => tx.starsIntro,
@@ -67,7 +70,7 @@ function starsGame(): Game {
     preview,
     resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.starsStat,
         statValue: `${st.starCount}/${st.targetStars}`,
@@ -113,7 +116,7 @@ function starsGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);
       const n = game.puzzle.size;
-      const st = game.status;
+      const st = status();
       const palette = colors.dark ? DARK_PALETTE : LIGHT_PALETTE;
 
       // Region fills
@@ -187,7 +190,7 @@ function starsGame(): Game {
       ctx.stroke();
       ctx.strokeRect(ox, oy, bw, bw);
 
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / n);
         const hc = hintIdx % n;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

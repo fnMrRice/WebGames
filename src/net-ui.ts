@@ -34,7 +34,10 @@ function netGame(): Game {
     return svgPreviewById('net');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'net',
     title: tx => tx.netTitle,
     intro: tx => tx.netIntro,
@@ -43,7 +46,7 @@ function netGame(): Game {
     preview,
     resumable: () => !game.won && game.masks.some((m, i) => m !== game.puzzle.initialMasks[i]),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.netStat,
         statValue: `${st.poweredCount}/${st.totalCells}`,
@@ -81,7 +84,7 @@ function netGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);
       const n = game.puzzle.size;
-      const st = game.status;
+      const st = status();
 
       ctx.fillStyle = colors.dark ? colors.key : colors.surface;
       ctx.fillRect(ox, oy, bw, bw);
@@ -156,7 +159,7 @@ function netGame(): Game {
       ctx.lineWidth = 2.2;
       ctx.strokeRect(ox, oy, bw, bw);
 
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / n);
         const hc = hintIdx % n;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

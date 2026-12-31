@@ -60,7 +60,10 @@ function pearlGame(): Game {
     return svgPreviewById('pearl');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'pearl',
     title: tx => tx.pearlTitle,
     intro: tx => tx.pearlIntro,
@@ -69,7 +72,7 @@ function pearlGame(): Game {
     preview,
     resumable: () => !game.won && game.edges.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.pearlStat,
         statValue: `${st.lineCount}/${st.targetLines}`,
@@ -107,7 +110,7 @@ function pearlGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);
       const { width: w, height: h, pearls } = game.puzzle;
-      const st = game.status;
+      const st = status();
       const total = Pearl.totalEdgeCount(w, h);
 
       ctx.fillStyle = colors.surface;
@@ -186,7 +189,7 @@ function pearlGame(): Game {
       }
 
       // Hint pulse edge
-      if (hintEdge >= 0 && now - hintAt < 6000) {
+      if (hintEdge >= 0 && puzzleShell.pulse(now, hintAt)) {
         const [a, b] = Pearl.edgeEndpoints(w, h, hintEdge);
         const [x1, y1] = cellCenter(a, cell, ox, oy);
         const [x2, y2] = cellCenter(b, cell, ox, oy);

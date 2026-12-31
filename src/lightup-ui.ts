@@ -74,7 +74,10 @@ function lightupGame(): Game {
     return svgPreviewById('lightup');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'lightup',
     title: tx => tx.lightupTitle,
     intro: tx => tx.lightupIntro,
@@ -83,7 +86,7 @@ function lightupGame(): Game {
     preview,
     resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.lightupStat,
         statValue: `${st.litCount}/${st.whiteCount}`,
@@ -120,7 +123,7 @@ function lightupGame(): Game {
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);
-      const st = game.status;
+      const st = status();
       const { width: w, height: h, cells } = game.puzzle;
 
       // Board background
@@ -200,7 +203,7 @@ function lightupGame(): Game {
       ctx.strokeRect(ox, oy, bw, bh);
 
       // Hint pulse
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / w);
         const hc = hintIdx % w;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 180);

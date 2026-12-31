@@ -64,6 +64,7 @@ type PuzzleInput = 'none' | 'select' | 'preview' | 'move';
 
 interface PuzzleController {
   readonly id: string;
+  readonly status: { invalidate(): void };
   title(tx: PuzzlesMessages): string;
   intro(tx: PuzzlesMessages): string;
   rules(tx: PuzzlesMessages): readonly string[];
@@ -108,11 +109,18 @@ const puzzleShell = (() => {
   let paused = false;
   let won = false;
   let pointer: number | null = null;
-  let lastTick = performance.now();
+  let previewing = false;
+  let pageHidden = false;
+  let runningSince: number | null = null;
+  let clockTimer: number | undefined;
+  const savedElapsed = new WeakMap<PuzzleController, number>();
   let bannerText: string | null = null;
   let guide: PuzzleGuide | null = null;
   let stage = 0;
-  let rafId = 0;
+  let rafId: number | undefined;
+  let hintTimer: number | undefined;
+  let colors: PuzzleThemeColors | undefined;
+  let sizeDirty = true;
   let canvasW = 480;
   let canvasH = 480;
 
@@ -121,6 +129,15 @@ const puzzleShell = (() => {
   const board = () => get('#pzBoard');
   const tx = () => puzzlesText[(document.documentElement.lang as Locale) in puzzlesText
     ? (document.documentElement.lang as Locale) : 'en'];
+
+  // The HUD, save summary and animation frames share one board evaluation.
+  // Selections, elapsed time and theme/viewport changes leave it intact.
+  function boardStatus<T>(evaluate: () => T) {
+    let cached: T | undefined;
+    const read = () => cached ??= evaluate();
+    read.invalidate = () => { cached = undefined; };
+    return read;
+  }
 
   // Controllers opt in individually. A single rule and short deductions
   // still show the original hint immediately.
@@ -151,6 +168,7 @@ const puzzleShell = (() => {
   }
 
   function clearHint() {
+    clearHighlightTimer();
     guide?.highlight(false);
     guide = null;
     stage = 0;
@@ -219,22 +237,107 @@ const puzzleShell = (() => {
     }
   }
 
-  function drawNow() {
-    if (!active) return;
-    sizeCanvas();
+  function visible() {
+    return active !== null && !paused && !dialog.open && !document.hidden && !pageHidden;
+  }
+
+  function requestDraw() {
+    if (visible() && rafId === undefined) rafId = requestAnimationFrame(drawFrame);
+  }
+
+  function drawFrame() {
+    rafId = undefined;
+    if (!active || !visible()) return;
+    if (sizeDirty) {
+      sizeCanvas();
+      sizeDirty = false;
+    }
     const cv = canvas();
     const ctx = cv.getContext('2d');
     if (!ctx) return;
+    colors ??= readColors();
     const dpr = cv.width / canvasW;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, canvasW, canvasH);
-    active.draw(ctx, canvasW, canvasH, readColors(), performance.now());
+    active.draw(ctx, canvasW, canvasH, colors, performance.now());
     ctx.restore();
+  }
+
+  function resize() {
+    sizeDirty = true;
+    requestDraw();
+  }
+
+  function pulse(now: number, start: number) {
+    if (now - start >= 6000) return false;
+    requestDraw();
+    return true;
+  }
+
+  function clearHighlightTimer() {
+    if (hintTimer !== undefined) window.clearTimeout(hintTimer);
+    hintTimer = undefined;
+  }
+
+  // A static highlight only needs one more frame to erase it.
+  function highlight(now: number, until: number) {
+    if (now >= until) return false;
+    hintTimer ??= window.setTimeout(() => {
+      hintTimer = undefined;
+      requestDraw();
+    }, Math.ceil(until - now));
+    return true;
+  }
+
+  function stopDrawing() {
+    if (rafId !== undefined) cancelAnimationFrame(rafId);
+    rafId = undefined;
+    clearHighlightTimer();
+  }
+
+  function stopClock() {
+    if (clockTimer !== undefined) window.clearTimeout(clockTimer);
+    clockTimer = undefined;
+    if (active && runningSince !== null) {
+      active.setElapsed(active.getElapsed() + Math.max(0, performance.now() - runningSince));
+    }
+    runningSince = null;
+  }
+
+  function startClock() {
+    if (!active || !visible() || won || !active.resumable()) return;
+    runningSince = performance.now();
+    scheduleSecond(active.getElapsed());
+  }
+
+  function scheduleSecond(elapsed: number) {
+    clockTimer = window.setTimeout?.(() => {
+      clockTimer = undefined;
+      if (!active || runningSince === null || !visible()) return;
+      const now = performance.now();
+      const ms = active.getElapsed() + Math.max(0, now - runningSince);
+      displayTime(get('#pzTime'), formatTime(ms));
+      scheduleSecond(ms);
+    }, Math.ceil(1000 - elapsed % 1000));
+  }
+
+  function syncVisibility() {
+    if (!active) return;
+    stopClock();
+    if (visible()) {
+      startClock();
+      requestDraw();
+    } else {
+      cancelPointer();
+      stopDrawing();
+      if (document.hidden || pageHidden) flush(active);
+    }
   }
 
   function renderUI() {
     if (!active) return;
+    stopClock();
     const m = tx();
     const info = active.getInfo(m);
     won = info.won;
@@ -341,35 +444,9 @@ const puzzleShell = (() => {
       get('#pzOutcome').textContent = `${m.won} ${formatTime(active.getElapsed())}`;
     }
 
-    drawNow();
-  }
-
-  function tick(now: number) {
-    if (!active) {
-      rafId = 0;
-      return;
-    }
-    const info = active.getInfo(tx());
-    if (!paused && !dialog.open && !info.won && active.resumable()) {
-      const dt = Math.min(1000, Math.max(0, now - lastTick));
-      active.setElapsed(active.getElapsed() + dt);
-      displayTime(get('#pzTime'), formatTime(active.getElapsed()));
-    }
-    lastTick = now;
-    drawNow();
-    rafId = requestAnimationFrame(tick);
-  }
-
-  function startLoop() {
-    lastTick = performance.now();
-    if (!rafId) rafId = requestAnimationFrame(tick);
-  }
-
-  function stopLoop() {
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    startClock();
+    if (visible()) requestDraw();
+    else stopDrawing();
   }
 
   function openSetup() {
@@ -422,8 +499,7 @@ const puzzleShell = (() => {
       paused = false;
       clearHint();
       ctrl.newGame(chosenDiff, input.value.trim() || undefined);
-      ctrl.setElapsed(0);
-      persist(ctrl);
+      saveChange(ctrl, true);
       closeModal();
       renderUI();
     };
@@ -433,16 +509,29 @@ const puzzleShell = (() => {
   }
 
   function persist(controller: PuzzleController) {
+    const elapsed = controller.getElapsed();
     save(controller.storageKey, {
       ...controller.snapshot(),
-      elapsed: controller.getElapsed(),
+      elapsed,
       resumable: controller.resumable(),
     });
+    savedElapsed.set(controller, elapsed);
+  }
+
+  function flush(controller: PuzzleController) {
+    if (savedElapsed.get(controller) !== controller.getElapsed()) persist(controller);
+  }
+
+  function saveChange(controller: PuzzleController, restart = false) {
+    if (active === controller) stopClock();
+    if (restart) controller.setElapsed(0);
+    controller.status.invalidate();
+    persist(controller);
   }
 
   function finishMove(controller: PuzzleController, frequency: number) {
     clearHint();
-    persist(controller);
+    saveChange(controller);
     renderUI();
     if (won) {
       tone(523, 0);
@@ -460,8 +549,12 @@ const puzzleShell = (() => {
 
   function handleInput(result: PuzzleInput, frequency: number) {
     if (!active) return;
+    if (result === 'preview') {
+      previewing = true;
+      active.status.invalidate();
+    }
     if (result === 'move') finishMove(active, frequency);
-    else if (result !== 'none') drawNow();
+    else if (result !== 'none') requestDraw();
   }
 
   function triggerDigit(digit: number) {
@@ -475,9 +568,11 @@ const puzzleShell = (() => {
     const id = pointer;
     pointer = null;
     active.onPointerLeave?.();
+    if (previewing) active.status.invalidate();
+    previewing = false;
     const cv = canvas();
     if (cv.hasPointerCapture?.(id)) cv.releasePointerCapture(id);
-    drawNow();
+    requestDraw();
   }
 
   function pointerCoords(ev: PointerEvent): [number, number] {
@@ -497,7 +592,6 @@ const puzzleShell = (() => {
       if (!active || won || pointer !== null || dialog.open) return;
       if (paused) {
         paused = false;
-        lastTick = performance.now();
         renderUI();
         return;
       }
@@ -520,6 +614,7 @@ const puzzleShell = (() => {
     cv.addEventListener('pointerup', ev => {
       if (!active || ev.pointerId !== pointer) return;
       pointer = null;
+      previewing = false;
       if (!active.onPointerUp) return;
       const [x, y] = pointerCoords(ev);
       handleInput(active.onPointerUp(x, y, ev.button, altMode, canvasW, canvasH), 480);
@@ -533,14 +628,13 @@ const puzzleShell = (() => {
     cv.addEventListener('pointerleave', () => {
       if (pointer !== null || !active?.onPointerLeave) return;
       active.onPointerLeave();
-      drawNow();
+      requestDraw();
     });
     window.addEventListener('blur', cancelPointer);
 
     get('#pzWindow').addEventListener('click', () => {
       if (active && paused) {
         paused = false;
-        lastTick = performance.now();
         renderUI();
       }
     });
@@ -552,7 +646,7 @@ const puzzleShell = (() => {
       if (active.undo()) {
         clearHint();
         tone(340);
-        persist(active);
+        saveChange(active);
         renderUI();
       }
     };
@@ -584,8 +678,7 @@ const puzzleShell = (() => {
       paused = false;
       clearHint();
       active.reset();
-      active.setElapsed(0);
-      persist(active);
+      saveChange(active, true);
       tone(300);
       renderUI();
     };
@@ -594,7 +687,6 @@ const puzzleShell = (() => {
       if (won) return;
       cancelPointer();
       paused = !paused;
-      lastTick = performance.now();
       renderUI();
     };
     button('pzModeA').onclick = () => {
@@ -614,8 +706,7 @@ const puzzleShell = (() => {
       paused = false;
       clearHint();
       active.newGame(diff);
-      active.setElapsed(0);
-      persist(active);
+      saveChange(active, true);
       tone(540);
       renderUI();
     };
@@ -668,9 +759,18 @@ const puzzleShell = (() => {
       }
     });
 
-    window.addEventListener('resize', () => {
-      if (active) drawNow();
-    });
+    window.addEventListener('resize', resize);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(board());
+    if (typeof MutationObserver !== 'undefined') {
+      new MutationObserver(() => {
+        colors = undefined;
+        requestDraw();
+      }).observe(document.body, { attributes: true, attributeFilter: ['style', 'data-mode'] });
+      new MutationObserver(syncVisibility).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    }
+    document.addEventListener('visibilitychange', syncVisibility);
+    window.addEventListener('pagehide', () => { pageHidden = true; syncVisibility(); });
+    window.addEventListener('pageshow', () => { pageHidden = false; syncVisibility(); });
   }
 
   function register(controller: PuzzleController): Game {
@@ -684,32 +784,33 @@ const puzzleShell = (() => {
       preview: () => controller.preview(),
       resumable: () => controller.resumable(),
       launch: (opts: LaunchOptions) => {
-        const m = tx();
-        const currentInfo = controller.getInfo(m);
-        const diff: PuzzleCore.Difficulty = opts.difficulty ?? currentInfo.difficulty;
         if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
+          const diff = opts.difficulty ?? controller.getInfo(tx()).difficulty;
           controller.newGame(diff, opts.seed);
-          controller.setElapsed(0);
-          persist(controller);
+          saveChange(controller, true);
         }
       },
       render: () => {
         cancelPointer();
         clearHint();
-        active = controller;
-        paused = false;
-        altMode = false;
+        if (active !== controller) {
+          active = controller;
+          paused = false;
+          altMode = false;
+        }
+        sizeDirty = true;
+        colors = undefined;
         renderUI();
-        startLoop();
       },
       leave: () => {
         if (active === controller) {
           cancelPointer();
           clearHint();
           controller.clearTransient?.();
-          persist(controller);
+          stopClock();
+          stopDrawing();
+          flush(controller);
           active = null;
-          stopLoop();
         }
       },
       help: () => {
@@ -728,5 +829,5 @@ const puzzleShell = (() => {
     renderUI();
   }
 
-  return { move, register, setBanner, countHint };
+  return { boardStatus, pulse, highlight, move, register, setBanner, countHint };
 })();

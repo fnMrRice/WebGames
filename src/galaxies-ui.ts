@@ -60,7 +60,10 @@ function galaxiesGame(): Game {
     return svgPreviewById('galaxies');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'galaxies',
     title: tx => tx.galaxiesTitle,
     intro: tx => tx.galaxiesIntro,
@@ -69,7 +72,7 @@ function galaxiesGame(): Game {
     preview,
     resumable: () => !game.won && game.edges.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.galaxiesStat,
         statValue: `${st.validGalaxies}/${st.totalGalaxies}`,
@@ -107,7 +110,7 @@ function galaxiesGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);
       const { width: w, height: h, dots } = game.puzzle;
-      const st = game.status;
+      const st = status();
       const total = Galaxies.totalWallCount(w, h);
 
       ctx.fillStyle = colors.dark ? colors.key : colors.surface;
@@ -171,7 +174,7 @@ function galaxiesGame(): Game {
       ctx.strokeRect(ox, oy, bw, bh);
 
       // Hint pulse edge
-      if (hintEdge >= 0 && now - hintAt < 6000) {
+      if (hintEdge >= 0 && puzzleShell.pulse(now, hintAt)) {
         const [x1, y1, x2, y2] = edgeSegment(hintEdge, cell, ox, oy);
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);
         ctx.save();

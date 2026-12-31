@@ -63,7 +63,10 @@ function signpostGame(): Game {
     return svgPreviewById('signpost');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'signpost',
     title: tx => tx.signpostTitle,
     intro: tx => tx.signpostIntro,
@@ -72,7 +75,7 @@ function signpostGame(): Game {
     preview,
     resumable: () => !game.won && game.next.some(v => v >= 0),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.signpostStat,
         statValue: `${st.linkedCount}/${st.targetLinks}`,
@@ -115,7 +118,7 @@ function signpostGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);
       const { width: w, height: h, dirs, givens } = game.puzzle;
-      const st = game.status;
+      const st = status();
       const palette = colors.dark ? CHAIN_DARK : CHAIN_LIGHT;
       const raySet = dragFrom >= 0 ? new Set(Signpost.rayTargets(w, h, dragFrom, dirs[dragFrom]!)) : null;
 
@@ -207,7 +210,7 @@ function signpostGame(): Game {
       }
 
       // Hint highlight
-      if (hintPair && now - hintAt < 6000) {
+      if (hintPair && puzzleShell.pulse(now, hintAt)) {
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);
         const fx = ox + ((hintPair.from % w) + 0.5) * cell;
         const fy = oy + (Math.floor(hintPair.from / w) + 0.5) * cell;

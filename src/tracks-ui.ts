@@ -59,7 +59,10 @@ function tracksGame(): Game {
     return svgPreviewById('tracks');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'tracks',
     title: tx => tx.tracksTitle,
     intro: tx => tx.tracksIntro,
@@ -68,7 +71,7 @@ function tracksGame(): Game {
     preview,
     resumable: () => !game.won && game.edges.some((m, i) => m !== (game.puzzle.lockedEdges[i] ? 1 : 0)),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.tracksStat,
         statValue: `${st.trackCount}/${st.targetTracks}`,
@@ -113,7 +116,7 @@ function tracksGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);
       const { width: w, height: h, start, end, rowClues, colClues, lockedEdges } = game.puzzle;
-      const st = game.status;
+      const st = status();
       const total = Tracks.totalEdgeCount(w, h);
 
       // Edge row/col clues
@@ -225,7 +228,7 @@ function tracksGame(): Game {
       drawStation(end, 'B', '#ef4444');
 
       // Hint pulse
-      if (hintEdge >= 0 && now - hintAt < 6000) {
+      if (hintEdge >= 0 && puzzleShell.pulse(now, hintAt)) {
         const [a, b] = Tracks.edgeEndpoints(w, h, hintEdge);
         const [x1, y1] = cellCenter(a, cell, gx, gy);
         const [x2, y2] = cellCenter(b, cell, gx, gy);

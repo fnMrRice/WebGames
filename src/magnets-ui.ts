@@ -35,7 +35,10 @@ function magnetsGame(): Game {
     return svgPreviewById('magnets');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'magnets',
     title: tx => tx.magnetsTitle,
     intro: tx => tx.magnetsIntro,
@@ -44,7 +47,7 @@ function magnetsGame(): Game {
     preview,
     resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.magnetsStat,
         statValue: `${st.magnetCount}/${st.targetMagnets}`,
@@ -89,7 +92,7 @@ function magnetsGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);
       const { width: w, height: h, slots, rowPos, rowNeg, colPos, colNeg } = game.puzzle;
-      const st = game.status;
+      const st = status();
 
       // Perimeter + / - counts
       ctx.font = `700 ${Math.round(cell * 0.36)}px system-ui, sans-serif`;
@@ -160,7 +163,7 @@ function magnetsGame(): Game {
       }
 
       // Hint pulse
-      if (hintSlot >= 0 && now - hintAt < 6000) {
+      if (hintSlot >= 0 && puzzleShell.pulse(now, hintAt)) {
         const sl = slots[hintSlot]!;
         const ra = Math.floor(sl.a / w), ca = sl.a % w;
         const rb = Math.floor(sl.b / w), cb = sl.b % w;

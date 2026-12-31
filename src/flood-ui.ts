@@ -31,7 +31,7 @@ const floodGame = (): Game => {
 
   function pickColor(color: number): boolean {
     if (color < 1 || color > puzzle.numColors) return false;
-    if (Flood.isSolved(grid)) return false;
+    if (status().solved) return false;
     if (history.length >= puzzle.moveLimit) return false;
     if (grid[0] === color) return false;
     history.push(grid.slice());
@@ -40,7 +40,13 @@ const floodGame = (): Game => {
     return true;
   }
 
+  const status = puzzleShell.boardStatus(() => ({
+    solved: Flood.isSolved(grid),
+    region: Flood.getFloodRegion(puzzle.width, puzzle.height, grid),
+  }));
+
   const controller: PuzzleController = {
+    status,
     id: 'flood',
     title: tx => tx.floodTitle,
     intro: tx => tx.floodIntro,
@@ -48,12 +54,12 @@ const floodGame = (): Game => {
     modeLabels: tx => [tx.floodModeA, tx.floodModeB],
     numberPad: () => puzzle.numColors,
     preview: () => svgPreviewById('flood'),
-    resumable: () => !Flood.isSolved(grid) && history.length > 0,
+    resumable: () => !status().solved && history.length > 0,
     getInfo: tx => {
-      const solved = Flood.isSolved(grid);
+      const solved = status().solved;
       const moves = history.length;
       const out = !solved && moves >= puzzle.moveLimit;
-      const done = Flood.regionSize(puzzle.width, puzzle.height, grid);
+      const done = status().region.reduce((sum, cell) => sum + cell, 0);
       return {
         statLabel: tx.floodStat,
         statValue: `${moves}/${puzzle.moveLimit}`,
@@ -89,7 +95,7 @@ const floodGame = (): Game => {
       return true;
     },
     hint: tx => {
-      if (Flood.isSolved(grid)) return null;
+      if (status().solved) return null;
       const plan = Flood.analyzeColors(puzzle.width, puzzle.height, puzzle.numColors, grid);
       hintColor = plan.color;
       hintTimer = performance.now() + 2600;
@@ -121,7 +127,7 @@ const floodGame = (): Game => {
       const ox = Math.floor((w - bw) / 2);
       const oy = Math.floor((h - bh) / 2);
 
-      const reg = Flood.getFloodRegion(puzzle.width, puzzle.height, grid);
+      const reg = status().region;
 
       for (let r = 0; r < puzzle.height; r++) {
         for (let c = 0; c < puzzle.width; c++) {
@@ -132,7 +138,7 @@ const floodGame = (): Game => {
           ctx.fillStyle = PALETTE[col]!;
           ctx.fillRect(x, y, cell + 0.5, cell + 0.5);
 
-          if (hintColor === col && !reg[idx] && now < hintTimer) {
+          if (hintColor === col && !reg[idx] && puzzleShell.highlight(now, hintTimer)) {
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 2.5;
             ctx.strokeRect(x + 2, y + 2, cell - 4, cell - 4);

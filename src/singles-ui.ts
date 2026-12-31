@@ -34,7 +34,10 @@ function singlesGame(): Game {
     return svgPreviewById('singles');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'singles',
     title: tx => tx.singlesTitle,
     intro: tx => tx.singlesIntro,
@@ -43,7 +46,7 @@ function singlesGame(): Game {
     preview,
     resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       const noDups = st.dupError.every(v => !v);
       const subtitle = noDups && st.errorCount === 0 && !st.whiteConnected
         ? tx.singlesDisconnected
@@ -85,7 +88,7 @@ function singlesGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, ox, oy } = layout(width, height);
       const n = game.puzzle.size;
-      const st = game.status;
+      const st = status();
 
       ctx.fillStyle = colors.dark ? colors.key : colors.surface;
       ctx.fillRect(ox, oy, bw, bw);
@@ -143,7 +146,7 @@ function singlesGame(): Game {
       ctx.lineWidth = 2.2;
       ctx.strokeRect(ox, oy, bw, bw);
 
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / n);
         const hc = hintIdx % n;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

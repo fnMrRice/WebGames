@@ -38,7 +38,10 @@ function rectanglesGame(): Game {
     return svgPreviewById('rectangles');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'rectangles',
     title: tx => tx.rectanglesTitle,
     intro: tx => tx.rectanglesIntro,
@@ -47,7 +50,7 @@ function rectanglesGame(): Game {
     preview,
     resumable: () => !game.won && game.rects.length > 0,
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.rectanglesStat,
         statValue: `${st.coveredCells}/${st.totalCells}`,
@@ -93,7 +96,7 @@ function rectanglesGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);
       const { width: w, height: h, clues } = game.puzzle;
-      const st = game.status;
+      const st = status();
 
       ctx.fillStyle = colors.surface;
       ctx.fillRect(ox, oy, bw, bh);
@@ -161,7 +164,7 @@ function rectanglesGame(): Game {
       }
 
       // Hint pulse rect
-      if (hintRect && now - hintAt < 6000) {
+      if (hintRect && puzzleShell.pulse(now, hintAt)) {
         const x = ox + hintRect.c1 * cell;
         const y = oy + hintRect.r1 * cell;
         const rw = (hintRect.c2 - hintRect.c1 + 1) * cell;

@@ -35,7 +35,10 @@ function unrulyGame(): Game {
     return svgPreviewById('unruly');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'unruly',
     title: tx => tx.unrulyTitle,
     intro: tx => tx.unrulyIntro,
@@ -44,7 +47,7 @@ function unrulyGame(): Game {
     preview,
     resumable: () => !game.won && game.tiles.some((v, i) => v !== game.puzzle.givens[i]),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.unrulyStat,
         statValue: `${st.filledCount}/${st.totalCells}`,
@@ -82,7 +85,7 @@ function unrulyGame(): Game {
       const { cell, bw, ox, oy } = layout(width, height);
       const n = game.puzzle.size;
       const half = n / 2;
-      const st = game.status;
+      const st = status();
 
       // Board recessed frame
       ctx.fillStyle = colors.dark ? '#141b24' : '#e6ecf2';
@@ -207,7 +210,7 @@ function unrulyGame(): Game {
       }
 
       // Hint pulse
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / n);
         const hc = hintIdx % n;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

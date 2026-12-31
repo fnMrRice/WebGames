@@ -34,7 +34,10 @@ function islandsGame(): Game {
     return svgPreviewById('islands');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'islands',
     title: tx => tx.islandsTitle,
     intro: tx => tx.islandsIntro,
@@ -43,7 +46,7 @@ function islandsGame(): Game {
     preview,
     resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       const subtitle = st.islandsOk && !st.seaConnected && st.errorCount === 0
         ? tx.islandsDisconnected
         : tx.islandsSub;
@@ -84,7 +87,7 @@ function islandsGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);
       const { width: w, height: h, clues } = game.puzzle;
-      const st = game.status;
+      const st = status();
 
       ctx.fillStyle = colors.surface;
       ctx.fillRect(ox, oy, bw, bh);
@@ -148,7 +151,7 @@ function islandsGame(): Game {
       ctx.lineWidth = 2.2;
       ctx.strokeRect(ox, oy, bw, bh);
 
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / w);
         const hc = hintIdx % w;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

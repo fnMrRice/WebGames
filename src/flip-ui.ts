@@ -39,7 +39,10 @@ function flipGame(): Game {
     return svgPreviewById('flip');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'flip',
     title: tx => tx.flipTitle,
     intro: tx => tx.flipIntro,
@@ -48,7 +51,7 @@ function flipGame(): Game {
     preview,
     resumable: () => !game.won && game.board.some((b, i) => b !== game.puzzle.initial[i]),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.flipStat,
         statValue: `${st.litCount}/${st.totalCells}`,
@@ -124,7 +127,7 @@ function flipGame(): Game {
         }
       }
 
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const r = Math.floor(hintIdx / n);
         const c = hintIdx % n;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

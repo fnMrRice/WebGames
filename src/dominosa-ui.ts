@@ -53,7 +53,10 @@ function dominosaGame(): Game {
     return svgPreviewById('dominosa');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'dominosa',
     title: tx => tx.dominosaTitle,
     intro: tx => tx.dominosaIntro,
@@ -62,7 +65,7 @@ function dominosaGame(): Game {
     preview,
     resumable: () => !game.won && (game.partner.some(p => p >= 0) || game.barriers.size > 0),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.dominosaStat,
         statValue: `${st.pairCount}/${st.targetPairs}`,
@@ -106,7 +109,7 @@ function dominosaGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(width, height);
       const { width: w, height: h, grid } = game.puzzle;
-      const st = game.status;
+      const st = status();
 
       ctx.fillStyle = colors.dark ? colors.key : colors.surface;
       ctx.beginPath();
@@ -203,7 +206,7 @@ function dominosaGame(): Game {
       }
 
       // Hint pulse
-      if (hintEdge && now - hintAt < 6000) {
+      if (hintEdge && puzzleShell.pulse(now, hintAt)) {
         const ra = Math.floor(hintEdge.a / w);
         const ca = hintEdge.a % w;
         const rb = Math.floor(hintEdge.b / w);

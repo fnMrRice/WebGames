@@ -53,7 +53,10 @@ const undeadGame = (): Game => {
 
   const MONSTER_LABELS = ['', 'G', 'V', 'Z'];
 
+  const status = puzzleShell.boardStatus(() => Undead.validate(puzzle, values));
+
   const controller: PuzzleController = {
+    status,
     id: 'undead',
     title: tx => tx.undeadTitle,
     intro: tx => tx.undeadIntro,
@@ -61,9 +64,9 @@ const undeadGame = (): Game => {
     modeLabels: tx => [tx.undeadModeA, tx.undeadModeB],
     numberPad: () => 3,
     preview: () => svgPreviewById('undead'),
-    resumable: () => !Undead.validate(puzzle, values).solved && values.some(v => v !== 0),
+    resumable: () => !status().solved && values.some(v => v !== 0),
     getInfo: tx => {
-      const v = Undead.validate(puzzle, values);
+      const v = status();
       return {
         statLabel: tx.undeadStat,
         statValue: `${v.placedCount}/${v.totalSlots}`,
@@ -151,7 +154,7 @@ const undeadGame = (): Game => {
     },
     draw: (ctx, w, h, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(w, h);
-      const v = Undead.validate(puzzle, values);
+      const v = status();
 
       const mColors = colors.dark
         ? ['', '#c084fc', '#fb7185', '#34d399']
@@ -222,7 +225,7 @@ const undeadGame = (): Game => {
           }
         }
 
-        if (i === hintCell && now < hintTimer) {
+        if (i === hintCell && puzzleShell.highlight(now, hintTimer)) {
           ctx.strokeStyle = '#f59e0b';
           ctx.lineWidth = 3;
           ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);

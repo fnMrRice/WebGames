@@ -66,7 +66,10 @@ function loopyGame(): Game {
     return svgPreviewById('loopy');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'loopy',
     title: tx => tx.loopyTitle,
     intro: tx => tx.loopyIntro,
@@ -75,7 +78,7 @@ function loopyGame(): Game {
     preview,
     resumable: () => !game.won && game.edges.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.loopyStat,
         statValue: `${st.lineCount}/${st.targetLines}`,
@@ -113,7 +116,7 @@ function loopyGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy } = layout(width, height);
       const { width: w, height: h, clues } = game.puzzle;
-      const st = game.status;
+      const st = status();
       const total = Loopy.totalEdgeCount(w, h);
 
       // Subtle dashed base grid
@@ -178,7 +181,7 @@ function loopyGame(): Game {
       }
 
       // Hint pulse edge
-      if (hintEdge >= 0 && now - hintAt < 6000) {
+      if (hintEdge >= 0 && puzzleShell.pulse(now, hintAt)) {
         const [x1, y1, x2, y2] = edgeSegment(hintEdge, cell, ox, oy);
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);
         ctx.save();

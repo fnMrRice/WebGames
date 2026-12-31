@@ -29,7 +29,7 @@ const fifteenGame = (): Game => {
   }
 
   function resumable() {
-    return !Fifteen.isSolved(board) && board.some((tile, i) => tile !== puzzle.initial[i]);
+    return !status() && board.some((tile, i) => tile !== puzzle.initial[i]);
   }
 
   loadSave();
@@ -48,7 +48,10 @@ const fifteenGame = (): Game => {
     return true;
   }
 
+  const status = puzzleShell.boardStatus(() => Fifteen.isSolved(board));
+
   const controller: PuzzleController = {
+    status,
     id: 'fifteen',
     title: tx => tx.fifteenTitle,
     intro: tx => tx.fifteenIntro,
@@ -57,7 +60,7 @@ const fifteenGame = (): Game => {
     preview: () => svgPreviewById('fifteen'),
     resumable,
     getInfo: tx => {
-      const solved = Fifteen.isSolved(board);
+      const solved = status();
       const totalTiles = puzzle.size * puzzle.size - 1;
       const ok = Fifteen.correctCount(board);
       return {
@@ -108,7 +111,7 @@ const fifteenGame = (): Game => {
       return reason + '\n' + board[slide.index] + ' → □  ' + tx.fifteenHintSlide;
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
-      if (button !== 0 || Fifteen.isSolved(board)) return 'none';
+      if (button !== 0 || status()) return 'none';
       const pad = 16;
       const cell = Math.floor(Math.min((w - pad * 2) / puzzle.size, (h - pad * 2) / puzzle.size));
       const ox = Math.floor((w - cell * puzzle.size) / 2);
@@ -119,7 +122,7 @@ const fifteenGame = (): Game => {
       return puzzleShell.move(applySlide(r * puzzle.size + c));
     },
     onArrow: (dr, dc) => {
-      if (Fifteen.isSolved(board)) return 'none';
+      if (status()) return 'none';
       const blank = board.indexOf(0);
       const br = Math.floor(blank / puzzle.size);
       const bc = blank % puzzle.size;
@@ -152,7 +155,7 @@ const fifteenGame = (): Game => {
         const y = oy + r * cell + gap / 2;
         const s = cell - gap;
         const inPlace = val === i + 1;
-        const isHint = i === hintTile && now < hintTimer;
+        const isHint = i === hintTile && puzzleShell.highlight(now, hintTimer);
 
         ctx.fillStyle = isHint
           ? '#f59e0b'

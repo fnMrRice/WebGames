@@ -38,16 +38,19 @@ const rangeGame = (): Game => {
     return r * puzzle.width + c;
   }
 
+  const status = puzzleShell.boardStatus(() => RangePuzzle.validate(puzzle, marks));
+
   const controller: PuzzleController = {
+    status,
     id: 'range',
     title: tx => tx.rangeTitle,
     intro: tx => tx.rangeIntro,
     rules: tx => [tx.rangeRules1, tx.rangeRules2, tx.rangeRules3],
     modeLabels: tx => [tx.rangeModeA, tx.rangeModeB],
     preview: () => svgPreviewById('range'),
-    resumable: () => !RangePuzzle.validate(puzzle, marks).solved && marks.some(m => m !== 0),
+    resumable: () => !status().solved && marks.some(m => m !== 0),
     getInfo: tx => {
-      const v = RangePuzzle.validate(puzzle, marks);
+      const v = status();
       return {
         statLabel: tx.rangeStat,
         statValue: `${v.satisfiedClues.length}/${v.totalClues}`,
@@ -131,7 +134,7 @@ const rangeGame = (): Game => {
       const ox = Math.floor((w - bw) / 2);
       const oy = Math.floor((h - bh) / 2);
 
-      const v = RangePuzzle.validate(puzzle, marks);
+      const v = status();
       const badWallSet = new Set(v.badWalls);
       const badClueSet = new Set(v.badClues);
       const satClueSet = new Set(v.satisfiedClues);
@@ -178,7 +181,7 @@ const rangeGame = (): Game => {
           ctx.fillText(String(clue), x + cell / 2, y + cell / 2 + 1);
         }
 
-        if (i === hintCell && now < hintTimer) {
+        if (i === hintCell && puzzleShell.highlight(now, hintTimer)) {
           ctx.strokeStyle = '#f59e0b';
           ctx.lineWidth = 3;
           ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);

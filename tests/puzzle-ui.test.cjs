@@ -7,6 +7,16 @@ const vm = require('node:vm');
 // app, browser events and storage are simulated.
 function openPuzzle(id, seed = 'DEMO47') {
   const elements = new Map(), writes = [];
+  const frames = new Map(), timers = new Map();
+  let now = 0, taskId = 0;
+  const stats = { draws: 0, validations: 0, styles: 0 };
+  const drawing = new Proxy({ clearRect() { stats.draws++; } }, {
+    get: (ctx, prop) => ctx[prop] ?? (() => {}),
+  });
+  class Observer {
+    constructor(callback) { this.callback = callback; }
+    observe(element) { element.notify = this.callback; }
+  }
   class Element {
     dataset = {};
     style = {};
@@ -17,7 +27,7 @@ function openPuzzle(id, seed = 'DEMO47') {
     setAttribute() {}
     setPointerCapture() {}
     getBoundingClientRect() { return { left: 0, top: 0, width: 480, height: 480 }; }
-    getContext() { return null; }
+    getContext() { return drawing; }
     click() { if (!this.disabled) this.onclick?.(); }
   }
   const get = selector => {
@@ -27,12 +37,31 @@ function openPuzzle(id, seed = 'DEMO47') {
   const document = Object.assign(new Element(), {
     body: new Element(), documentElement: { lang: 'en' }, createElement: () => new Element(),
   });
+  const window = Object.assign(new Element(), {
+    setTimeout(callback, delay) {
+      timers.set(++taskId, { due: now + delay, callback });
+      return taskId;
+    },
+    clearTimeout(id) { timers.delete(id); },
+  });
+  const dialog = new Element();
+  function advance(ms = 16) {
+    now += ms;
+    for (const [id, timer] of [...timers]) {
+      if (timer.due <= now && timers.delete(id)) timer.callback();
+    }
+    for (const [id, cb] of [...frames]) if (frames.delete(id)) cb(now);
+  }
   let factory;
   const context = vm.createContext({
-    document, window: new Element(), HTMLElement: Element, performance,
-    get, button: id => get('#' + id), dialog: {}, t: {},
-    tone() {}, label() {}, setDifficultyLabel() {}, roundControls() {}, displayTime() {},
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+    document, window, HTMLElement: Element, performance: { now: () => now }, stats,
+    MutationObserver: Observer, ResizeObserver: Observer,
+    getComputedStyle() { stats.styles++; return { getPropertyValue: () => '' }; },
+    get, button: id => get('#' + id), dialog, t: {},
+    tone() {}, label() {}, setDifficultyLabel() {}, roundControls() {},
+    displayTime(el, value) { el.textContent = value; },
+    requestAnimationFrame(cb) { frames.set(++taskId, cb); return taskId; },
+    cancelAnimationFrame(id) { frames.delete(id); },
     registerBundle(name, create) { assert.equal(name, id); factory = create; },
     read: () => null, isObject: value => value !== null && typeof value === 'object',
     save(key, state) {
@@ -44,7 +73,11 @@ function openPuzzle(id, seed = 'DEMO47') {
   for (const name of ['puzzles-kit', id]) {
     run(fs.readFileSync(require.resolve('../dist/games/' + name + '.js'), 'utf8'));
   }
-  run("Math.random = () => 0");
+  run('Math.random = () => 0');
+  if (id === 'filling') run(`
+    const validate = Filling.validate;
+    Filling.validate = (...args) => { stats.validations++; return validate(...args); };
+  `);
   const [game] = factory();
   game.launch({ difficulty: 'easy', seed });
   game.render();
@@ -57,7 +90,8 @@ function openPuzzle(id, seed = 'DEMO47') {
     assert.equal(game.resumable(), expected, id + ' live state');
     assert.equal(writes.at(-1).resumable, expected, id + ' stored state');
   }
-  return { game, get, run, writes, key, pointer, checkResume };
+  return { game, get, run, writes, key, pointer, checkResume,
+    advance, stats, frames, timers, document, window, dialog };
 }
 
 test('canvas saves exclude original clues and count changes to magnet slots', () => {
@@ -205,4 +239,91 @@ test('retracing a line does not create an empty undo step', () => {
     assert.deepEqual(restored.edges, initial);
     assert.equal(restored.canUndo, false);
   }
+});
+
+test('idle, selection, resize and theme changes reuse one Filling evaluation per board', () => {
+  const { key, advance, stats, get, frames, document, window } = openPuzzle('filling', 'CASE1');
+  advance(0);
+  assert.deepEqual(stats, { draws: 1, validations: 1, styles: 1 });
+  key('1');
+  advance(0);
+  assert.deepEqual(stats, { draws: 2, validations: 2, styles: 1 });
+  for (let i = 0; i < 60; i++) advance(17);
+  assert.equal(get('#pzTime').textContent, '00:01');
+  assert.deepEqual(stats, { draws: 2, validations: 2, styles: 1 });
+  key('ArrowRight');
+  key('ArrowLeft');
+  window.devicePixelRatio = 2;
+  window.resize();
+  get('#pzBoard').notify();
+  document.body.dataset.mode = 'dark';
+  document.body.notify();
+  assert.equal(frames.size, 1);
+  advance();
+  assert.equal(get('#pzCanvas').width, 960);
+  assert.deepEqual(stats, { draws: 3, validations: 2, styles: 2 });
+  key(' ');
+  for (let i = 0; i < 60; i++) advance(17);
+  assert.deepEqual(stats, { draws: 3, validations: 2, styles: 2 });
+});
+
+test('time excludes pause, dialogs and hidden pages and is saved once on suspension', () => {
+  const { key, advance, get, document, dialog, window, writes, timers, frames } = openPuzzle('filling');
+  key('2');
+  advance(750);
+  key(' ');
+  advance(5000);
+  key(' ');
+  advance(350);
+  assert.equal(get('#pzTime').textContent, '00:01');
+  dialog.open = true;
+  dialog.notify();
+  advance(4000);
+  assert.equal(timers.size + frames.size, 0);
+  dialog.open = false;
+  dialog.notify();
+  advance(1800);
+  document.hidden = true;
+  document.visibilitychange();
+  assert.equal(writes.at(-1).elapsed, 2900);
+  window.pagehide();
+  assert.equal(writes.length, 3);
+  advance(90000);
+  assert.equal(timers.size + frames.size, 0);
+  window.pageshow();
+  document.hidden = false;
+  document.visibilitychange();
+  advance(2200);
+  assert.equal(get('#pzTime').textContent, '00:05');
+  window.pagehide();
+  assert.equal(writes.at(-1).elapsed, 5100);
+});
+
+test('static highlights redraw once on expiry, pulses stop when paused or expired', () => {
+  const still = openPuzzle('filling', 'CASE1');
+  still.key('h');
+  still.advance(0);
+  assert.equal(still.frames.size, 0);
+  still.advance(2500);
+  assert.equal(still.stats.draws, 1);
+  still.advance(100);
+  assert.equal(still.stats.draws, 2);
+  assert.equal(still.frames.size + still.timers.size, 0);
+
+  const pulse = openPuzzle('lightup');
+  pulse.key('h');
+  pulse.advance(0);
+  assert.equal(pulse.frames.size, 1);
+  pulse.key(' ');
+  pulse.advance(2000);
+  assert.equal(pulse.frames.size, 0);
+  pulse.key(' ');
+  pulse.advance(100);
+  assert.equal(pulse.frames.size, 1);
+  pulse.advance(3900);
+  assert.equal(pulse.frames.size, 0);
+  assert.equal(pulse.stats.draws, 3);
+  pulse.key('h');
+  pulse.game.leave();
+  assert.equal(pulse.frames.size + pulse.timers.size, 0);
 });

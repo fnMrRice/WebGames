@@ -41,7 +41,10 @@ const mapGame = (): Game => {
     return puzzle.cellRegion[r * puzzle.width + c]!;
   }
 
+  const status = puzzleShell.boardStatus(() => MapPuzzle.validate(puzzle, regionColors));
+
   const controller: PuzzleController = {
+    status,
     id: 'map',
     title: tx => tx.mapTitle,
     intro: tx => tx.mapIntro,
@@ -49,9 +52,9 @@ const mapGame = (): Game => {
     modeLabels: tx => [tx.mapModeA, tx.mapModeB],
     numberPad: () => 4,
     preview: () => svgPreviewById('map'),
-    resumable: () => !MapPuzzle.validate(puzzle, regionColors).solved && regionColors.some((c, i) => c !== puzzle.givens[i]),
+    resumable: () => !status().solved && regionColors.some((c, i) => c !== puzzle.givens[i]),
     getInfo: tx => {
-      const v = MapPuzzle.validate(puzzle, regionColors);
+      const v = status();
       return {
         statLabel: tx.mapStat,
         statValue: `${v.coloredCount}/${v.totalRegions}`,
@@ -127,7 +130,7 @@ const mapGame = (): Game => {
       const ox = Math.floor((w - bw) / 2);
       const oy = Math.floor((h - bh) / 2);
 
-      const v = MapPuzzle.validate(puzzle, regionColors);
+      const v = status();
       const badSet = new Set(v.badRegions);
       const pal = colors.dark ? PALETTE_DARK : PALETTE_LIGHT;
 
@@ -145,7 +148,7 @@ const mapGame = (): Game => {
             ctx.fillStyle = 'rgba(255,255,255,0.18)';
             ctx.fillRect(x, y, cell, cell);
           }
-          if (rid === hintRegion && now < hintTimer) {
+          if (rid === hintRegion && puzzleShell.highlight(now, hintTimer)) {
             ctx.fillStyle = 'rgba(245,158,11,0.38)';
             ctx.fillRect(x, y, cell, cell);
           }

@@ -52,7 +52,10 @@ function towersGame(): Game {
     return svgPreviewById('towers');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'towers',
     title: tx => tx.towersTitle,
     intro: tx => tx.towersIntro,
@@ -62,7 +65,7 @@ function towersGame(): Game {
     resumable: () => !game.won && (game.values.some((v, i) => v !== game.puzzle.givens[i]) || game.notes.some(Boolean)),
     numberPad: () => game.puzzle.size,
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.towersStat,
         statValue: `${st.filledCount}/${st.totalCells}`,
@@ -101,7 +104,7 @@ function towersGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw } = layout(width, height);
       const n = game.puzzle.size;
-      const st = game.status;
+      const st = status();
 
       // Perimeter clues
       ctx.font = `700 ${Math.round(cell * 0.42)}px system-ui, sans-serif`;
@@ -189,7 +192,7 @@ function towersGame(): Game {
       ctx.strokeRect(gx, gy, gw, gw);
 
       // Hint pulse
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / n);
         const hc = hintIdx % n;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

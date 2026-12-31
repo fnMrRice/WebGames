@@ -85,7 +85,10 @@ function unequalGame(): Game {
     return svgPreviewById('unequal');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'unequal',
     title: tx => tx.unequalTitle,
     intro: tx => tx.unequalIntro,
@@ -95,7 +98,7 @@ function unequalGame(): Game {
     resumable: () => !game.won && (game.values.some((v, i) => v !== game.puzzle.givens[i]) || game.notes.some(Boolean)),
     numberPad: () => game.puzzle.size,
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.unequalStat,
         statValue: `${st.filledCount}/${st.totalCells}`,
@@ -134,7 +137,7 @@ function unequalGame(): Game {
     draw: (ctx, width, height, colors, now) => {
       const { cell, gap, step, ox, oy } = layout(width, height);
       const n = game.puzzle.size;
-      const st = game.status;
+      const st = status();
       const selR = Math.floor(selected / n);
       const selC = selected % n;
       const selVal = game.values[selected]!;
@@ -211,7 +214,7 @@ function unequalGame(): Game {
       }
 
       // Hint pulse
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / n);
         const hc = hintIdx % n;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 170);

@@ -83,7 +83,10 @@ function tentsGame(): Game {
     return svgPreviewById('tents');
   }
 
+  const status = puzzleShell.boardStatus(() => game.status);
+
   return puzzleShell.register({
+    status,
     id: 'tents',
     title: tx => tx.tentsTitle,
     intro: tx => tx.tentsIntro,
@@ -92,7 +95,7 @@ function tentsGame(): Game {
     preview,
     resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
-      const st = game.status;
+      const st = status();
       return {
         statLabel: tx.tentsStat,
         statValue: `${st.tentCount}/${st.treeCount}`,
@@ -129,7 +132,7 @@ function tentsGame(): Game {
     },
     draw: (ctx, width, height, colors, now) => {
       const { cell, ox, oy, gx, gy, gw, gh } = layout(width, height);
-      const st = game.status;
+      const st = status();
       const { width: w, height: h, trees, rowClues, colClues } = game.puzzle;
 
       // Clues along left and top
@@ -208,7 +211,7 @@ function tentsGame(): Game {
       ctx.strokeRect(gx, gy, gw, gh);
 
       // Hint pulse
-      if (hintIdx >= 0 && now - hintAt < 6000) {
+      if (hintIdx >= 0 && puzzleShell.pulse(now, hintAt)) {
         const hr = Math.floor(hintIdx / w);
         const hc = hintIdx % w;
         const pulse = 0.5 + 0.5 * Math.sin((now - hintAt) / 180);

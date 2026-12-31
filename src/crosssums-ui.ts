@@ -54,7 +54,10 @@ const crosssumsGame = (): Game => {
     return r * puzzle.width + c;
   }
 
+  const status = puzzleShell.boardStatus(() => CrossSums.validate(puzzle, values));
+
   const controller: PuzzleController = {
+    status,
     id: 'crosssums',
     title: tx => tx.crosssumsTitle,
     intro: tx => tx.crosssumsIntro,
@@ -62,9 +65,9 @@ const crosssumsGame = (): Game => {
     modeLabels: tx => [tx.crosssumsModeA, tx.crosssumsModeB],
     numberPad: () => 9,
     preview: () => svgPreviewById('crosssums'),
-    resumable: () => !CrossSums.validate(puzzle, values).solved && (values.some(Boolean) || notes.some(Boolean)),
+    resumable: () => !status().solved && (values.some(Boolean) || notes.some(Boolean)),
     getInfo: tx => {
-      const v = CrossSums.validate(puzzle, values);
+      const v = status();
       return {
         statLabel: tx.crosssumsStat,
         statValue: `${v.filledCount}/${v.totalWhite}`,
@@ -165,7 +168,7 @@ const crosssumsGame = (): Game => {
       const ox = Math.floor((w - bw) / 2);
       const oy = Math.floor((h - bh) / 2);
 
-      const v = CrossSums.validate(puzzle, values);
+      const v = status();
       const badCells = new Set(v.badCells);
       const badAcross = new Set(v.badAcross);
       const badDown = new Set(v.badDown);
@@ -236,7 +239,7 @@ const crosssumsGame = (): Game => {
             }
           }
 
-          if (i === hintCell && now < hintTimer) {
+          if (i === hintCell && puzzleShell.highlight(now, hintTimer)) {
             ctx.strokeStyle = '#f59e0b';
             ctx.lineWidth = 3;
             ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);
