@@ -12,10 +12,6 @@ function mosaicGame(): Game {
   let hintAt = 0;
   let dragMark: Mosaic.Mark | null = null;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -45,7 +41,7 @@ function mosaicGame(): Game {
     rules: tx => [tx.mosaicRules1, tx.mosaicRules2, tx.mosaicRules3],
     modeLabels: tx => [tx.mosaicModeA, tx.mosaicModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -179,7 +175,8 @@ function mosaicGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; dragMark = null; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

@@ -41,10 +41,6 @@ const crosssumsGame = (): Game => {
     return true;
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes, elapsed });
-  }
-
   if (!loadSave()) selected = firstWhite(puzzle);
 
   function cellAt(x: number, y: number, w: number, h: number): number {
@@ -66,7 +62,7 @@ const crosssumsGame = (): Game => {
     modeLabels: tx => [tx.crosssumsModeA, tx.crosssumsModeB],
     numberPad: () => 9,
     preview: () => svgPreviewById('crosssums'),
-    resumable: () => !CrossSums.validate(puzzle, values).solved && values.some(v => v !== 0),
+    resumable: () => !CrossSums.validate(puzzle, values).solved && (values.some(Boolean) || notes.some(Boolean)),
     getInfo: tx => {
       const v = CrossSums.validate(puzzle, values);
       return {
@@ -87,14 +83,12 @@ const crosssumsGame = (): Game => {
       puzzle = CrossSums.generate(diff, seed);
       initState();
       elapsed = 0;
-      persist();
     },
     reset: () => {
       history.push({ values: values.slice(), notes: notes.slice() });
       values = new Array(puzzle.width * puzzle.height).fill(0);
       notes = new Array(puzzle.width * puzzle.height).fill(0);
       hintCell = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
@@ -102,7 +96,6 @@ const crosssumsGame = (): Game => {
       values = prev.values;
       notes = prev.notes;
       hintCell = -1;
-      persist();
       return true;
     },
     hint: () => {
@@ -121,7 +114,6 @@ const crosssumsGame = (): Game => {
         history.push({ values: values.slice(), notes: notes.slice() });
         values[idx] = 0;
         notes[idx] = 0;
-        persist();
       }
       hintCell = -1;
       return true;
@@ -142,7 +134,6 @@ const crosssumsGame = (): Game => {
         notes[selected] = 0;
       }
       hintCell = -1;
-      persist();
       return true;
     },
     onArrow: (dr, dc) => {
@@ -280,7 +271,8 @@ const crosssumsGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes }),
   };
 
   return puzzleShell.register(controller);

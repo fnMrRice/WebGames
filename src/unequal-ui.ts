@@ -11,10 +11,6 @@ function unequalGame(): Game {
   let hintIdx = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const n = game.puzzle.size;
     const pad = 16;
@@ -96,7 +92,7 @@ function unequalGame(): Game {
     rules: tx => [tx.unequalRules1, tx.unequalRules2, tx.unequalRules3],
     modeLabels: tx => [tx.unequalModeA, tx.unequalModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && (game.values.some((v, i) => v !== game.puzzle.givens[i]) || game.notes.some(Boolean)),
     numberPad: () => game.puzzle.size,
     getInfo: tx => {
       const st = game.status;
@@ -252,7 +248,8 @@ function unequalGame(): Game {
     clearTransient: () => { hintIdx = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

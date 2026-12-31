@@ -11,10 +11,6 @@ function loopyGame(): Game {
   let hintEdge = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 22;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -77,7 +73,7 @@ function loopyGame(): Game {
     rules: tx => [tx.loopyRules1, tx.loopyRules2, tx.loopyRules3],
     modeLabels: tx => [tx.loopyModeA, tx.loopyModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.edges.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -243,7 +239,8 @@ function loopyGame(): Game {
     clearTransient: () => { hoverEdge = -1; hintEdge = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

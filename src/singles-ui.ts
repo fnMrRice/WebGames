@@ -11,10 +11,6 @@ function singlesGame(): Game {
   let hintIdx = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const n = game.puzzle.size;
@@ -45,7 +41,7 @@ function singlesGame(): Game {
     rules: tx => [tx.singlesRules1, tx.singlesRules2, tx.singlesRules3],
     modeLabels: tx => [tx.singlesModeA, tx.singlesModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       const noDups = st.dupError.every(v => !v);
@@ -174,7 +170,8 @@ function singlesGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

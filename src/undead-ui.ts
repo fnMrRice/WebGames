@@ -29,10 +29,6 @@ const undeadGame = (): Game => {
     return true;
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, elapsed });
-  }
-
   if (!loadSave()) selected = firstSlot(puzzle);
 
   function layout(w: number, h: number) {
@@ -89,21 +85,18 @@ const undeadGame = (): Game => {
       selected = firstSlot(puzzle);
       elapsed = 0;
       hintCell = -1;
-      persist();
     },
     reset: () => {
       if (values.every(v => v === 0)) return;
       history.push(values.slice());
       values = new Array(puzzle.width * puzzle.height).fill(0);
       hintCell = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
       if (!prev) return false;
       values = prev;
       hintCell = -1;
-      persist();
       return true;
     },
     hint: () => {
@@ -125,7 +118,6 @@ const undeadGame = (): Game => {
       if (history.length > 200) history.shift();
       values[idx] = next;
       hintCell = -1;
-      persist();
       return true;
     },
     onDigit: (digit, _altMode) => {
@@ -136,7 +128,6 @@ const undeadGame = (): Game => {
       if (history.length > 200) history.shift();
       values[selected] = next;
       hintCell = -1;
-      persist();
       return true;
     },
     onArrow: (dr, dc) => {
@@ -290,7 +281,8 @@ const undeadGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, values }),
   };
 
   return puzzleShell.register(controller);

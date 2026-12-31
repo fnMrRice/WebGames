@@ -15,10 +15,6 @@ function bridgesGame(): Game {
   let hintEdge = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 26;
     const w = game.puzzle.width;
@@ -83,7 +79,7 @@ function bridgesGame(): Game {
     rules: tx => [tx.bridgesRules1, tx.bridgesRules2, tx.bridgesRules3],
     modeLabels: tx => [tx.bridgesModeA, tx.bridgesModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.bridges.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       const allSat = st.islandState.every(s => s === 1);
@@ -313,7 +309,8 @@ function bridgesGame(): Game {
     clearTransient: () => { hoverEdge = -1; dragFromIsland = -1; hintEdge = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

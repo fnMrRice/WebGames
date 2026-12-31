@@ -12,10 +12,6 @@ function islandsGame(): Game {
   let hintAt = 0;
   let dragMark: Islands.Mark | null = null;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -45,7 +41,7 @@ function islandsGame(): Game {
     rules: tx => [tx.islandsRules1, tx.islandsRules2, tx.islandsRules3],
     modeLabels: tx => [tx.islandsModeA, tx.islandsModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       const subtitle = st.islandsOk && !st.seaConnected && st.errorCount === 0
@@ -186,7 +182,8 @@ function islandsGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; dragMark = null; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

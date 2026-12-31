@@ -28,10 +28,6 @@ const mapGame = (): Game => {
     return true;
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, colors: regionColors, elapsed });
-  }
-
   if (!loadSave()) selected = regionColors.findIndex(c => c === 0);
 
   function regionAt(x: number, y: number, w: number, h: number): number {
@@ -77,20 +73,17 @@ const mapGame = (): Game => {
       selected = regionColors.findIndex(c => c === 0);
       elapsed = 0;
       hintRegion = -1;
-      persist();
     },
     reset: () => {
       history.push(regionColors.slice());
       regionColors = puzzle.givens.slice();
       hintRegion = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
       if (!prev) return false;
       regionColors = prev;
       hintRegion = -1;
-      persist();
       return true;
     },
     hint: () => {
@@ -113,7 +106,6 @@ const mapGame = (): Game => {
       if (history.length > 200) history.shift();
       regionColors[rid] = next;
       hintRegion = -1;
-      persist();
       return true;
     },
     onDigit: (digit, _altMode) => {
@@ -124,7 +116,6 @@ const mapGame = (): Game => {
       if (history.length > 200) history.shift();
       regionColors[selected] = next;
       hintRegion = -1;
-      persist();
       return true;
     },
     draw: (ctx, w, h, colors, now) => {
@@ -215,7 +206,8 @@ const mapGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, colors: regionColors }),
   };
 
   return puzzleShell.register(controller);

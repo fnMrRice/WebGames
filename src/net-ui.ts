@@ -11,10 +11,6 @@ function netGame(): Game {
   let hintIdx = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const n = game.puzzle.size;
@@ -45,7 +41,7 @@ function netGame(): Game {
     rules: tx => [tx.netRules1, tx.netRules2, tx.netRules3],
     modeLabels: tx => [tx.netModeA, tx.netModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.masks.some((m, i) => m !== game.puzzle.initialMasks[i]),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -187,7 +183,8 @@ function netGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

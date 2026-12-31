@@ -13,10 +13,6 @@ function pearlGame(): Game {
   let hintEdge = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 14;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -71,7 +67,7 @@ function pearlGame(): Game {
     rules: tx => [tx.pearlRules1, tx.pearlRules2, tx.pearlRules3],
     modeLabels: tx => [tx.pearlModeA, tx.pearlModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.edges.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -273,7 +269,8 @@ function pearlGame(): Game {
     clearTransient: () => { hoverEdge = -1; dragCell = -1; hintEdge = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

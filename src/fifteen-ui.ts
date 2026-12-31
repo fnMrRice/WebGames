@@ -32,10 +32,6 @@ const fifteenGame = (): Game => {
     return !Fifteen.isSolved(board) && board.some((tile, i) => tile !== puzzle.initial[i]);
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, board, history, elapsed, resumable: resumable() });
-  }
-
   loadSave();
 
   function rememberBoard() {
@@ -183,7 +179,8 @@ const fifteenGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, board, history }),
   };
 
   return puzzleShell.register(controller);

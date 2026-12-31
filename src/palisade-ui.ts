@@ -24,10 +24,6 @@ const palisadeGame = (): Game => {
     return true;
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, marks, elapsed });
-  }
-
   loadSave();
 
   function layout(w: number, h: number) {
@@ -92,21 +88,18 @@ const palisadeGame = (): Game => {
       history = [];
       elapsed = 0;
       hintEdge = -1;
-      persist();
     },
     reset: () => {
       if (marks.every(m => m === 0)) return;
       history.push(marks.slice());
       marks = new Array(Palisade.totalEdgeCount(puzzle.width, puzzle.height)).fill(0);
       hintEdge = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
       if (!prev) return false;
       marks = prev;
       hintEdge = -1;
-      persist();
       return true;
     },
     hint: tx => {
@@ -126,7 +119,6 @@ const palisadeGame = (): Game => {
       if (history.length > 200) history.shift();
       marks[e] = marks[e] === target ? 0 : target;
       hintEdge = -1;
-      persist();
       return true;
     },
     draw: (ctx, w, h, colors, now) => {
@@ -243,7 +235,8 @@ const palisadeGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, marks }),
   };
 
   return puzzleShell.register(controller);

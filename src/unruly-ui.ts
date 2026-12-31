@@ -11,10 +11,6 @@ function unrulyGame(): Game {
   let hintIdx = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const gutter = 24;
@@ -46,7 +42,7 @@ function unrulyGame(): Game {
     rules: tx => [tx.unrulyRules1, tx.unrulyRules2, tx.unrulyRules3],
     modeLabels: tx => [tx.unrulyModeA, tx.unrulyModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.tiles.some((v, i) => v !== game.puzzle.givens[i]),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -240,7 +236,8 @@ function unrulyGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

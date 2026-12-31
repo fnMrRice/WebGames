@@ -12,10 +12,6 @@ function galaxiesGame(): Game {
   let hintEdge = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 14;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -71,7 +67,7 @@ function galaxiesGame(): Game {
     rules: tx => [tx.galaxiesRules1, tx.galaxiesRules2, tx.galaxiesRules3],
     modeLabels: tx => [tx.galaxiesModeA, tx.galaxiesModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.edges.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -219,7 +215,8 @@ function galaxiesGame(): Game {
     clearTransient: () => { hoverEdge = -1; hintEdge = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

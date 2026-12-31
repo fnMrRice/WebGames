@@ -17,10 +17,6 @@ function signpostGame(): Game {
   const CHAIN_LIGHT = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#ede9fe', '#ffedd5'];
   const CHAIN_DARK = ['#1e3554', '#16432b', '#4d3914', '#4f1e36', '#35225c', '#502916'];
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -74,7 +70,7 @@ function signpostGame(): Game {
     rules: tx => [tx.signpostRules1, tx.signpostRules2, tx.signpostRules3],
     modeLabels: tx => [tx.signpostModeA, tx.signpostModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.next.some(v => v >= 0),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -263,7 +259,8 @@ function signpostGame(): Game {
     clearTransient: () => { dragFrom = -1; hintPair = null; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

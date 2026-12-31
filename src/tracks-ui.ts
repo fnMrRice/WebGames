@@ -12,10 +12,6 @@ function tracksGame(): Game {
   let hintEdge = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 10;
     const cols = game.puzzle.width + 1;
@@ -70,7 +66,7 @@ function tracksGame(): Game {
     rules: tx => [tx.tracksRules1, tx.tracksRules2, tx.tracksRules3],
     modeLabels: tx => [tx.tracksModeA, tx.tracksModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.edges.some((m, i) => m !== (game.puzzle.lockedEdges[i] ? 1 : 0)),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -282,7 +278,8 @@ function tracksGame(): Game {
     clearTransient: () => { hoverEdge = -1; dragCell = -1; hintEdge = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

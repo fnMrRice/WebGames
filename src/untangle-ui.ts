@@ -40,10 +40,6 @@ const untangleGame = (): Game => {
       && !Untangle.evaluate(puzzle.edges, points).solved;
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, points, elapsed, resumable: resumable() });
-  }
-
   loadSave();
 
   function toCanvas(p: Untangle.Point, w: number, h: number): [number, number] {
@@ -97,14 +93,12 @@ const untangleGame = (): Game => {
       dragging = -1;
       elapsed = 0;
       hintNode = -1;
-      persist();
     },
     reset: () => {
       history.push(points.map(p => ({ x: p.x, y: p.y })));
       points = puzzle.initial.map(p => ({ x: p.x, y: p.y }));
       dragging = -1;
       hintNode = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
@@ -112,7 +106,6 @@ const untangleGame = (): Game => {
       points = prev;
       dragging = -1;
       hintNode = -1;
-      persist();
       return true;
     },
     hint: tx => {
@@ -156,7 +149,6 @@ const untangleGame = (): Game => {
       if (dragging >= 0 && movedDuringDrag && preDragSnap) {
         history.push(preDragSnap);
         if (history.length > 200) history.shift();
-        persist();
       }
       dragging = -1;
       preDragSnap = null;
@@ -166,7 +158,6 @@ const untangleGame = (): Game => {
     onPointerLeave: () => {
       if (dragging >= 0 && movedDuringDrag && preDragSnap) {
         history.push(preDragSnap);
-        persist();
       }
       dragging = -1;
       preDragSnap = null;
@@ -242,7 +233,8 @@ const untangleGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, points }),
   };
 
   return puzzleShell.register(controller);

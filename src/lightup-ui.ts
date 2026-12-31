@@ -11,10 +11,6 @@ function lightupGame(): Game {
   let hintIdx = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -85,7 +81,7 @@ function lightupGame(): Game {
     rules: tx => [tx.lightupRules1, tx.lightupRules2, tx.lightupRules3],
     modeLabels: tx => [tx.lightupModeA, tx.lightupModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -231,7 +227,8 @@ function lightupGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

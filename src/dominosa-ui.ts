@@ -12,10 +12,6 @@ function dominosaGame(): Game {
   let hintEdge: { a: number; b: number } | null = null;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -64,7 +60,7 @@ function dominosaGame(): Game {
     rules: tx => [tx.dominosaRules1, tx.dominosaRules2, tx.dominosaRules3],
     modeLabels: tx => [tx.dominosaModeA, tx.dominosaModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && (game.partner.some(p => p >= 0) || game.barriers.size > 0),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -258,7 +254,8 @@ function dominosaGame(): Game {
     clearTransient: () => { hoverEdge = null; hintEdge = null; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

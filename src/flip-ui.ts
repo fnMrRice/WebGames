@@ -11,10 +11,6 @@ function flipGame(): Game {
   let hintIdx = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 14;
     const n = game.puzzle.size;
@@ -50,7 +46,7 @@ function flipGame(): Game {
     rules: tx => [tx.flipRules1, tx.flipRules2, tx.flipRules3],
     modeLabels: tx => [tx.flipModeA, tx.flipModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.board.some((b, i) => b !== game.puzzle.initial[i]),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -156,7 +152,8 @@ function flipGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

@@ -58,10 +58,6 @@ const fillingGame = (): Game => {
     return true;
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes, elapsed });
-  }
-
   if (!loadSave()) selected = values.findIndex(v => v === 0);
 
   function cellAt(x: number, y: number, w: number, h: number): number {
@@ -83,7 +79,8 @@ const fillingGame = (): Game => {
     modeLabels: tx => [tx.fillingModeA, tx.fillingModeB],
     numberPad: () => puzzle.maxDigit,
     preview: () => svgPreviewById('filling'),
-    resumable: () => !Filling.validate(puzzle, values).solved && values.some((v, i) => v !== puzzle.givens[i]),
+    resumable: () => !Filling.validate(puzzle, values).solved &&
+      (values.some((v, i) => v !== puzzle.givens[i]) || notes.some(Boolean)),
     getInfo: tx => {
       const v = Filling.validate(puzzle, values);
       return {
@@ -104,14 +101,12 @@ const fillingGame = (): Game => {
       puzzle = Filling.generate(diff, seed);
       initState();
       elapsed = 0;
-      persist();
     },
     reset: () => {
       history.push({ values: values.slice(), notes: notes.slice() });
       values = puzzle.givens.slice();
       notes = new Array(puzzle.width * puzzle.height).fill(0);
       hintCell = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
@@ -119,7 +114,6 @@ const fillingGame = (): Game => {
       values = prev.values;
       notes = prev.notes;
       hintCell = -1;
-      persist();
       return true;
     },
     hint: () => {
@@ -139,7 +133,6 @@ const fillingGame = (): Game => {
           history.push({ values: values.slice(), notes: notes.slice() });
           values[idx] = 0;
           notes[idx] = 0;
-          persist();
         }
       }
       hintCell = -1;
@@ -161,7 +154,6 @@ const fillingGame = (): Game => {
         notes[selected] = 0;
       }
       hintCell = -1;
-      persist();
       return true;
     },
     onArrow: (dr, dc) => {
@@ -299,7 +291,8 @@ const fillingGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes }),
   };
 
   return puzzleShell.register(controller);

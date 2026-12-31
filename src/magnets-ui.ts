@@ -11,10 +11,6 @@ function magnetsGame(): Game {
   let hintSlot = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 10;
     const cols = game.puzzle.width + 2;
@@ -46,7 +42,7 @@ function magnetsGame(): Game {
     rules: tx => [tx.magnetsRules1, tx.magnetsRules2, tx.magnetsRules3],
     modeLabels: tx => [tx.magnetsModeA, tx.magnetsModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -196,7 +192,8 @@ function magnetsGame(): Game {
     clearTransient: () => { hoverSlot = -1; hintSlot = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

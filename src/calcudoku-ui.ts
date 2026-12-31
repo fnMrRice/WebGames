@@ -11,10 +11,6 @@ function calcudokuGame(): Game {
   let hintIdx = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 14;
     const n = game.puzzle.size;
@@ -64,7 +60,7 @@ function calcudokuGame(): Game {
     rules: tx => [tx.calcudokuRules1, tx.calcudokuRules2, tx.calcudokuRules3],
     modeLabels: tx => [tx.calcudokuModeA, tx.calcudokuModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && (game.values.some(Boolean) || game.notes.some(Boolean)),
     numberPad: () => game.puzzle.size,
     getInfo: tx => {
       const st = game.status;
@@ -242,7 +238,8 @@ function calcudokuGame(): Game {
     clearTransient: () => { hintIdx = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

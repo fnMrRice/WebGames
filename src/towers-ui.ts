@@ -11,10 +11,6 @@ function towersGame(): Game {
   let hintIdx = -1;
   let hintAt = 0;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 10;
     const total = game.puzzle.size + 2;
@@ -63,7 +59,7 @@ function towersGame(): Game {
     rules: tx => [tx.towersRules1, tx.towersRules2, tx.towersRules3],
     modeLabels: tx => [tx.towersModeA, tx.towersModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && (game.values.some((v, i) => v !== game.puzzle.givens[i]) || game.notes.some(Boolean)),
     numberPad: () => game.puzzle.size,
     getInfo: tx => {
       const st = game.status;
@@ -230,7 +226,8 @@ function towersGame(): Game {
     clearTransient: () => { hintIdx = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

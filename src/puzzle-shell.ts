@@ -85,7 +85,8 @@ interface PuzzleController {
   clearTransient?(): void;
   getElapsed(): number;
   setElapsed(ms: number): void;
-  persist(): void;
+  readonly storageKey: string;
+  snapshot(): object;
 }
 
 interface PuzzleThemeColors {
@@ -414,7 +415,7 @@ const puzzleShell = (() => {
       clearHint();
       ctrl.newGame(chosenDiff, input.value.trim() || undefined);
       ctrl.setElapsed(0);
-      ctrl.persist();
+      persist(ctrl);
       closeModal();
       renderUI();
     };
@@ -423,9 +424,17 @@ const puzzleShell = (() => {
     content.append(form);
   }
 
+  function persist(controller: PuzzleController) {
+    save(controller.storageKey, {
+      ...controller.snapshot(),
+      elapsed: controller.getElapsed(),
+      resumable: controller.resumable(),
+    });
+  }
+
   function finishMove(controller: PuzzleController, wasWon: boolean, frequency: number) {
     clearHint();
-    controller.persist();
+    persist(controller);
     if (!wasWon && controller.getInfo(tx()).won) {
       tone(523, 0);
       tone(659, 0.08);
@@ -489,7 +498,7 @@ const puzzleShell = (() => {
       const changed = active.onPointerMove(x, y, ev.buttons, altMode, canvasW, canvasH);
       if (changed) {
         clearHint();
-        active.persist();
+        persist(active);
         renderUI();
       } else {
         drawNow();
@@ -523,7 +532,7 @@ const puzzleShell = (() => {
       if (active.undo()) {
         clearHint();
         tone(340);
-        active.persist();
+        persist(active);
         renderUI();
       }
     };
@@ -554,7 +563,7 @@ const puzzleShell = (() => {
       clearHint();
       active.reset();
       active.setElapsed(0);
-      active.persist();
+      persist(active);
       tone(300);
       renderUI();
     };
@@ -580,7 +589,7 @@ const puzzleShell = (() => {
       clearHint();
       active.newGame(diff);
       active.setElapsed(0);
-      active.persist();
+      persist(active);
       tone(540);
       renderUI();
     };
@@ -657,7 +666,7 @@ const puzzleShell = (() => {
         if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
           controller.newGame(diff, opts.seed);
           controller.setElapsed(0);
-          controller.persist();
+          persist(controller);
         }
       },
       render: () => {
@@ -672,7 +681,7 @@ const puzzleShell = (() => {
         if (active === controller) {
           clearHint();
           controller.clearTransient?.();
-          controller.persist();
+          persist(controller);
           active = null;
           stopLoop();
         }

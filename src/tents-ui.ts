@@ -12,10 +12,6 @@ function tentsGame(): Game {
   let hintAt = 0;
   let dragMark: Tents.Mark | null = null;
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 10;
     const cols = game.puzzle.width + 1;
@@ -94,7 +90,7 @@ function tentsGame(): Game {
     rules: tx => [tx.tentsRules1, tx.tentsRules2, tx.tentsRules3],
     modeLabels: tx => [tx.tentsModeA, tx.tentsModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -256,7 +252,8 @@ function tentsGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; dragMark = null; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

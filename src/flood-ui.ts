@@ -27,10 +27,6 @@ const floodGame = (): Game => {
     return true;
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, grid, history, elapsed });
-  }
-
   loadSave();
 
   function pickColor(color: number): boolean {
@@ -41,7 +37,6 @@ const floodGame = (): Game => {
     history.push(grid.slice());
     grid = Flood.applyFlood(puzzle.width, puzzle.height, grid, color);
     hintColor = -1;
-    persist();
     return true;
   }
 
@@ -79,21 +74,18 @@ const floodGame = (): Game => {
       history = [];
       elapsed = 0;
       hintColor = -1;
-      persist();
     },
     reset: () => {
       if (history.length === 0) return;
       grid = puzzle.initial.slice();
       history = [];
       hintColor = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
       if (!prev) return false;
       grid = prev;
       hintColor = -1;
-      persist();
       return true;
     },
     hint: tx => {
@@ -191,7 +183,8 @@ const floodGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, grid, history }),
   };
 
   return puzzleShell.register(controller);

@@ -15,10 +15,6 @@ function starsGame(): Game {
   const LIGHT_PALETTE = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#ede9fe', '#ffedd5', '#ccfbf1'];
   const DARK_PALETTE = ['#1e3554', '#16432b', '#4d3914', '#4f1e36', '#35225c', '#502916', '#144440'];
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const n = game.puzzle.size;
@@ -69,7 +65,7 @@ function starsGame(): Game {
     rules: tx => [tx.starsRules1, tx.starsRules2, tx.starsRules3],
     modeLabels: tx => [tx.starsModeA, tx.starsModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.marks.some(Boolean),
     getInfo: tx => {
       const st = game.status;
       return {
@@ -228,7 +224,8 @@ function starsGame(): Game {
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; dragMark = null; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 

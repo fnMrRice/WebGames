@@ -26,10 +26,6 @@ const rangeGame = (): Game => {
     return true;
   }
 
-  function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, marks, elapsed });
-  }
-
   loadSave();
 
   function cellAt(x: number, y: number, w: number, h: number): number {
@@ -73,21 +69,18 @@ const rangeGame = (): Game => {
       history = [];
       elapsed = 0;
       hintCell = -1;
-      persist();
     },
     reset: () => {
       if (marks.every(m => m === 0)) return;
       history.push(marks.slice());
       marks = new Array(puzzle.width * puzzle.height).fill(0);
       hintCell = -1;
-      persist();
     },
     undo: () => {
       const prev = history.pop();
       if (!prev) return false;
       marks = prev;
       hintCell = -1;
-      persist();
       return true;
     },
     hint: tx => {
@@ -124,7 +117,6 @@ const rangeGame = (): Game => {
       if (dragChanged && preDragSnap) {
         history.push(preDragSnap);
         if (history.length > 200) history.shift();
-        persist();
       }
       dragMode = null;
       dragChanged = false;
@@ -134,7 +126,6 @@ const rangeGame = (): Game => {
     onPointerLeave: () => {
       if (dragChanged && preDragSnap) {
         history.push(preDragSnap);
-        persist();
       }
       dragMode = null;
       dragChanged = false;
@@ -223,7 +214,8 @@ const rangeGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey: SAVE_KEY,
+    snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, marks }),
   };
 
   return puzzleShell.register(controller);

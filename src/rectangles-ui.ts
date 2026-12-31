@@ -16,10 +16,6 @@ function rectanglesGame(): Game {
   const LIGHT_FILLS = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#ede9fe', '#ffedd5', '#ccfbf1'];
   const DARK_FILLS = ['#1e3a5f', '#14532d', '#5c4314', '#5b1f3b', '#3b2467', '#5c2d16', '#134e4a'];
 
-  function persist() {
-    save(storageKey, { game: game.toJSON(), elapsed });
-  }
-
   function layout(width: number, height: number) {
     const pad = 12;
     const cell = Math.floor(Math.min((width - pad * 2) / game.puzzle.width, (height - pad * 2) / game.puzzle.height));
@@ -49,7 +45,7 @@ function rectanglesGame(): Game {
     rules: tx => [tx.rectanglesRules1, tx.rectanglesRules2, tx.rectanglesRules3],
     modeLabels: tx => [tx.rectanglesModeA, tx.rectanglesModeB],
     preview,
-    resumable: () => !game.won && game.started,
+    resumable: () => !game.won && game.rects.length > 0,
     getInfo: tx => {
       const st = game.status;
       return {
@@ -231,7 +227,8 @@ function rectanglesGame(): Game {
     clearTransient: () => { dragStart = dragCur = null; hintRect = null; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    persist,
+    storageKey,
+    snapshot: () => ({ game: game.toJSON() }),
   });
 }
 
