@@ -2,6 +2,7 @@ declare function cubeWorkerMain(): void;
 
 namespace Rubik {
   const speeds = [490, 240, 115, 0];
+  const undoLimit = 1000;
 
   function clock(ms: number) {
     const seconds = Math.floor(ms / 1000);
@@ -157,7 +158,8 @@ namespace Rubik {
     }
     type StageInfo = NxSolver.StageInfo;
     let initial: State = solved(), state = initial, algorithm = '';
-    let history: Turn[] = [], assisted = false, active = false;
+    let history: Turn[] = [], moveCount = 0, earlierTurn = false;
+    let assisted = false, active = false, protectedSlot = false;
     let elapsed = 0, since: number | undefined;
     let frame = 0, timer = 0;
     let view: ReturnType<typeof createView> | undefined;
@@ -180,7 +182,18 @@ namespace Rubik {
     let queue: Turn[] = [], undoing = false;
     const atHome = (s: State) => puzzle ? puzzle.isSolved(s) : isSolved(s);
     const playing = () => !atHome(state);
-    const won = () => !playing() && history.some(m => 'token' in m ? !'xyz'.includes(m.token[0]!) : moveAxis(m, n).layers.length < n);
+    const isTurn = (m: Turn) => 'token' in m ? !'xyz'.includes(m.token[0]!) : moveAxis(m, n).layers.length < n;
+    const won = () => !playing() && (earlierTurn || history.some(isTurn));
+    function record(moves: readonly Turn[]) {
+      moveCount += moves.length;
+      // Direct completion can add tens of thousands of turns in one call.
+      if (moves.length === 1) history.push(moves[0]!);
+      else history = history.concat(moves);
+      if (history.length > undoLimit) {
+        const discarded = history.splice(0, history.length - undoLimit);
+        earlierTurn ||= discarded.some(isTurn);
+      }
+    }
     const describe = (moves: readonly Turn[]) =>
       puzzle ? puzzle.format(moves as Twisty.Move[]) : format(moves as Move[]);
     const parseCommand = (alg: string) => puzzle ? puzzle.parse(alg) : parse(alg, n);
@@ -203,42 +216,50 @@ namespace Rubik {
     }
     dialog.addEventListener('toggle', () => { if (active) syncClock(); });
     function slot() { return cubeSlot(puzzle?.id ?? 'cube', { n, arrows }); }
+    const encode = (s: State) => puzzle ? puzzle.serialize(s) : toColorString(s);
+    function decode(raw: string) {
+      if (puzzle) {
+        const s = puzzle.deserialize(raw);
+        return s && puzzle.serialize(s) === raw ? s : null;
+      }
+      const s = parseColorString(raw, n, arrows);
+      return s && !validate(s) ? s : null;
+    }
     let savedInitial: State | undefined, encodedInitial = '';
     function persist() {
+      if (protectedSlot) return;
       // A full arrow position can have 1,734 stickers. The starting state
       // is immutable for the whole game, including undo and playback.
       if (initial !== savedInitial) {
-        encodedInitial = puzzle ? puzzle.serialize(initial) : toColorString(initial);
+        encodedInitial = encode(initial);
         savedInitial = initial;
       }
-      save(slot(), { initial: encodedInitial,
-        algorithm, history: describe(history), elapsed: elapsedMs(), assisted, playing: playing() });
+      save(slot(), { initial: encodedInitial, current: encode(state), algorithm, moveCount, earlierTurn,
+        history: describe(history), elapsed: elapsedMs(), assisted, resumable: playing() });
     }
     function restore(data: unknown): boolean {
-      if (!isObject(data) || typeof data.initial !== 'string' || typeof data.history !== 'string') return false;
-      const alg = typeof data.algorithm === 'string' ? data.algorithm : '';
-      if (puzzle) {
-        // Reconstruct either algorithm-based starts or painted Pyraminx states cleanly.
-        const setup = puzzle.parse(alg), moves = puzzle.parse(data.history, 100000);
-        if (!setup.ok || !moves.ok) return false;
-        const base = alg
-          ? Twisty.tryMoves(puzzle, puzzle.solved(), setup.moves)
-          : puzzle.deserialize(data.initial);
-        if (!base || puzzle.serialize(base) !== data.initial) return false;
-        const end = Twisty.tryMoves(puzzle, base, moves.moves);
-        if (!end) return false;
-        initial = base;
-        state = end;
-        history = moves.moves;
-      } else {
-        const base = parseColorString(data.initial, n, arrows);
-        const moves = parse(data.history, n, 100000);
-        if (!base || validate(base) || !moves.ok) return false;
-        initial = base;
-        history = moves.moves;
-        state = applyMoves(initial, moves.moves);
-      }
-      algorithm = alg;
+      if (!isObject(data) || typeof data.initial !== 'string' || typeof data.current !== 'string' ||
+        typeof data.algorithm !== 'string' || typeof data.history !== 'string' || typeof data.earlierTurn !== 'boolean' ||
+        typeof data.moveCount !== 'number' || !Number.isSafeInteger(data.moveCount)) return false;
+      const setup = parseCommand(data.algorithm);
+      const moves = puzzle ? puzzle.parse(data.history, undoLimit) : parse(data.history, n, undoLimit);
+      if (!setup.ok || !moves.ok || data.moveCount < moves.moves.length) return false;
+      const base = puzzle && data.algorithm
+        ? Twisty.tryMoves(puzzle, puzzle.solved(), setup.moves as Twisty.Move[])
+        : decode(data.initial);
+      const current = decode(data.current);
+      if (!base || encode(base) !== data.initial || !current) return false;
+      // An illegal slash must not be accepted into the undo stack.
+      const before = puzzle
+        ? Twisty.tryMoves(puzzle, current, puzzle.invert(moves.moves as Twisty.Move[]))
+        : applyMoves(current, invert(moves.moves as Move[]));
+      if (!before || (data.moveCount === moves.moves.length && (data.earlierTurn || encode(before) !== data.initial))) return false;
+      initial = base;
+      state = current;
+      history = moves.moves;
+      moveCount = data.moveCount;
+      earlierTurn = data.earlierTurn;
+      algorithm = data.algorithm;
       assisted = data.assisted === true;
       elapsed = typeof data.elapsed === 'number' && data.elapsed >= 0 ? data.elapsed : 0;
       return true;
@@ -257,8 +278,11 @@ namespace Rubik {
       since = undefined;
       input.value = '';
       if (fallback && !puzzle) fallback = makeNet(get('#cubeFallback .cube-net'), n);
-      if (!restore(read(slot()))) start(puzzle ? puzzle.solved() : solved(n, arrows), '');
-      else {
+      const data = read(slot(), false);
+      protectedSlot = false;
+      if (!restore(data)) {
+        start(puzzle ? puzzle.solved() : solved(n, arrows), '', data != null);
+      } else {
         stop();
         status();
       }
@@ -364,7 +388,7 @@ namespace Rubik {
         .replace('{b}', String(difference(turn(state, move))));
     }
     function updateHistory() {
-      get('#cubeCount').textContent = String(history.length);
+      get('#cubeCount').textContent = String(moveCount);
       get('#cubeHistory').textContent = describe(history.slice(isSqPuzzle(puzzle) ? -5 : -10));
     }
     function status() {
@@ -388,11 +412,11 @@ namespace Rubik {
         level: order.hidden ? '' : order.selectedOptions[0]?.text ?? n + '×' + n, time: clock(elapsedMs()),
         finished: done || busy || solving, sync: syncClock,
         newGame: chooseScramble,
-        restart: () => start(initial, algorithm),
+        restart: () => start(initial, algorithm, protectedSlot),
         details: () => {
           modal(document.title + ' · ' + t.boardInfo);
           if (!order.hidden) paragraph(c.order + ' · ' + order.selectedOptions[0]?.text);
-          paragraph(c.moves + ' · ' + history.length + '　' + t.time + ' · ' + clock(elapsedMs()));
+          paragraph(c.moves + ' · ' + moveCount + '　' + t.time + ' · ' + clock(elapsedMs()));
           if (algorithm) paragraph(c.scrambleDesc.replace('{alg}', algorithm));
           action(t.newGame, chooseScramble);
         },
@@ -401,13 +425,13 @@ namespace Rubik {
         !puzzle && playing() ? c.playingTitle : cubeTitles[entryIdOf(puzzle)][activeLocale()];
       get('#cubeMessage p').hidden = showing && !done;
       get('#cubeMessage p').textContent = done ?
-        (assisted ? c.wonAssisted : c.wonDesc).replace('{n}', String(history.length)).replace('{time}', clock(elapsedMs())) :
+        (assisted ? c.wonAssisted : c.wonDesc).replace('{n}', String(moveCount)).replace('{time}', clock(elapsedMs())) :
         puzzle ? notation(puzzle).help : arrows ? c.directionHelp : playing() ? c.playingDesc : c.idleDesc;
-      get('#cubeMessage small').textContent = algorithm ? c.scrambleDesc.replace('{alg}', algorithm) :
+      get('#cubeMessage small').textContent = protectedSlot ? c.restoreFailed : algorithm ? c.scrambleDesc.replace('{alg}', algorithm) :
         !atHome(initial) ? c.customDesc : '';
       get('#cubeScramble span').textContent = done ? c.again : c.scramble;
       button('cubeUndo').disabled = busy || solving || !history.length;
-      button('cubeReset').disabled = !busy && !solving && !history.length && !showing;
+      button('cubeReset').disabled = !busy && !solving && !moveCount && !showing;
       button('cubeCustom').disabled = busy || solving;
       button('cubeRun').disabled = busy || solving;
       get('#cubeSolveBar').hidden = showing;
@@ -486,10 +510,13 @@ namespace Rubik {
       clearSolution();
       draw();
     }
-    function start(base: State, alg: string) {
+    function start(base: State, alg: string, protect = false) {
+      protectedSlot = protect;
       initial = state = base;
       algorithm = alg;
       history = [];
+      moveCount = 0;
+      earlierTurn = false;
       assisted = false;
       input.value = '';
       elapsed = 0;
@@ -544,8 +571,10 @@ namespace Rubik {
         do {
           const next = queue.shift()!;
           state = turn(state, next);
-          if (undoing) history.pop();
-          else history.push(next);
+          if (undoing) {
+            history.pop();
+            moveCount--;
+          } else record([next]);
           undoing = false;
           if (solution.length) step++;
         } while (!duration && queue.length);
@@ -674,7 +703,8 @@ namespace Rubik {
       try {
         const solver = await loadSolver();
         if (id !== request) return;
-        const useHistory = method === 'fast' && (puzzle || n !== 3 || arrows) && (algorithm || atHome(initial));
+        const useHistory = method === 'fast' && moveCount === history.length &&
+          (puzzle || n !== 3 || arrows) && (algorithm || atHome(initial));
         solver.postMessage({ id, state, method, puzzle: puzzle?.id,
           history: useHistory ? algorithm + ' ' + describe(history) : '' });
       } catch (err) {
@@ -763,7 +793,7 @@ namespace Rubik {
     };
     button('cubeView').onclick = () => currentView()?.reset();
     button('cubeScramble').onclick = scramble;
-    button('cubeReset').onclick = () => start(initial, algorithm);
+    button('cubeReset').onclick = () => start(initial, algorithm, protectedSlot);
     button('cubeUndo').onclick = () => {
       const last = history.at(-1);
       if (last) execute('token' in last ? puzzle!.invert([last]) : invert([last]), true);
@@ -819,9 +849,8 @@ namespace Rubik {
       playUntil = 0;
       autoplay = false;
       clearFill();
-      const rest = solution.slice(step);
       state = verifiedEnd;
-      history.push(...rest);
+      record(solution.slice(step));
       step = solution.length;
       draw();
       status();

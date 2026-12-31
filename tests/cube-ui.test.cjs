@@ -6,7 +6,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require.resolve('../dist/games/cube.js'), 'utf8');
 
 // Keep the controller, notation parser and move history real. Stub rendering and solver timing.
-function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', solution = "B' D' F2 U' R'", stages = [], speed = 3 } = {}) {
+function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', solution = "B' D' F2 U' R'",
+  stages = [], speed = 3, saved, n = 3, arrows = false } = {}) {
   class Element {
     children = [];
     selectedOptions = [];
@@ -29,9 +30,11 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
     return elements.get(selector);
   }
   get('#cubeCommand').maxLength = 4000;
-  const requests = [];
+  const requests = [], messages = [];
   class Worker {
-    postMessage({ id, warmup }) {
+    postMessage(message) {
+      messages.push(message);
+      const { id, warmup } = message;
       requests.push(warmup ?? 'solve');
       if (warmup) return;
       this.onmessage({ data: { id, ok: true, solution, stages } });
@@ -54,15 +57,17 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
     requestAnimationFrame(fn) { pending = fn; return 1; },
     cancelAnimationFrame() { pending = undefined; },
     language: 'en', activeLocale: () => 'en', t: {}, cubeTitles: { [puzzle]: { en: puzzle } },
-    cubeEntries: [{ id: puzzle }], cubeOrder: () => ({ n: 3, arrows: false }),
+    cubeEntries: [{ id: puzzle }], cubeOrder: () => ({ n, arrows }),
     view: () => ({ lock() {}, show() {}, animate(move) { animations.push(move.base); } }),
     cubePuzzleId: () => adapter, hasCubeVariants: id => id === 'sq1',
     cubeVariants: { sq1: { ids: ['sq2', 'sq1', 'sq4', 'sq1_5', 'sq1_6'] } },
-    cubeSlot: () => 'cube', read: key => key === 'cube.speed' ? speed : undefined, save() {}, isObject: () => false,
+    cubeSlot: () => 'cube', read: key => key === 'cube.speed' ? speed : key === 'cube' ? saved : null,
+    save(key, value) { if (key === 'cube') saved = JSON.parse(JSON.stringify(value)); },
+    isObject: value => value !== null && typeof value === 'object',
     registerBundle() {}, label() {}, displayTime() {}, roundControls() {}, tone() {},
     Worker, Blob, URL, loadScript() {}, cubeWorkerMain() {},
   });
-  game.launch({ start });
+  if (saved === undefined) game.launch({ start });
   game.render();
   const submit = () => get('#cubeForm').onsubmit({ preventDefault() {} });
   async function solve() {
@@ -78,8 +83,77 @@ function openCube({ puzzle = 'cube', adapter = puzzle, start = 'R U F2 D B', sol
         return { alg: code.textContent, fill, run };
       });
   }
-  return { get, input: get('#cubeCommand'), submit, solve, book, tick, animations, requests };
+  return { game, get, input: get('#cubeCommand'), submit, solve, book, tick, animations, requests, messages,
+    saved: () => saved };
 }
+
+test('cube: long games resume on both sides of 100,000 moves with bounded undo and independent reset', () => {
+  let ui = openCube({ start: 'F' });
+  ui.input.value = '(R U F D L B R U F D)99';
+  for (let i = 0; i < 101; i++) ui.submit();
+  ui.input.value = 'R U F D L B R U F';
+  ui.submit();
+  for (const count of [99999, 100000, 100001]) {
+    const saved = ui.saved();
+    assert.equal(saved.moveCount, count);
+    assert.equal(saved.resumable, true);
+    assert.equal(saved.history.split(' ').length, 1000);
+    ui = openCube({ saved });
+    assert.equal(ui.get('#cubeCount').textContent, String(count));
+    ui.get('#cubeUndo').click();
+    assert.equal(ui.saved().moveCount, count - 1);
+    ui.input.value = saved.history.split(' ').at(-1);
+    ui.submit();
+    assert.equal(ui.saved().current, saved.current);
+    ui.input.value = 'R';
+    ui.submit();
+  }
+  ui.get('#cubeReset').click();
+  assert.equal(ui.saved().moveCount, 0);
+  assert.equal(ui.saved().current, ui.saved().initial);
+});
+
+test('cube: a high-order direct solve preserves its count, disables truncated reverse search and resumes', async () => {
+  const mode = { n: 17, arrows: true };
+  const ui = openCube({ ...mode, start: 'R', solution: 'U '.repeat(10000) + "R'" });
+  await ui.solve();
+  ui.get('#cubeFinish').click();
+  assert.equal(ui.saved().resumable, false);
+  ui.input.value = 'R';
+  ui.submit();
+  const resumed = openCube({ ...mode, saved: ui.saved(), solution: "R'" });
+  assert.equal(resumed.get('#cubeCount').textContent, '10002');
+  resumed.get('#cubeMethod').value = 'fast';
+  resumed.get('#cubeMethod').onchange();
+  await resumed.solve();
+  assert.equal(resumed.messages.at(-1).history, '');
+});
+
+test('cube: Square-1 keeps a legal undo across the bounded history cutoff', () => {
+  const ui = openCube({ puzzle: 'sq1', start: '(1,0)' });
+  ui.input.value = '/ '.repeat(1000);
+  ui.submit();
+  ui.input.value = '(1,0)';
+  ui.submit();
+  const resumed = openCube({ puzzle: 'sq1', saved: ui.saved() });
+  assert.equal(resumed.get('#cubeCount').textContent, '1001');
+  resumed.get('#cubeUndo').click();
+  assert.equal(resumed.saved().current, ui.saved().initial);
+});
+
+test('cube: a failed restore protects the slot through turns and exit until an explicit new game', () => {
+  for (const saved of [false, { ...openCube().saved(), current: 'bad' }]) {
+    const ui = openCube({ saved });
+    assert.match(ui.get('#cubeMessage small').textContent, /kept/);
+    ui.input.value = 'R';
+    ui.submit();
+    ui.get('#cubeReset').click();
+    ui.game.leave();
+    assert.equal(ui.saved(), saved);
+    ui.game.launch({ start: 'U' });
+    assert.equal(ui.saved().algorithm, 'U');
+  }
+});
 
 test('cube: focus warms only the selected search and an immediate click takes priority', async () => {
   const { get, solve, requests } = openCube();

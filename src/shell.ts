@@ -15,9 +15,9 @@ function setDifficultyLabel(element: HTMLElement, level: string, full: string) {
   element.replaceChildren(compact, detail);
 }
 
-function read(key: string): unknown {
+function read(key: string, invalid: unknown = null): unknown {
   try { return JSON.parse(localStorage.getItem('mountain.' + key) ?? 'null'); }
-  catch { return null; }
+  catch { return invalid; }
 }
 function save(key: string, value: unknown) {
   try { localStorage.setItem('mountain.' + key, JSON.stringify(value)); }
