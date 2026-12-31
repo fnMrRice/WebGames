@@ -981,6 +981,53 @@ namespace Twisty {
     return qMul(SQ1_SLASH_Q, uQuat);
   }
 
+  // All Square variants share the same signed input range. Bound both
+  // components before reducing them modulo the ring size or disk parity.
+  function sqParser(pairs: number, variant?: 'shorthand' | 'quarter' | 'disk'): PuzzleAdapter['parse'] {
+    const pairMove = variant === 'quarter' ? sq0PairMove : sqMultiPairMove;
+    const patterns = [
+      /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/,
+      /^\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/,
+      /^\{\s*(-?\d+)\s*,\s*(-?\d+)\s*\}/,
+      /^<\s*(-?\d+)\s*,\s*(-?\d+)\s*>/,
+    ];
+    return (text, limit = 1000) => {
+      const moves: Move[] = [];
+      let i = 0;
+      const fail = (): ParseResult => ({ ok: false, index: i, token: /^\S+/.exec(text.slice(i))![0] });
+      while (i < text.length) {
+        if (/\s/.test(text[i]!)) { i++; continue; }
+        if (moves.length >= limit) return fail();
+        const ch = text[i]!;
+        if (ch === '/') { moves.push(SQ1_SLASH_MOVE); i++; continue; }
+        if (variant === 'shorthand' && 'UDud'.includes(ch)) {
+          const m = /^[UDud](\d*)(['’]*)/.exec(text.slice(i))!;
+          const step = Number(m[1] || 1) * (m[2]!.length % 2 ? -1 : 1);
+          if (Math.abs(step) > 99) return fail();
+          const move = ch.toUpperCase() === 'U' ? sq1UdMove(step, 0) : sq1UdMove(0, step);
+          if (move.u || move.d) moves.push(move);
+          i += m[0].length;
+          continue;
+        }
+        const pair = '([{<'.indexOf(ch);
+        if (pair < 0 || (pair === 3 ? variant !== 'disk' : pair >= pairs)) return fail();
+        const match = patterns[pair]!.exec(text.slice(i));
+        if (!match) return fail();
+        const u = Number(match[1]), d = Number(match[2]);
+        if (Math.abs(u) > 99 || Math.abs(d) > 99) return fail();
+        if (pair === 3) {
+          if ((u & 1) !== (d & 1)) return fail();
+          if (u & 1) moves.push(SQ_DISK_MOVE);
+        } else {
+          const move = pairMove(pair, u, d);
+          if (move.u || move.d) moves.push(move);
+        }
+        i += match[0].length;
+      }
+      return { ok: true, moves };
+    };
+  }
+
   export const SQ1: PuzzleAdapter = {
     id: 'sq1',
     colors: SIX_COLORS,
@@ -1034,51 +1081,7 @@ namespace Twisty {
       }
       return out;
     },
-    parse(input, limit = 1000) {
-      let i = 0;
-      const text = input;
-      const out: Move[] = [];
-      const fail = (at: number): ParseResult => {
-        const m = /^\S+/.exec(text.slice(at));
-        return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
-      };
-      while (i < text.length) {
-        while (i < text.length && /\s/.test(text[i]!)) i++;
-        if (i >= text.length) break;
-        if (out.length >= limit) return fail(i);
-        const ch = text[i]!;
-        if (ch === '/') {
-          out.push(SQ1_SLASH_MOVE);
-          i++;
-          continue;
-        }
-        if (ch === '(') {
-          const m = /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/.exec(text.slice(i));
-          if (!m) return fail(i);
-          const u = Number(m[1]), d = Number(m[2]);
-          if (Math.abs(u) > 99 || Math.abs(d) > 99) return fail(i);
-          const mv = sq1UdMove(u, d);
-          if (mv.u !== 0 || mv.d !== 0) out.push(mv);
-          i += m[0].length;
-          continue;
-        }
-        // Also support shorthand U, U', D, D' for 30° single steps
-        if ("UDud".includes(ch)) {
-          const start = i++;
-          let digits = '';
-          while (i < text.length && /\d/.test(text[i]!)) digits += text[i++];
-          let prime = false;
-          while (text[i] === "'" || text[i] === '’') { prime = !prime; i++; }
-          const step = (digits ? Number(digits) : 1) * (prime ? -1 : 1);
-          if (Math.abs(step) > 99) return fail(start);
-          const mv = ch.toUpperCase() === 'U' ? sq1UdMove(step, 0) : sq1UdMove(0, step);
-          if (mv.u !== 0 || mv.d !== 0) out.push(mv);
-          continue;
-        }
-        return fail(i);
-      }
-      return { ok: true, moves: out };
-    },
+    parse: sqParser(1, 'shorthand'),
     scramble(rand = Math.random) {
       let s: State = SQ1_SOLVED;
       const raw: Move[] = [];
@@ -1361,35 +1364,7 @@ namespace Twisty {
       }
       return out;
     },
-    parse(input, limit = 1000) {
-      let i = 0;
-      const text = input.trim();
-      const out: Move[] = [];
-      const fail = (at: number): ParseResult => {
-        const m = /^\S+/.exec(text.slice(at));
-        return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
-      };
-      while (i < text.length) {
-        while (i < text.length && /\s/.test(text[i]!)) i++;
-        if (i >= text.length) break;
-        if (out.length >= limit) return fail(i);
-        const ch = text[i]!;
-        if (ch === '/') { out.push(SQ1_SLASH_MOVE); i++; continue; }
-        if (ch === '(' || ch === '[') {
-          const re = ch === '(' ? /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/ : /^\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/;
-          const m = re.exec(text.slice(i));
-          if (!m) return fail(i);
-          const u = Number(m[1]), d = Number(m[2]);
-          if (Math.abs(u) > 99 || Math.abs(d) > 99) return fail(i);
-          const mv = ch === '[' ? sq4InnerMove(u, d) : sq1UdMove(u, d);
-          if (mv.u !== 0 || mv.d !== 0) out.push(mv);
-          i += m[0].length;
-          continue;
-        }
-        return fail(i);
-      }
-      return { ok: true, moves: out };
-    },
+    parse: sqParser(2),
     scramble(rand = Math.random) {
       let s: State = SQ4_SOLVED;
       const raw: Move[] = [];
@@ -2587,38 +2562,7 @@ namespace Twisty {
         }
         return out;
       },
-      parse(input, limit = 1000) {
-        let i = 0;
-        const text = input.trim();
-        const out: Move[] = [];
-        const fail = (at: number): ParseResult => {
-          const m = /^\S+/.exec(text.slice(at));
-          return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
-        };
-        while (i < text.length) {
-          while (i < text.length && /\s/.test(text[i]!)) i++;
-          if (i >= text.length) break;
-          if (out.length >= limit) return fail(i);
-          const ch = text[i]!;
-          if (ch === '/') { out.push(SQ1_SLASH_MOVE); i++; continue; }
-          const pIdx = ch === '(' ? 0 : ch === '[' ? 1 : ch === '{' ? 2 : -1;
-          if (pIdx >= 0 && pIdx < pairs) {
-            const re = pIdx === 0 ? /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/
-              : pIdx === 1 ? /^\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/
-                : /^\{\s*(-?\d+)\s*,\s*(-?\d+)\s*\}/;
-            const m = re.exec(text.slice(i));
-            if (!m) return fail(i);
-            const u = Number(m[1]), d = Number(m[2]);
-            if (Math.abs(u) > 99 || Math.abs(d) > 99) return fail(i);
-            const mv = sqMultiPairMove(pIdx, u, d);
-            if (mv.u !== 0 || mv.d !== 0) out.push(mv);
-            i += m[0].length;
-            continue;
-          }
-          return fail(i);
-        }
-        return { ok: true, moves: out };
-      },
+      parse: sqParser(pairs),
       scramble(rand = Math.random) {
         let s: State = solvedState;
         const raw: Move[] = [];
@@ -2895,36 +2839,7 @@ namespace Twisty {
         }
         return out;
       },
-      parse(input, limit = 1000) {
-        let i = 0;
-        const text = input.trim();
-        const out: Move[] = [];
-        const fail = (at: number): ParseResult => {
-          const m = /^\S+/.exec(text.slice(at));
-          return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
-        };
-        while (i < text.length) {
-          while (i < text.length && /\s/.test(text[i]!)) i++;
-          if (i >= text.length) break;
-          if (out.length >= limit) return fail(i);
-          const ch = text[i]!;
-          if (ch === '/') { out.push(SQ1_SLASH_MOVE); i++; continue; }
-          const pIdx = ch === '(' ? 0 : ch === '[' ? 1 : ch === '{' ? 2 : -1;
-          if (pIdx >= 0 && pIdx < pairs) {
-            const re = pIdx === 0 ? /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/
-              : pIdx === 1 ? /^\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/
-                : /^\{\s*(-?\d+)\s*,\s*(-?\d+)\s*\}/;
-            const m = re.exec(text.slice(i));
-            if (!m) return fail(i);
-            const mv = sq0PairMove(pIdx, Number(m[1]), Number(m[2]));
-            if (mv.u !== 0 || mv.d !== 0) out.push(mv);
-            i += m[0].length;
-            continue;
-          }
-          return fail(i);
-        }
-        return { ok: true, moves: out };
-      },
+      parse: sqParser(pairs, 'quarter'),
       scramble(rand = Math.random) {
         const raw: Move[] = [];
         for (let step = 0; step < 10 + pairs * 2; step++) {
@@ -3180,45 +3095,7 @@ namespace Twisty {
         }
         return out;
       },
-      parse(input, limit = 1000) {
-        let i = 0;
-        const text = input.trim();
-        const out: Move[] = [];
-        const fail = (at: number): ParseResult => {
-          const m = /^\S+/.exec(text.slice(at));
-          return { ok: false, index: at, token: m ? m[0] : text.slice(at, at + 1) };
-        };
-        while (i < text.length) {
-          while (i < text.length && /\s/.test(text[i]!)) i++;
-          if (i >= text.length) break;
-          if (out.length >= limit) return fail(i);
-          const ch = text[i]!;
-          if (ch === '/') { out.push(SQ1_SLASH_MOVE); i++; continue; }
-          if (ch === '<') {
-            const m = /^<\s*(-?\d+)\s*,\s*(-?\d+)\s*>/.exec(text.slice(i));
-            if (!m) return fail(i);
-            const u = Number(m[1]) & 1, d = Number(m[2]) & 1;
-            if (u !== d) return fail(i);
-            if (u) out.push(SQ_DISK_MOVE);
-            i += m[0].length;
-            continue;
-          }
-          const pIdx = ch === '(' ? 0 : ch === '[' ? 1 : ch === '{' ? 2 : -1;
-          if (pIdx >= 0 && pIdx < pairs) {
-            const re = pIdx === 0 ? /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/
-              : pIdx === 1 ? /^\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/
-                : /^\{\s*(-?\d+)\s*,\s*(-?\d+)\s*\}/;
-            const m = re.exec(text.slice(i));
-            if (!m) return fail(i);
-            const mv = sqMultiPairMove(pIdx, Number(m[1]), Number(m[2]));
-            if (mv.u !== 0 || mv.d !== 0) out.push(mv);
-            i += m[0].length;
-            continue;
-          }
-          return fail(i);
-        }
-        return { ok: true, moves: out };
-      },
+      parse: sqParser(pairs, 'disk'),
       scramble(rand = Math.random) {
         let s: State = solvedState;
         const raw: Move[] = [];

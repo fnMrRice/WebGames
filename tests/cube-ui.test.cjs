@@ -301,6 +301,18 @@ test('cube: only a valid edit replaces the remaining unstaged solution', async (
   assert.equal(get('#cubeSolution').hidden, true);
 });
 
+test('cube: overflowing Square pairs leave the board and saved game intact', () => {
+  for (const [puzzle, adapter] of [['sq0', 'sq0_3'], ['ssq', 'ssq_3']]) {
+    const ui = openCube({ puzzle, adapter, start: '(1,0)' });
+    const saved = ui.saved();
+    ui.input.value = '(1,0) (' + '9'.repeat(309) + ',0)';
+    ui.submit();
+    assert.ok(ui.get('#cubeError').textContent);
+    assert.equal(ui.get('#cubeCount').textContent, '0');
+    assert.equal(ui.saved(), saved);
+  }
+});
+
 test('cube: a blocked edit in an SQ-1 formula leaves the stage and board intact', async () => {
   const solution = '(1,0) / (-3,0) / (-1,0)';
   const { get, input, submit, solve } = openCube({

@@ -52,6 +52,30 @@ test('twisty: piece meshes, turns, serialized positions and inverse scrambles ag
   assert.equal(SQ1.parse('(1,) /').ok, false);
 });
 
+test('Square notation bounds both integers before normalizing rings and disk parity', () => {
+  for (const [id, brackets] of [
+    ['sq1', ['()']], ['sq4', ['()', '[]']], ['sq2_6', ['()', '[]', '{}']],
+    ['sq0_6', ['()', '[]', '{}']], ['ssq_6', ['()', '[]', '{}', '<>']],
+  ]) {
+    const p = t.getPuzzle(id);
+    for (const [left, right] of brackets) {
+      const pair = (u, d) => left + u + ',' + d + right;
+      const moves = parse(p, pair(-99, 99));
+      assert.ok(t.tryMoves(p, p.solved(), moves).every(Number.isInteger));
+      for (const bad of [100, -100, '9'.repeat(309), '-' + '9'.repeat(309)]) {
+        for (const command of [pair(bad, 0), pair(0, bad)]) {
+          const result = p.parse('/ ' + command);
+          assert.equal(result.ok, false, id + ' ' + command);
+          assert.equal(result.index, 2);
+        }
+      }
+    }
+  }
+  assert.equal(t.getPuzzle('ssq_2').parse('<1,0>').ok, false);
+  assert.equal(SQ1.format(parse(SQ1, "u2 D'")), '(2,0) (0,-1)');
+  assert.equal(SQ1.parse('U100').ok, false);
+});
+
 test('gear wheels spin around their outward shafts and land on the next pose', () => {
   let state = GEAR.solved();
   const identity = [0, 0, 0, 1];
