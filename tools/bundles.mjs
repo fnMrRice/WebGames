@@ -8,8 +8,15 @@ const puzzles = [
 
 const textPuzzles = ['clues', 'knights', 'zebra', 'cryptarithm'];
 
+const puzzleHints = new Set([
+  'lightup', 'tents', 'mosaic', 'islands', 'singles', 'stars', 'rectangles', 'dominosa', 'magnets', 'range', 'flip',
+  'loopy', 'palisade', 'pearl', 'tracks', 'signpost', 'bridges', 'galaxies', 'net',
+]);
+
 function puzzleBundle(id, localized = false) {
-  const files = [`src/${id}.ts`, `src/${id}-ui.ts`];
+  const files = [`src/${id}.ts`];
+  if (puzzleHints.has(id)) files.push(`src/${id}-hints.ts`);
+  files.push(`src/${id}-ui.ts`);
   if (localized) files.unshift(`src/${id}-i18n.ts`);
   return { out: `dist/games/${id}.js`, files };
 }
