@@ -2,6 +2,8 @@
 
 [English](README.en.md) | 简体中文
 
+**在线游玩** [fnrice.cn/games](https://fnrice.cn/games)
+
 53 款逻辑游戏，支持按类型筛选、离线游玩和本地存档。大厅只加载核心脚本，进入游戏时再加载对应的脚本和样式。
 
 - **直接玩**　从 [GitHub Releases](../../releases) 下载离线包，完整解压后双击 `index.html`。无需服务器、Java 或联网。

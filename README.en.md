@@ -2,6 +2,8 @@
 
 English | [简体中文](README.md)
 
+**Play online** [fnrice.cn/games](https://fnrice.cn/games)
+
 Browse 53 logic games by category, play offline and keep progress in your browser. The lobby loads the core script first and fetches each game's scripts and styles when you open it.
 
 - **Play offline** — Download a package from [GitHub Releases](../../releases), extract the entire archive and open `index.html`. No server, Java or internet connection is required.
