@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const js = fs.readFileSync(path.join(__dirname, '..', 'dist', 'game.js'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '..', 'dist', 'test', 'engines.js'), 'utf8');
 const env = { console };
-vm.runInNewContext(js.split('const prefs =')[0] + '\nthis.Cryptarithm = Cryptarithm; this.cryptarithmText = cryptarithmText; this.PuzzleCore = PuzzleCore;', env);
+vm.runInNewContext(js + '\nthis.Cryptarithm = Cryptarithm; this.cryptarithmText = cryptarithmText; this.PuzzleCore = PuzzleCore;', env);
 const { Cryptarithm, cryptarithmText } = env;
 
 test('Cryptarithm: SEND + MORE = MONEY has exact unique solution', () => {

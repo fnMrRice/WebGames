@@ -2,9 +2,9 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const code = require('./sudoku-fixtures.cjs') + fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
+const code = require('./sudoku-fixtures.cjs') + fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 const {Session,bank,jigsawBank,hintFrame,messages} = vm.runInNewContext(
-  code.split('const prefs =')[0] +
+  code +
     // Pin the exact boards required for the elimination and reload scenarios.
     `seededEntry = (seed, variant) => (variant === 'jigsaw' ? jigsawBank : bank)[Number(seed.slice(2)) - 1];` + '\n({Session,bank,jigsawBank,hintFrame,messages})', {TextEncoder});
 

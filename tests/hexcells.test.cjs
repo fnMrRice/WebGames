@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Hexcells, hexcellsText, explainHexcellsHint, locales })', { Math });
+const js = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
+const env = vm.runInNewContext(js + '\n({ Hexcells, hexcellsText, explainHexcellsHint, locales })', { Math });
 const H = env.Hexcells;
 
 test('clue proofs use only visible facts and distinguish count, pattern, overlap and search', () => {

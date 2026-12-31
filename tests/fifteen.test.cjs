@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const js = fs.readFileSync(path.join(__dirname, '..', 'dist', 'game.js'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '..', 'dist', 'test', 'engines.js'), 'utf8');
 const env = { console };
-vm.runInNewContext(js.split('const prefs =')[0] + '\nthis.Fifteen = Fifteen; this.PuzzleCore = PuzzleCore;', env);
+vm.runInNewContext(js + '\nthis.Fifteen = Fifteen; this.PuzzleCore = PuzzleCore;', env);
 const { Fifteen } = env;
 
 test('Fifteen: generates solvable puzzles across all sizes and slides properly', () => {

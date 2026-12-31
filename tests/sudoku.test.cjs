@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const library = require('sudoku');
 
-const code = require('./sudoku-fixtures.cjs') + fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
+const code = require('./sudoku-fixtures.cjs') + fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 const { Sudoku, Session, bank, difficultyOf, detectLanguage, messages } =
-  vm.runInNewContext(code.split('const prefs =')[0] +
+  vm.runInNewContext(code +
     '\n({Sudoku, Session, bank, difficultyOf, detectLanguage, messages})', { TextEncoder });
 
 test('generated puzzles have unique solutions and reproducible ratings beyond the old bank', () => {

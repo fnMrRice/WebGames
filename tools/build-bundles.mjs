@@ -32,8 +32,12 @@ function transpile(rel) {
   return `// --- ${rel} ---\n${result.outputText}`;
 }
 
+const compiled = new Map();
 for (const bundle of BUNDLES) {
-  const parts = bundle.files.map(transpile);
+  const parts = bundle.files.map(file => {
+    if (!compiled.has(file)) compiled.set(file, transpile(file));
+    return compiled.get(file);
+  });
   const outPath = path.join(ROOT, bundle.out);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   let prefix = '';
@@ -52,3 +56,14 @@ for (const bundle of BUNDLES) {
   // A classic script can supply the worker source even when opened via file://.
   fs.writeFileSync(outPath, bundle.worker ? `function cubeWorkerMain() {\n${code}\nNxSolver.install();\n}\n` : code, 'utf8');
 }
+
+// Run the same compiled engines in VM tests without booting the browser UI.
+const testRoot = path.join(ROOT, 'dist/test');
+fs.mkdirSync(testRoot, { recursive: true });
+const browserOnly = new Set([
+  'src/settings.ts', 'src/shell.ts', 'src/main.ts', 'src/game.ts', 'src/puzzle-shell.ts',
+  'src/cube-setup.ts', 'src/cube-client.ts', 'src/cube-solver.ts',
+]);
+const engines = [...compiled].filter(([file]) => !browserOnly.has(file) && !/-(ui|view)\.ts$/.test(file));
+fs.writeFileSync(path.join(testRoot, 'engines.js'), engines.map(([, code]) => code).join('\n'));
+fs.writeFileSync(path.join(testRoot, 'settings.js'), compiled.get('src/settings.ts'));

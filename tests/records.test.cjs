@@ -2,9 +2,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const code = fs.readFileSync(require.resolve('../dist/game.js'),'utf8');
+const code = fs.readFileSync(require.resolve('../dist/test/engines.js'),'utf8');
 const {Session,SudokuRecords,formatDuration} = vm.runInNewContext(
-  code.split('const prefs =')[0] + '\n({Session,SudokuRecords,formatDuration})', {TextEncoder});
+  code + '\n({Session,SudokuRecords,formatDuration})', {TextEncoder});
 const saved = data => JSON.parse(JSON.stringify(data));
 
 function solve(game,elapsed) {

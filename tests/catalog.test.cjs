@@ -5,10 +5,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
-const coreJs = fs.readFileSync(path.join(ROOT, 'dist/core.js'), 'utf8');
+const coreJs = fs.readFileSync(path.join(ROOT, 'dist/test/engines.js'), 'utf8');
 const saves = new Map();
 const env = vm.runInNewContext(
-  coreJs.split('const prefs =')[0] + '\n({ createCatalog, filterCatalog, paginateCatalog, GAME_CATEGORIES, LOBBY_PAGE_SIZE, locales, messages, parseLaunchQuery, hasLaunchSetup, SVG_ICON_SPRITE, SVG_PREVIEWS })',
+  coreJs + '\n({ createCatalog, filterCatalog, paginateCatalog, GAME_CATEGORIES, LOBBY_PAGE_SIZE, locales, messages, parseLaunchQuery, hasLaunchSetup, SVG_ICON_SPRITE, SVG_PREVIEWS })',
   {
     Math,
     URLSearchParams,

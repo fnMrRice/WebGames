@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8').split('const prefs =')[0];
+const source = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 const context = { Math };
 const { Towers, Unequal, Calcudoku, Unruly, CrossSums, Filling, Undead, MapPuzzle } =
   vm.runInNewContext(source + '\n({ Towers, Unequal, Calcudoku, Unruly, CrossSums, Filling, Undead, MapPuzzle })', context);

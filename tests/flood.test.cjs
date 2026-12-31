@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const js = fs.readFileSync(path.join(__dirname, '..', 'dist', 'game.js'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '..', 'dist', 'test', 'engines.js'), 'utf8');
 const env = { console };
-vm.runInNewContext(js.split('const prefs =')[0] + '\nthis.Flood = Flood; this.PuzzleCore = PuzzleCore;', env);
+vm.runInNewContext(js + '\nthis.Flood = Flood; this.PuzzleCore = PuzzleCore;', env);
 const { Flood } = env;
 
 test('Flood: generates solvable boards within move limit for all difficulties', () => {

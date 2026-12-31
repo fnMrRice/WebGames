@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const positions = require('./fixtures/hint-positions.json');
 
 // Run the compiled engines without the browser boot sequence.
-const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8').split('const prefs =')[0];
+const js = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 const { GridHints, PathHints, games } = Function(js + `
   return { GridHints, PathHints, games: {
     lightup: LightUp, tents: Tents, mosaic: Mosaic, islands: Islands, singles: Singles,

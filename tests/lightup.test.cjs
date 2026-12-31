@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ LightUp, puzzlesText, locales })', { Math });
+const js = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
+const env = vm.runInNewContext(js + '\n({ LightUp, puzzlesText, locales })', { Math });
 const LU = env.LightUp;
 
 test('LightUp generates deterministic, uniquely solvable puzzles across all difficulties', () => {

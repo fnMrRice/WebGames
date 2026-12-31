@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
+const js = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 const context = { Math };
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Galaxies })', context);
+const env = vm.runInNewContext(js + '\n({ Galaxies })', context);
 const G = env.Galaxies;
 
 test('Galaxies generates deterministic, symmetric, uniquely solvable puzzles across all difficulties', () => {

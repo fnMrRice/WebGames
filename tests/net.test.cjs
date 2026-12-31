@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
+const js = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 const document = { documentElement: { lang: 'en' } };
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Net })', { Math, document });
+const env = vm.runInNewContext(js + '\n({ Net })', { Math, document });
 const N = env.Net;
 
 test('Net generates deterministic, loop-free spanning trees across all difficulties', () => {

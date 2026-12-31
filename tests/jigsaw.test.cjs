@@ -2,9 +2,9 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const code = require('./sudoku-fixtures.cjs') + fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
+const code = require('./sudoku-fixtures.cjs') + fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 const {jigsawBank, createSudoku, Session, Sudoku, difficultyOf} = vm.runInNewContext(
-  code.split('const prefs =')[0] + '\n({jigsawBank,createSudoku,Session,Sudoku,difficultyOf})', {TextEncoder});
+  code + '\n({jigsawBank,createSudoku,Session,Sudoku,difficultyOf})', {TextEncoder});
 const indices = Array.from({length:81}, (_,i) => i);
 const row = i => Math.floor(i / 9), col = i => i % 9;
 const adjacent = (i,j) => Math.abs(row(i)-row(j)) + Math.abs(col(i)-col(j)) === 1;

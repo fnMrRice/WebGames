@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const code = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8').split('const prefs =')[0];
+const code = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 
 function loadTheme() {
   const props = new Map();

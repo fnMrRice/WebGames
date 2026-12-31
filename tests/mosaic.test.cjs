@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Mosaic })', { Math });
+const js = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
+const env = vm.runInNewContext(js + '\n({ Mosaic })', { Math });
 const M = env.Mosaic;
 
 test('Mosaic: hypotheses include numbered cells and respect the node budget', () => {

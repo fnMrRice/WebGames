@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8');
-const env = vm.runInNewContext(js.split('const prefs =')[0] + '\n({ Tracks })', { Math });
+const js = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
+const env = vm.runInNewContext(js + '\n({ Tracks })', { Math });
 const TR = env.Tracks;
 
 test('Tracks generates deterministic, uniquely solvable railways across all difficulties', () => {

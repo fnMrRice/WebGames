@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const js = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8').split('const prefs =')[0];
+const js = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8');
 const document = {documentElement:{lang:'en'}};
 const {CountHints, GridHints, PathHints, Flip, Flood, Fifteen, Untangle, Bridges, LightUp, Tents, Loopy,
   Tracks, Palisade, Mosaic, Islands, RangePuzzle, Pearl} = vm.runInNewContext(js +

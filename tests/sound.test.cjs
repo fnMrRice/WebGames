@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const code = fs.readFileSync(require.resolve('../dist/game.js'), 'utf8').split('const dialog =')[0];
+const code = fs.readFileSync(require.resolve('../dist/test/engines.js'), 'utf8') +
+  fs.readFileSync(require.resolve('../dist/test/settings.js'), 'utf8');
 
 function setup(storage = new Map()) {
   const contexts = [];

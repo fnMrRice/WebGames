@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const js = fs.readFileSync(path.join(__dirname, '..', 'dist', 'game.js'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '..', 'dist', 'test', 'engines.js'), 'utf8');
 const env = { console };
-vm.runInNewContext(js.split('const prefs =')[0] + '\nthis.MapPuzzle = MapPuzzle; this.PuzzleCore = PuzzleCore;', env);
+vm.runInNewContext(js + '\nthis.MapPuzzle = MapPuzzle; this.PuzzleCore = PuzzleCore;', env);
 const { MapPuzzle } = env;
 
 test('MapPuzzle: generates valid 4-colorable planar maps for all difficulties', () => {
