@@ -4,6 +4,35 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 
 const code = fs.readFileSync(require.resolve('../dist/games/sudoku.js'), 'utf8');
+test('seed input waits for composition, coalesces edits and flushes immediately on start', () => {
+  const timers = new Map(), events = {}, updates = [];
+  const addEventListener = (name, fn) => { events[name] = fn; };
+  const field = { addEventListener, isConnected: true };
+  const watch = vm.runInNewContext(code + '\nwatchSudokuSeed', {
+    registerBundle() {}, dialog: { addEventListener, open: true },
+    window: {
+      setTimeout(fn) { timers.set(42, fn); return 42; },
+      clearTimeout(id) { timers.delete(id); },
+    },
+  });
+  const pending = watch(field, seed => updates.push(seed));
+  events.compositionstart();
+  field.oninput({ isComposing: true });
+  assert.equal(timers.size, 0);
+  events.compositionend();
+  for (const value of ['种', '种子']) {
+    field.value = value;
+    field.oninput({});
+  }
+  assert.equal(timers.size, 1);
+  pending.flush();
+  assert.equal(timers.size, 0);
+  assert.deepEqual(updates, ['种子']);
+  field.oninput({});
+  events.close();
+  assert.equal(timers.size, 0);
+});
+
 function openSudoku(autoAssist) {
   const saves = new Map([['sudoku.records.v1', { autoAssist }]]);
   const element = { addEventListener() {}, append() {} };

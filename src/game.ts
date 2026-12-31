@@ -24,6 +24,29 @@ function drawRegions(target: HTMLElement, regions: string | undefined) {
   target.append(svg);
 }
 
+function watchSudokuSeed(field: HTMLInputElement, update: (value: string) => void) {
+  let timer: number | undefined;
+  let composing = false;
+  const cancel = () => {
+    window.clearTimeout(timer);
+    timer = undefined;
+  };
+  const flush = () => {
+    if (timer === undefined || composing) return;
+    cancel();
+    if (field.isConnected && dialog.open) update(field.value);
+  };
+  const schedule = () => {
+    cancel();
+    if (!composing) timer = window.setTimeout(flush, 200);
+  };
+  field.addEventListener('compositionstart', () => { composing = true; cancel(); });
+  field.addEventListener('compositionend', () => { composing = false; schedule(); });
+  field.oninput = event => { if (!('isComposing' in event && event.isComposing)) schedule(); };
+  dialog.addEventListener('close', cancel, { once: true });
+  return { cancel, flush };
+}
+
 function sudokuGames(): Game[] {
   const standings = sudokuStandings();
   const levels = ['easy','medium','hard'] as const;
@@ -394,6 +417,10 @@ function sudokuGames(): Game[] {
     field.spellcheck = false;
     field.autocapitalize = 'off';
     field.onfocus = () => field.select();
+    const pending = watchSudokuSeed(field, value => {
+      const entered = Session.fromSeed(value, variant);
+      selectPuzzle(entered ?? candidates[difficultyOf(next.entry)]!, true);
+    });
     const options = candidates.map((_,i) => {
       const el = document.createElement('button');
       el.onclick = () => selectPuzzle(visibleChoice(i));
@@ -402,7 +429,10 @@ function sudokuGames(): Game[] {
     });
     function selectPuzzle(puzzle: Session, editing = false) {
       next = puzzle;
-      if (!editing) field.value = puzzle.seed;
+      if (!editing) {
+        pending.cancel();
+        field.value = puzzle.seed;
+      }
       field.placeholder = puzzle.seed;
       options.forEach((el, i) => {
         const choice = visibleChoice(i);
@@ -435,12 +465,8 @@ function sudokuGames(): Game[] {
     help.textContent = t.seedHelp;
     field.setAttribute('aria-describedby', help.id);
     content.append(help);
-    field.oninput = () => {
-      const entered = Session.fromSeed(field.value, variant);
-      selectPuzzle(entered ?? candidates[difficultyOf(next.entry)]!, true);
-    };
     if (game.history.length && !game.won) paragraph(t.confirm);
-    const start = action(t.start, () => startPuzzle(next));
+    const start = action(t.start, () => { pending.flush(); startPuzzle(next); });
     field.onkeydown = e => {
       if (e.key === 'Enter' && !e.isComposing) start.click();
     };
