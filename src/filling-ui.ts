@@ -1,5 +1,4 @@
-const fillingGame = (): Game => {
-  const SAVE_KEY = 'puzzle.filling.v1';
+function fillingGame(opts: LaunchOptions, storageKey: string, initial: Filling.FillingPuzzle, saved: Record<string, unknown> | null): Game {
 
   const LIGHT_TINTS = [
     'transparent',
@@ -22,9 +21,9 @@ const fillingGame = (): Game => {
     'rgba(45,212,191,0.16)',
   ];
 
-  let puzzle: Filling.FillingPuzzle = Filling.generate('easy');
-  let values: number[] = puzzle.givens.slice();
-  let notes: number[] = new Array(puzzle.width * puzzle.height).fill(0);
+  let puzzle = initial;
+  let values: number[] = [];
+  let notes: number[] = [];
   let history: { values: number[]; notes: number[] }[] = [];
   let selected = -1;
   let elapsed = 0;
@@ -39,26 +38,21 @@ const fillingGame = (): Game => {
     hintCell = -1;
   }
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.values) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Filling.generate(diff, raw.seed);
-    if (raw.values.length !== p.width * p.height) return false;
-    puzzle = p;
+  function loadSave(raw: Record<string, unknown> | null): boolean {
+    const p = puzzle;
+    if (!raw || !Array.isArray(raw.values) || raw.values.length !== p.width * p.height) return false;
     values = raw.values.map((v, i) => (p.givens[i]! > 0 ? p.givens[i]! : (typeof v === 'number' && v >= 0 && v <= p.maxDigit ? v : 0)));
     notes = Array.isArray(raw.notes) && raw.notes.length === p.width * p.height
       ? raw.notes.map(v => Number(v) || 0)
       : new Array(p.width * p.height).fill(0);
     history = [];
     selected = values.findIndex(v => v === 0);
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+    elapsed = PuzzleCore.savedTime(raw);
     hintCell = -1;
     return true;
   }
 
-  if (!loadSave()) selected = values.findIndex(v => v === 0);
+  if (!loadSave(saved)) initState();
 
   function cellAt(x: number, y: number, w: number, h: number): number {
     const pad = 16;
@@ -295,11 +289,15 @@ const fillingGame = (): Game => {
     },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },
-    storageKey: SAVE_KEY,
+    storageKey,
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes }),
   };
 
-  return puzzleShell.register(controller);
-};
+  return puzzleShell.register(controller, opts);
+}
 
-registerBundle('filling', () => [fillingGame()]);
+registerBundle('filling', opts => {
+  const key = 'puzzle.filling.v1';
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(key));
+  return [fillingGame(opts, key, Filling.generate(difficulty, seed), saved)];
+});

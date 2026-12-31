@@ -584,7 +584,7 @@ namespace Islands {
       };
     }
 
-    static restore(raw: unknown): Game | null {
+    static restore(raw: unknown, puzzle?: Puzzle): Game | null {
       if (!raw || typeof raw !== 'object') return null;
       const obj = raw as Record<string, unknown>;
       if (obj.v !== 1) return null;
@@ -593,7 +593,8 @@ namespace Islands {
       if (typeof obj.seed !== 'string' || !obj.seed.trim()) return null;
       if (!Array.isArray(obj.marks)) return null;
 
-      const game = new Game(diff, obj.seed);
+      if (puzzle && (puzzle.difficulty !== diff || puzzle.seed !== obj.seed)) return null;
+      const game = new Game(diff, obj.seed, puzzle);
       if (obj.marks.length !== game.marks.length) return null;
       for (let i = 0; i < obj.marks.length; i++) {
         const m = obj.marks[i];

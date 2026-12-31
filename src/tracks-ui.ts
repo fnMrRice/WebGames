@@ -1,12 +1,7 @@
-function tracksGame(): Game {
-  const storageKey = 'puzzle.tracks.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Tracks.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Tracks.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+function tracksGame(opts: LaunchOptions, storageKey: string, puzzle: Tracks.Puzzle, saved: Record<string, unknown> | null): Game {
+  const restored = saved && Tracks.Game.restore(saved.game, puzzle);
+  let game = restored ?? new Tracks.Game(puzzle.difficulty, puzzle.seed, puzzle);
+  let elapsed = restored && saved ? PuzzleCore.savedTime(saved) : 0;
   let hoverEdge = -1;
   let dragCell = -1;
   let hintEdge = -1;
@@ -295,7 +290,11 @@ function tracksGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('tracks', () => [tracksGame()]);
+registerBundle('tracks', opts => {
+  const key = 'puzzle.tracks.v1';
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(key));
+  return [tracksGame(opts, key, Tracks.generate(difficulty, seed), saved)];
+});

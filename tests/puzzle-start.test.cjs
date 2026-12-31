@@ -92,3 +92,26 @@ test('class-based resumes keep the restored board and time, fresh games only inh
   assert.equal(fresh.game.canUndo, false);
   assert.equal(fresh.elapsed, 0);
 });
+
+for (const name of ['Filling', 'Islands', 'Tracks']) {
+  test(name + ' generates once per direct launch or resume', () => {
+    const id = name.toLowerCase();
+    const direct = loadPuzzle(id, { seed: 'IGNORE', difficulty: 'hard' });
+    const instrument = page => page.run(`
+      const calls = [], generate = ${name}.generate;
+      ${name}.generate = (difficulty, seed) => {
+        calls.push(difficulty + '/' + seed);
+        return generate(difficulty, seed);
+      };
+      calls;
+    `);
+    const calls = instrument(direct);
+    direct.enter({ difficulty: 'easy', seed: 'LINK' });
+    assert.deepEqual([...calls], ['easy/LINK']);
+    const resume = loadPuzzle(id, direct.writes[0]);
+    const restored = instrument(resume);
+    resume.enter({});
+    assert.deepEqual([...restored], ['easy/LINK']);
+    assert.equal(resume.writes.length, 0);
+  });
+}

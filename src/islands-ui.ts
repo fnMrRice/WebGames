@@ -1,12 +1,7 @@
-function islandsGame(): Game {
-  const storageKey = 'puzzle.islands.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Islands.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Islands.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+function islandsGame(opts: LaunchOptions, storageKey: string, puzzle: Islands.Puzzle, saved: Record<string, unknown> | null): Game {
+  const restored = saved && Islands.Game.restore(saved.game, puzzle);
+  let game = restored ?? new Islands.Game(puzzle.difficulty, puzzle.seed, puzzle);
+  let elapsed = restored && saved ? PuzzleCore.savedTime(saved) : 0;
   let hoverIdx = -1;
   let hintIdx = -1;
   let hintAt = 0;
@@ -196,7 +191,11 @@ function islandsGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('islands', () => [islandsGame()]);
+registerBundle('islands', opts => {
+  const key = 'puzzle.islands.v1';
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(key));
+  return [islandsGame(opts, key, Islands.generate(difficulty, seed), saved)];
+});
