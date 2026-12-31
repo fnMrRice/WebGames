@@ -194,7 +194,7 @@ namespace Tracks {
     return dfs(start) ? path : null;
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 90): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const w = cfg.w;
@@ -205,7 +205,7 @@ namespace Tracks {
     const minLen = Math.floor(w * h * 0.48);
     const maxLen = Math.floor(w * h * 0.72);
 
-    for (let attempt = 0; attempt < 90; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const startRow = PuzzleCore.randInt(rng, 0, h - 2);
       const endCol = PuzzleCore.randInt(rng, 1, w - 1);
       const start = startRow * w;

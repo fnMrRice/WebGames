@@ -392,13 +392,13 @@ namespace Tents {
     return { trees, rowClues, colClues, solution };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 220): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const target = Math.round(cfg.w * cfg.h * cfg.targetRatio);
     const rng = PuzzleCore.createRng(`tents:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 220; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const built = tryBuildCandidate(cfg.w, cfg.h, target, rng);
       if (built) {
         return {

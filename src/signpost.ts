@@ -228,7 +228,7 @@ namespace Signpost {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 50): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const w = cfg.w;
@@ -236,7 +236,7 @@ namespace Signpost {
     const n = w * h;
     const rng = PuzzleCore.createRng(`signpost:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 50; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const path = randomHamiltonianChain(w, h, rng);
       if (!path) continue;
 

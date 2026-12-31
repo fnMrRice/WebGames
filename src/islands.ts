@@ -414,12 +414,12 @@ namespace Islands {
     return { clues, solution: isWall };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 180): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const rng = PuzzleCore.createRng(`islands:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 180; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const built = tryBuildCandidate(cfg.w, cfg.h, cfg.maxIsland, rng);
       if (built) {
         return { width: cfg.w, height: cfg.h, difficulty, seed, clues: built.clues, solution: built.solution };

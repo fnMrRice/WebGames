@@ -271,13 +271,13 @@ namespace Calcudoku {
     return cages;
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 90): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const n = cfg.n;
     const rng = PuzzleCore.createRng(`calcudoku:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 90; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const solution = PuzzleCore.generateLatinSquare(n, rng);
       const cages = partitionCages(n, cfg.maxCage, solution, rng);
       const check = countSolutions(n, cages, 2, 18000);

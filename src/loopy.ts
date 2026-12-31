@@ -590,12 +590,12 @@ namespace Loopy {
     return { clues, solution };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 40): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const rng = PuzzleCore.createRng(`loopy:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const built = buildLoopCandidate(cfg.w, cfg.h, cfg.keepRatio, rng);
       if (built) {
         return {

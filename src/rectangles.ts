@@ -215,12 +215,12 @@ namespace Rectangles {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 90): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const rng = PuzzleCore.createRng(`rectangles:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 90; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const rects = partitionGrid(cfg.w, cfg.h, cfg.maxArea, rng);
       // Avoid too many 1x1 rectangles
       const ones = rects.filter(r => rectArea(r) === 1).length;

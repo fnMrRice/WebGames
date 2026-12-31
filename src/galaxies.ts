@@ -384,12 +384,12 @@ namespace Galaxies {
     return { dots, owner };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 90): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const rng = PuzzleCore.createRng(`galaxies:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 90; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const built = tryBuildCandidate(cfg.w, cfg.h, rng);
       if (built) {
         return {

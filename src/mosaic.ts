@@ -188,7 +188,7 @@ namespace Mosaic {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 40): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const w = cfg.w;
@@ -197,7 +197,7 @@ namespace Mosaic {
     const rng = PuzzleCore.createRng(`mosaic:${difficulty}:${seed}`);
     const nbs = buildNeighborhoods(w, h);
 
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       // Build random dark/light image (roughly 50% density)
       const solution = new Array<boolean>(n);
       for (let i = 0; i < n; i++) solution[i] = rng() < 0.5;

@@ -346,14 +346,14 @@ namespace CrossSums {
     return { width: w, height: h, difficulty, seed, solid, acrossClues, downClues, runs, solution };
   }
 
-  export function generate(difficulty: Difficulty, seed?: string): CrossSumsPuzzle {
+  export function generate(difficulty: Difficulty, seed?: string, maxAttempts = 350): CrossSumsPuzzle {
     const actualSeed = seed || PuzzleCore.randomSeed();
     const rng = PuzzleCore.createRng(`crosssums:${difficulty}:${actualSeed}`);
     const cfg = CONFIG[difficulty];
     const { width: w, height: h, extraBlocks } = cfg;
     const n = w * h;
 
-    for (let attempt = 0; attempt < 350; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const solid = new Array<boolean>(n).fill(false);
       for (let c = 0; c < w; c++) solid[c] = true;
       for (let r = 0; r < h; r++) solid[r * w] = true;

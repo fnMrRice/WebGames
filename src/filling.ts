@@ -354,7 +354,7 @@ namespace Filling {
     return { count: solutions, sample, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, seed?: string): FillingPuzzle {
+  export function generate(difficulty: Difficulty, seed?: string, maxAttempts = 500): FillingPuzzle {
     const actualSeed = seed || PuzzleCore.randomSeed();
     const rng = PuzzleCore.createRng(`filling:${difficulty}:${actualSeed}`);
     const cfg = CONFIG[difficulty];
@@ -362,7 +362,7 @@ namespace Filling {
     const n = w * h;
     const minGivens = Math.max(6, Math.round(n * cfg.minGivenRatio));
 
-    for (let attempt = 0; attempt < 500; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const sol = generatePartition(w, h, maxDigit, rng);
       if (!sol) continue;
 

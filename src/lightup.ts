@@ -408,28 +408,16 @@ namespace LightUp {
     return { cells, solution };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 210): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const rng = PuzzleCore.createRng(`lightup:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 90; attempt++) {
-      const built = tryBuildCandidate(cfg.w, cfg.h, cfg.wallRatio, cfg.clueKeep, rng);
-      if (built) {
-        return {
-          width: cfg.w,
-          height: cfg.h,
-          difficulty,
-          seed,
-          cells: built.cells,
-          solution: built.solution,
-        };
-      }
-    }
-
-    // Deterministic fallback with slightly higher wall density (guaranteed fast convergence)
-    for (let attempt = 0; attempt < 120; attempt++) {
-      const built = tryBuildCandidate(cfg.w, cfg.h, cfg.wallRatio + 0.06, 0.9, rng);
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      // Spend the remaining budget on denser candidates if the first 90 fail.
+      const built = attempt < 90
+        ? tryBuildCandidate(cfg.w, cfg.h, cfg.wallRatio, cfg.clueKeep, rng)
+        : tryBuildCandidate(cfg.w, cfg.h, cfg.wallRatio + 0.06, 0.9, rng);
       if (built) {
         return {
           width: cfg.w,

@@ -342,7 +342,7 @@ namespace RangePuzzle {
     return { count: solutions, sample, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, seed?: string): RangePuzzle {
+  export function generate(difficulty: Difficulty, seed?: string, maxAttempts = 250): RangePuzzle {
     const actualSeed = seed || PuzzleCore.randomSeed();
     const rng = PuzzleCore.createRng(`range:${difficulty}:${actualSeed}`);
     const cfg = CONFIG[difficulty];
@@ -350,7 +350,7 @@ namespace RangePuzzle {
     const n = w * h;
     const targetWalls = Math.max(3, Math.round(n * cfg.wallRatio));
 
-    for (let attempt = 0; attempt < 250; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const sol = new Array<number>(n).fill(0);
       const order = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
       let placed = 0;
