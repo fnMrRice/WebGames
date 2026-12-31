@@ -63,3 +63,8 @@ testFallback('Dominosa', (game, p) => {
   }
   checkUnique(game, [p.maxNum, p.width, p.height, p.grid], game.evaluate(p, partner));
 });
+
+testFallback('Magnets', (game, p) => {
+  checkUnique(game, [p.width, p.height, p.slots, p.rowPos, p.rowNeg, p.colPos, p.colNeg],
+    game.evaluate(p, p.solution));
+});

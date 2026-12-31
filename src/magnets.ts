@@ -193,16 +193,15 @@ namespace Magnets {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 200): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const { w, h } = SIZES[difficulty];
     const n = w * h;
     const rng = PuzzleCore.createRng(`magnets:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 200; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const slots = randomSlots(w, h, rng);
       const cellVal = new Int8Array(n);
-      const sol = new Array<1 | 2 | 3>(slots.length).fill(3);
       const order = slots.map(s => s.id);
       PuzzleCore.shuffle(order, rng);
 
@@ -226,7 +225,6 @@ namespace Magnets {
           if (!clash) {
             cellVal[sl.a] = va;
             cellVal[sl.b] = vb;
-            sol[sid] = m;
             magnets++;
             break;
           }
@@ -234,7 +232,22 @@ namespace Magnets {
       }
 
       if (magnets < Math.floor(slots.length * 0.45)) continue;
+      const puzzle = checked(slots, cellVal);
+      if (puzzle) return puzzle;
+    }
 
+    // One neutral slot is fixed by the row and column totals. It leaves a
+    // connected checkerboard with an odd line count, fixing the polarity.
+    const slots = randomSlots(w, h, rng);
+    const neutral = slots[PuzzleCore.randInt(rng, 0, slots.length - 1)]!;
+    const cellVal = Int8Array.from({ length: n }, (_, i) =>
+      (Math.floor(i / w) + i % w) % 2 === 0 ? 1 : -1);
+    cellVal[neutral.a] = cellVal[neutral.b] = 0;
+    const puzzle = checked(slots, cellVal);
+    if (!puzzle) throw new Error('Invalid Magnets reserve configuration');
+    return puzzle;
+
+    function checked(slots: Slot[], cellVal: Int8Array): Puzzle | null {
       const rowPos = new Array<number>(h).fill(0);
       const rowNeg = new Array<number>(h).fill(0);
       const colPos = new Array<number>(w).fill(0);
@@ -248,34 +261,11 @@ namespace Magnets {
       }
 
       const check = countSolutions(w, h, slots, rowPos, rowNeg, colPos, colNeg, 2, 16000);
-      if (check.count === 1 && !check.truncated) {
-        const cellSlot = new Array<number>(n).fill(0);
-        for (const sl of slots) { cellSlot[sl.a] = sl.id; cellSlot[sl.b] = sl.id; }
-        return { width: w, height: h, difficulty, seed, slots, cellSlot, rowPos, rowNeg, colPos, colNeg, solution: sol };
-      }
+      if (check.count !== 1 || check.truncated || !check.solution) return null;
+      const cellSlot = new Array<number>(n);
+      for (const sl of slots) { cellSlot[sl.a] = sl.id; cellSlot[sl.b] = sl.id; }
+      return { width: w, height: h, difficulty, seed, slots, cellSlot, rowPos, rowNeg, colPos, colNeg, solution: check.solution };
     }
-
-    // Fallback: alternating guaranteed unique horizontal magnets
-    const slots: Slot[] = [];
-    const cellSlot = new Array<number>(n).fill(0);
-    const sol: (1 | 2 | 3)[] = [];
-    const rowPos = new Array<number>(h).fill(w / 2);
-    const rowNeg = new Array<number>(h).fill(w / 2);
-    const colPos = new Array<number>(w).fill(0);
-    const colNeg = new Array<number>(w).fill(0);
-    for (let r = 0; r < h; r++) {
-      for (let c = 0; c < w; c += 2) {
-        const id = slots.length;
-        slots.push({ id, a: r * w + c, b: r * w + c + 1 });
-        cellSlot[r * w + c] = id;
-        cellSlot[r * w + c + 1] = id;
-        const m: 1 | 2 = (r % 2 === 0) ? 1 : 2;
-        sol.push(m);
-        if (m === 1) { colPos[c] = colPos[c]! + 1; colNeg[c + 1] = colNeg[c + 1]! + 1; }
-        else { colNeg[c] = colNeg[c]! + 1; colPos[c + 1] = colPos[c + 1]! + 1; }
-      }
-    }
-    return { width: w, height: h, difficulty, seed, slots, cellSlot, rowPos, rowNeg, colPos, colNeg, solution: sol };
   }
 
   export function evaluate(puzzle: Puzzle, marks: readonly SlotMark[]): Status {
