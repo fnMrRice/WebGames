@@ -91,4 +91,57 @@ namespace Deduction {
     dialog.addEventListener('toggle', sync);
     return { reset, render, sync, leave, elapsedMs, time, get active() { return active; } };
   }
+
+  type SetupLabels = Record<PuzzleCore.Difficulty | 'setupTitle' | 'seedPlaceholder' | 'shuffle' | 'start', string>;
+
+  export function openSetup(puzzle: { difficulty: PuzzleCore.Difficulty; seed: string }, labels: SetupLabels,
+    launch: (options: LaunchOptions) => void, render: () => void) {
+    modal(labels.setupTitle);
+    const wrap = document.createElement('div');
+    wrap.className = 'pz-setup-form';
+    const diffRow = document.createElement('div');
+    diffRow.className = 'pz-diff-row';
+    let difficulty = puzzle.difficulty;
+    const buttons = PuzzleCore.DIFFICULTIES.map(id => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = labels[id];
+      button.onclick = () => select(id);
+      diffRow.append(button);
+      return { id, button };
+    });
+    function select(value: PuzzleCore.Difficulty) {
+      difficulty = value;
+      for (const { id, button } of buttons) {
+        button.classList.toggle('primary', id === difficulty);
+        button.setAttribute('aria-pressed', String(id === difficulty));
+      }
+    }
+    select(difficulty);
+
+    const seedRow = document.createElement('div');
+    seedRow.className = 'pz-seed-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = portrait.matches ? PuzzleCore.randomSeed() : puzzle.seed;
+    input.placeholder = labels.seedPlaceholder;
+    input.setAttribute('aria-label', labels.seedPlaceholder);
+    const shuffle = document.createElement('button');
+    shuffle.type = 'button';
+    shuffle.textContent = labels.shuffle;
+    shuffle.onclick = () => { input.value = PuzzleCore.randomSeed(); };
+    seedRow.append(input, shuffle);
+
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'primary';
+    go.textContent = labels.start;
+    go.onclick = () => {
+      launch({ difficulty, seed: input.value });
+      closeModal();
+      render();
+    };
+    wrap.append(diffRow, seedRow, go);
+    content.append(wrap);
+  }
 }

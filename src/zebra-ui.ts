@@ -65,62 +65,7 @@ const zebraGame = (): Game => {
   }
 
   function openSetupDialog() {
-    const m = tx();
-    modal(m.setupTitle);
-    const body = get('#content');
-    const wrap = document.createElement('div');
-    wrap.className = 'pz-setup-form';
-
-    const diffRow = document.createElement('div');
-    diffRow.className = 'pz-diff-row';
-    let chosenDiff: Zebra.Difficulty = puzzle.difficulty;
-    const diffs: { id: Zebra.Difficulty; label: string }[] = [
-      { id: 'easy', label: m.easy },
-      { id: 'medium', label: m.medium },
-      { id: 'hard', label: m.hard },
-    ];
-    const diffBtns: HTMLButtonElement[] = [];
-    for (const d of diffs) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = d.label;
-      if (d.id === chosenDiff) b.classList.add('primary');
-      b.onclick = () => {
-        chosenDiff = d.id;
-        diffBtns.forEach(btn => btn.classList.remove('primary'));
-        b.classList.add('primary');
-      };
-      diffBtns.push(b);
-      diffRow.appendChild(b);
-    }
-    wrap.appendChild(diffRow);
-
-    const seedRow = document.createElement('div');
-    seedRow.className = 'pz-seed-row';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.value = portrait.matches ? PuzzleCore.randomSeed() : puzzle.seed;
-    input.placeholder = m.seedPlaceholder;
-    const shuf = document.createElement('button');
-    shuf.type = 'button';
-    shuf.textContent = m.shuffle;
-    shuf.onclick = () => { input.value = PuzzleCore.randomSeed(); };
-    seedRow.appendChild(input);
-    seedRow.appendChild(shuf);
-    wrap.appendChild(seedRow);
-
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'primary';
-    go.textContent = m.start;
-    go.onclick = () => {
-      initFor(Zebra.generate(chosenDiff, input.value));
-      persist();
-      get<HTMLDialogElement>('dialog').close();
-      renderView();
-    };
-    wrap.appendChild(go);
-    body.appendChild(wrap);
+    Deduction.openSetup(puzzle, tx(), launch, renderView);
   }
 
   function clickCell(cat: number, house: number, item: number, rightClick: boolean) {

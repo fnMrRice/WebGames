@@ -30,6 +30,8 @@ function openGame(id, saved) {
   const events = {}, intervals = new Set();
   let factory, controls, now = 0;
   const env = vm.createContext({
+    portrait: { matches: false }, content: get('#content'),
+    modal() { get('dialog').open = true; }, closeModal() { get('dialog').open = false; },
     HTMLElement: Element, get, t: {}, dialog: get('dialog'), performance: { now: () => now },
     document: { documentElement: { lang: 'en' }, createElement: () => new Element(),
       addEventListener(name, fn) { events[name] = fn; } },
@@ -116,4 +118,25 @@ test('deduction clock counts only foreground play and saves the final fraction o
   assert.equal(intervals.size, 0);
   events.pageshow();
   assert.equal(intervals.size, 0);
+});
+
+test('each deduction setup exposes one pressed difficulty and launches through the same seed path', () => {
+  for (const id of Object.keys(engines)) {
+    const ui = openGame(id);
+    ui.game.launch({ difficulty: 'easy', seed: 'START' });
+    ui.game.render();
+    ui.game.newGame();
+    const [diff, seedRow, start] = ui.env.content.children[0].children;
+    const pressed = () => diff.children.map(button => button['aria-pressed']);
+    assert.deepEqual(pressed(), ['true', 'false', 'false']);
+    diff.children[1].click();
+    assert.deepEqual(pressed(), ['false', 'true', 'false']);
+    const [input] = seedRow.children;
+    assert.equal(input.value, 'START');
+    input.value = 'abc';
+    start.click();
+    assert.deepEqual(ui.calls, [['easy', 'START'], ['medium', 'abc']]);
+    assert.equal(ui.saved().seed, 'ABC');
+    assert.equal(ui.env.dialog.open, false);
+  }
 });
