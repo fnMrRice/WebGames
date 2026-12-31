@@ -47,8 +47,10 @@ const cryptarithmGame = (): Game => {
     return true;
   }
 
+  const resumable = () => !Cryptarithm.validate(puzzle, mapping).solved && Object.keys(mapping).length > 0;
+
   function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, mapping, elapsed });
+    save(SAVE_KEY, { resumable: resumable(), difficulty: puzzle.difficulty, seed: puzzle.seed, mapping, elapsed });
   }
 
   if (!loadSave()) initFor(puzzle);
@@ -431,7 +433,7 @@ const cryptarithmGame = (): Game => {
     category: () => t.catDeduction,
     description: () => tx().intro,
     preview: () => svgPreviewById('cryptarithm'),
-    resumable: () => !Cryptarithm.validate(puzzle, mapping).solved && Object.keys(mapping).length > 0,
+    resumable,
     launch: (opts: LaunchOptions) => {
       const diff: Cryptarithm.Difficulty = opts.difficulty ?? puzzle.difficulty;
       if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {

@@ -572,7 +572,7 @@ function sudokuGames(): Game[] {
   return variants.map(id => ({
     id, view: 'sudoku', newGame: chooseGame, title: () => id === 'jigsaw' ? t.jigsaw : t.title, category: () => t.category,
     description: () => id === 'jigsaw' ? t.jigsawIntro : t.intro,
-    resumable: () => sessions[id].started && !sessions[id].won,
+    resumable: () => sessions[id].resumable,
     preview: () => preview(sessions[id]),
     launch: (opts: LaunchOptions) => {
       const diffMap: Record<LaunchDifficulty, Level> = { easy: 0, medium: 1, hard: 2 };

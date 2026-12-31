@@ -64,6 +64,22 @@ test('custom seeds reproduce clues, solution and difficulty independent of progr
   assert.deepEqual(Session.fromSeed('é').entry,Session.fromSeed('e\u0301').entry);
 });
 
+test('saved and live Sudoku progress agree after notes, completion and reset', () => {
+  for (const variant of ['sudoku', 'jigsaw']) {
+    const game = Session.fromSeed('demo1', variant);
+    const check = (g, expected) => {
+      assert.equal(g.resumable, expected);
+      assert.equal(JSON.parse(JSON.stringify(g)).resumable, expected);
+    };
+    check(game, false);
+    game.autoNotes();
+    check(game, true);
+    game.step.values = [...game.solution];
+    check(game, false);
+    check(game.reset(), false);
+  }
+});
+
 test('reset returns a pristine session with the same seed, clues and ratings', () => {
   const game = Session.fromSeed('复盘');
   game.input(game.solution[game.step.selected]);

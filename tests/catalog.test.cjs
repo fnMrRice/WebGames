@@ -20,7 +20,7 @@ const env = vm.runInNewContext(
 test('Sudoku lobby resumes only generated games', t => {
   t.after(() => saves.clear());
   for (const entry of env.createCatalog().filter(e => ['sudoku', 'jigsaw'].includes(e.id))) {
-    const save = JSON.stringify({started: true});
+    const save = JSON.stringify({resumable: true});
     saves.set('mountain.' + entry.id + '.v1', save);
     assert.equal(entry.resumable(), false);
     saves.set('mountain.' + entry.id + '.v2', save);
@@ -28,7 +28,7 @@ test('Sudoku lobby resumes only generated games', t => {
   }
 });
 
-test('the lobby recognizes opened and flagged minefields and uses saved progress before loading a game', t => {
+test('the lobby reads only the progress summary before loading a game', t => {
   t.after(() => saves.clear());
   const entries = env.createCatalog();
   const check = (id, key, value, expected) => {
@@ -36,13 +36,17 @@ test('the lobby recognizes opened and flagged minefields and uses saved progress
     assert.equal(entries.find(e => e.id === id).resumable(), expected, id);
   };
   check('mines', 'mines.v1', { game: { open: [], flags: [] } }, false);
-  check('mines', 'mines.v1', { game: { open: [], flags: [0] } }, true);
-  check('mines', 'mines.v1', { game: { open: [0], flags: [] } }, true);
+  check('mines', 'mines.v1', { resumable: true, game: { open: [], flags: [0] } }, true);
+  check('mines', 'mines.v1', { resumable: true, game: { open: [0], flags: [] } }, true);
   check('mines', 'mines.v1', { config: { side: 100 }, resumable: true }, true);
   check('mines', 'mines.v1', { game: { open: 'x', flags: null } }, false);
   check('hexcells', 'hexcells.v1', { game: { revealed: [1, 2] }, resumable: false }, false);
   check('nonogram', 'nonogram.mono.v1', { game: { cells: [-1, 0] }, resumable: false }, false);
-  check('nonogram-color', 'nonogram.color.v1', { game: { cells: [0, 2] } }, true);
+  check('nonogram-color', 'nonogram.color.v1', { resumable: true, game: { cells: [0, 2] } }, true);
+  check('magnets', 'puzzle.magnets.v1', { resumable: true, marks: [1] }, true);
+  for (const id of ['towers', 'unequal', 'unruly']) {
+    check(id, 'puzzle.' + id + '.v1', { resumable: false, game: { values: [1], tiles: [1] } }, false);
+  }
   check('untangle', 'puzzle.untangle.v1', { points: [{ x: 0.5, y: 0.5 }], resumable: false }, false);
   saves.set('mountain.mines.v1', 'invalid JSON');
   assert.equal(entries.find(e => e.id === 'mines').resumable(), false);
@@ -117,12 +121,12 @@ test('each cube card checks its own save including the selected cube order', t =
   const entries = env.filterCatalog(env.createCatalog(), 'cube');
   const resumable = () => Array.from(entries.filter(e => e.resumable()), e => e.id);
   saves.set('mountain.cube.order', JSON.stringify({ n: 5, arrows: true }));
-  saves.set('mountain.cube.v2.5.arrows', JSON.stringify({ playing: true }));
-  saves.set('mountain.sq1.v1', JSON.stringify({ playing: true }));
-  saves.set('mountain.skewb.v1', JSON.stringify({ playing: true }));
+  saves.set('mountain.cube.v2.5.arrows', JSON.stringify({ resumable: true }));
+  saves.set('mountain.sq1.v1', JSON.stringify({ resumable: true }));
+  saves.set('mountain.skewb.v1', JSON.stringify({ resumable: true }));
   assert.deepEqual(resumable(), ['cube', 'sq1', 'skewb']);
   saves.set('mountain.cube.order', JSON.stringify({ n: 5, arrows: false }));
-  saves.set('mountain.sq1.v1', JSON.stringify({ playing: false }));
+  saves.set('mountain.sq1.v1', JSON.stringify({ resumable: false }));
   assert.deepEqual(resumable(), ['skewb']);
 });
 
@@ -143,7 +147,7 @@ test('cube cards resume only the selected variant, including legacy Square-1 ada
     ['mastermorphix', 'morphOrder', 5, 'morph5'],
   ]) {
     saves.clear();
-    saves.set('mountain.' + getPuzzle(variant).id + '.v1', JSON.stringify({ playing: true }));
+    saves.set('mountain.' + getPuzzle(variant).id + '.v1', JSON.stringify({ resumable: true }));
     assert.deepEqual(resumable(), [], variant);
     saves.set('mountain.cube.' + setting, JSON.stringify(size));
     assert.deepEqual(resumable(), [card], variant);

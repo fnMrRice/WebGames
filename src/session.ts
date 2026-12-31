@@ -99,9 +99,10 @@ class Session {
 
   toJSON() {
     const { step, history, elapsed, started, pencil, assisted, recorded } = this;
-    return { id: this.entry[0], regions: this.entry[4], seed: this.seed, step, history, elapsed, started, pencil, assisted, recorded };
+    return { resumable: this.resumable, id: this.entry[0], regions: this.entry[4], seed: this.seed, step, history, elapsed, started, pencil, assisted, recorded };
   }
 
+  get resumable() { return this.started && !this.won; }
   get won() { return this.solution.every((n, i) => n === this.step.values[i]); }
 
   reset(): Session {

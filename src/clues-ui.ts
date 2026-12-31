@@ -51,8 +51,11 @@ const cluesGame = (): Game => {
     return true;
   }
 
+  const resumable = () => !isWon() && revealed.filter(Boolean).length > puzzle.initialRevealed.length;
+
   function persist() {
     save(SAVE_KEY, {
+      resumable: resumable(),
       difficulty: puzzle.difficulty,
       seed: puzzle.seed,
       revealed,
@@ -408,7 +411,7 @@ const cluesGame = (): Game => {
     category: () => t.catDeduction,
     description: () => tx().intro,
     preview: () => svgPreviewById('clues'),
-    resumable: () => !isWon() && revealed.filter(Boolean).length > puzzle.initialRevealed.length,
+    resumable,
     launch: (opts: LaunchOptions) => {
       const diff: Clues.Difficulty = opts.difficulty ?? puzzle.difficulty;
       if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {

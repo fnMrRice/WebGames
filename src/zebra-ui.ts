@@ -61,8 +61,11 @@ const zebraGame = (): Game => {
     return true;
   }
 
+  const resumable = () => !Zebra.validate(puzzle, grid).solved && grid.some(r => r.some(v => v !== 0));
+
   function persist() {
     save(SAVE_KEY, {
+      resumable: resumable(),
       difficulty: puzzle.difficulty,
       seed: puzzle.seed,
       grid,
@@ -465,7 +468,7 @@ const zebraGame = (): Game => {
     category: () => t.catDeduction,
     description: () => tx().intro,
     preview: () => svgPreviewById('zebra'),
-    resumable: () => !Zebra.validate(puzzle, grid).solved && grid.some(r => r.some(v => v !== 0)),
+    resumable,
     launch: (opts: LaunchOptions) => {
       const diff: Zebra.Difficulty = opts.difficulty ?? puzzle.difficulty;
       if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {

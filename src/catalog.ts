@@ -38,12 +38,9 @@ function paginateCatalog<T>(items: readonly T[], page: number, pageSize = LOBBY_
   };
 }
 
-function hasSavedProgress(key: string, check: (raw: Record<string, unknown>) => boolean): boolean {
+function hasSavedProgress(key: string): boolean {
   const raw = read(key);
-  if (!isObject(raw)) return false;
-  // A lazy game can tell the lobby whether its board is in progress without
-  // loading its generator. Older saves still use the format-specific check.
-  return typeof raw.resumable === 'boolean' ? raw.resumable : check(raw);
+  return isObject(raw) && raw.resumable === true;
 }
 
 const cubeTitles = {
@@ -110,22 +107,11 @@ const cubeEntries = (Object.keys(cubeTitles) as CubeId[]).map(id => ({
   scripts: ['dist/vendor/three.min.js', 'dist/games/cube.js'],
   styles: ['static/styles/cube.css'],
   titles: cubeTitles[id],
-  resumable: () => hasSavedProgress(cubeEntrySlot(id), raw => raw.playing === true),
+  resumable: () => hasSavedProgress(cubeEntrySlot(id)),
   preview: () => svgPreviewById(id),
 } satisfies GameEntry));
 
 function createCatalog(): readonly GameEntry[] {
-  const sudokuResumable = (key: string) => () =>
-    hasSavedProgress(key, raw => raw.started === true && raw.won !== true);
-
-  const puzzleResumable = (key: string, arrayKey: string) => () =>
-    hasSavedProgress(key, raw => {
-      const g = raw.game;
-      if (!isObject(g)) return false;
-      const arr = g[arrayKey];
-      return Array.isArray(arr) && arr.some(v => typeof v === 'number' && v !== 0);
-    });
-
   return [
     {
       id: 'sudoku',
@@ -135,7 +121,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/sudoku.js'],
       styles: [],
       titles: { 'zh-CN': '经典数独', 'zh-TW': '經典數獨', en: 'Classic Sudoku', ja: '数独' },
-      resumable: sudokuResumable('sudoku.v2'),
+      resumable: () => hasSavedProgress('sudoku.v2'),
       preview: () => svgPreviewById('sudoku'),
     },
     {
@@ -146,7 +132,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/sudoku.js'],
       styles: [],
       titles: { 'zh-CN': '异形数独', 'zh-TW': '異形數獨', en: 'Jigsaw Sudoku', ja: 'ジグソー数独' },
-      resumable: sudokuResumable('jigsaw.v2'),
+      resumable: () => hasSavedProgress('jigsaw.v2'),
       preview: () => svgPreviewById('jigsaw'),
     },
     {
@@ -157,7 +143,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/calcudoku.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '算术数独', 'zh-TW': '算術數獨', en: 'Calcudoku', ja: '計算数独' },
-      resumable: puzzleResumable('puzzle.calcudoku.v1', 'values'),
+      resumable: () => hasSavedProgress('puzzle.calcudoku.v1'),
       preview: () => svgPreviewById('calcudoku'),
     },
     {
@@ -168,11 +154,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/mines.js'],
       styles: ['static/styles/mines.css'],
       titles: { 'zh-CN': '经典扫雷', 'zh-TW': '經典踩地雷', en: 'Classic Minesweeper', ja: 'マインスイーパー' },
-      resumable: () => hasSavedProgress('mines.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.open) && Array.isArray(g.flags) &&
-          (g.open.length > 0 || g.flags.length > 0);
-      }),
+      resumable: () => hasSavedProgress('mines.v1'),
       preview: () => svgPreviewById('mines'),
     },
     {
@@ -183,10 +165,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/hexcells.js'],
       styles: ['static/styles/hexcells.css'],
       titles: { 'zh-CN': '蜂巢扫雷', 'zh-TW': '蜂巢掃雷', en: 'Hexcells', ja: 'ヘックスセルズ' },
-      resumable: () => hasSavedProgress('hexcells.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.revealed) && g.revealed.length > 0 && g.won !== true;
-      }),
+      resumable: () => hasSavedProgress('hexcells.v1'),
       preview: () => svgPreviewById('hexcells'),
     },
     {
@@ -197,7 +176,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/nonogram.js'],
       styles: ['static/styles/nonogram.css'],
       titles: { 'zh-CN': '黑白数织', 'zh-TW': '黑白數織', en: 'Nonogram', ja: 'ノノグラム' },
-      resumable: puzzleResumable('nonogram.mono.v1', 'cells'),
+      resumable: () => hasSavedProgress('nonogram.mono.v1'),
       preview: () => svgPreviewById('nonogram'),
     },
     {
@@ -208,7 +187,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/nonogram.js'],
       styles: ['static/styles/nonogram.css'],
       titles: { 'zh-CN': '彩色数织', 'zh-TW': '彩色數織', en: 'Color Nonogram', ja: 'カラーノノグラム' },
-      resumable: puzzleResumable('nonogram.color.v1', 'cells'),
+      resumable: () => hasSavedProgress('nonogram.color.v1'),
       preview: () => svgPreviewById('nonogram-color'),
     },
     {
@@ -219,7 +198,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/lightup.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '点灯', 'zh-TW': '點燈', en: 'Light Up', ja: 'ライトアップ' },
-      resumable: puzzleResumable('puzzle.lightup.v1', 'marks'),
+      resumable: () => hasSavedProgress('puzzle.lightup.v1'),
       preview: () => svgPreviewById('lightup'),
     },
     {
@@ -230,7 +209,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/tents.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '帐篷与树', 'zh-TW': '帳篷與樹', en: 'Tents', ja: 'テントと木' },
-      resumable: puzzleResumable('puzzle.tents.v1', 'marks'),
+      resumable: () => hasSavedProgress('puzzle.tents.v1'),
       preview: () => svgPreviewById('tents'),
     },
     {
@@ -241,7 +220,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/loopy.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '数回', 'zh-TW': '數回', en: 'Loopy', ja: 'ルーピー' },
-      resumable: puzzleResumable('puzzle.loopy.v1', 'edges'),
+      resumable: () => hasSavedProgress('puzzle.loopy.v1'),
       preview: () => svgPreviewById('loopy'),
     },
     {
@@ -252,7 +231,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/bridges.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '数桥', 'zh-TW': '數橋', en: 'Bridges', ja: 'ブリッジ' },
-      resumable: puzzleResumable('puzzle.bridges.v1', 'bridges'),
+      resumable: () => hasSavedProgress('puzzle.bridges.v1'),
       preview: () => svgPreviewById('bridges'),
     },
     {
@@ -263,7 +242,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/towers.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '摩天大楼', 'zh-TW': '摩天大樓', en: 'Towers', ja: 'ビルディング' },
-      resumable: puzzleResumable('puzzle.towers.v1', 'values'),
+      resumable: () => hasSavedProgress('puzzle.towers.v1'),
       preview: () => svgPreviewById('towers'),
     },
     {
@@ -274,7 +253,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/unequal.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '不等号', 'zh-TW': '不等號', en: 'Unequal', ja: '不等号パズル' },
-      resumable: puzzleResumable('puzzle.unequal.v1', 'values'),
+      resumable: () => hasSavedProgress('puzzle.unequal.v1'),
       preview: () => svgPreviewById('unequal'),
     },
     {
@@ -285,7 +264,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/unruly.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '01 填数', 'zh-TW': '01 填數', en: 'Unruly', ja: '01 パズル' },
-      resumable: puzzleResumable('puzzle.unruly.v1', 'tiles'),
+      resumable: () => hasSavedProgress('puzzle.unruly.v1'),
       preview: () => svgPreviewById('unruly'),
     },
     {
@@ -296,7 +275,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/mosaic.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '马赛克', 'zh-TW': '馬賽克', en: 'Mosaic', ja: 'モザイク' },
-      resumable: puzzleResumable('puzzle.mosaic.v1', 'marks'),
+      resumable: () => hasSavedProgress('puzzle.mosaic.v1'),
       preview: () => svgPreviewById('mosaic'),
     },
     {
@@ -307,10 +286,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/rectangles.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '数方', 'zh-TW': '數方', en: 'Rectangles', ja: '四角に切れ' },
-      resumable: () => hasSavedProgress('puzzle.rectangles.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.rects) && g.rects.length > 0;
-      }),
+      resumable: () => hasSavedProgress('puzzle.rectangles.v1'),
       preview: () => svgPreviewById('rectangles'),
     },
     {
@@ -321,7 +297,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/pearl.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '珍珠', 'zh-TW': '珍珠', en: 'Pearl', ja: 'パール' },
-      resumable: puzzleResumable('puzzle.pearl.v1', 'edges'),
+      resumable: () => hasSavedProgress('puzzle.pearl.v1'),
       preview: () => svgPreviewById('pearl'),
     },
     {
@@ -332,7 +308,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/islands.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '数墙', 'zh-TW': '數牆', en: 'Islands', ja: 'ぬりかべ' },
-      resumable: puzzleResumable('puzzle.islands.v1', 'marks'),
+      resumable: () => hasSavedProgress('puzzle.islands.v1'),
       preview: () => svgPreviewById('islands'),
     },
     {
@@ -343,7 +319,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/singles.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '数壹', 'zh-TW': '數壹', en: 'Singles', ja: 'ひとりにしてくれ' },
-      resumable: puzzleResumable('puzzle.singles.v1', 'marks'),
+      resumable: () => hasSavedProgress('puzzle.singles.v1'),
       preview: () => svgPreviewById('singles'),
     },
     {
@@ -354,10 +330,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/dominosa.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '多米诺', 'zh-TW': '多米諾', en: 'Dominosa', ja: 'ドミノ分割' },
-      resumable: () => hasSavedProgress('puzzle.dominosa.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.partner) && g.partner.some(v => typeof v === 'number' && v >= 0);
-      }),
+      resumable: () => hasSavedProgress('puzzle.dominosa.v1'),
       preview: () => svgPreviewById('dominosa'),
     },
     {
@@ -368,10 +341,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/flip.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '翻转熄灯', 'zh-TW': '翻轉熄燈', en: 'Flip', ja: 'フリップ' },
-      resumable: () => hasSavedProgress('puzzle.flip.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.history) && g.history.length > 0;
-      }),
+      resumable: () => hasSavedProgress('puzzle.flip.v1'),
       preview: () => svgPreviewById('flip'),
     },
     {
@@ -382,7 +352,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/stars.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '星辰战', 'zh-TW': '星辰戰', en: 'Stars', ja: 'スターバトル' },
-      resumable: puzzleResumable('puzzle.stars.v1', 'marks'),
+      resumable: () => hasSavedProgress('puzzle.stars.v1'),
       preview: () => svgPreviewById('stars'),
     },
     {
@@ -393,10 +363,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/galaxies.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '对称星系', 'zh-TW': '對稱星系', en: 'Galaxies', ja: '天体ショー' },
-      resumable: () => hasSavedProgress('puzzle.galaxies.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.edges) && g.edges.some(Boolean);
-      }),
+      resumable: () => hasSavedProgress('puzzle.galaxies.v1'),
       preview: () => svgPreviewById('galaxies'),
     },
     {
@@ -407,10 +374,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/signpost.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '路标连号', 'zh-TW': '路標連號', en: 'Signpost', ja: 'サインポスト' },
-      resumable: () => hasSavedProgress('puzzle.signpost.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.next) && g.next.some(v => typeof v === 'number' && v >= 0);
-      }),
+      resumable: () => hasSavedProgress('puzzle.signpost.v1'),
       preview: () => svgPreviewById('signpost'),
     },
     {
@@ -421,10 +385,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/net.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '旋转管网', 'zh-TW': '旋轉管網', en: 'Net', ja: 'ネットワーク' },
-      resumable: () => hasSavedProgress('puzzle.net.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.history) && g.history.length > 0;
-      }),
+      resumable: () => hasSavedProgress('puzzle.net.v1'),
       preview: () => svgPreviewById('net'),
     },
     {
@@ -435,10 +396,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/tracks.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '铁轨连线', 'zh-TW': '鐵軌連線', en: 'Tracks', ja: '線路パズル' },
-      resumable: () => hasSavedProgress('puzzle.tracks.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.edges) && g.edges.some(v => v === 1 || v === 2);
-      }),
+      resumable: () => hasSavedProgress('puzzle.tracks.v1'),
       preview: () => svgPreviewById('tracks'),
     },
     {
@@ -449,10 +407,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/magnets.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '正负磁铁', 'zh-TW': '正負磁鐵', en: 'Magnets', ja: 'マグネット' },
-      resumable: () => hasSavedProgress('puzzle.magnets.v1', raw => {
-        const g = raw.game;
-        return isObject(g) && Array.isArray(g.states) && g.states.some(v => v !== 0);
-      }),
+      resumable: () => hasSavedProgress('puzzle.magnets.v1'),
       preview: () => svgPreviewById('magnets'),
     },
     {
@@ -463,7 +418,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/range.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '十字视野', 'zh-TW': '十字視野', en: 'Range', ja: 'くろます' },
-      resumable: () => hasSavedProgress('puzzle.range.v1', raw => Array.isArray(raw.marks) && raw.marks.some(v => v !== 0)),
+      resumable: () => hasSavedProgress('puzzle.range.v1'),
       preview: () => svgPreviewById('range'),
     },
     {
@@ -474,7 +429,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/filling.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '连块填数', 'zh-TW': '連塊填數', en: 'Filling', ja: 'フィルオミノ' },
-      resumable: () => hasSavedProgress('puzzle.filling.v1', raw => Array.isArray(raw.values) && raw.values.some(v => typeof v === 'number' && v > 0)),
+      resumable: () => hasSavedProgress('puzzle.filling.v1'),
       preview: () => svgPreviewById('filling'),
     },
     {
@@ -485,7 +440,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/undead.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '镜中幽灵', 'zh-TW': '鏡中幽靈', en: 'Undead', ja: 'アンデッド' },
-      resumable: () => hasSavedProgress('puzzle.undead.v1', raw => Array.isArray(raw.values) && raw.values.some(v => typeof v === 'number' && v > 0)),
+      resumable: () => hasSavedProgress('puzzle.undead.v1'),
       preview: () => svgPreviewById('undead'),
     },
     {
@@ -496,7 +451,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/palisade.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '等分栅栏', 'zh-TW': '等分柵欄', en: 'Palisade', ja: 'パリセード' },
-      resumable: () => hasSavedProgress('puzzle.palisade.v1', raw => Array.isArray(raw.marks) && raw.marks.some(v => v !== 0)),
+      resumable: () => hasSavedProgress('puzzle.palisade.v1'),
       preview: () => svgPreviewById('palisade'),
     },
     {
@@ -507,7 +462,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/untangle.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '解开缠结', 'zh-TW': '解開纏結', en: 'Untangle', ja: 'アントングル' },
-      resumable: () => hasSavedProgress('puzzle.untangle.v1', raw => Array.isArray(raw.points) && raw.points.length > 0),
+      resumable: () => hasSavedProgress('puzzle.untangle.v1'),
       preview: () => svgPreviewById('untangle'),
     },
     {
@@ -518,7 +473,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/crosssums.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '数和', 'zh-TW': '數和', en: 'Cross Sums', ja: 'カックロ' },
-      resumable: () => hasSavedProgress('puzzle.crosssums.v1', raw => Array.isArray(raw.values) && raw.values.some(v => typeof v === 'number' && v > 0)),
+      resumable: () => hasSavedProgress('puzzle.crosssums.v1'),
       preview: () => svgPreviewById('crosssums'),
     },
     {
@@ -529,7 +484,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/map.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '四色地图', 'zh-TW': '四色地圖', en: 'Map', ja: '四色マップ' },
-      resumable: () => hasSavedProgress('puzzle.map.v1', raw => Array.isArray(raw.colors) && raw.colors.some(v => typeof v === 'number' && v > 0)),
+      resumable: () => hasSavedProgress('puzzle.map.v1'),
       preview: () => svgPreviewById('map'),
     },
     {
@@ -540,7 +495,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/flood.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '色彩泛滥', 'zh-TW': '色彩泛濫', en: 'Flood', ja: 'フラッド' },
-      resumable: () => hasSavedProgress('puzzle.flood.v1', raw => Array.isArray(raw.history) && raw.history.length > 0),
+      resumable: () => hasSavedProgress('puzzle.flood.v1'),
       preview: () => svgPreviewById('flood'),
     },
     {
@@ -551,7 +506,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/fifteen.js'],
       styles: ['static/styles/puzzles.css'],
       titles: { 'zh-CN': '十五数码', 'zh-TW': '十五數碼', en: 'Fifteen', ja: '15 パズル' },
-      resumable: () => hasSavedProgress('puzzle.fifteen.v1', raw => Array.isArray(raw.board) && raw.board.length > 0),
+      resumable: () => hasSavedProgress('puzzle.fifteen.v1'),
       preview: () => svgPreviewById('fifteen'),
     },
     {
@@ -562,7 +517,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/clues.js'],
       styles: ['static/styles/puzzles.css', 'static/styles/clues.css'],
       titles: { 'zh-CN': '证词推理', 'zh-TW': '證詞推理', en: 'Clues', ja: '証言ロジック' },
-      resumable: () => hasSavedProgress('puzzle.clues.v1', raw => Array.isArray(raw.revealed) && raw.revealed.filter(Boolean).length > 1),
+      resumable: () => hasSavedProgress('puzzle.clues.v1'),
       preview: () => svgPreviewById('clues'),
     },
     {
@@ -573,7 +528,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/knights.js'],
       styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/knights.css'],
       titles: { 'zh-CN': '骑士与无赖', 'zh-TW': '騎士與無賴', en: 'Knights & Knaves', ja: '騎士と悪党' },
-      resumable: () => hasSavedProgress('puzzle.knights.v1', raw => Array.isArray(raw.guesses) && raw.guesses.some(v => v !== 0)),
+      resumable: () => hasSavedProgress('puzzle.knights.v1'),
       preview: () => svgPreviewById('knights'),
     },
     {
@@ -584,7 +539,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/zebra.js'],
       styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/zebra.css'],
       titles: { 'zh-CN': '斑马逻辑表', 'zh-TW': '斑馬邏輯表', en: 'Logic Grid', ja: 'ゼブラパズル' },
-      resumable: () => hasSavedProgress('puzzle.zebra.v1', raw => Array.isArray(raw.grid) && raw.grid.some(r => Array.isArray(r) && r.some(v => v !== 0))),
+      resumable: () => hasSavedProgress('puzzle.zebra.v1'),
       preview: () => svgPreviewById('zebra'),
     },
     {
@@ -595,7 +550,7 @@ function createCatalog(): readonly GameEntry[] {
       scripts: ['dist/games/puzzles-kit.js', 'dist/games/cryptarithm.js'],
       styles: ['static/styles/puzzles.css', 'static/styles/clues.css', 'static/styles/cryptarithm.css'],
       titles: { 'zh-CN': '字母算式', 'zh-TW': '字母算式', en: 'Cryptarithm', ja: '覆面算' },
-      resumable: () => hasSavedProgress('puzzle.cryptarithm.v1', raw => isObject(raw.mapping) && Object.keys(raw.mapping).length > 0),
+      resumable: () => hasSavedProgress('puzzle.cryptarithm.v1'),
       preview: () => svgPreviewById('cryptarithm'),
     },
     ...cubeEntries,

@@ -41,8 +41,10 @@ const knightsGame = (): Game => {
     return true;
   }
 
+  const resumable = () => !Knights.validate(puzzle, guesses).solved && guesses.some(g => g !== 0);
+
   function persist() {
-    save(SAVE_KEY, { difficulty: puzzle.difficulty, seed: puzzle.seed, guesses, elapsed });
+    save(SAVE_KEY, { resumable: resumable(), difficulty: puzzle.difficulty, seed: puzzle.seed, guesses, elapsed });
   }
 
   loadSave();
@@ -339,7 +341,7 @@ const knightsGame = (): Game => {
     category: () => t.catDeduction,
     description: () => tx().intro,
     preview: () => svgPreviewById('knights'),
-    resumable: () => !Knights.validate(puzzle, guesses).solved && guesses.some(g => g !== 0),
+    resumable,
     launch: (opts: LaunchOptions) => {
       const diff: Knights.Difficulty = opts.difficulty ?? puzzle.difficulty;
       if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {

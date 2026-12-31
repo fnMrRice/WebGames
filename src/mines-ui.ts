@@ -270,7 +270,7 @@ function minesGame(): Game {
     if (restoringLarge && !game.openCount && !game.flagCount) return;
     restoringLarge = false;
     if (game instanceof Mines.Game) {
-      save(key, game.over ? { game: game.fresh(), elapsed: 0 } : { game, elapsed, focus });
+      save(key, game.over ? { game: game.fresh(), elapsed: 0, resumable: false } : { game, elapsed, focus, resumable: resumable() });
     } else {
       const config = { mode: game.mode, side: game.board.side, level: game.board.level };
       save(key, { config, resumable: resumable() });
