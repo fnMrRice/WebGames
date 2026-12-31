@@ -62,6 +62,14 @@ function sudokuGames(): Game[] {
   }
   const sessions: Partial<Record<Variant, Session>> = {};
   const sessionFor = (id: Variant) => sessions[id] ??= loadGame(id);
+  function lastLevel(id: Variant): Level {
+    const current = sessions[id];
+    if (current) return difficultyOf(current.entry);
+    const saved = read(id + '.v2');
+    // seededEntry only accepts puzzles matching the level encoded by the seed.
+    return isObject(saved) && typeof saved.seed === 'string' && saved.seed.trim()
+      ? seedLevel(sudokuHash(saved.seed)) : 1;
+  }
   let variant: Variant = 'sudoku';
   let game: Session;
   let suggestion: Deduction | null = null;
@@ -605,7 +613,7 @@ function sudokuGames(): Game[] {
     preview: () => sessions[id] ? preview(sessions[id]) : svgPreviewById(id),
     launch: (opts: LaunchOptions) => {
       const diffMap: Record<LaunchDifficulty, Level> = { easy: 0, medium: 1, hard: 2 };
-      const diff = () => opts.difficulty ? diffMap[opts.difficulty] : difficultyOf(sessionFor(id).entry);
+      const diff = () => opts.difficulty ? diffMap[opts.difficulty] : lastLevel(id);
       const shouldReset = opts.seed !== undefined || opts.difficulty !== undefined || opts.fresh;
       const next = opts.seed
         ? (Session.fromSeed(opts.seed, id) ?? Session.fresh(diff(), undefined, id))

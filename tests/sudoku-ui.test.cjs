@@ -53,6 +53,20 @@ function openSudoku(autoAssist) {
   return { games, saves, generated };
 }
 
+test('fresh Sudoku selects the previous difficulty without generating a discarded board', () => {
+  const { games, saves, generated } = openSudoku(true);
+  const hashLevel = vm.runInNewContext(code + '\nseed => seedLevel(sudokuHash(seed))', {
+    TextEncoder, registerBundle() {},
+  });
+  saves.set('jigsaw.v2', { seed: 'demo1' });
+  for (const game of games) {
+    game.launch({ fresh: true });
+    const expected = game.id === 'jigsaw' ? hashLevel('demo1') : 1;
+    assert.equal(hashLevel(saves.get(game.id + '.v2').seed), expected);
+  }
+  assert.equal(generated.length, 2);
+});
+
 test('notes links follow the same assistance and undo rules as the Auto Notes button', () => {
   for (const enabled of [true, false]) {
     const { games, saves } = openSudoku(enabled);
