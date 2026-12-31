@@ -1,0 +1,47 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const read = id => fs.readFileSync(require.resolve(`../dist/games/${id}.js`), 'utf8');
+
+function engine(name) {
+  return vm.runInNewContext([read('puzzles-kit'), read(name.toLowerCase()), name].join('\n'), {
+    performance,
+    registerBundle() {},
+  });
+}
+
+function checkUnique(game, args, status) {
+  const result = game.countSolutions(...args, 2, 100000);
+  assert.equal(result.truncated, false);
+  assert.equal(result.count, 1);
+  assert.equal(status.solved, true);
+  assert.equal(status.errorCount, 0);
+}
+
+function testFallback(name, check) {
+  const game = engine(name);
+  for (const difficulty of ['easy', 'medium', 'hard']) {
+    test(`${name} ${difficulty} stays unique when the generation budget runs out`, () => {
+      for (const seed of ['RESERVE1', 'RESERVE2', 'RESERVE3']) {
+        const puzzle = game.generate(difficulty, seed, 0);
+        assert.deepEqual(game.generate(difficulty, seed, 0), puzzle);
+        assert.equal(puzzle.seed, seed);
+        assert.equal(puzzle.difficulty, difficulty);
+        check(game, puzzle);
+      }
+    });
+  }
+}
+
+function checkStars(game, p) {
+  checkUnique(game, [p.size, p.regions], game.evaluate(p, p.solution.map(on => on ? 1 : 0)));
+}
+
+testFallback('Stars', checkStars);
+
+test('Stars hard CASE1 has a single solution with the default budget', () => {
+  const game = engine('Stars');
+  checkStars(game, game.generate('hard', 'CASE1'));
+});

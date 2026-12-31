@@ -33,10 +33,15 @@ namespace Stars {
     readonly history: readonly { index: number; prev: Mark; next: Mark }[];
   }
 
-  const SIZES: Record<Difficulty, { n: number }> = {
-    easy:   { n: 5 },
-    medium: { n: 6 },
-    hard:   { n: 7 },
+  // Connected partitions from the generator. Each digit identifies a region.
+  const RESERVE_REGIONS: Record<Difficulty, readonly string[][]> = {
+    easy: [['22000', '42211', '42233', '42233', '44333']],
+    medium: [['000022', '001122', '332222', '333344', '333354', '333554']],
+    hard: [
+      ['3330001', '3330001', '3330244', '3330244', '3334444', '5554444', '6655554'],
+      ['4431000', '2431100', '2433300', '4433555', '4443555', '4663555', '6666665'],
+      ['4330111', '4430211', '4432211', '4433551', '4465555', '4666555', '6666555'],
+    ],
   };
 
   function randomStarPlacement(n: number, rng: () => number): number[] | null {
@@ -110,13 +115,20 @@ namespace Stars {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 1200): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
-    const n = SIZES[difficulty].n;
+    const templates = RESERVE_REGIONS[difficulty];
+    const n = templates[0]!.length;
     const total = n * n;
     const rng = PuzzleCore.createRng(`stars:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 1200; attempt++) {
+    function checked(regions: number[]): Puzzle | null {
+      const { count, solution, truncated } = countSolutions(n, regions, 2, 16000);
+      if (count !== 1 || truncated || !solution) return null;
+      return { size: n, difficulty, seed, regions, solution };
+    }
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const colOfRow = randomStarPlacement(n, rng);
       if (!colOfRow) continue;
 
@@ -176,23 +188,23 @@ namespace Stars {
       }
 
       if (filled !== total) continue;
-      const check = countSolutions(n, regions, 2, 16000);
-      if (check.count === 1 && !check.truncated) {
-        const solution = new Array<boolean>(total).fill(false);
-        for (let r = 0; r < n; r++) solution[r * n + colOfRow[r]!] = true;
-        return { size: n, difficulty, seed, regions, solution };
-      }
+      const puzzle = checked(regions);
+      if (puzzle) return puzzle;
     }
 
-    // Fallback: deterministic unique partition where every region is a single row except tweaked
-    const colOfRow = randomStarPlacement(n, rng) ?? Array.from({ length: n }, (_, r) => (r * 2) % n);
-    const regions = new Array<number>(total);
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) regions[r * n + c] = c;
-    }
-    const solution = new Array<boolean>(total).fill(false);
-    for (let r = 0; r < n; r++) solution[r * n + colOfRow[r]!] = true;
-    return { size: n, difficulty, seed, regions, solution };
+    // Reflections and transposition preserve adjacency and the one-star constraints.
+    const rows = templates[PuzzleCore.randInt(rng, 0, templates.length - 1)]!;
+    const symmetry = PuzzleCore.randInt(rng, 0, 7);
+    const regions = Array.from({ length: total }, (_, i) => {
+      let r = Math.floor(i / n), c = i % n;
+      if (symmetry & 1) r = n - 1 - r;
+      if (symmetry & 2) c = n - 1 - c;
+      if (symmetry & 4) [r, c] = [c, r];
+      return Number(rows[r]![c]);
+    });
+    const puzzle = checked(regions);
+    if (!puzzle) throw new Error('Invalid Stars reserve partition');
+    return puzzle;
   }
 
   export function evaluate(puzzle: Puzzle, marks: readonly Mark[]): Status {
