@@ -78,8 +78,9 @@ function openPuzzle(id, seed = 'DEMO47') {
     const validate = Filling.validate;
     Filling.validate = (...args) => { stats.validations++; return validate(...args); };
   `);
-  const [game] = factory();
-  game.launch({ difficulty: 'easy', seed });
+  const options = { difficulty: 'easy', seed };
+  const [game] = factory(options);
+  game.launch(options);
   game.render();
   const key = key => document.keydown({ key, preventDefault() {} });
   const pointer = (name, x, y, pointerId = 1) => get('#pzCanvas')[name]({

@@ -362,8 +362,8 @@ function launch(entries: readonly GameEntry[]) {
         render();
         notice.textContent = t.loadingGame;
         notice.hidden = false;
-        game = await ensureEntryLoaded(entry);
-        if (!isCurrent()) return;
+        game = await ensureEntryLoaded(entry, startNew ? {} : launchOptions, isCurrent);
+        if (!game || !isCurrent()) return;
       }
       notice.hidden = true;
       if (!startNew && hasLaunchSetup(launchOptions)) game.launch?.(launchOptions);

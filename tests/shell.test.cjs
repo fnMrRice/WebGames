@@ -43,6 +43,7 @@ function openPage(route, saves = new Map()) {
     return elements.get(selector);
   }
   const keys = [];
+  const created = [];
   const document = {
     body: new Element(), documentElement: new Element(), head: { append: el => assets.push(el) },
     createElement: () => new Element(), querySelector: get, querySelectorAll: () => [],
@@ -84,16 +85,19 @@ function openPage(route, saves = new Map()) {
   }
   async function load(bundle, ...ids) {
     assert.equal(assets.at(-1).src, 'dist/games/' + bundle + '.js');
-    registerBundle(bundle, () => ids.map(id => ({
-      id, view: catalog.find(entry => entry.id === id).view,
-      title: () => id, preview: () => new Element(), resumable: () => false,
-      launch: options => calls.push('launch ' + id + ' ' + options.seed),
-      render: () => calls.push('render ' + id), leave: () => calls.push('leave ' + id),
-    })));
+    registerBundle(bundle, options => {
+      created.push(options);
+      return ids.map(id => ({
+        id, view: catalog.find(entry => entry.id === id).view,
+        title: () => id, preview: () => new Element(), resumable: () => false,
+        launch: options => calls.push('launch ' + id + ' ' + options.seed),
+        render: () => calls.push('render ' + id), leave: () => calls.push('leave ' + id),
+      }));
+    });
     assets.at(-1).onload();
     await settle();
   }
-  return { get, location, writes, assets, calls, navigate, load, loadAssets, loadGame, keyDown, messages: messages.en };
+  return { get, location, writes, assets, calls, created, navigate, load, loadAssets, loadGame, keyDown, messages: messages.en };
 }
 
 test('the active equation consumes M before the global mute shortcut', async () => {
@@ -308,6 +312,17 @@ test('failed resources release the route and can be retried without reloading su
   assert.equal(get('#notice').hidden, true);
   assert.equal(get('#lobby').hidden, true);
   assert.equal(get('#puzzleView').hidden, false);
+});
+
+test('a late bundle registers without constructing a game for an abandoned route', async () => {
+  const page = openPage('#sudoku?seed=OLD');
+  await settle();
+  page.navigate('#');
+  await page.load('sudoku', 'sudoku', 'jigsaw');
+  assert.deepEqual(page.created, []);
+  page.navigate('#jigsaw?seed=NEW');
+  await settle();
+  assert.deepEqual(page.created.map(x => x.seed), ['NEW']);
 });
 
 test('rapid navigation shares pending bundles and ignores late failures from abandoned routes', async () => {

@@ -731,7 +731,7 @@ const puzzleShell = (() => {
     window.addEventListener('pageshow', () => { pageHidden = false; syncVisibility(); });
   }
 
-  function register(controller: PuzzleController): Game {
+  function register(controller: PuzzleController, initialLaunch?: LaunchOptions): Game {
     wireEvents();
     return {
       id: controller.id,
@@ -743,12 +743,17 @@ const puzzleShell = (() => {
       resumable: () => controller.resumable(),
       launch: (opts: LaunchOptions) => {
         if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
-          const diff = opts.difficulty ?? controller.getInfo(tx()).difficulty;
-          controller.newGame(diff, opts.seed);
+          // The factory already used these exact options to construct the first board.
+          if (opts !== initialLaunch) {
+            const diff = opts.difficulty ?? controller.getInfo(tx()).difficulty;
+            controller.newGame(diff, opts.seed);
+          }
+          initialLaunch = undefined;
           saveChange(controller, true);
         }
       },
       render: () => {
+        initialLaunch = undefined;
         cancelPointer();
         clearHint();
         if (active !== controller) {

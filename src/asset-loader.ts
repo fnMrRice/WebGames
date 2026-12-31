@@ -15,8 +15,9 @@ interface Game {
   settings?: (container: HTMLElement) => void;
 }
 
-const bundleFactories = new Map<string, () => readonly Game[]>();
-function registerBundle(name: string, factory: () => readonly Game[]) {
+type GameFactory = (options: LaunchOptions) => readonly Game[];
+const bundleFactories = new Map<string, GameFactory>();
+function registerBundle(name: string, factory: GameFactory) {
   bundleFactories.set(name, factory);
 }
 
@@ -83,10 +84,9 @@ function createGameLoader() {
       if (script) discardAsset(script);
       throw new Error('Missing bundle factory ' + entry.bundle);
     }
-    for (const game of factory()) loadedGames.set(game.id, game);
   }
 
-  async function ensureEntryLoaded(entry: GameEntry): Promise<Game> {
+  async function ensureEntryLoaded(entry: GameEntry, options: LaunchOptions, current: () => boolean) {
     let pending = bundlePromises.get(entry.bundle);
     if (!pending) {
       pending = loadBundle(entry).finally(() => bundlePromises.delete(entry.bundle));
@@ -94,6 +94,9 @@ function createGameLoader() {
     }
 
     await pending;
+    if (!current()) return;
+    const factory = bundleFactories.get(entry.bundle)!;
+    for (const game of factory(options)) loadedGames.set(game.id, game);
     const game = loadedGames.get(entry.id);
     if (!game) throw new Error('Game not registered in bundle: ' + entry.id);
     return game;
