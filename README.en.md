@@ -8,7 +8,7 @@ Browse 53 logic games by category, play offline and keep progress in your browse
 
 - **Play offline** — Download a package from [GitHub Releases](../../releases), extract the entire archive and open `index.html`. No server, Java or internet connection is required.
 - **Run from source** — Follow the [development steps](#development) to prepare the Git submodule, Node.js and Rust. After building, open `index.html` at the repository root.
-- **Contribute or deploy** — See [Adding a new game](#adding-a-new-game), [Releases](#releases) and the [developer guide in Chinese](docs/development.md).
+- **Contribute or deploy** — See [Adding a new game](#adding-a-new-game), [Releases](#releases) and the [developer guide](docs/development.en.md).
 
 | Game | Direct Link | Description |
 | --- | --- | --- |
@@ -72,6 +72,7 @@ Language automatically matches browser preferences in order: Simplified Chinese,
 
 Select any cube variant from the **Cubes** category in the lobby. Each variant saves its own progress and supports random scrambles, custom formula starts, undo, reset, and offline auto-solving. Drag stickers to turn layers, drag empty space to orbit the camera, and toggle **Orbit Only** to prevent accidental turns.
 
+- Each save stores the initial and current positions and the total move count. You can undo up to the last 1,000 moves. If loading fails, the saved data stays intact until you explicitly start a new game.
 - Use **Quick fill** on N×N, Mirror and SQ puzzles to load a named formula into the command box or Custom Start. In the command box, press Enter or click **Run** to turn the puzzle. Shift + Enter adds a line. Open **Formulas** for more choices and instructions.
 - After solving, **Fill stage** loads the remaining moves of the current stage. Run them unchanged to stop at the stage boundary. Running a different sequence exits the guided solution. For solutions without stages, use **Fill moves**. Long sequences can be filled and run in batches.
 
@@ -255,9 +256,11 @@ npm ci
 npm run build
 ```
 
-The build generates SVG assets, vendor scripts, the full test bundle and browser bundles. It compiles the [Rust cube solvers](wasm/cube) with TNoodle min2phase and sq12phase to WASM and embeds it in `dist/games/cube-worker.js`. Git ignores the generated `dist/` directory. After building, run `npm run bench:cube -- 20` to [benchmark the worker and verify each solution](wasm/cube/README.md).
+The build generates SVG assets, vendor scripts, independent test entry points and browser bundles. It compiles the [Rust cube solvers](wasm/cube) with TNoodle min2phase and sq12phase to WASM and embeds it in `dist/games/cube-worker.js`. Git ignores the generated `dist/` directory. After building, run `npm run bench:cube -- 20` to [benchmark the worker and verify each solution](wasm/cube/README.md).
 
 Run `npm run check` for TypeScript checks with just the npm dependencies installed. Run `npm test` to rebuild and run the full suite. After a build, use `node --test tests/shell.test.cjs tests/catalog.test.cjs` for the lobby and routing tests.
+
+Run `node tools/check-generators.mjs` after a build for an extended sweep of 24 games across seeds and exhausted retry budgets. It checks reference answers, uniqueness and search cutoffs.
 
 ### Releases
 
@@ -269,7 +272,7 @@ After building, run `node tools/stage-pages.mjs pages-dist`. Deploy or zip the c
 ### Adding a New Game
 
 1. For standard canvas puzzles, reuse `src/puzzle-core.ts` and `src/puzzle-shell.ts` (sharing `#puzzleView` and `static/styles/puzzles.css`); for custom layouts, add a `<main id="..." hidden>` element to `index.html`.
-2. Implement the `Game` interface from `src/shell.ts` and call `registerBundle('<name>', ...)` at the end of the module.
+2. Implement the `Game` interface from `src/asset-loader.ts` and call `registerBundle('<name>', ...)` at the end of the module. Store the result of `resumable()` in the top-level `resumable` field for the lobby.
 3. Register the game in `src/catalog.ts`. Add a matching SVG under `static/svg/previews/` and list the scripts in `tools/bundles.mjs` and `tsconfig.json`. Update both README game tables.
 4. Add unit tests under `tests/`, then run `npm run check` and `npm test`.
 

@@ -72,6 +72,7 @@
 
 在大厅的「魔方」分类中直接选择玩法。各类型独立保存进度，均可随机打乱、用公式自定义开局、撤销、重置和自动求解。拖动贴纸拧动魔方，拖动空白处旋转视角。开启「仅转视角」可以避免误拧。
 
+- 存档分别保存初始局面、当前局面和总步数，最多可撤销最近 1000 步。若读取失败，页面会保留原存档，直到你明确开始新局。
 - N 阶、镜面和 SQ 系列支持**一键填入**。点击输入框上方的公式名，按回车或点「执行」即可转动，Shift + 回车可换行。「自定义开局」也能一键填入。「公式表」提供更多公式和用法说明。
 - 自动求解后，点**填入本段**可填入当前阶段尚未执行的动作。原样执行会停在本段末尾，修改动作后执行会退出原解法。没有分段时可点「填入解法」。超长公式分批填入，执行后可继续。
 
@@ -442,9 +443,11 @@ npm ci
 npm run build
 ```
 
-构建会生成 SVG、第三方库、完整测试包和浏览器分包，并将 [Rust 魔方求解器](wasm/cube) 和 TNoodle 的 min2phase、sq12phase 编译为 WASM，内联到 `dist/games/cube-worker.js`。生成的 `dist/` 无需提交。构建后可执行 `npm run bench:cube -- 20` 查看[求解性能和回放验证结果](wasm/cube/README.md)。
+构建会生成 SVG、第三方库、独立测试入口和浏览器分包，并将 [Rust 魔方求解器](wasm/cube) 和 TNoodle 的 min2phase、sq12phase 编译为 WASM，内联到 `dist/games/cube-worker.js`。生成的 `dist/` 无需提交。构建后可执行 `npm run bench:cube -- 20` 查看[求解性能和回放验证结果](wasm/cube/README.md)。
 
 修改代码后运行 `npm run check` 检查 TypeScript，再运行 `npm test` 重新构建并执行全套测试。若只需类型检查，安装 npm 依赖后即可执行 `npm run check`。
+
+运行 `node tools/check-generators.mjs` 可额外抽查 24 款游戏的多种子题面和重试耗尽时的生成结果。脚本会检查参考答案、唯一解和搜索是否截断。
 
 ### 发布
 
@@ -456,7 +459,7 @@ npm run build
 ### 添加游戏
 
 1. 若为通用画布类逻辑谜题，可直接复用 `src/puzzle-core.ts` 与 `src/puzzle-shell.ts`（共享 `#puzzleView` 视图与 `static/styles/puzzles.css`）；若需要专属布局，可在 `index.html` 添加带唯一 `id` 和 `hidden` 属性的 `<main>` 元素。
-2. 实现 `src/shell.ts` 中的 `Game` 接口，并在模块末尾调用 `registerBundle('<name>', ...)` 注册懒加载工厂。
+2. 实现 `src/asset-loader.ts` 中的 `Game` 接口，并在模块末尾调用 `registerBundle('<name>', ...)` 注册懒加载工厂。保存时将 `resumable()` 的结果写入存档最外层的 `resumable` 字段，供大厅读取。
 3. 在 `src/catalog.ts` 注册游戏，在 `static/svg/previews/` 添加同名 SVG，并在 `tools/bundles.mjs` 与 `tsconfig.json` 中加入对应脚本。同步更新中英文游戏列表。
 4. 在 `tests/` 下添加测试，运行 `npm run check` 与 `npm test`，验证大厅分类/分页、按需加载、直达链接、语言切换与返回续局。
 
