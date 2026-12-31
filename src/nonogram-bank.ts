@@ -2040,7 +2040,7 @@ namespace Nonogram {
   export function findPuzzle(id: string): Puzzle | undefined {
     const builtIn = PUZZLES.find(p => p.id === id);
     if (builtIn) return builtIn;
-    const spec = parseRandomId(id);
-    return spec ? generateRandomPuzzle(spec) : undefined;
+    const spec = Nonogram.parseRandomId(id);
+    return spec ? Nonogram.generateRandomPuzzle(spec) : undefined;
   }
 }
