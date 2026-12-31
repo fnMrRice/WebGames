@@ -358,6 +358,7 @@ function launch(entries: readonly GameEntry[]) {
     }
 
     try {
+      notice.hidden = true;
       let game = loadedGames.get(entry.id);
       if (!game) {
         hideAllViews();
@@ -377,7 +378,8 @@ function launch(entries: readonly GameEntry[]) {
           if (!isCurrent()) return;
         }
       }
-      notice.hidden = true;
+      // A save during launch may have replaced the loading message with a warning.
+      if (notice.textContent === t.loadingGame) notice.hidden = true;
       current = game;
       gameKeyHandler = game.onKeyDown;
       const view = game.view ?? game.id;

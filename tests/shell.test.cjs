@@ -100,6 +100,16 @@ function openPage(route, saves = new Map(), globals = {}) {
   return { get, location, writes, assets, calls, created, navigate, load, loadAssets, loadGame, keyDown, messages: messages.en };
 }
 
+test('a storage warning stays visible when a direct launch cannot save', async () => {
+  const saves = new Map();
+  saves.set = () => { throw new Error('No storage available'); };
+  const page = openPage('#fifteen?seed=FIF42', saves);
+  await page.loadGame('fifteen');
+  assert.equal(page.get('#puzzleView').hidden, false);
+  assert.equal(page.get('#notice').hidden, false);
+  assert.equal(page.get('#notice').textContent, page.messages.storage);
+});
+
 test('the active equation consumes M before the global mute shortcut', async () => {
   const saves = new Map();
   const page = openPage('#cryptarithm?difficulty=hard&seed=MONEY', saves);
