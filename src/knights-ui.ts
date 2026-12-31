@@ -1,8 +1,8 @@
 const knightsGame = (): Game => {
   const SAVE_KEY = 'puzzle.knights.v1';
 
-  let puzzle: Knights.KnightsPuzzle = Knights.generate('easy');
-  let guesses: Knights.RoleGuess[] = new Array(puzzle.count).fill(0);
+  let puzzle: Knights.KnightsPuzzle;
+  let guesses: Knights.RoleGuess[] = [];
   let history: Knights.RoleGuess[][] = [];
   let elapsed = 0;
   let hint: Knights.Hint | null = null;
@@ -26,28 +26,22 @@ const knightsGame = (): Game => {
     hint = null;
   }
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.guesses) || typeof raw.seed !== 'string') return false;
-    const diff: Knights.Difficulty = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Knights.generate(diff, raw.seed);
-    if (raw.guesses.length !== p.count) return false;
-    puzzle = p;
+  function restore(p: Knights.KnightsPuzzle, raw: Record<string, unknown>) {
+    if (!Array.isArray(raw.guesses)) return;
+    if (raw.guesses.length !== p.count) return;
     guesses = raw.guesses.map(v => (v === 1 || v === 2 ? v : 0));
-    history = [];
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hint = null;
-    return true;
   }
 
-  const resumable = () => !Knights.validate(puzzle, guesses).solved && guesses.some(g => g !== 0);
+  const resumable = () => !puzzle ? hasSavedProgress(SAVE_KEY) : !Knights.validate(puzzle, guesses).solved && guesses.some(g => g !== 0);
 
   function persist() {
     save(SAVE_KEY, { resumable: resumable(), difficulty: puzzle.difficulty, seed: puzzle.seed, guesses, elapsed });
   }
 
-  loadSave();
+  function launch(opts: LaunchOptions = {}) {
+    Deduction.prepare(SAVE_KEY, puzzle, opts, Knights.generate, initFor, restore, persist);
+  }
 
   function formatTime(ms: number): string {
     const sec = Math.max(0, Math.floor(ms / 1000));
@@ -342,20 +336,10 @@ const knightsGame = (): Game => {
     description: () => tx().intro,
     preview: () => svgPreviewById('knights'),
     resumable,
-    launch: (opts: LaunchOptions) => {
-      const diff: Knights.Difficulty = opts.difficulty ?? puzzle.difficulty;
-      if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
-        initFor(Knights.generate(diff, opts.seed));
-        persist();
-      } else if (guesses.length === 0) {
-        if (!loadSave()) initFor(Knights.generate('easy'));
-      }
-    },
+    launch,
     render: () => {
+      launch();
       mounted = true;
-      if (guesses.length === 0) {
-        if (!loadSave()) initFor(Knights.generate('easy'));
-      }
       renderView();
       startTimer();
     },

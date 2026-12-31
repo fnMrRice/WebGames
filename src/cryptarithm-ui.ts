@@ -1,7 +1,7 @@
 const cryptarithmGame = (): Game => {
   const SAVE_KEY = 'puzzle.cryptarithm.v1';
 
-  let puzzle: Cryptarithm.CryptarithmPuzzle = Cryptarithm.generate('easy');
+  let puzzle: Cryptarithm.CryptarithmPuzzle;
   let mapping: Record<string, number> = {};
   let history: Record<string, number>[] = [];
   let selectedLetter = '';
@@ -28,32 +28,25 @@ const cryptarithmGame = (): Game => {
     hint = null;
   }
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !isObject(raw.mapping) || typeof raw.seed !== 'string') return false;
-    const diff: Cryptarithm.Difficulty = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Cryptarithm.generate(diff, raw.seed);
-    puzzle = p;
-    mapping = {};
+  function restore(p: Cryptarithm.CryptarithmPuzzle, raw: Record<string, unknown>) {
+    if (!isObject(raw.mapping)) return;
     for (const ch of p.letters) {
       const v = raw.mapping[ch];
       if (typeof v === 'number' && v >= 0 && v <= 9) mapping[ch] = v;
     }
-    history = [];
     selectedLetter = p.letters.find(ch => mapping[ch] === undefined) ?? p.letters[0] ?? '';
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hint = null;
-    return true;
   }
 
-  const resumable = () => !Cryptarithm.validate(puzzle, mapping).solved && Object.keys(mapping).length > 0;
+  const resumable = () => !puzzle ? hasSavedProgress(SAVE_KEY) : !Cryptarithm.validate(puzzle, mapping).solved && Object.keys(mapping).length > 0;
 
   function persist() {
     save(SAVE_KEY, { resumable: resumable(), difficulty: puzzle.difficulty, seed: puzzle.seed, mapping, elapsed });
   }
 
-  if (!loadSave()) initFor(puzzle);
+  function launch(opts: LaunchOptions = {}) {
+    Deduction.prepare(SAVE_KEY, puzzle, opts, Cryptarithm.generate, initFor, restore, persist);
+  }
 
   function formatTime(ms: number): string {
     const sec = Math.max(0, Math.floor(ms / 1000));
@@ -436,20 +429,10 @@ const cryptarithmGame = (): Game => {
     description: () => tx().intro,
     preview: () => svgPreviewById('cryptarithm'),
     resumable,
-    launch: (opts: LaunchOptions) => {
-      const diff: Cryptarithm.Difficulty = opts.difficulty ?? puzzle.difficulty;
-      if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
-        initFor(Cryptarithm.generate(diff, opts.seed));
-        persist();
-      } else if (!selectedLetter) {
-        if (!loadSave()) initFor(Cryptarithm.generate('easy'));
-      }
-    },
+    launch,
     render: () => {
+      launch();
       mounted = true;
-      if (!selectedLetter) {
-        if (!loadSave()) initFor(Cryptarithm.generate('easy'));
-      }
       renderView();
       startTimer();
     },

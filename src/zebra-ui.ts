@@ -1,7 +1,7 @@
 const zebraGame = (): Game => {
   const SAVE_KEY = 'puzzle.zebra.v1';
 
-  let puzzle: Zebra.ZebraPuzzle = Zebra.generate('easy');
+  let puzzle: Zebra.ZebraPuzzle;
   let grid: Zebra.GridMark[][] = [];
   let crossedClues: boolean[] = [];
   let history: Zebra.GridMark[][][] = [];
@@ -37,31 +37,23 @@ const zebraGame = (): Game => {
     hint = null;
   }
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.grid) || typeof raw.seed !== 'string') return false;
-    const diff: Zebra.Difficulty = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Zebra.generate(diff, raw.seed);
-    if (raw.grid.length !== p.categories) return false;
+  function restore(p: Zebra.ZebraPuzzle, raw: Record<string, unknown>) {
+    if (!Array.isArray(raw.grid)) return;
+    if (raw.grid.length !== p.categories) return;
     const parsed: Zebra.GridMark[][] = [];
     for (let c = 0; c < p.categories; c++) {
       const row = raw.grid[c];
-      if (!Array.isArray(row) || row.length !== p.houses * p.houses) return false;
+      if (!Array.isArray(row) || row.length !== p.houses * p.houses) return;
       parsed.push(row.map(v => (v === 1 || v === 2 ? v : 0)));
     }
-    puzzle = p;
     grid = parsed;
     crossedClues = Array.isArray(raw.crossedClues) && raw.crossedClues.length === p.clues.length
       ? raw.crossedClues.map(Boolean)
       : new Array<boolean>(p.clues.length).fill(false);
-    history = [];
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hint = null;
-    return true;
   }
 
-  const resumable = () => !Zebra.validate(puzzle, grid).solved && grid.some(r => r.some(v => v !== 0));
+  const resumable = () => !puzzle ? hasSavedProgress(SAVE_KEY) : !Zebra.validate(puzzle, grid).solved && grid.some(r => r.some(v => v !== 0));
 
   function persist() {
     save(SAVE_KEY, {
@@ -74,7 +66,9 @@ const zebraGame = (): Game => {
     });
   }
 
-  if (!loadSave()) initFor(puzzle);
+  function launch(opts: LaunchOptions = {}) {
+    Deduction.prepare(SAVE_KEY, puzzle, opts, Zebra.generate, initFor, restore, persist);
+  }
 
   function formatTime(ms: number): string {
     const sec = Math.max(0, Math.floor(ms / 1000));
@@ -469,20 +463,10 @@ const zebraGame = (): Game => {
     description: () => tx().intro,
     preview: () => svgPreviewById('zebra'),
     resumable,
-    launch: (opts: LaunchOptions) => {
-      const diff: Zebra.Difficulty = opts.difficulty ?? puzzle.difficulty;
-      if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
-        initFor(Zebra.generate(diff, opts.seed));
-        persist();
-      } else if (grid.length === 0) {
-        if (!loadSave()) initFor(Zebra.generate('easy'));
-      }
-    },
+    launch,
     render: () => {
+      launch();
       mounted = true;
-      if (grid.length === 0) {
-        if (!loadSave()) initFor(Zebra.generate('easy'));
-      }
       window.addEventListener('keydown', onKeyDown);
       renderView();
       startTimer();

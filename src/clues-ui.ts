@@ -1,7 +1,7 @@
 const cluesGame = (): Game => {
   const SAVE_KEY = 'puzzle.clues.v1';
 
-  let puzzle: Clues.CluesPuzzle = Clues.generate('easy');
+  let puzzle: Clues.CluesPuzzle;
   let revealed: boolean[] = [];
   let dimmed: boolean[] = [];
   let mistakes = 0;
@@ -32,26 +32,19 @@ const cluesGame = (): Game => {
     shakeIdx = -1;
   }
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.revealed) || typeof raw.seed !== 'string') return false;
-    const diff: Clues.Difficulty = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Clues.generate(diff, raw.seed);
+  function restore(p: Clues.CluesPuzzle, raw: Record<string, unknown>) {
+    if (!Array.isArray(raw.revealed)) return;
     const n = p.cols * p.rows;
-    if (raw.revealed.length !== n) return false;
-    puzzle = p;
+    if (raw.revealed.length !== n) return;
     revealed = raw.revealed.map(Boolean);
     for (const idx of p.initialRevealed) revealed[idx] = true;
     dimmed = Array.isArray(raw.dimmed) && raw.dimmed.length === n
       ? raw.dimmed.map(Boolean) : new Array<boolean>(n).fill(false);
     mistakes = typeof raw.mistakes === 'number' && Number.isFinite(raw.mistakes) ? Math.max(0, raw.mistakes) : 0;
     elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    feedback = null;
-    return true;
   }
 
-  const resumable = () => !isWon() && revealed.filter(Boolean).length > puzzle.initialRevealed.length;
+  const resumable = () => !puzzle ? hasSavedProgress(SAVE_KEY) : !isWon() && revealed.filter(Boolean).length > puzzle.initialRevealed.length;
 
   function persist() {
     save(SAVE_KEY, {
@@ -65,7 +58,9 @@ const cluesGame = (): Game => {
     });
   }
 
-  if (!loadSave()) initForPuzzle(puzzle);
+  function launch(opts: LaunchOptions = {}) {
+    Deduction.prepare(SAVE_KEY, puzzle, opts, Clues.generate, initForPuzzle, restore, persist);
+  }
 
   function formatTime(ms: number): string {
     const sec = Math.max(0, Math.floor(ms / 1000));
@@ -411,20 +406,10 @@ const cluesGame = (): Game => {
     description: () => tx().intro,
     preview: () => svgPreviewById('clues'),
     resumable,
-    launch: (opts: LaunchOptions) => {
-      const diff: Clues.Difficulty = opts.difficulty ?? puzzle.difficulty;
-      if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
-        initForPuzzle(Clues.generate(diff, opts.seed));
-        persist();
-      } else if (revealed.length === 0) {
-        if (!loadSave()) initForPuzzle(Clues.generate('easy'));
-      }
-    },
+    launch,
     render: () => {
+      launch();
       mounted = true;
-      if (revealed.length === 0) {
-        if (!loadSave()) initForPuzzle(Clues.generate('easy'));
-      }
       renderView();
       startTimer();
     },
