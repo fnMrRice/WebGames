@@ -96,27 +96,28 @@ const mapGame = (): Game => {
     },
     onPointerDown: (x, y, button, altMode, w, h) => {
       const rid = regionAt(x, y, w, h);
-      if (rid < 0) return false;
+      if (rid < 0) return 'none';
       selected = rid;
-      if (puzzle.givens[rid]! > 0) return true;
+      if (puzzle.givens[rid]! > 0) return 'select';
       const isClear = button === 2 || (button === 0 && altMode);
       const next = isClear ? 0 : ((regionColors[rid]! + 1) % 5);
-      if (next === regionColors[rid]) return true;
+      if (next === regionColors[rid]) return 'select';
       history.push(regionColors.slice());
       if (history.length > 200) history.shift();
       regionColors[rid] = next;
       hintRegion = -1;
-      return true;
+      return 'move';
     },
     onDigit: (digit, _altMode) => {
-      if (selected < 0 || puzzle.givens[selected]! > 0) return false;
-      if (digit < 0 || digit > 4) return false;
+      if (selected < 0 || puzzle.givens[selected]! > 0) return 'none';
+      if (digit < 0 || digit > 4) return 'none';
       const next = digit === 0 ? 0 : (regionColors[selected] === digit ? 0 : digit);
+      if (next === regionColors[selected]) return 'none';
       history.push(regionColors.slice());
       if (history.length > 200) history.shift();
       regionColors[selected] = next;
       hintRegion = -1;
-      return true;
+      return 'move';
     },
     draw: (ctx, w, h, colors, now) => {
       const pad = 16;

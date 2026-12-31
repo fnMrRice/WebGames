@@ -60,6 +60,8 @@ interface PuzzleRenderInfo {
   readonly seed: string;
 }
 
+type PuzzleInput = 'none' | 'select' | 'preview' | 'move';
+
 interface PuzzleController {
   readonly id: string;
   title(tx: PuzzlesMessages): string;
@@ -74,14 +76,13 @@ interface PuzzleController {
   undo(): boolean;
   hint(tx: PuzzlesMessages): string | PuzzleGuide | null;
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, colors: PuzzleThemeColors, now: number): void;
-  onPointerDown(x: number, y: number, button: number, altMode: boolean, width: number, height: number): boolean;
-  onPointerMove?(x: number, y: number, buttons: number, altMode: boolean, width: number, height: number): boolean;
-  onPointerUp?(x: number, y: number, button: number, altMode: boolean, width: number, height: number): boolean;
+  onPointerDown(x: number, y: number, button: number, altMode: boolean, width: number, height: number): PuzzleInput;
+  onPointerMove?(x: number, y: number, buttons: number, altMode: boolean, width: number, height: number): PuzzleInput;
+  onPointerUp?(x: number, y: number, button: number, altMode: boolean, width: number, height: number): PuzzleInput;
   onPointerLeave?(): void;
   numberPad?(): number;
-  onDigit?(digit: number, altMode: boolean): boolean;
-  // True moves the selection. A board move also needs saving and a UI refresh.
-  onArrow?(dr: number, dc: number): boolean | 'move';
+  onDigit?(digit: number, altMode: boolean): PuzzleInput;
+  onArrow?(dr: number, dc: number): PuzzleInput;
   clearTransient?(): void;
   getElapsed(): number;
   setElapsed(ms: number): void;
@@ -105,6 +106,8 @@ const puzzleShell = (() => {
   let active: PuzzleController | null = null;
   let altMode = false;
   let paused = false;
+  let won = false;
+  let pointer: number | null = null;
   let lastTick = performance.now();
   let bannerText: string | null = null;
   let guide: PuzzleGuide | null = null;
@@ -156,19 +159,22 @@ const puzzleShell = (() => {
 
   function showStep(index: number) {
     if (!guide || paused || !guide.pages[index]) return;
+    cancelPointer();
     stage = index;
     guide.highlight(index === guide.pages.length - 1);
     renderUI();
   }
 
   function dismissHint() {
+    cancelPointer();
     clearHint();
     renderUI();
   }
 
   function applyStep() {
-    if (!active || paused || !guide || stage !== guide.pages.length - 1 || active.getInfo(tx()).won) return;
-    if (guide.apply()) finishMove(active, false, 520);
+    if (!active || paused || !guide || stage !== guide.pages.length - 1 || won) return;
+    cancelPointer();
+    if (guide.apply()) finishMove(active, 520);
   }
 
   function readColors(): PuzzleThemeColors {
@@ -231,6 +237,7 @@ const puzzleShell = (() => {
     if (!active) return;
     const m = tx();
     const info = active.getInfo(m);
+    won = info.won;
     const [modeA, modeB] = active.modeLabels(m);
 
     root().classList.toggle('paused', paused);
@@ -367,6 +374,7 @@ const puzzleShell = (() => {
 
   function openSetup() {
     if (!active) return;
+    cancelPointer();
     const ctrl = active;
     const m = tx();
     const info = ctrl.getInfo(m);
@@ -432,10 +440,11 @@ const puzzleShell = (() => {
     });
   }
 
-  function finishMove(controller: PuzzleController, wasWon: boolean, frequency: number) {
+  function finishMove(controller: PuzzleController, frequency: number) {
     clearHint();
     persist(controller);
-    if (!wasWon && controller.getInfo(tx()).won) {
+    renderUI();
+    if (won) {
       tone(523, 0);
       tone(659, 0.08);
       tone(784, 0.16);
@@ -443,15 +452,32 @@ const puzzleShell = (() => {
     } else {
       tone(frequency);
     }
-    renderUI();
+  }
+
+  function move(changed: boolean): PuzzleInput {
+    return changed ? 'move' : 'none';
+  }
+
+  function handleInput(result: PuzzleInput, frequency: number) {
+    if (!active) return;
+    if (result === 'move') finishMove(active, frequency);
+    else if (result !== 'none') drawNow();
   }
 
   function triggerDigit(digit: number) {
-    if (!active || paused || !active.onDigit) return;
-    const wasWon = active.getInfo(tx()).won;
-    if (active.onDigit(digit, altMode)) {
-      finishMove(active, wasWon, digit === 0 ? 300 : altMode ? 360 : 500);
-    }
+    if (!active || paused || won || !active.onDigit) return;
+    cancelPointer();
+    handleInput(active.onDigit(digit, altMode), digit === 0 ? 300 : altMode ? 360 : 500);
+  }
+
+  function cancelPointer() {
+    if (!active || pointer === null) return;
+    const id = pointer;
+    pointer = null;
+    active.onPointerLeave?.();
+    const cv = canvas();
+    if (cv.hasPointerCapture?.(id)) cv.releasePointerCapture(id);
+    drawNow();
   }
 
   function pointerCoords(ev: PointerEvent): [number, number] {
@@ -468,7 +494,7 @@ const puzzleShell = (() => {
     cv.addEventListener('contextmenu', e => e.preventDefault());
 
     cv.addEventListener('pointerdown', ev => {
-      if (!active) return;
+      if (!active || won || pointer !== null || dialog.open) return;
       if (paused) {
         paused = false;
         lastTick = performance.now();
@@ -477,46 +503,39 @@ const puzzleShell = (() => {
       }
       if (ev.button !== 0 && ev.button !== 2) return;
       ev.preventDefault();
-      cv.setPointerCapture(ev.pointerId);
+      pointer = ev.pointerId;
+      cv.setPointerCapture(pointer);
       const [x, y] = pointerCoords(ev);
-      const wasWon = active.getInfo(tx()).won;
-      const hadHint = !!guide || !!bannerText;
-      clearHint();
-      const changed = active.onPointerDown(x, y, ev.button, altMode, canvasW, canvasH);
-      if (changed) {
-        finishMove(active, wasWon, ev.button === 2 || altMode ? 320 : 480);
-      } else if (hadHint || bannerText) {
-        renderUI();
-      } else {
-        drawNow();
-      }
+      handleInput(active.onPointerDown(x, y, ev.button, altMode, canvasW, canvasH),
+        ev.button === 2 || altMode ? 320 : 480);
     });
 
     cv.addEventListener('pointermove', ev => {
-      if (!active || paused || !active.onPointerMove) return;
+      if (!active || paused || won || !active.onPointerMove || dialog.open) return;
+      if (pointer !== null && ev.pointerId !== pointer) return;
       const [x, y] = pointerCoords(ev);
-      const changed = active.onPointerMove(x, y, ev.buttons, altMode, canvasW, canvasH);
-      if (changed) {
-        clearHint();
-        persist(active);
-        renderUI();
-      } else {
-        drawNow();
-      }
+      handleInput(active.onPointerMove(x, y, ev.buttons, altMode, canvasW, canvasH), 480);
     });
 
     cv.addEventListener('pointerup', ev => {
-      if (!active || paused || !active.onPointerUp) return;
+      if (!active || ev.pointerId !== pointer) return;
+      pointer = null;
+      if (!active.onPointerUp) return;
       const [x, y] = pointerCoords(ev);
-      const wasWon = active.getInfo(tx()).won;
-      const changed = active.onPointerUp(x, y, ev.button, altMode, canvasW, canvasH);
-      if (changed) finishMove(active, wasWon, 480);
+      handleInput(active.onPointerUp(x, y, ev.button, altMode, canvasW, canvasH), 480);
     });
 
+    for (const name of ['pointercancel', 'lostpointercapture'] as const) {
+      cv.addEventListener(name, ev => {
+        if (ev.pointerId === pointer) cancelPointer();
+      });
+    }
     cv.addEventListener('pointerleave', () => {
-      active?.onPointerLeave?.();
+      if (pointer !== null || !active?.onPointerLeave) return;
+      active.onPointerLeave();
       drawNow();
     });
+    window.addEventListener('blur', cancelPointer);
 
     get('#pzWindow').addEventListener('click', () => {
       if (active && paused) {
@@ -529,6 +548,7 @@ const puzzleShell = (() => {
     button('pzSetup').onclick = openSetup;
     button('pzUndo').onclick = () => {
       if (!active || paused) return;
+      cancelPointer();
       if (active.undo()) {
         clearHint();
         tone(340);
@@ -537,7 +557,8 @@ const puzzleShell = (() => {
       }
     };
     button('pzHint').onclick = () => {
-      if (!active || paused || active.getInfo(tx()).won) return;
+      if (!active || paused || won) return;
+      cancelPointer();
       if (guide) {
         showStep(stage + 1);
         return;
@@ -559,6 +580,7 @@ const puzzleShell = (() => {
     };
     button('pzReset').onclick = () => {
       if (!active) return;
+      cancelPointer();
       paused = false;
       clearHint();
       active.reset();
@@ -569,21 +591,25 @@ const puzzleShell = (() => {
     };
     button('pzPause').onclick = () => {
       if (!active) return;
-      if (active.getInfo(tx()).won) return;
+      if (won) return;
+      cancelPointer();
       paused = !paused;
       lastTick = performance.now();
       renderUI();
     };
     button('pzModeA').onclick = () => {
+      cancelPointer();
       altMode = false;
       renderUI();
     };
     button('pzModeB').onclick = () => {
+      cancelPointer();
       altMode = true;
       renderUI();
     };
     const startFresh = () => {
       if (!active) return;
+      cancelPointer();
       const diff = active.getInfo(tx()).difficulty;
       paused = false;
       clearHint();
@@ -631,16 +657,14 @@ const puzzleShell = (() => {
         triggerDigit(0);
       } else if (k === 'n' && active.numberPad && active.numberPad() > 0) {
         ev.preventDefault();
+        cancelPointer();
         altMode = !altMode;
         renderUI();
       } else if (active.onArrow && arrows[k]) {
         ev.preventDefault();
-        if (paused) return;
-        const wasWon = active.getInfo(tx()).won;
-        const result = active.onArrow(...arrows[k]);
-        if (result === 'move') {
-          finishMove(active, wasWon, 480);
-        } else if (result) drawNow();
+        if (paused || won) return;
+        cancelPointer();
+        handleInput(active.onArrow(...arrows[k]), 480);
       }
     });
 
@@ -670,6 +694,7 @@ const puzzleShell = (() => {
         }
       },
       render: () => {
+        cancelPointer();
         clearHint();
         active = controller;
         paused = false;
@@ -679,6 +704,7 @@ const puzzleShell = (() => {
       },
       leave: () => {
         if (active === controller) {
+          cancelPointer();
           clearHint();
           controller.clearTransient?.();
           persist(controller);
@@ -687,6 +713,7 @@ const puzzleShell = (() => {
         }
       },
       help: () => {
+        cancelPointer();
         const m = tx();
         modal(controller.title(m));
         for (const p of controller.rules(m)) paragraph(p);
@@ -698,7 +725,8 @@ const puzzleShell = (() => {
   function setBanner(msg: string | null) {
     clearHint();
     bannerText = msg;
+    renderUI();
   }
 
-  return { register, setBanner, countHint };
+  return { move, register, setBanner, countHint };
 })();

@@ -108,19 +108,22 @@ const crosssumsGame = (): Game => {
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
       const idx = cellAt(x, y, w, h);
-      if (idx < 0 || puzzle.solid[idx]) return false;
+      if (idx < 0 || puzzle.solid[idx]) return 'none';
       selected = idx;
       if (button === 2 && (values[idx] !== 0 || notes[idx] !== 0)) {
         history.push({ values: values.slice(), notes: notes.slice() });
+        if (history.length > 200) history.shift();
         values[idx] = 0;
         notes[idx] = 0;
+        hintCell = -1;
+        return 'move';
       }
-      hintCell = -1;
-      return true;
+      return 'select';
     },
     onDigit: (digit, altMode) => {
-      if (selected < 0 || puzzle.solid[selected]) return false;
-      if (digit < 0 || digit > 9) return false;
+      if (selected < 0 || puzzle.solid[selected]) return 'none';
+      if (digit < 0 || digit > 9) return 'none';
+      if (digit === 0 && !values[selected] && !notes[selected]) return 'none';
       history.push({ values: values.slice(), notes: notes.slice() });
       if (history.length > 200) history.shift();
       if (digit === 0) {
@@ -134,12 +137,12 @@ const crosssumsGame = (): Game => {
         notes[selected] = 0;
       }
       hintCell = -1;
-      return true;
+      return 'move';
     },
     onArrow: (dr, dc) => {
       if (selected < 0) {
         selected = firstWhite(puzzle);
-        return true;
+        return 'select';
       }
       let r = Math.floor(selected / puzzle.width);
       let c = selected % puzzle.width;
@@ -149,10 +152,10 @@ const crosssumsGame = (): Game => {
         const ni = r * puzzle.width + c;
         if (!puzzle.solid[ni]) {
           selected = ni;
-          return true;
+          return 'select';
         }
       }
-      return false;
+      return 'none';
     },
     draw: (ctx, w, h, colors, now) => {
       const pad = 16;

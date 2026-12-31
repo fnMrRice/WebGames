@@ -153,25 +153,34 @@ function mosaicGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const idx = hitCell(x, y, width, height);
-      if (idx < 0) return false;
+      if (idx < 0) return 'none';
       hintIdx = -1;
       const target: Mosaic.Mark = button === 2 || altMode ? 2 : 1;
       const next: Mosaic.Mark = game.marks[idx] === target ? 0 : target;
       dragMark = next;
-      return game.setMark(idx, next);
+      game.beginStroke();
+      game.setMark(idx, next);
+      return 'preview';
     },
     onPointerMove: (x, y, buttons, _altMode, width, height) => {
       const idx = hitCell(x, y, width, height);
+      const hoverChanged = idx !== hoverIdx;
       hoverIdx = idx;
       if (dragMark !== null && buttons !== 0 && !game.won && idx >= 0) {
-        return game.setMark(idx, dragMark);
+        if (game.setMark(idx, dragMark)) return 'preview';
       }
-      return false;
+      return hoverChanged ? 'select' : 'none';
     },
-    onPointerUp: () => { dragMark = null; return false; },
-    onPointerLeave: () => { hoverIdx = -1; dragMark = null; },
+    onPointerUp: () => {
+      dragMark = null;
+      return game.endStroke(true) ? 'move' : 'select';
+    },
+    onPointerLeave: () => {
+      hoverIdx = -1; dragMark = null;
+      game.endStroke(false);
+    },
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; dragMark = null; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },

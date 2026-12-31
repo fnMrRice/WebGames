@@ -224,16 +224,18 @@ function loopyGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const e = hitEdge(x, y, width, height);
-      if (e < 0) return false;
+      if (e < 0) return 'none';
       hintEdge = -1;
       const useCross = button === 2 || altMode;
-      return useCross ? game.toggleCross(e) : game.toggleLine(e);
+      return puzzleShell.move(useCross ? game.toggleCross(e) : game.toggleLine(e));
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
-      hoverEdge = hitEdge(x, y, width, height);
-      return false;
+      const next = hitEdge(x, y, width, height);
+      if (next === hoverEdge) return 'none';
+      hoverEdge = next;
+      return 'select';
     },
     onPointerLeave: () => { hoverEdge = -1; },
     clearTransient: () => { hoverEdge = -1; hintEdge = -1; },

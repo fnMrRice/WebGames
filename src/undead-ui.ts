@@ -109,31 +109,32 @@ const undeadGame = (): Game => {
     },
     onPointerDown: (x, y, button, altMode, w, h) => {
       const idx = cellAt(x, y, w, h);
-      if (idx < 0 || puzzle.mirrors[idx] !== 0) return false;
+      if (idx < 0 || puzzle.mirrors[idx] !== 0) return 'none';
       selected = idx;
       const isClear = button === 2 || (button === 0 && altMode);
       const next: Undead.Monster = isClear ? 0 : (((values[idx]! + 1) % 4) as Undead.Monster);
-      if (next === values[idx]) return true;
+      if (next === values[idx]) return 'select';
       history.push(values.slice());
       if (history.length > 200) history.shift();
       values[idx] = next;
       hintCell = -1;
-      return true;
+      return 'move';
     },
     onDigit: (digit, _altMode) => {
-      if (selected < 0 || puzzle.mirrors[selected] !== 0) return false;
-      if (digit < 0 || digit > 3) return false;
+      if (selected < 0 || puzzle.mirrors[selected] !== 0) return 'none';
+      if (digit < 0 || digit > 3) return 'none';
       const next: Undead.Monster = digit === 0 ? 0 : (values[selected] === digit ? 0 : (digit as Undead.Monster));
+      if (next === values[selected]) return 'none';
       history.push(values.slice());
       if (history.length > 200) history.shift();
       values[selected] = next;
       hintCell = -1;
-      return true;
+      return 'move';
     },
     onArrow: (dr, dc) => {
       if (selected < 0) {
         selected = firstSlot(puzzle);
-        return true;
+        return 'select';
       }
       let r = Math.floor(selected / puzzle.width);
       let c = selected % puzzle.width;
@@ -143,10 +144,10 @@ const undeadGame = (): Game => {
         const ni = r * puzzle.width + c;
         if (puzzle.mirrors[ni] === 0) {
           selected = ni;
-          return true;
+          return 'select';
         }
       }
-      return false;
+      return 'none';
     },
     draw: (ctx, w, h, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(w, h);

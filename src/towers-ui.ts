@@ -202,26 +202,26 @@ function towersGame(): Game {
     },
     onPointerDown: (x, y, button, _altMode, width, height) => {
       const idx = hitCell(x, y, width, height);
-      if (idx < 0) return false;
+      if (idx < 0) return 'none';
       selected = idx;
-      hintIdx = -1;
-      if (button === 2 && !game.won) {
-        return game.setValue(idx, 0);
+      if (button === 2 && game.setValue(idx, 0)) {
+        hintIdx = -1;
+        return 'move';
       }
-      return false;
+      return 'select';
     },
     onDigit: (digit, altMode) => {
-      if (game.won || selected < 0) return false;
+      if (game.won || selected < 0) return 'none';
       hintIdx = -1;
-      if (digit === 0) return game.setValue(selected, 0);
-      return altMode ? game.toggleNote(selected, digit) : game.setValue(selected, digit);
+      if (digit === 0) return puzzleShell.move(game.setValue(selected, 0));
+      return puzzleShell.move(altMode ? game.toggleNote(selected, digit) : game.setValue(selected, digit));
     },
     onArrow: (dr, dc) => {
       const n = game.puzzle.size;
       const r = (Math.floor(selected / n) + dr + n) % n;
       const c = (selected % n + dc + n) % n;
       selected = r * n + c;
-      return true;
+      return 'select';
     },
     clearTransient: () => { hintIdx = -1; },
     getElapsed: () => elapsed,

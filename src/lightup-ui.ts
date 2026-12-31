@@ -212,16 +212,18 @@ function lightupGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const idx = hitCell(x, y, width, height);
-      if (idx < 0 || game.puzzle.cells[idx] !== -2) return false;
+      if (idx < 0 || game.puzzle.cells[idx] !== -2) return 'none';
       hintIdx = -1;
       const useCross = button === 2 || altMode;
-      return useCross ? game.toggleCross(idx) : game.toggleBulb(idx);
+      return puzzleShell.move(useCross ? game.toggleCross(idx) : game.toggleBulb(idx));
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
-      hoverIdx = hitCell(x, y, width, height);
-      return false;
+      const next = hitCell(x, y, width, height);
+      if (next === hoverIdx) return 'none';
+      hoverIdx = next;
+      return 'select';
     },
     onPointerLeave: () => { hoverIdx = -1; },
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },

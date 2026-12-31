@@ -112,14 +112,14 @@ const palisadeGame = (): Game => {
     },
     onPointerDown: (x, y, button, altMode, w, h) => {
       const e = edgeAt(x, y, w, h);
-      if (e < 0) return false;
+      if (e < 0) return 'none';
       const isOpen = button === 2 || (button === 0 && altMode);
       const target: Palisade.EdgeMark = isOpen ? 2 : 1;
       history.push(marks.slice());
       if (history.length > 200) history.shift();
       marks[e] = marks[e] === target ? 0 : target;
       hintEdge = -1;
-      return true;
+      return 'move';
     },
     draw: (ctx, w, h, colors, now) => {
       const { cell, bw, bh, ox, oy } = layout(w, h);

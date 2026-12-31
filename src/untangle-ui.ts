@@ -6,7 +6,6 @@ const untangleGame = (): Game => {
   let history: Untangle.Point[][] = [];
   let dragging = -1;
   let preDragSnap: Untangle.Point[] | null = null;
-  let movedDuringDrag = false;
   let elapsed = 0;
   let hintNode = -1;
   let hintTimer = 0;
@@ -122,7 +121,7 @@ const untangleGame = (): Game => {
       return [why + ' ' + plan.before + ' → ' + plan.after, note, tx.untangleHintMove].filter(Boolean).join('\n');
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
-      if (button !== 0) return false;
+      if (button !== 0) return 'none';
       let best = -1;
       let bestD = 24;
       for (let i = 0; i < points.length; i++) {
@@ -133,35 +132,36 @@ const untangleGame = (): Game => {
           best = i;
         }
       }
-      if (best < 0) return false;
+      if (best < 0) return 'none';
       dragging = best;
-      preDragSnap = points.map(p => ({ x: p.x, y: p.y }));
-      movedDuringDrag = false;
-      return true;
+      preDragSnap = points.slice();
+      return 'preview';
     },
     onPointerMove: (x, y, buttons, _altMode, w, h) => {
-      if (dragging < 0 || buttons === 0) return false;
+      if (dragging < 0 || buttons === 0) return 'none';
       points[dragging] = fromCanvas(x, y, w, h);
-      movedDuringDrag = true;
-      return true;
+      return 'preview';
     },
     onPointerUp: () => {
-      if (dragging >= 0 && movedDuringDrag && preDragSnap) {
-        history.push(preDragSnap);
-        if (history.length > 200) history.shift();
-      }
+      if (dragging < 0 || !preDragSnap) return 'none';
+      const before = preDragSnap;
+      const origin = before[dragging]!;
+      const target = points[dragging]!;
       dragging = -1;
       preDragSnap = null;
-      movedDuringDrag = false;
-      return false;
+      if (Math.hypot(origin.x - target.x, origin.y - target.y) < 1e-9) {
+        points = before;
+        return 'select';
+      }
+      history.push(before);
+      if (history.length > 200) history.shift();
+      hintNode = -1;
+      return 'move';
     },
     onPointerLeave: () => {
-      if (dragging >= 0 && movedDuringDrag && preDragSnap) {
-        history.push(preDragSnap);
-      }
+      if (preDragSnap) points = preDragSnap;
       dragging = -1;
       preDragSnap = null;
-      movedDuringDrag = false;
     },
     draw: (ctx, w, h, colors, now) => {
       const info = Untangle.evaluate(puzzle.edges, points);

@@ -155,16 +155,18 @@ function singlesGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const idx = hitCell(x, y, width, height);
-      if (idx < 0) return false;
+      if (idx < 0) return 'none';
       hintIdx = -1;
       const useCircle = button === 2 || altMode;
-      return useCircle ? game.toggleCircle(idx) : game.toggleShade(idx);
+      return puzzleShell.move(useCircle ? game.toggleCircle(idx) : game.toggleShade(idx));
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
-      hoverIdx = hitCell(x, y, width, height);
-      return false;
+      const next = hitCell(x, y, width, height);
+      if (next === hoverIdx) return 'none';
+      hoverIdx = next;
+      return 'select';
     },
     onPointerLeave: () => { hoverIdx = -1; },
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },

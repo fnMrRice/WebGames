@@ -8,7 +8,6 @@ const rangeGame = (): Game => {
   let hintCell = -1;
   let hintTimer = 0;
   let dragMode: RangePuzzle.CellMark | null = null;
-  let dragChanged = false;
   let preDragSnap: RangePuzzle.CellMark[] | null = null;
 
   function loadSave(): boolean {
@@ -93,42 +92,35 @@ const rangeGame = (): Game => {
     },
     onPointerDown: (x, y, button, altMode, w, h) => {
       const idx = cellAt(x, y, w, h);
-      if (idx < 0 || puzzle.clues[idx]! > 0) return false;
+      if (idx < 0 || puzzle.clues[idx]! > 0) return 'none';
       const isWhiteMode = button === 2 || (button === 0 && altMode);
       const target: RangePuzzle.CellMark = isWhiteMode ? 2 : 1;
       const nextVal: RangePuzzle.CellMark = marks[idx] === target ? 0 : target;
       preDragSnap = marks.slice();
       dragMode = nextVal;
-      dragChanged = true;
       marks[idx] = nextVal;
       hintCell = -1;
-      return true;
+      return 'preview';
     },
     onPointerMove: (x, y, buttons, _altMode, w, h) => {
-      if (dragMode === null || buttons === 0) return false;
+      if (dragMode === null || buttons === 0) return 'none';
       const idx = cellAt(x, y, w, h);
-      if (idx < 0 || puzzle.clues[idx]! > 0) return false;
-      if (marks[idx] === dragMode) return false;
+      if (idx < 0 || puzzle.clues[idx]! > 0) return 'none';
+      if (marks[idx] === dragMode) return 'none';
       marks[idx] = dragMode;
-      dragChanged = true;
-      return true;
+      return 'preview';
     },
     onPointerUp: () => {
-      if (dragChanged && preDragSnap) {
-        history.push(preDragSnap);
-        if (history.length > 200) history.shift();
-      }
+      if (!preDragSnap) return 'none';
+      history.push(preDragSnap);
+      if (history.length > 200) history.shift();
       dragMode = null;
-      dragChanged = false;
       preDragSnap = null;
-      return false;
+      return 'move';
     },
     onPointerLeave: () => {
-      if (dragChanged && preDragSnap) {
-        history.push(preDragSnap);
-      }
+      if (preDragSnap) marks = preDragSnap;
       dragMode = null;
-      dragChanged = false;
       preDragSnap = null;
     },
     draw: (ctx, w, h, colors, now) => {

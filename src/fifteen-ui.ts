@@ -108,26 +108,26 @@ const fifteenGame = (): Game => {
       return reason + '\n' + board[slide.index] + ' → □  ' + tx.fifteenHintSlide;
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
-      if (button !== 0 || Fifteen.isSolved(board)) return false;
+      if (button !== 0 || Fifteen.isSolved(board)) return 'none';
       const pad = 16;
       const cell = Math.floor(Math.min((w - pad * 2) / puzzle.size, (h - pad * 2) / puzzle.size));
       const ox = Math.floor((w - cell * puzzle.size) / 2);
       const oy = Math.floor((h - cell * puzzle.size) / 2);
       const c = Math.floor((x - ox) / cell);
       const r = Math.floor((y - oy) / cell);
-      if (r < 0 || r >= puzzle.size || c < 0 || c >= puzzle.size) return false;
-      return applySlide(r * puzzle.size + c);
+      if (r < 0 || r >= puzzle.size || c < 0 || c >= puzzle.size) return 'none';
+      return puzzleShell.move(applySlide(r * puzzle.size + c));
     },
     onArrow: (dr, dc) => {
-      if (Fifteen.isSolved(board)) return false;
+      if (Fifteen.isSolved(board)) return 'none';
       const blank = board.indexOf(0);
       const br = Math.floor(blank / puzzle.size);
       const bc = blank % puzzle.size;
       // Pressing ArrowUp slides the tile BELOW the blank upward into the blank
       const tr = br - dr;
       const tc = bc - dc;
-      if (tr < 0 || tr >= puzzle.size || tc < 0 || tc >= puzzle.size) return false;
-      return applySlide(tr * puzzle.size + tc) ? 'move' : false;
+      if (tr < 0 || tr >= puzzle.size || tc < 0 || tc >= puzzle.size) return 'none';
+      return puzzleShell.move(applySlide(tr * puzzle.size + tc));
     },
     draw: (ctx, w, h, colors, now) => {
       const pad = 16;

@@ -177,16 +177,18 @@ function magnetsGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const sid = hitSlot(x, y, width, height);
-      if (sid < 0) return false;
+      if (sid < 0) return 'none';
       hintSlot = -1;
       const useNeutral = button === 2 || altMode;
-      return useNeutral ? game.toggleNeutral(sid) : game.cycleSlot(sid);
+      return puzzleShell.move(useNeutral ? game.toggleNeutral(sid) : game.cycleSlot(sid));
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
-      hoverSlot = hitSlot(x, y, width, height);
-      return false;
+      const next = hitSlot(x, y, width, height);
+      if (next === hoverSlot) return 'none';
+      hoverSlot = next;
+      return 'select';
     },
     onPointerLeave: () => { hoverSlot = -1; },
     clearTransient: () => { hoverSlot = -1; hintSlot = -1; },

@@ -239,16 +239,18 @@ function dominosaGame(): Game {
       ctx.strokeRect(ox, oy, bw, bh);
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const seam = hitSeam(x, y, width, height);
-      if (!seam) return false;
+      if (!seam) return 'none';
       hintEdge = null;
       const useBarrier = button === 2 || altMode;
-      return useBarrier ? game.toggleBarrier(seam.a, seam.b) : game.togglePair(seam.a, seam.b);
+      return puzzleShell.move(useBarrier ? game.toggleBarrier(seam.a, seam.b) : game.togglePair(seam.a, seam.b));
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
-      hoverEdge = hitSeam(x, y, width, height);
-      return false;
+      const next = hitSeam(x, y, width, height);
+      if (next?.a === hoverEdge?.a && next?.b === hoverEdge?.b) return 'none';
+      hoverEdge = next;
+      return 'select';
     },
     onPointerLeave: () => { hoverEdge = null; },
     clearTransient: () => { hoverEdge = null; hintEdge = null; },

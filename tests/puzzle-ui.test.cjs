@@ -44,7 +44,7 @@ function openPuzzle(id, seed = 'DEMO47') {
   for (const name of ['puzzles-kit', id]) {
     run(fs.readFileSync(require.resolve('../dist/games/' + name + '.js'), 'utf8'));
   }
-  run("PuzzleCore.randomSeed = () => 'DEMO47'");
+  run("Math.random = () => 0");
   const [game] = factory();
   game.launch({ difficulty: 'easy', seed });
   game.render();
@@ -104,4 +104,105 @@ test('a solved Filling board stops offering resume until a move is undone', () =
   checkResume(false);
   key('z');
   checkResume(true);
+});
+
+test('selecting and erasing an empty cell do not commit, a digit writes exactly once', () => {
+  const { key, get, writes, pointer } = openPuzzle('filling', 'CASE1');
+  assert.equal(writes.length, 1);
+  pointer('pointerdown', 50, 50);
+  pointer('pointerup', 50, 50);
+  key('ArrowRight');
+  key('ArrowLeft');
+  key('Delete');
+  assert.equal(writes.length, 1);
+  assert.equal(get('#pzUndo').disabled, true);
+  key('2');
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].values[0], 2);
+  key('z');
+  assert.equal(writes.length, 3);
+  assert.equal(writes[2].values[0], 0);
+  assert.equal(get('#pzUndo').disabled, true);
+});
+
+test('Untangle commits a drag only on release and enables the first undo immediately', () => {
+  const { pointer, key, get, writes, checkResume } = openPuzzle('untangle');
+  const point = writes[0].points[0];
+  const x = 16 + point.x * 448, y = 16 + point.y * 448;
+  pointer('pointerdown', x, y);
+  for (let i = 1; i <= 10; i++) pointer('pointermove', x + i, y + i);
+  pointer('pointerup', x, y, 2);
+  assert.equal(writes.length, 1);
+  pointer('pointerup', x + 10, y + 10);
+  pointer('lostpointercapture', x, y);
+  assert.equal(writes.length, 2);
+  assert.notDeepEqual(writes[1].points, writes[0].points);
+  assert.equal(get('#pzUndo').disabled, false);
+  key('z');
+  assert.deepEqual(writes[2].points, writes[0].points);
+  checkResume(false);
+});
+
+test('cancel, loss of capture and leaving the game roll back the active preview', () => {
+  const { pointer, get, writes, game, checkResume } = openPuzzle('untangle');
+  const point = writes[0].points[0];
+  const x = 16 + point.x * 448, y = 16 + point.y * 448;
+  for (const cancel of ['pointercancel', 'lostpointercapture']) {
+    pointer('pointerdown', x, y);
+    pointer('pointermove', 230, 230);
+    pointer(cancel, 230, 230);
+    pointer('pointerup', 230, 230);
+    assert.equal(writes.length, 1);
+    assert.equal(get('#pzUndo').disabled, true);
+    checkResume(false);
+  }
+  pointer('pointerdown', x, y);
+  pointer('pointermove', 230, 230);
+  game.leave();
+  assert.deepEqual(writes.at(-1).points, writes[0].points);
+});
+
+test('multiple marks in one stroke stay one step even after restoring the save', () => {
+  const { pointer, key, writes, run, checkResume } = openPuzzle('mosaic');
+  pointer('pointerdown', 52, 52);
+  pointer('pointermove', 145, 52);
+  pointer('pointermove', 240, 52);
+  assert.equal(writes.length, 1);
+  pointer('pointerup', 240, 52);
+  assert.equal(writes.length, 2);
+  const state = writes[1].game;
+  assert.equal(state.marks.filter(Boolean).length, 3);
+  const restored = run('Mosaic.Game').restore(state);
+  assert.equal(restored.undo(), true);
+  assert.ok(restored.marks.every(m => m === 0));
+  assert.equal(restored.canUndo, false);
+  pointer('pointerdown', 52, 52);
+  pointer('pointermove', 145, 52);
+  pointer('pointercancel', 145, 52);
+  assert.equal(writes.length, 2);
+  key('z');
+  checkResume(false);
+});
+
+test('retracing a line does not create an empty undo step', () => {
+  for (const id of ['pearl', 'tracks']) {
+    const { run } = openPuzzle(id);
+    const Game = run(id === 'pearl' ? 'Pearl.Game' : 'Tracks.Game');
+    const game = new Game('easy', 'DEMO47');
+    const initial = game.edges.slice();
+    const [a, b] = initial.flatMap((edge, i) => edge ? [] : [i]);
+    game.beginStroke();
+    game.setEdge(a, 1);
+    game.setEdge(a, 0);
+    assert.equal(game.endStroke(true), false);
+    assert.equal(game.canUndo, false);
+    game.beginStroke();
+    game.setEdge(a, 1);
+    game.setEdge(b, 1);
+    assert.equal(game.endStroke(true), true);
+    const restored = Game.restore(game.toJSON());
+    assert.equal(restored.undo(), true);
+    assert.deepEqual(restored.edges, initial);
+    assert.equal(restored.canUndo, false);
+  }
 });

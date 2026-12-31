@@ -200,16 +200,18 @@ function galaxiesGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const e = hitEdge(x, y, width, height);
-      if (e < 0) return false;
+      if (e < 0) return 'none';
       hintEdge = -1;
-      if (button === 2 || altMode) return game.setEdge(e, false);
-      return game.toggleEdge(e);
+      if (button === 2 || altMode) return puzzleShell.move(game.setEdge(e, false));
+      return puzzleShell.move(game.toggleEdge(e));
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
-      hoverEdge = hitEdge(x, y, width, height);
-      return false;
+      const next = hitEdge(x, y, width, height);
+      if (next === hoverEdge) return 'none';
+      hoverEdge = next;
+      return 'select';
     },
     onPointerLeave: () => { hoverEdge = -1; },
     clearTransient: () => { hoverEdge = -1; hintEdge = -1; },

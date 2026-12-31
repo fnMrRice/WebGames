@@ -235,19 +235,21 @@ function pearlGame(): Game {
       ctx.strokeRect(ox, oy, bw, bh);
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       hintEdge = -1;
       const e = hitEdge(x, y, width, height);
       const cellIdx = hitCell(x, y, width, height);
       const useCross = button === 2 || altMode;
       if (e >= 0) {
         dragCell = -1;
-        return useCross ? game.toggleCross(e) : game.toggleLine(e);
+        return puzzleShell.move(useCross ? game.toggleCross(e) : game.toggleLine(e));
       }
       if (!useCross && cellIdx >= 0) {
         dragCell = cellIdx;
+        game.beginStroke();
+        return 'preview';
       }
-      return false;
+      return 'none';
     },
     onPointerMove: (x, y, buttons, altMode, width, height) => {
       if (dragCell >= 0 && buttons !== 0 && !altMode && !game.won) {
@@ -256,16 +258,24 @@ function pearlGame(): Game {
           const e = game.edgeBetween(dragCell, cur);
           if (e >= 0) {
             dragCell = cur;
-            return game.toggleLine(e);
+            return game.toggleLine(e) ? 'preview' : 'none';
           }
         }
-        return false;
+        return 'none';
       }
-      hoverEdge = hitEdge(x, y, width, height);
-      return false;
+      const next = hitEdge(x, y, width, height);
+      if (next === hoverEdge) return 'none';
+      hoverEdge = next;
+      return 'select';
     },
-    onPointerUp: () => { dragCell = -1; return false; },
-    onPointerLeave: () => { hoverEdge = -1; dragCell = -1; },
+    onPointerUp: () => {
+      dragCell = -1;
+      return game.endStroke(true) ? 'move' : 'select';
+    },
+    onPointerLeave: () => {
+      hoverEdge = -1; dragCell = -1;
+      game.endStroke(false);
+    },
     clearTransient: () => { hoverEdge = -1; dragCell = -1; hintEdge = -1; },
     getElapsed: () => elapsed,
     setElapsed: ms => { elapsed = ms; },

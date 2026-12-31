@@ -126,21 +126,22 @@ const fillingGame = (): Game => {
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
       const idx = cellAt(x, y, w, h);
-      if (idx < 0) return false;
+      if (idx < 0) return 'none';
       selected = idx;
-      if (button === 2 && puzzle.givens[idx] === 0) {
-        if (values[idx] !== 0 || notes[idx] !== 0) {
-          history.push({ values: values.slice(), notes: notes.slice() });
-          values[idx] = 0;
-          notes[idx] = 0;
-        }
+      if (button === 2 && puzzle.givens[idx] === 0 && (values[idx] !== 0 || notes[idx] !== 0)) {
+        history.push({ values: values.slice(), notes: notes.slice() });
+        if (history.length > 200) history.shift();
+        values[idx] = 0;
+        notes[idx] = 0;
+        hintCell = -1;
+        return 'move';
       }
-      hintCell = -1;
-      return true;
+      return 'select';
     },
     onDigit: (digit, altMode) => {
-      if (selected < 0 || puzzle.givens[selected]! > 0) return false;
-      if (digit > puzzle.maxDigit) return false;
+      if (selected < 0 || puzzle.givens[selected]! > 0) return 'none';
+      if (digit > puzzle.maxDigit) return 'none';
+      if (digit === 0 && !values[selected] && !notes[selected]) return 'none';
       history.push({ values: values.slice(), notes: notes.slice() });
       if (history.length > 200) history.shift();
       if (digit === 0) {
@@ -154,17 +155,17 @@ const fillingGame = (): Game => {
         notes[selected] = 0;
       }
       hintCell = -1;
-      return true;
+      return 'move';
     },
     onArrow: (dr, dc) => {
       if (selected < 0) {
         selected = 0;
-        return true;
+        return 'select';
       }
       const r = (Math.floor(selected / puzzle.width) + dr + puzzle.height) % puzzle.height;
       const c = (selected % puzzle.width + dc + puzzle.width) % puzzle.width;
       selected = r * puzzle.width + c;
-      return true;
+      return 'select';
     },
     draw: (ctx, w, h, colors, now) => {
       const pad = 16;

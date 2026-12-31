@@ -138,15 +138,17 @@ function flipGame(): Game {
       }
     },
     onPointerDown: (x, y, _button, _altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const idx = hitCell(x, y, width, height);
-      if (idx < 0) return false;
+      if (idx < 0) return 'none';
       hintIdx = -1;
-      return game.tap(idx);
+      return puzzleShell.move(game.tap(idx));
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
-      hoverIdx = hitCell(x, y, width, height);
-      return false;
+      const next = hitCell(x, y, width, height);
+      if (next === hoverIdx) return 'none';
+      hoverIdx = next;
+      return 'select';
     },
     onPointerLeave: () => { hoverIdx = -1; },
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },

@@ -102,17 +102,17 @@ const floodGame = (): Game => {
       return why + '\n' + gain + '\n' + tx.floodHintPick.replace('{n}', String(plan.color));
     },
     onPointerDown: (x, y, button, _altMode, w, h) => {
-      if (button !== 0) return false;
+      if (button !== 0) return 'none';
       const pad = 16;
       const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));
       const ox = Math.floor((w - cell * puzzle.width) / 2);
       const oy = Math.floor((h - cell * puzzle.height) / 2);
       const c = Math.floor((x - ox) / cell);
       const r = Math.floor((y - oy) / cell);
-      if (r < 0 || r >= puzzle.height || c < 0 || c >= puzzle.width) return false;
-      return pickColor(grid[r * puzzle.width + c]!);
+      if (r < 0 || r >= puzzle.height || c < 0 || c >= puzzle.width) return 'none';
+      return puzzleShell.move(pickColor(grid[r * puzzle.width + c]!));
     },
-    onDigit: (digit) => pickColor(digit),
+    onDigit: (digit) => puzzleShell.move(pickColor(digit)),
     draw: (ctx, w, h, colors, now) => {
       const pad = 16;
       const cell = Math.floor(Math.min((w - pad * 2) / puzzle.width, (h - pad * 2) / puzzle.height));

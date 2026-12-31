@@ -225,35 +225,37 @@ function signpostGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const idx = hitCell(x, y, width, height);
-      if (idx < 0) return false;
+      if (idx < 0) return 'none';
       hintPair = null;
       if (button === 2 || altMode) {
         dragFrom = -1;
-        return game.unlink(idx);
+        return puzzleShell.move(game.unlink(idx));
       }
       if (game.puzzle.dirs[idx]! >= 0) {
         dragFrom = idx;
         dragX = x;
         dragY = y;
+        return 'preview';
       }
-      return false;
+      return 'none';
     },
     onPointerMove: (x, y, _buttons, _altMode, _width, _height) => {
       if (dragFrom >= 0) {
         dragX = x;
         dragY = y;
+        return 'preview';
       }
-      return false;
+      return 'none';
     },
     onPointerUp: (x, y, _button, _altMode, width, height) => {
-      if (dragFrom < 0) return false;
+      if (dragFrom < 0) return 'select';
       const from = dragFrom;
       dragFrom = -1;
       const to = hitCell(x, y, width, height);
-      if (to < 0 || to === from) return false;
-      return game.link(from, to);
+      if (to < 0 || to === from) return 'select';
+      return game.link(from, to) ? 'move' : 'select';
     },
     onPointerLeave: () => { dragFrom = -1; },
     clearTransient: () => { dragFrom = -1; hintPair = null; },

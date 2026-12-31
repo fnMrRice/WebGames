@@ -36,7 +36,7 @@ namespace Pearl {
     readonly difficulty: Difficulty;
     readonly seed: string;
     readonly edges: readonly EdgeMark[];
-    readonly history: readonly { edge: number; prev: EdgeMark; next: EdgeMark }[];
+    readonly history: readonly PuzzleCore.Stroke[];
   }
 
   const SIZES: Record<Difficulty, { w: number; h: number; keepRatio: number }> = {
@@ -689,7 +689,7 @@ namespace Pearl {
   export class Game {
     readonly puzzle: Puzzle;
     readonly edges: EdgeMark[];
-    private readonly history: { edge: number; prev: EdgeMark; next: EdgeMark }[] = [];
+    private readonly history = new PuzzleCore.StrokeHistory();
     started = false;
     won = false;
 
@@ -703,7 +703,7 @@ namespace Pearl {
     }
 
     get canUndo(): boolean {
-      return this.history.length > 0;
+      return this.history.canUndo;
     }
 
     edgeBetween(a: number, b: number): number {
@@ -723,7 +723,8 @@ namespace Pearl {
       const prev = this.edges[edge]!;
       if (prev === next) return false;
       this.edges[edge] = next;
-      this.history.push({ edge, prev, next });
+      this.history.record(edge, prev);
+      if (this.history.drawing) return true;
       this.started = true;
       this.won = this.status.solved;
       return true;
@@ -739,17 +740,26 @@ namespace Pearl {
       return this.setEdge(edge, this.edges[edge] === 2 ? 0 : 2);
     }
 
+    beginStroke() {
+      this.history.begin();
+    }
+
+    endStroke(commit: boolean): boolean {
+      if (!this.history.finish(this.edges, commit)) return false;
+      this.started = true;
+      this.won = this.status.solved;
+      return true;
+    }
+
     undo(): boolean {
-      const step = this.history.pop();
-      if (!step) return false;
-      this.edges[step.edge] = step.prev;
+      if (!this.history.undo(this.edges)) return false;
       this.won = this.status.solved;
       return true;
     }
 
     reset() {
       this.edges.fill(0);
-      this.history.length = 0;
+      this.history.reset();
       this.started = false;
       this.won = false;
     }
@@ -766,7 +776,7 @@ namespace Pearl {
         difficulty: this.puzzle.difficulty,
         seed: this.puzzle.seed,
         edges: this.edges.slice(),
-        history: this.history.slice(-250),
+        history: this.history.snapshot(250),
       };
     }
 
@@ -786,18 +796,8 @@ namespace Pearl {
         if (m !== 0 && m !== 1 && m !== 2) return null;
         game.edges[i] = m;
       }
-      if (Array.isArray(obj.history)) {
-        for (const item of obj.history) {
-          if (!item || typeof item !== 'object') continue;
-          const h = item as Record<string, unknown>;
-          if (typeof h.edge === 'number' && h.edge >= 0 && h.edge < game.edges.length &&
-              (h.prev === 0 || h.prev === 1 || h.prev === 2) &&
-              (h.next === 0 || h.next === 1 || h.next === 2)) {
-            game.history.push({ edge: h.edge, prev: h.prev, next: h.next });
-          }
-        }
-      }
-      game.started = game.edges.some(m => m !== 0) || game.history.length > 0;
+      game.history.restore(obj.history, game.edges.length);
+      game.started = game.edges.some(m => m !== 0) || game.history.canUndo;
       game.won = game.status.solved;
       return game;
     }

@@ -220,34 +220,37 @@ function tentsGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const idx = hitCell(x, y, width, height);
-      if (idx < 0 || game.puzzle.trees[idx]) return false;
+      if (idx < 0 || game.puzzle.trees[idx]) return 'none';
       hintIdx = -1;
       const useGrass = button === 2 || altMode;
       if (useGrass) {
         const next: Tents.Mark = game.marks[idx] === 2 ? 0 : 2;
         dragMark = next;
-        return game.setMark(idx, next);
+        game.beginStroke();
+        game.setMark(idx, next);
+        return 'preview';
       }
       dragMark = null;
-      return game.toggleTent(idx);
+      return puzzleShell.move(game.toggleTent(idx));
     },
     onPointerMove: (x, y, buttons, _altMode, width, height) => {
       const idx = hitCell(x, y, width, height);
+      const hoverChanged = idx !== hoverIdx;
       hoverIdx = idx;
       if (dragMark !== null && buttons !== 0 && !game.won && idx >= 0 && !game.puzzle.trees[idx]) {
-        return game.setMark(idx, dragMark);
+        if (game.setMark(idx, dragMark)) return 'preview';
       }
-      return false;
+      return hoverChanged ? 'select' : 'none';
     },
     onPointerUp: () => {
       dragMark = null;
-      return false;
+      return game.endStroke(true) ? 'move' : 'select';
     },
     onPointerLeave: () => {
-      hoverIdx = -1;
-      dragMark = null;
+      hoverIdx = -1; dragMark = null;
+      game.endStroke(false);
     },
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; dragMark = null; },
     getElapsed: () => elapsed,

@@ -133,6 +133,69 @@ namespace PuzzleCore {
     [1, -1],  [1, 0],  [1, 1],
   ];
 
+  type Mark = 0 | 1 | 2;
+  export type Stroke = readonly (readonly [index: number, previous: Mark])[];
+
+  /** A drag edits the board in place, but only its final differences become
+   * one undo step. Repeatedly crossing the same edge retains its first value. */
+  export class StrokeHistory {
+    private readonly steps: Stroke[] = [];
+    private pending: Map<number, Mark> | null = null;
+
+    get canUndo() { return this.steps.length > 0; }
+    get drawing() { return this.pending !== null; }
+
+    begin() {
+      this.pending = new Map();
+    }
+
+    record(index: number, previous: Mark) {
+      if (!this.pending) this.steps.push([[index, previous]]);
+      else if (!this.pending.has(index)) this.pending.set(index, previous);
+    }
+
+    finish(board: Mark[], commit: boolean): boolean {
+      const pending = this.pending;
+      this.pending = null;
+      if (!pending) return false;
+      if (!commit) {
+        for (const [index, previous] of pending) board[index] = previous;
+        return false;
+      }
+      const changes = [...pending].filter(([index, previous]) => board[index] !== previous);
+      if (!changes.length) return false;
+      this.steps.push(changes);
+      return true;
+    }
+
+    undo(board: Mark[]): boolean {
+      const changes = this.steps.pop();
+      if (!changes) return false;
+      for (const [index, previous] of changes) board[index] = previous;
+      return true;
+    }
+
+    reset() {
+      this.steps.length = 0;
+      this.pending = null;
+    }
+
+    snapshot(limit: number): readonly Stroke[] {
+      return this.steps.slice(-limit);
+    }
+
+    restore(raw: unknown, size: number, locked?: (index: number) => boolean) {
+      if (!Array.isArray(raw)) return;
+      for (const stroke of raw) {
+        if (!Array.isArray(stroke) || !stroke.length || stroke.length > size) return;
+        if (!stroke.every(entry => Array.isArray(entry) && entry.length === 2 &&
+          Number.isInteger(entry[0]) && entry[0] >= 0 && entry[0] < size && !locked?.(entry[0]) &&
+          (entry[1] === 0 || entry[1] === 1 || entry[1] === 2))) return;
+        this.steps.push(stroke);
+      }
+    }
+  }
+
   export class UnionFind {
     private readonly parent: Int32Array;
     private readonly rank: Uint8Array;

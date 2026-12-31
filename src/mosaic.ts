@@ -31,7 +31,7 @@ namespace Mosaic {
     readonly difficulty: Difficulty;
     readonly seed: string;
     readonly marks: readonly Mark[];
-    readonly history: readonly { index: number; prev: Mark; next: Mark }[];
+    readonly history: readonly PuzzleCore.Stroke[];
   }
 
   const SIZES: Record<Difficulty, { w: number; h: number; keepRatio: number }> = {
@@ -279,7 +279,7 @@ namespace Mosaic {
   export class Game {
     readonly puzzle: Puzzle;
     readonly marks: Mark[];
-    private readonly history: { index: number; prev: Mark; next: Mark }[] = [];
+    private readonly history = new PuzzleCore.StrokeHistory();
     started = false;
     won = false;
 
@@ -293,7 +293,7 @@ namespace Mosaic {
     }
 
     get canUndo(): boolean {
-      return this.history.length > 0;
+      return this.history.canUndo;
     }
 
     setMark(index: number, next: Mark): boolean {
@@ -301,23 +301,33 @@ namespace Mosaic {
       const prev = this.marks[index]!;
       if (prev === next) return false;
       this.marks[index] = next;
-      this.history.push({ index, prev, next });
+      this.history.record(index, prev);
+      if (this.history.drawing) return true;
+      this.started = true;
+      this.won = this.status.solved;
+      return true;
+    }
+
+    beginStroke() {
+      this.history.begin();
+    }
+
+    endStroke(commit: boolean): boolean {
+      if (!this.history.finish(this.marks, commit)) return false;
       this.started = true;
       this.won = this.status.solved;
       return true;
     }
 
     undo(): boolean {
-      const step = this.history.pop();
-      if (!step) return false;
-      this.marks[step.index] = step.prev;
+      if (!this.history.undo(this.marks)) return false;
       this.won = this.status.solved;
       return true;
     }
 
     reset() {
       this.marks.fill(0);
-      this.history.length = 0;
+      this.history.reset();
       this.started = false;
       this.won = false;
     }
@@ -334,7 +344,7 @@ namespace Mosaic {
         difficulty: this.puzzle.difficulty,
         seed: this.puzzle.seed,
         marks: this.marks.slice(),
-        history: this.history.slice(-250),
+        history: this.history.snapshot(250),
       };
     }
 
@@ -354,18 +364,8 @@ namespace Mosaic {
         if (m !== 0 && m !== 1 && m !== 2) return null;
         game.marks[i] = m;
       }
-      if (Array.isArray(obj.history)) {
-        for (const item of obj.history) {
-          if (!item || typeof item !== 'object') continue;
-          const h = item as Record<string, unknown>;
-          if (typeof h.index === 'number' && h.index >= 0 && h.index < game.marks.length &&
-              (h.prev === 0 || h.prev === 1 || h.prev === 2) &&
-              (h.next === 0 || h.next === 1 || h.next === 2)) {
-            game.history.push({ index: h.index, prev: h.prev, next: h.next });
-          }
-        }
-      }
-      game.started = game.marks.some(m => m !== 0) || game.history.length > 0;
+      game.history.restore(obj.history, game.marks.length);
+      game.started = game.marks.some(m => m !== 0) || game.history.canUndo;
       game.won = game.status.solved;
       return game;
     }

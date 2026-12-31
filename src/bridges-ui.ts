@@ -252,17 +252,17 @@ function bridgesGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       hintEdge = -1;
       const isl = hitIsland(x, y, width, height);
       if (isl >= 0) {
         dragFromIsland = isl;
         dragX = x;
         dragY = y;
-        return false;
+        return 'preview';
       }
       const ch = hitChannel(x, y, width, height);
-      if (ch < 0) return false;
+      if (ch < 0) return 'none';
       const dir: 1 | -1 = button === 2 || altMode ? -1 : 1;
       const res = game.cycleEdge(ch, dir);
       if (res === 'blocked') {
@@ -270,27 +270,29 @@ function bridgesGame(): Game {
           ? (document.documentElement.lang as Locale) : 'en';
         puzzleShell.setBanner(puzzlesText[loc].bridgesBlocked);
         tone(180);
-        return false;
+        return 'none';
       }
-      return res === 'ok';
+      return puzzleShell.move(res === 'ok');
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
       if (dragFromIsland >= 0) {
         dragX = x;
         dragY = y;
-        return false;
+        return 'preview';
       }
-      hoverEdge = hitChannel(x, y, width, height);
-      return false;
+      const next = hitChannel(x, y, width, height);
+      if (next === hoverEdge) return 'none';
+      hoverEdge = next;
+      return 'select';
     },
     onPointerUp: (x, y, button, altMode, width, height) => {
-      if (dragFromIsland < 0) return false;
+      if (dragFromIsland < 0) return 'select';
       const from = dragFromIsland;
       dragFromIsland = -1;
       const to = hitIsland(x, y, width, height);
-      if (to < 0 || to === from) return false;
+      if (to < 0 || to === from) return 'select';
       const eid = game.findEdge(from, to);
-      if (eid < 0) return false;
+      if (eid < 0) return 'select';
       const dir: 1 | -1 = button === 2 || altMode ? -1 : 1;
       const res = game.cycleEdge(eid, dir);
       if (res === 'blocked') {
@@ -298,9 +300,9 @@ function bridgesGame(): Game {
           ? (document.documentElement.lang as Locale) : 'en';
         puzzleShell.setBanner(puzzlesText[loc].bridgesBlocked);
         tone(180);
-        return false;
+        return 'select';
       }
-      return res === 'ok';
+      return res === 'ok' ? 'move' : 'select';
     },
     onPointerLeave: () => {
       hoverEdge = -1;

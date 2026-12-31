@@ -191,28 +191,29 @@ function rectanglesGame(): Game {
       ctx.strokeRect(ox, oy, bw, bh);
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const rc = hitRC(x, y, width, height);
-      if (!rc) return false;
+      if (!rc) return 'none';
       hintRect = null;
       if (button === 2 || altMode) {
         dragStart = dragCur = null;
-        return game.removeAt(rc.r, rc.c);
+        return puzzleShell.move(game.removeAt(rc.r, rc.c));
       }
       dragStart = rc;
       dragCur = rc;
-      return false;
+      return 'preview';
     },
     onPointerMove: (x, y, buttons, _altMode, width, height) => {
-      if (!dragStart || buttons === 0) return false;
+      if (!dragStart || buttons === 0) return 'none';
       const rc = hitRC(x, y, width, height);
-      if (rc) dragCur = rc;
-      return false;
+      if (!rc || (dragCur?.r === rc.r && dragCur?.c === rc.c)) return 'none';
+      dragCur = rc;
+      return 'preview';
     },
     onPointerUp: () => {
       if (!dragStart || !dragCur) {
         dragStart = dragCur = null;
-        return false;
+        return 'select';
       }
       const rect: Rectangles.Rect = {
         r1: Math.min(dragStart.r, dragCur.r),
@@ -221,7 +222,7 @@ function rectanglesGame(): Game {
         c2: Math.max(dragStart.c, dragCur.c),
       };
       dragStart = dragCur = null;
-      return game.addRect(rect);
+      return game.addRect(rect) ? 'move' : 'select';
     },
     onPointerLeave: () => { dragStart = dragCur = null; },
     clearTransient: () => { dragStart = dragCur = null; hintRect = null; },

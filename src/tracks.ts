@@ -38,7 +38,7 @@ namespace Tracks {
     readonly difficulty: Difficulty;
     readonly seed: string;
     readonly edges: readonly EdgeMark[];
-    readonly history: readonly { edge: number; prev: EdgeMark; next: EdgeMark }[];
+    readonly history: readonly PuzzleCore.Stroke[];
   }
 
   const SIZES: Record<Difficulty, { w: number; h: number }> = {
@@ -340,7 +340,7 @@ namespace Tracks {
   export class Game {
     readonly puzzle: Puzzle;
     readonly edges: EdgeMark[];
-    private readonly history: { edge: number; prev: EdgeMark; next: EdgeMark }[] = [];
+    private readonly history = new PuzzleCore.StrokeHistory();
     started = false;
     won = false;
 
@@ -354,7 +354,7 @@ namespace Tracks {
     }
 
     get canUndo(): boolean {
-      return this.history.length > 0;
+      return this.history.canUndo;
     }
 
     setEdge(edge: number, next: EdgeMark): boolean {
@@ -362,7 +362,8 @@ namespace Tracks {
       const prev = this.edges[edge]!;
       if (prev === next) return false;
       this.edges[edge] = next;
-      this.history.push({ edge, prev, next });
+      this.history.record(edge, prev);
+      if (this.history.drawing) return true;
       this.started = true;
       this.won = this.status.solved;
       return true;
@@ -378,17 +379,26 @@ namespace Tracks {
       return this.setEdge(edge, this.edges[edge] === 2 ? 0 : 2);
     }
 
+    beginStroke() {
+      this.history.begin();
+    }
+
+    endStroke(commit: boolean): boolean {
+      if (!this.history.finish(this.edges, commit)) return false;
+      this.started = true;
+      this.won = this.status.solved;
+      return true;
+    }
+
     undo(): boolean {
-      const step = this.history.pop();
-      if (!step) return false;
-      this.edges[step.edge] = step.prev;
+      if (!this.history.undo(this.edges)) return false;
       this.won = this.status.solved;
       return true;
     }
 
     reset() {
       for (let i = 0; i < this.edges.length; i++) this.edges[i] = this.puzzle.lockedEdges[i] ? 1 : 0;
-      this.history.length = 0;
+      this.history.reset();
       this.started = false;
       this.won = false;
     }
@@ -405,7 +415,7 @@ namespace Tracks {
         difficulty: this.puzzle.difficulty,
         seed: this.puzzle.seed,
         edges: this.edges.slice(),
-        history: this.history.slice(-250),
+        history: this.history.snapshot(250),
       };
     }
 
@@ -426,6 +436,7 @@ namespace Tracks {
         if (game.puzzle.lockedEdges[i] && m !== 1) return null;
         game.edges[i] = m;
       }
+      game.history.restore(obj.history, game.edges.length, edge => game.puzzle.lockedEdges[edge]!);
       game.started = game.edges.some((m, i) => m !== (game.puzzle.lockedEdges[i] ? 1 : 0));
       game.won = game.status.solved;
       return game;

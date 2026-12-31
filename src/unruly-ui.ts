@@ -221,16 +221,18 @@ function unrulyGame(): Game {
       }
     },
     onPointerDown: (x, y, button, altMode, width, height) => {
-      if (game.won) return false;
+      if (game.won) return 'none';
       const idx = hitCell(x, y, width, height);
-      if (idx < 0 || game.puzzle.givens[idx]! > 0) return false;
+      if (idx < 0 || game.puzzle.givens[idx]! > 0) return 'none';
       hintIdx = -1;
       const useLight = button === 2 || altMode;
-      return game.toggleTile(idx, useLight ? 2 : 1);
+      return puzzleShell.move(game.toggleTile(idx, useLight ? 2 : 1));
     },
     onPointerMove: (x, y, _buttons, _altMode, width, height) => {
-      hoverIdx = hitCell(x, y, width, height);
-      return false;
+      const next = hitCell(x, y, width, height);
+      if (next === hoverIdx) return 'none';
+      hoverIdx = next;
+      return 'select';
     },
     onPointerLeave: () => { hoverIdx = -1; },
     clearTransient: () => { hoverIdx = -1; hintIdx = -1; },
