@@ -30,7 +30,7 @@ interface PuzzleController {
   preview(): HTMLElement;
   resumable(): boolean;
   getInfo(tx: PuzzlesMessages): PuzzleRenderInfo;
-  newGame(difficulty: PuzzleCore.Difficulty, seed?: string): void;
+  newGame(difficulty: PuzzleCore.Difficulty, seed?: string, signal?: AbortSignal): void | Promise<void>;
   reset(): void;
   undo(): boolean;
   hint(tx: PuzzlesMessages): string | PuzzleGuide | null;
@@ -69,6 +69,7 @@ const puzzleShell = (() => {
   let pointer: number | null = null;
   let previewing = false;
   let pageHidden = false;
+  let generation: AbortController | undefined;
   let runningSince: number | null = null;
   let clockTimer: number | undefined;
   const savedElapsed = new WeakMap<PuzzleController, number>();
@@ -196,7 +197,7 @@ const puzzleShell = (() => {
   }
 
   function visible() {
-    return active !== null && !paused && !dialog.open && !document.hidden && !pageHidden;
+    return active !== null && !generation && !paused && !dialog.open && !document.hidden && !pageHidden;
   }
 
   function requestDraw() {
@@ -454,16 +455,56 @@ const puzzleShell = (() => {
     startBtn.className = 'primary';
     startBtn.textContent = m.start;
     startBtn.onclick = () => {
-      paused = false;
-      clearHint();
-      ctrl.newGame(chosenDiff, input.value.trim() || undefined);
-      saveChange(ctrl, true);
       closeModal();
-      renderUI();
+      void startBoard(ctrl, chosenDiff, input.value.trim() || undefined);
     };
 
     form.append(diffRow, seedRow, startBtn);
     content.append(form);
+  }
+
+  function cancelGeneration() {
+    if (!generation) return;
+    generation.abort();
+    generation = undefined;
+    root().inert = false;
+    get('#notice').hidden = true;
+  }
+
+  async function startBoard(controller: PuzzleController, difficulty: PuzzleCore.Difficulty, seed?: string) {
+    if (active !== controller) return;
+    cancelGeneration();
+    cancelPointer();
+    clearHint();
+    stopClock();
+    const task = new AbortController();
+    const notice = get('#notice');
+    try {
+      const pending = controller.newGame(difficulty, seed, task.signal);
+      if (pending) {
+        generation = task;
+        root().inert = true;
+        notice.hidden = false;
+        notice.textContent = t.loadingGame;
+        await pending;
+        if (generation !== task) return;
+        notice.hidden = true;
+      }
+      paused = false;
+      saveChange(controller, true);
+      tone(540);
+    } catch (error) {
+      if (task.signal.aborted) return;
+      console.error(error);
+      notice.hidden = false;
+      notice.textContent = t.loadFailed;
+    } finally {
+      if (!task.signal.aborted) {
+        generation = undefined;
+        root().inert = false;
+        renderUI();
+      }
+    }
   }
 
   function persist(controller: PuzzleController) {
@@ -659,14 +700,7 @@ const puzzleShell = (() => {
     };
     const startFresh = () => {
       if (!active) return;
-      cancelPointer();
-      const diff = active.getInfo(tx()).difficulty;
-      paused = false;
-      clearHint();
-      active.newGame(diff);
-      saveChange(active, true);
-      tone(540);
-      renderUI();
+      void startBoard(active, active.getInfo(tx()).difficulty);
     };
     button('pzNew').onclick = startFresh;
     button('pzFloatNew').onclick = startFresh;
@@ -675,7 +709,7 @@ const puzzleShell = (() => {
       arrowup: [-1, 0], arrowdown: [1, 0], arrowleft: [0, -1], arrowright: [0, 1],
     };
     document.addEventListener('keydown', ev => {
-      if (!active || dialog.open) return;
+      if (!active || generation || dialog.open) return;
       if (ev.target instanceof HTMLElement &&
           (ev.target.isContentEditable || ev.target.matches('input, textarea, select'))) return;
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -741,16 +775,21 @@ const puzzleShell = (() => {
       description: () => controller.intro(tx()),
       preview: () => controller.preview(),
       resumable: () => controller.resumable(),
-      launch: (opts: LaunchOptions) => {
+      launch: (opts: LaunchOptions, signal: AbortSignal) => {
         if (opts.difficulty !== undefined || opts.seed !== undefined || opts.fresh) {
           // The factory already used these exact options to construct the first board.
-          if (opts !== initialLaunch) {
-            const diff = opts.difficulty ?? controller.getInfo(tx()).difficulty;
-            controller.newGame(diff, opts.seed);
-          }
+          const created = opts === initialLaunch;
           initialLaunch = undefined;
+          if (!created) {
+            const diff = opts.difficulty ?? controller.getInfo(tx()).difficulty;
+            const pending = controller.newGame(diff, opts.seed, signal);
+            if (pending) return pending.then(() => {
+              if (!signal.aborted) saveChange(controller, true);
+            });
+          }
           saveChange(controller, true);
         }
+        return;
       },
       render: () => {
         initialLaunch = undefined;
@@ -767,6 +806,7 @@ const puzzleShell = (() => {
       },
       leave: () => {
         if (active === controller) {
+          cancelGeneration();
           cancelPointer();
           clearHint();
           controller.clearTransient?.();

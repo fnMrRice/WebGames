@@ -29,9 +29,17 @@ function transpile(rel) {
     const msg = result.diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n');
     throw new Error(`Transpile error in ${rel}:\n${msg}`);
   }
-  return `// --- ${rel} ---\n${result.outputText}`;
+  const name = generatorModules.get(rel);
+  const code = name
+    ? `var ${name} = PuzzleGeneration.define(function () {\n${result.outputText}\nreturn ${name};\n});`
+    : result.outputText;
+  return `// --- ${rel} ---\n${code}`;
 }
 
+const generatorModules = new Map([
+  ['src/puzzle-core.ts', 'PuzzleCore'], ['src/filling.ts', 'Filling'],
+  ['src/islands.ts', 'Islands'], ['src/tracks.ts', 'Tracks'],
+]);
 const compiled = new Map();
 for (const bundle of BUNDLES) {
   const parts = bundle.files.map(file => {

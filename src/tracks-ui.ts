@@ -81,10 +81,10 @@ function tracksGame(opts: LaunchOptions, storageKey: string, puzzle: Tracks.Puzz
         seed: game.puzzle.seed,
       };
     },
-    newGame: (diff, seed) => {
-      game = new Tracks.Game(diff, seed);
+    newGame: (diff, seed, signal) => PuzzleGeneration.run(Tracks, diff, seed, signal, board => {
+      game = new Tracks.Game(diff, seed, board);
       hoverEdge = dragCell = hintEdge = -1;
-    },
+    }),
     reset: () => {
       game.reset();
       hoverEdge = dragCell = hintEdge = -1;
@@ -293,8 +293,8 @@ function tracksGame(opts: LaunchOptions, storageKey: string, puzzle: Tracks.Puzz
   }, opts);
 }
 
-registerBundle('tracks', opts => {
+registerBundle('tracks', (opts, signal) => {
   const key = 'puzzle.tracks.v1';
   const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(key));
-  return [tracksGame(opts, key, Tracks.generate(difficulty, seed), saved)];
+  return PuzzleGeneration.run(Tracks, difficulty, seed, signal, board => [tracksGame(opts, key, board, saved)]);
 });

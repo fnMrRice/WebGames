@@ -59,10 +59,10 @@ function islandsGame(opts: LaunchOptions, storageKey: string, puzzle: Islands.Pu
         seed: game.puzzle.seed,
       };
     },
-    newGame: (diff, seed) => {
-      game = new Islands.Game(diff, seed);
+    newGame: (diff, seed, signal) => PuzzleGeneration.run(Islands, diff, seed, signal, board => {
+      game = new Islands.Game(diff, seed, board);
       hintIdx = -1;
-    },
+    }),
     reset: () => {
       game.reset();
       hintIdx = -1;
@@ -194,8 +194,8 @@ function islandsGame(opts: LaunchOptions, storageKey: string, puzzle: Islands.Pu
   }, opts);
 }
 
-registerBundle('islands', opts => {
+registerBundle('islands', (opts, signal) => {
   const key = 'puzzle.islands.v1';
   const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(key));
-  return [islandsGame(opts, key, Islands.generate(difficulty, seed), saved)];
+  return PuzzleGeneration.run(Islands, difficulty, seed, signal, board => [islandsGame(opts, key, board, saved)]);
 });

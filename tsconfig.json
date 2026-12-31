@@ -19,7 +19,7 @@
     "src/i18n.ts", "src/theme.ts", "src/svg-assets.ts", "src/catalog.ts",
     "src/sudoku.ts", "src/sudoku-regions.ts", "src/sudoku-generator.ts", "src/techniques.ts", "src/session.ts", "src/records.ts",
     "src/mines.ts", "src/hexcells.ts", "src/nonogram.ts", "src/nonogram-bank.ts",
-    "src/puzzle-core.ts", "src/number-hints.ts", "src/count-hints.ts", "src/grid-hints.ts", "src/path-hints.ts",
+    "src/puzzle-generation.ts", "src/puzzle-core.ts", "src/number-hints.ts", "src/count-hints.ts", "src/grid-hints.ts", "src/path-hints.ts",
     "src/lightup.ts", "src/tents.ts", "src/loopy.ts", "src/bridges.ts",
     "src/towers.ts", "src/unequal.ts", "src/calcudoku.ts", "src/unruly.ts",
     "src/mosaic.ts", "src/rectangles.ts", "src/pearl.ts", "src/islands.ts",

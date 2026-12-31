@@ -54,6 +54,7 @@ function openPuzzle(id, seed = 'DEMO47') {
   }
   let factory;
   const context = vm.createContext({
+    AbortController,
     document, window, HTMLElement: Element, performance: { now: () => now }, stats,
     MutationObserver: Observer, ResizeObserver: Observer,
     getComputedStyle() { stats.styles++; return { getPropertyValue: () => '' }; },

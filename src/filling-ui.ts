@@ -94,11 +94,11 @@ function fillingGame(opts: LaunchOptions, storageKey: string, initial: Filling.F
         seed: puzzle.seed,
       };
     },
-    newGame: (diff, seed) => {
-      puzzle = Filling.generate(diff, seed);
+    newGame: (diff, seed, signal) => PuzzleGeneration.run(Filling, diff, seed, signal, board => {
+      puzzle = board;
       initState();
       elapsed = 0;
-    },
+    }),
     reset: () => {
       history.push({ values: values.slice(), notes: notes.slice() });
       values = puzzle.givens.slice();
@@ -296,8 +296,8 @@ function fillingGame(opts: LaunchOptions, storageKey: string, initial: Filling.F
   return puzzleShell.register(controller, opts);
 }
 
-registerBundle('filling', opts => {
+registerBundle('filling', (opts, signal) => {
   const key = 'puzzle.filling.v1';
   const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(key));
-  return [fillingGame(opts, key, Filling.generate(difficulty, seed), saved)];
+  return PuzzleGeneration.run(Filling, difficulty, seed, signal, board => [fillingGame(opts, key, board, saved)]);
 });

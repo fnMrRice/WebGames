@@ -169,7 +169,7 @@ function launch(entries: readonly GameEntry[]) {
   mountSvgSprite();
   let current: Game | undefined;
   let currentEntry: GameEntry | undefined;
-  let routeToken = 0;
+  let routeTask: AbortController | undefined;
   let activeCategory: CategoryFilter = 'all';
   let routedUrl = '';
 
@@ -326,8 +326,10 @@ function launch(entries: readonly GameEntry[]) {
     // Traversing one history entry can fire both popstate and hashchange.
     if (!startNew && routedUrl === location.href) return;
     routedUrl = location.href;
-    const token = ++routeToken;
-    const isCurrent = () => token === routeToken && routedUrl === location.href;
+    routeTask?.abort();
+    routeTask = new AbortController();
+    const { signal } = routeTask;
+    const isCurrent = () => !signal.aborted && routedUrl === location.href;
     closeModal();
     gameKeyHandler = undefined;
     current?.leave();
@@ -362,11 +364,20 @@ function launch(entries: readonly GameEntry[]) {
         render();
         notice.textContent = t.loadingGame;
         notice.hidden = false;
-        game = await ensureEntryLoaded(entry, startNew ? {} : launchOptions, isCurrent);
+        game = await ensureEntryLoaded(entry, startNew ? {} : launchOptions, signal, isCurrent);
         if (!game || !isCurrent()) return;
       }
+      if (!startNew && hasLaunchSetup(launchOptions)) {
+        const launch = game.launch?.(launchOptions, signal);
+        if (launch) {
+          hideAllViews();
+          notice.textContent = t.loadingGame;
+          notice.hidden = false;
+          await launch;
+          if (!isCurrent()) return;
+        }
+      }
       notice.hidden = true;
-      if (!startNew && hasLaunchSetup(launchOptions)) game.launch?.(launchOptions);
       current = game;
       gameKeyHandler = game.onKeyDown;
       const view = game.view ?? game.id;

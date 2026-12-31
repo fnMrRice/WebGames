@@ -8,7 +8,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
 
 // Run the real shell and catalog. Tests control when each lazy resource finishes.
-function openPage(route, saves = new Map()) {
+function openPage(route, saves = new Map(), globals = {}) {
   const location = new URL(route, 'https://example.org/WebGames/index.html');
   const history = {}, writes = [], events = {}, assets = [], calls = [];
   for (const method of ['pushState', 'replaceState']) {
@@ -50,13 +50,13 @@ function openPage(route, saves = new Map()) {
     addEventListener(name, callback) { if (name === 'keydown') keys.push(callback); },
   };
   const context = vm.createContext({
-    location, history, document, URL, URLSearchParams, navigator: { languages: ['en'] },
+    location, history, document, URL, URLSearchParams, AbortController, navigator: { languages: ['en'] },
     HTMLElement: Element, performance, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     localStorage: { getItem: key => saves.get(key) ?? null, setItem: (key, value) => saves.set(key, value) },
     matchMedia: () => ({ addEventListener() {} }),
     window: { scrollTo() {}, setInterval() { return 1; }, clearInterval() {},
       addEventListener: (name, callback) => { events[name] = callback; } },
-    console: { error() {} },
+    console: { error() {} }, ...globals,
   });
   const { registerBundle, messages, catalog } = vm.runInContext(core + '\n({ registerBundle, messages, catalog: createCatalog() })', context);
   const keyDown = (key, options = {}) => {
@@ -90,7 +90,7 @@ function openPage(route, saves = new Map()) {
       return ids.map(id => ({
         id, view: catalog.find(entry => entry.id === id).view,
         title: () => id, preview: () => new Element(), resumable: () => false,
-        launch: options => calls.push('launch ' + id + ' ' + options.seed),
+        launch: options => { calls.push('launch ' + id + ' ' + options.seed); },
         render: () => calls.push('render ' + id), leave: () => calls.push('leave ' + id),
       }));
     });
@@ -323,6 +323,74 @@ test('a late bundle registers without constructing a game for an abandoned route
   page.navigate('#jigsaw?seed=NEW');
   await settle();
   assert.deepEqual(page.created.map(x => x.seed), ['NEW']);
+});
+
+// Execute exactly the Blob source passed to Worker. Keep delivery under test
+// control so late and out-of-order messages can be reproduced deterministically.
+function offlineWorkers() {
+  const jobs = [], blobs = new Map();
+  class LocalURL extends URL {
+    static createObjectURL(blob) {
+      const id = 'blob:local-' + jobs.length;
+      blobs.set(id, blob);
+      return id;
+    }
+    static revokeObjectURL(id) { blobs.delete(id); }
+  }
+  class Worker {
+    constructor(id) {
+      assert.ok(blobs.has(id));
+      this.source = blobs.get(id).text();
+      jobs.push(this);
+    }
+    terminate() { this.terminated = true; }
+    postMessage(data) { this.data = structuredClone(data); }
+    async complete() {
+      const self = { postMessage: data => this.onmessage({ data: structuredClone(data) }) };
+      vm.runInNewContext(await this.source, { self });
+      self.onmessage({ data: this.data });
+      await settle();
+    }
+  }
+  return { jobs, blobs, globals: { URL: LocalURL, Worker, Blob } };
+}
+
+test('offline generation installs one board and cancels superseded requests', async () => {
+  for (const id of ['filling', 'islands', 'tracks']) {
+    const { jobs, blobs, globals } = offlineWorkers();
+    const saves = new Map(), slot = 'mountain.puzzle.' + id + '.v1';
+    const page = openPage('file:///WebGames/index.html#' + id + '?seed=OLD', saves, globals);
+    await page.loadGame(id);
+    assert.equal(jobs.length, 1);
+    assert.equal(saves.has(slot), false);
+    page.navigate('#' + id + '?seed=NEW');
+    await settle();
+    assert.equal(jobs[0].terminated, true);
+    assert.equal(jobs[1].data.seed, 'NEW');
+    await jobs[1].complete();
+    assert.equal(page.get('#puzzleView').hidden, false);
+    assert.equal(jobs[1].terminated, true);
+    const saved = () => JSON.parse(saves.get(slot));
+    assert.equal((saved().game ?? saved()).seed, 'NEW');
+    await jobs[0].complete();
+    assert.equal((saved().game ?? saved()).seed, 'NEW');
+    page.navigate('#' + id + '?seed=AGAIN');
+    await settle();
+    await jobs[2].complete();
+    assert.equal((saved().game ?? saved()).seed, 'AGAIN');
+    page.get('#pzNew').click();
+    assert.equal(page.get('#puzzleView').inert, true);
+    jobs[3].onerror({ message: 'failed generation' });
+    await settle();
+    assert.equal(page.get('#puzzleView').inert, false);
+    assert.equal((saved().game ?? saved()).seed, 'AGAIN');
+    page.get('#pzNew').click();
+    page.navigate('#');
+    assert.equal(jobs[4].terminated, true);
+    await jobs[4].complete();
+    assert.equal((saved().game ?? saved()).seed, 'AGAIN');
+    assert.equal(blobs.size, 0);
+  }
 });
 
 test('rapid navigation shares pending bundles and ignores late failures from abandoned routes', async () => {

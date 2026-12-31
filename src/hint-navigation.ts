@@ -1,3 +1,13 @@
+function hintText(zhCN: string, zhTW: string, en: string, ja: string): string {
+  const lang = typeof document === 'undefined' ? 'en' : document.documentElement?.lang;
+  switch (lang) {
+    case 'zh-CN': return zhCN;
+    case 'zh-TW': return zhTW;
+    case 'ja': return ja;
+    default: return en;
+  }
+}
+
 /** The controls are outside the live region. Only the current step is in the DOM. */
 function hintNavigation(stage: number, total: number, go: (index: number) => void,
                         close: () => void, apply?: () => void): HTMLElement {

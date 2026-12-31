@@ -1,13 +1,3 @@
-function hintText(zhCN: string, zhTW: string, en: string, ja: string): string {
-  const lang = typeof document === 'undefined' ? 'en' : document.documentElement?.lang;
-  switch (lang) {
-    case 'zh-CN': return zhCN;
-    case 'zh-TW': return zhTW;
-    case 'ja': return ja;
-    default: return en;
-  }
-}
-
 namespace PuzzleCore {
   export type Difficulty = 'easy' | 'medium' | 'hard';
   export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];

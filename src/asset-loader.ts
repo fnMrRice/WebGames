@@ -6,7 +6,7 @@ interface Game {
   description: () => string;
   preview: () => HTMLElement;
   resumable: () => boolean;
-  launch?: (options: LaunchOptions) => void;
+  launch?: (options: LaunchOptions, signal: AbortSignal) => void | Promise<void>;
   onKeyDown?: (event: KeyboardEvent) => void;
   render: () => void;
   leave: () => void;
@@ -15,7 +15,7 @@ interface Game {
   settings?: (container: HTMLElement) => void;
 }
 
-type GameFactory = (options: LaunchOptions) => readonly Game[];
+type GameFactory = (options: LaunchOptions, signal: AbortSignal) => readonly Game[] | Promise<readonly Game[]>;
 const bundleFactories = new Map<string, GameFactory>();
 function registerBundle(name: string, factory: GameFactory) {
   bundleFactories.set(name, factory);
@@ -86,7 +86,7 @@ function createGameLoader() {
     }
   }
 
-  async function ensureEntryLoaded(entry: GameEntry, options: LaunchOptions, current: () => boolean) {
+  async function ensureEntryLoaded(entry: GameEntry, options: LaunchOptions, signal: AbortSignal, current: () => boolean) {
     let pending = bundlePromises.get(entry.bundle);
     if (!pending) {
       pending = loadBundle(entry).finally(() => bundlePromises.delete(entry.bundle));
@@ -96,7 +96,9 @@ function createGameLoader() {
     await pending;
     if (!current()) return;
     const factory = bundleFactories.get(entry.bundle)!;
-    for (const game of factory(options)) loadedGames.set(game.id, game);
+    const games = await factory(options, signal);
+    if (!current()) return;
+    for (const game of games) loadedGames.set(game.id, game);
     const game = loadedGames.get(entry.id);
     if (!game) throw new Error('Game not registered in bundle: ' + entry.id);
     return game;
