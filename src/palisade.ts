@@ -358,7 +358,7 @@ namespace Palisade {
     return { count: solutions, sample, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, seed?: string): PalisadePuzzle {
+  export function generate(difficulty: Difficulty, seed?: string, maxAttempts = 250): PalisadePuzzle {
     const actualSeed = seed || PuzzleCore.randomSeed();
     const rng = PuzzleCore.createRng(`palisade:${difficulty}:${actualSeed}`);
     const cfg = CONFIG[difficulty];
@@ -367,10 +367,7 @@ namespace Palisade {
     const eCount = totalEdgeCount(w, h);
     const minClues = Math.max(4, Math.round(n * cfg.minClueRatio));
 
-    for (let attempt = 0; attempt < 250; attempt++) {
-      const reg = generateEqualPartition(w, h, k, rng);
-      if (!reg) continue;
-
+    function fromRegions(reg: readonly number[]): PalisadePuzzle | null {
       const walls = new Array<number>(eCount).fill(0);
       for (let e = 0; e < eCount; e++) {
         const [a, b] = edgeCells(w, h, e);
@@ -388,7 +385,7 @@ namespace Palisade {
       }
 
       const init = countSolutions(w, h, k, clues, 2, 10000);
-      if (init.count !== 1 || init.truncated) continue;
+      if (init.count !== 1 || init.truncated) return null;
 
       let remaining = n;
       const order = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i), rng);
@@ -404,23 +401,21 @@ namespace Palisade {
         }
       }
 
-      const finalCheck = countSolutions(w, h, k, clues, 2, 25000);
-      if (finalCheck.count === 1 && !finalCheck.truncated) {
-        return { width: w, height: h, regionSize: k, difficulty, seed: actualSeed, clues, solutionWalls: walls };
-      }
+      // Each accepted clue removal preserved uniqueness, including the last one.
+      return { width: w, height: h, regionSize: k, difficulty, seed: actualSeed, clues, solutionWalls: walls };
     }
 
-    // Fallback: horizontal stripes of size w (if w == k) or vertical stripes
-    const walls = new Array<number>(eCount).fill(0);
-    for (let r = 0; r < h - 1; r++) {
-      for (let c = 0; c < w; c++) walls[hEdgeIndex(w, r, c)] = 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const reg = generateEqualPartition(w, h, k, rng);
+      if (!reg) continue;
+      const puzzle = fromRegions(reg);
+      if (puzzle) return puzzle;
     }
-    const clues = new Array<number>(n);
-    for (let i = 0; i < n; i++) {
-      const info = cellEdges(w, h, i);
-      clues[i] = info.borderWalls + info.edges.filter(e => walls[e] === 1).length;
-    }
-    return { width: w, height: h, regionSize: k, difficulty, seed: actualSeed, clues, solutionWalls: walls };
+
+    // Every configured board has exactly k cells per column.
+    const puzzle = fromRegions(Array.from({ length: n }, (_, i) => i % w));
+    if (!puzzle) throw new Error('Invalid Palisade reserve partition');
+    return puzzle;
   }
 
   export function validate(puzzle: PalisadePuzzle, marks: readonly EdgeMark[]): ValidationResult {

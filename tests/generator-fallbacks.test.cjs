@@ -45,3 +45,7 @@ test('Stars hard CASE1 has a single solution with the default budget', () => {
   const game = engine('Stars');
   checkStars(game, game.generate('hard', 'CASE1'));
 });
+
+testFallback('Palisade', (game, p) => {
+  checkUnique(game, [p.width, p.height, p.regionSize, p.clues], game.validate(p, p.solutionWalls));
+});
