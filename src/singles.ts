@@ -128,14 +128,6 @@ namespace Singles {
       while (trail.length > mark) state[trail.pop()!] = 0;
     }
 
-    // A shaded non-duplicate can be unshaded without breaking connectivity or
-    // creating a duplicate. Keep the queried cell free when testing its color.
-    for (let i = 0; i < total; i++) {
-      if (i !== assumption?.index && samePeers[i]!.length === 0) {
-        if (!assign(i, -1)) return { count: 0, solution: null, truncated: false };
-      }
-    }
-
     function whiteConnectedUpperBound(): boolean {
       const shadedMask = Array.from(state, v => v === 1);
       return isWhiteConnected(n, shadedMask);
@@ -146,7 +138,8 @@ namespace Singles {
       nodes++;
       if (!whiteConnectedUpperBound()) return;
 
-      // Pick unknown cell with most same-number peers
+      // Try duplicates first, but keep non-duplicates as candidates. Shading
+      // even one of them can yield another connected, non-touching solution.
       let pick = -1;
       let bestPeers = -1;
       for (let i = 0; i < total; i++) {
@@ -157,11 +150,9 @@ namespace Singles {
       }
 
       if (pick < 0) {
-        const sol = Array.from(state, v => v === 1);
-        if (isWhiteConnected(n, sol)) {
-          solutions++;
-          if (!firstSol) firstSol = sol;
-        }
+        // Connectivity was checked at entry, including for complete boards.
+        solutions++;
+        if (!firstSol) firstSol = Array.from(state, v => v === 1);
         return;
       }
 
@@ -180,14 +171,26 @@ namespace Singles {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  const RESERVE_NUMBERS: Record<Difficulty, string> = {
+    easy: '1132424535124354125352122',
+    medium: '354426135345614653453566533654266135',
+    hard: '1274517622271575326115374126271715331552764551566',
+  };
+
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 120): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const n = cfg.n;
     const total = n * n;
     const rng = PuzzleCore.createRng(`singles:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 120; attempt++) {
+    function checked(numbers: number[]): Puzzle | null {
+      const { count, truncated, solution } = countSolutions(n, numbers, 2, 12000);
+      if (count !== 1 || truncated || !solution) return null;
+      return { size: n, difficulty, seed, numbers, solution };
+    }
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const latin = PuzzleCore.generateLatinSquare(n, rng);
       const shaded = new Array<boolean>(total).fill(false);
       const order = Array.from({ length: total }, (_, i) => i);
@@ -231,19 +234,16 @@ namespace Singles {
       }
       if (!ok) continue;
 
-      const check = countSolutions(n, numbers, 2, 12000);
-      if (check.count === 1 && !check.truncated) {
-        return { size: n, difficulty, seed, numbers, solution: shaded };
-      }
+      const puzzle = checked(numbers);
+      if (puzzle) return puzzle;
     }
 
-    // Fallback: simple Latin square with 2 guaranteed unique duplicates
-    const latin = PuzzleCore.generateLatinSquare(n, rng);
-    const shaded = new Array<boolean>(total).fill(false);
-    const numbers = latin.slice();
-    shaded[0] = true;
-    numbers[0] = numbers[1]!;
-    return { size: n, difficulty, seed, numbers, solution: shaded };
+    // Relabelling the digits preserves all row and column duplicate groups.
+    const digits = PuzzleCore.shuffle(Array.from({ length: n }, (_, i) => i + 1), rng);
+    const numbers = Array.from(RESERVE_NUMBERS[difficulty], d => digits[Number(d) - 1]!);
+    const puzzle = checked(numbers);
+    if (!puzzle) throw new Error('Invalid Singles reserve grid');
+    return puzzle;
   }
 
   export function evaluate(puzzle: Puzzle, marks: readonly Mark[]): Status {

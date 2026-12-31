@@ -68,3 +68,15 @@ testFallback('Magnets', (game, p) => {
   checkUnique(game, [p.width, p.height, p.slots, p.rowPos, p.rowNeg, p.colPos, p.colNeg],
     game.evaluate(p, p.solution));
 });
+
+testFallback('Singles', (game, p) => {
+  checkUnique(game, [p.size, p.numbers], game.evaluate(p, p.solution.map(on => on ? 1 : 0)));
+});
+
+test('Singles counts optional shades even when no number is repeated', () => {
+  const game = engine('Singles');
+  // A 2x2 Latin square can remain white or have any one of its four corners shaded.
+  const result = game.countSolutions(2, [1, 2, 2, 1], 6);
+  assert.equal(result.truncated, false);
+  assert.equal(result.count, 5);
+});

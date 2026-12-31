@@ -126,13 +126,19 @@ test('unverified player moves cannot induce a false conclusion', () => {
 });
 
 test('two individually legal shades can conflict without either being forced white', () => {
-  const game = new games.singles.Game('easy', 'AUD0');
-  game.marks[8] = game.marks[13] = 1;
+  // Use an intentionally ambiguous puzzle. Generated boards now have one solution.
+  const puzzle = {
+    size: 3, difficulty: 'easy', seed: 'AMBIGUOUS',
+    numbers: [1, 1, 3, 2, 3, 1, 3, 1, 2],
+    solution: [false, true, false, false, false, false, false, false, false],
+  };
+  const game = new games.singles.Game('easy', puzzle.seed, puzzle);
+  game.marks[0] = game.marks[1] = 1;
   const h = game.hint();
   assert.equal(h.kind, 'conditional');
   assert.equal(h.action, 'keep');
-  assert.equal(h.index, 13);
-  assert.match(h.reason, /R2C4.*R3C4.*adjacent/);
+  assert.equal(h.index, 1);
+  assert.match(h.reason, /R1C1.*R1C2.*adjacent/);
 });
 
 test('a placement can occur after more than eight consecutive excluded edges', () => {
