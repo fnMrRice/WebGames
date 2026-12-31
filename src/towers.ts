@@ -212,13 +212,13 @@ namespace Towers {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 40): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const n = cfg.n;
     const rng = PuzzleCore.createRng(`towers:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let attempt = 0; attempt <= maxAttempts; attempt++) {
       const solution = PuzzleCore.generateLatinSquare(n, rng);
       const top = new Array<number>(n);
       const bottom = new Array<number>(n);
@@ -242,13 +242,21 @@ namespace Towers {
       // Add a small number of givens on larger grids for snappy uniqueness
       const cellOrder = Array.from({ length: n * n }, (_, i) => i);
       PuzzleCore.shuffle(cellOrder, rng);
-      for (let i = 0; i < cfg.givens; i++) {
+      // On the reserve board, reveal further cells only until the solver
+      // proves uniqueness. Keep the normal clue budget on random attempts.
+      const limit = attempt === maxAttempts ? cellOrder.length : cfg.givens;
+      let unique = false;
+      for (let i = 0; i < limit; i++) {
         const idx = cellOrder[i]!;
         givens[idx] = solution[idx]!;
+        if (i + 1 < cfg.givens) continue;
+        const check = countSolutions(n, top, bottom, left, right, givens, 2, 25000);
+        if (check.count === 1 && !check.truncated) {
+          unique = true;
+          break;
+        }
       }
-
-      const initial = countSolutions(n, top, bottom, left, right, givens, 2, 25000);
-      if (initial.count !== 1 || initial.truncated) continue;
+      if (!unique) continue;
 
       // Prune redundant edge clues while preserving unique solution
       const clueRefs: { arr: number[]; i: number }[] = [];
@@ -274,24 +282,7 @@ namespace Towers {
       return { size: n, difficulty, seed, top, bottom, left, right, givens, solution };
     }
 
-    // Fallback: full clues + Latin square
-    const solution = PuzzleCore.generateLatinSquare(n, rng);
-    const top = new Array<number>(n);
-    const bottom = new Array<number>(n);
-    const left = new Array<number>(n);
-    const right = new Array<number>(n);
-    const givens = solution.map((v, i) => (i < n ? v : 0));
-    for (let r = 0; r < n; r++) {
-      const row = Array.from({ length: n }, (_, c) => solution[r * n + c]!);
-      left[r] = countVisible(row);
-      right[r] = countVisible(row.slice().reverse());
-    }
-    for (let c = 0; c < n; c++) {
-      const col = Array.from({ length: n }, (_, r) => solution[r * n + c]!);
-      top[c] = countVisible(col);
-      bottom[c] = countVisible(col.slice().reverse());
-    }
-    return { size: n, difficulty, seed, top, bottom, left, right, givens, solution };
+    throw new Error('Could not verify a unique Towers puzzle');
   }
 
   export function evaluate(puzzle: Puzzle, values: readonly number[]): Status {

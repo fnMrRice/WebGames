@@ -86,3 +86,8 @@ testFallback('Undead', (game, p) => {
   checkUnique(game, [p.width, p.height, p.mirrors, p.top, p.right, p.bottom, p.left, p.totals],
     game.validate(p, p.solution));
 });
+
+testFallback('Towers', (game, p) => {
+  assert.ok(p.givens.includes(0));
+  checkUnique(game, [p.size, p.top, p.bottom, p.left, p.right, p.givens], game.evaluate(p, p.solution));
+});
