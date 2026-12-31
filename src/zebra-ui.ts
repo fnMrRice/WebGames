@@ -372,6 +372,7 @@ const zebraGame = (): Game => {
   return {
     id: 'zebra', newGame: openSetupDialog,
     view: 'zebraView',
+    onKeyDown,
     title: () => tx().title,
     category: () => t.catDeduction,
     description: () => tx().intro,
@@ -380,11 +381,9 @@ const zebraGame = (): Game => {
     launch,
     render: () => {
       launch();
-      window.addEventListener('keydown', onKeyDown);
       renderView();
     },
     leave: () => {
-      window.removeEventListener('keydown', onKeyDown);
       hint = null;
       clock.leave();
     },

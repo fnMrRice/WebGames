@@ -140,3 +140,25 @@ test('each deduction setup exposes one pressed difficulty and launches through t
     assert.equal(ui.env.dialog.open, false);
   }
 });
+
+test('Zebra uses the active game key handler and ignores inactive, repeated and composing events', () => {
+  const { game, events, env } = openGame('zebra');
+  game.launch({ difficulty: 'easy', seed: 'ZEBRA' });
+  game.render();
+  assert.equal(events.keydown, undefined);
+  function key(key, options = {}) {
+    const e = { key, ...options, preventDefault() { this.defaultPrevented = true; } };
+    game.onKeyDown(e);
+    return !!e.defaultPrevented;
+  }
+  assert.equal(key('h', { repeat: true }), false);
+  assert.equal(key('h', { isComposing: true }), false);
+  env.dialog.open = true;
+  assert.equal(key('h'), false);
+  env.dialog.open = false;
+  assert.equal(key('h'), true);
+  assert.equal(key('Escape'), true);
+  assert.equal(key('Escape'), false);
+  game.leave();
+  assert.equal(key('h'), false);
+});
