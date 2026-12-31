@@ -74,31 +74,6 @@ body.cover #pzBoard { visibility:hidden }
 .pz-message p { margin:0; font-size:13.5px; line-height:1.5; color:var(--muted) }
 .pz-message p.is-hint { white-space:pre-line; overflow-wrap:anywhere; line-height:1.65; color:var(--ink); max-height:15em; overflow:auto }
 
-.pz-hint-nav {
-  display:flex; align-items:center; gap:6px; min-width:0;
-  color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums;
-}
-#pzHintPages { margin-top:12px }
-.pz-hint-nav span { margin-right:auto; white-space:nowrap }
-.pz-hint-nav button {
-  display:inline-flex; align-items:center; justify-content:center;
-  min-height:38px; padding:0 10px; border-radius:10px;
-  font-size:13px; font-weight:600; white-space:nowrap; color:var(--ink); background:var(--key);
-}
-.pz-hint-nav button:disabled { opacity:.45; cursor:default }
-.pz-hint-nav button[data-action="next"], .pz-hint-nav button[data-action="apply"] {
-  background:var(--wash); color:var(--accent); box-shadow:inset 0 0 0 1px currentColor;
-}
-.pz-hint-nav button[data-action="dismiss"] {
-  min-width:36px; padding:0; font-size:21px; font-weight:400; color:var(--muted); background:transparent;
-}
-.pz-hint-nav button:enabled:hover { background:var(--wash); color:var(--accent) }
-.pz-hint-nav button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
-@media (pointer:coarse) {
-  .pz-hint-nav button { min-height:44px }
-  .pz-hint-nav button[data-action="dismiss"] { min-width:44px }
-}
-
 .pz-progress { display:grid; gap:6px }
 .pz-progress .row { display:flex; justify-content:space-between; font-size:13px; color:var(--muted) }
 .pz-progress b { color:var(--ink); font-variant-numeric:tabular-nums }
@@ -125,26 +100,6 @@ body.cover #pzBoard { visibility:hidden }
 #pzNew { height:44px; border-radius:12px; gap:8px; font-weight:600 }
 #pzNew svg { width:18px; height:18px }
 
-/* Setup dialog form inside shared <dialog> */
-.pz-setup-form { display:grid; gap:14px }
-.pz-diff-row { display:grid; grid-template-columns:repeat(3,1fr); gap:8px }
-.pz-diff-row button {
-  height:40px; border-radius:10px; background:var(--key); color:var(--ink); font-weight:600;
-}
-.pz-diff-row button[aria-pressed=true] {
-  background:var(--wash); color:var(--accent); box-shadow:inset 0 0 0 2px var(--accent);
-}
-.pz-seed-row { display:flex; gap:8px; align-items:center }
-.pz-seed-row input {
-  flex:1; height:40px; padding:0 12px; border-radius:10px;
-  border:1px solid var(--line); background:var(--surface); color:var(--ink);
-  font:600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  text-transform:uppercase;
-}
-.pz-seed-row button {
-  height:40px; padding:0 12px; border-radius:10px; background:var(--key); color:var(--ink); font-weight:600;
-}
-
 /* Lobby preview styles live in style.css */
 
 @media (max-width:860px) {
@@ -164,48 +119,30 @@ body.cover #pzBoard { visibility:hidden }
 }
 
 @media (orientation:portrait) {
-  #puzzleView #pzSetup,main .cl-config>button,#pzReset,main .cl-tools button:last-child { display:none }
+  #puzzleView #pzSetup,#pzReset { display:none }
   .pz-settings { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap }
   .pz-stat-row { flex:1; justify-content:flex-end }
-  #pzPause,main .cl-stats time { display:none }
-  .cl-stats { justify-content:space-evenly }
-  .pz-config,main .cl-config { justify-content:center }
-  main .cl-tools button { width:40px; height:40px; border-radius:50%; background:var(--key) }
+  #pzPause { display:none }
+  .pz-config { justify-content:center }
 }
 @media (orientation:portrait) and (max-width:860px) {
   #puzzleView { width:min(94vw,560px); grid-template-rows:auto auto auto }
   #puzzleView .paper { grid-row:1; height:auto }
   .pz-settings { order:0; padding:4px }
   .pz-controls { padding:12px; gap:10px }
-  .pz-tools,main .cl-tools { gap:24px }
+  .pz-tools { gap:24px }
 }
 
 /* Desktop places difficulty, clock, restart and new round in the shared header. */
 @media (min-width:861px) {
-  #puzzleView #pzSetup,#pzReset,#pzPause,#pzNew,
-  main .cl-config>button,main .cl-tools button:last-child,main .cl-stats time,
-  main .cl-side .primary,main .kn-side .primary,main .zb-side .primary,main .cr-side .primary { display:none }
+  #puzzleView #pzSetup,#pzReset,#pzPause,#pzNew { display:none }
 
   #puzzleView .pz-settings { display:flex; align-items:center; justify-content:space-between; gap:12px }
   #puzzleView .pz-config { order:2; justify-content:flex-end; flex:none }
   #puzzleView .pz-stat-row { order:1; flex:1; justify-content:flex-start; min-width:0 }
-
-  main :is(.cl-side,.kn-side,.zb-side,.cr-side)>.panel:has(>.cl-config) {
-    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:12px; row-gap:10px;
-  }
-  main :is(.cl-side,.kn-side,.zb-side,.cr-side)>.panel:has(>.cl-config)>.cl-config {
-    grid-column:2; grid-row:1; justify-content:flex-end;
-  }
-  main :is(.cl-side,.kn-side,.zb-side,.cr-side)>.panel:has(>.cl-config)>.cl-stats {
-    grid-column:1; grid-row:1; justify-content:flex-start; flex-wrap:wrap; gap:8px 14px;
-  }
-  main :is(.cl-side,.kn-side,.zb-side,.cr-side)>.panel:has(>.cl-config)>:not(.cl-config):not(.cl-stats) {
-    grid-column:1/-1;
-  }
 }
 
 /* In portrait the shared settings dialog owns the new-round action. */
 @media (orientation:portrait) {
-  #pzNew,
-  main .cl-side .primary,main .kn-side .primary,main .zb-side .primary,main .cr-side .primary { display:none }
+  #pzNew { display:none }
 }

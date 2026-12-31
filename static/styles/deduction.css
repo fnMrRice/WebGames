@@ -1,0 +1,105 @@
+#cluesView,
+#knightsView,
+#zebraView,
+#cryptarithmView {
+  width: 94vw;
+  margin-inline: auto;
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.cl-config {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cl-tools {
+  display: flex;
+  gap: 6px;
+}
+
+.cl-stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.cl-stat-item b {
+  font-size: 18px;
+  margin-right: 4px;
+}
+
+.cl-msg h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.cl-msg p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.cl-feedback {
+  padding: 9px 11px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 12px;
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.cl-feedback.warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}
+
+.cl-feedback.err {
+  background: rgba(239, 68, 68, 0.18);
+  color: #dc2626;
+}
+
+body[data-mode='dark'] .cl-feedback.warn {
+  color: #fbbf24;
+}
+
+body[data-mode='dark'] .cl-feedback.err {
+  color: #f87171;
+}
+
+@media (orientation:portrait) {
+  main .cl-config>button,main .cl-tools button:last-child,main .cl-stats time,
+  main .cl-side .primary,main .kn-side .primary,main .zb-side .primary,main .cr-side .primary { display:none }
+  .cl-stats { justify-content:space-evenly }
+  main .cl-config { justify-content:center }
+  main .cl-tools button { width:40px; height:40px; border-radius:50%; background:var(--key) }
+}
+@media (orientation:portrait) and (max-width:860px) {
+  main .cl-tools { gap:24px }
+}
+@media (min-width:861px) {
+  main .cl-config>button,main .cl-tools button:last-child,main .cl-stats time,
+  main .cl-side .primary,main .kn-side .primary,main .zb-side .primary,main .cr-side .primary { display:none }
+  main :is(.cl-side,.kn-side,.zb-side,.cr-side)>.panel:has(>.cl-config) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:12px; row-gap:10px;
+  }
+  main :is(.cl-side,.kn-side,.zb-side,.cr-side)>.panel:has(>.cl-config)>.cl-config {
+    grid-column:2; grid-row:1; justify-content:flex-end;
+  }
+  main :is(.cl-side,.kn-side,.zb-side,.cr-side)>.panel:has(>.cl-config)>.cl-stats {
+    grid-column:1; grid-row:1; justify-content:flex-start; flex-wrap:wrap; gap:8px 14px;
+  }
+  main :is(.cl-side,.kn-side,.zb-side,.cr-side)>.panel:has(>.cl-config)>:not(.cl-config):not(.cl-stats) {
+    grid-column:1/-1;
+  }
+}

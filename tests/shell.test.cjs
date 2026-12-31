@@ -123,7 +123,7 @@ test('each canvas game loads its explanation with the lazy kit and leaves saves 
   for (const id of games) {
     const saves = new Map();
     const page = openPage('?seed=EVIDENCE#' + id, saves);
-    await page.loadAssets('static/styles/puzzles.css', 'dist/games/puzzles-kit.js', 'dist/games/' + id + '.js');
+    await page.loadGame(id);
     assert.equal(page.get('#puzzleView').hidden, false, id);
     const before = Array.from(saves);
     page.get('#pzHint').click();
@@ -140,7 +140,7 @@ test('each canvas game loads its explanation with the lazy kit and leaves saves 
 async function openHints(id, seed = 'AUD0') {
   const saves = new Map();
   const page = openPage('?difficulty=easy&seed=' + seed + '#' + id, saves);
-  await page.loadAssets('static/styles/puzzles.css', 'dist/games/puzzles-kit.js', 'dist/games/' + id + '.js');
+  await page.loadGame(id);
   const nav = page.get('#pzHintPages');
   const action = name => descendants(nav).find(el => el.dataset.action === name);
   const text = () => page.get('#puzzleView .pz-message p').textContent;
@@ -219,7 +219,7 @@ test('Fifteen keyboard moves respect pause, update the win overlay and restore u
   const saves = new Map([[slot, JSON.stringify({ seed: 'FIF42', difficulty: 'easy', board })]]);
   async function open() {
     const page = openPage('#fifteen', saves);
-    await page.loadAssets('static/styles/puzzles.css', 'dist/games/puzzles-kit.js', 'dist/games/fifteen.js');
+    await page.loadGame('fifteen');
     assert.equal(page.get('#puzzleView').hidden, false);
     return page;
   }
@@ -289,6 +289,7 @@ test('failed resources release the route and can be retried without reloading su
     navigate(descendants(get('#lobby')).find(el => el.href === '#loopy').href);
     await settle();
   }
+  assets[0].onload(); // Shared controls
   await retry('onerror'); // Stylesheet
   assets.at(-1).onload();
   await settle();
@@ -299,7 +300,7 @@ test('failed resources release the route and can be retried without reloading su
   await load('loopy', 'loopy');
   assert.deepEqual(writes, ['replaceState', 'replaceState', 'replaceState']);
   assert.deepEqual(assets.map(el => el.src ?? el.href), [
-    'static/styles/puzzles.css', 'static/styles/puzzles.css', 'dist/games/puzzles-kit.js',
+    'static/styles/puzzle-controls.css', 'static/styles/puzzles.css', 'static/styles/puzzles.css', 'dist/games/puzzles-kit.js',
     'dist/games/loopy.js', 'dist/games/loopy.js', 'dist/games/loopy.js',
   ]);
   assert.equal(get('#notice').hidden, true);
