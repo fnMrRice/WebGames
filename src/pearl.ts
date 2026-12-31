@@ -513,9 +513,7 @@ namespace Pearl {
     return true;
   }
 
-  function buildCandidate(w: number, h: number, keepRatio: number, rng: () => number): { pearls: PearlKind[]; solution: boolean[] } | null {
-    const dw = w - 1;
-    const dh = h - 1;
+  function growRegion(dw: number, dh: number, rng: () => number): boolean[] {
     const inside = new Array<boolean>(dw * dh).fill(false);
     inside[Math.floor(dh / 2) * dw + Math.floor(dw / 2)] = true;
 
@@ -556,7 +554,14 @@ namespace Pearl {
       if (!added) break;
     }
 
-    // Boundary of dual region is a single closed loop on W x H cells!
+    return inside;
+  }
+
+  function buildCandidate(
+    w: number, h: number, inside: readonly boolean[], keepRatio: number, rng: () => number,
+  ): { pearls: PearlKind[]; solution: boolean[] } | null {
+    const dw = w - 1, dh = h - 1;
+    // The boundary of the dual region gives the loop on the original grid.
     const solution = new Array<boolean>(totalEdgeCount(w, h)).fill(false);
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w - 1; c++) {
@@ -611,36 +616,28 @@ namespace Pearl {
     return { pearls, solution };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 120): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
-    const cfg = SIZES[difficulty];
+    const { w, h, keepRatio } = SIZES[difficulty];
+    const dw = w - 1, dh = h - 1;
     const rng = PuzzleCore.createRng(`pearl:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 120; attempt++) {
-      const built = buildCandidate(cfg.w, cfg.h, cfg.keepRatio, rng);
-      if (built) {
-        return { width: cfg.w, height: cfg.h, difficulty, seed, pearls: built.pearls, solution: built.solution };
-      }
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const built = buildCandidate(w, h, growRegion(dw, dh, rng), keepRatio, rng);
+      if (built) return { width: w, height: h, difficulty, seed, ...built };
     }
 
-    // Fallback: full perimeter rectangle loop with corner black pearls & adjacent white pearls
-    const w = cfg.w;
-    const h = cfg.h;
-    const solution = new Array<boolean>(totalEdgeCount(w, h)).fill(false);
-    for (let c = 0; c < w - 1; c++) {
-      solution[hEdgeId(w, 0, c)] = true;
-      solution[hEdgeId(w, h - 1, c)] = true;
-    }
-    for (let r = 0; r < h - 1; r++) {
-      solution[vEdgeId(w, h, r, 0)] = true;
-      solution[vEdgeId(w, h, r, w - 1)] = true;
-    }
-    const pearls = new Array<PearlKind>(w * h).fill(0);
-    for (let i = 0; i < w * h; i++) {
-      if (checkPearlSatisfied(w, h, i, 2, solution)) pearls[i] = 2;
-      else if (checkPearlSatisfied(w, h, i, 1, solution)) pearls[i] = 1;
-    }
-    return { width: w, height: h, difficulty, seed, pearls, solution };
+    // Clip opposite corners to avoid the ambiguous long sides of a perimeter loop.
+    const flip = rng() < 0.5;
+    const cut = Math.floor((dh - 1) / 2);
+    const inside = Array.from({ length: dw * dh }, (_, i) => {
+      const r = Math.floor(i / dw);
+      const c = flip ? dw - 1 - i % dw : i % dw;
+      return !(r < cut && c < cut || r >= dh - cut && c >= dw - cut);
+    });
+    const built = buildCandidate(w, h, inside, keepRatio, rng);
+    if (!built) throw new Error('Invalid Pearl reserve loop');
+    return { width: w, height: h, difficulty, seed, ...built };
   }
 
   export function evaluate(puzzle: Puzzle, edges: readonly EdgeMark[]): Status {

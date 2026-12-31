@@ -49,3 +49,8 @@ test('Stars hard CASE1 has a single solution with the default budget', () => {
 testFallback('Palisade', (game, p) => {
   checkUnique(game, [p.width, p.height, p.regionSize, p.clues], game.validate(p, p.solutionWalls));
 });
+
+testFallback('Pearl', (game, p) => {
+  assert.equal(game.isSingleClosedLoop(p.width, p.height, p.solution), true);
+  checkUnique(game, [p.width, p.height, p.pearls], game.evaluate(p, p.solution.map(on => on ? 1 : 0)));
+});
