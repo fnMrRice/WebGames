@@ -152,7 +152,7 @@ const zebraGame = (): Game => {
     go.className = 'primary';
     go.textContent = m.start;
     go.onclick = () => {
-      initFor(Zebra.generate(chosenDiff, PuzzleCore.normalizeSeed(input.value)));
+      initFor(Zebra.generate(chosenDiff, input.value));
       persist();
       get<HTMLDialogElement>('dialog').close();
       renderView();

@@ -201,7 +201,7 @@ const cryptarithmGame = (): Game => {
     go.className = 'primary';
     go.textContent = m.start;
     go.onclick = () => {
-      initFor(Cryptarithm.generate(chosenDiff, PuzzleCore.normalizeSeed(input.value)));
+      initFor(Cryptarithm.generate(chosenDiff, input.value));
       persist();
       get<HTMLDialogElement>('dialog').close();
       renderView();

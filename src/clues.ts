@@ -454,7 +454,7 @@ namespace Clues {
   }
 
   export function generate(difficulty: Difficulty, seed?: string): CluesPuzzle {
-    const actualSeed = seed || PuzzleCore.randomSeed();
+    const actualSeed = PuzzleCore.normalizeSeed(seed);
     const rng = PuzzleCore.createRng(`clues:${difficulty}:${actualSeed}`);
     const cfg = CONFIG[difficulty];
     const { cols, rows, startCards, banExtremes, multiClueWeight } = cfg;

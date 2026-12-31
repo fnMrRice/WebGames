@@ -185,7 +185,7 @@ namespace Cryptarithm {
   }
 
   export function generate(difficulty: Difficulty, seed?: string): CryptarithmPuzzle {
-    const actualSeed = seed || PuzzleCore.randomSeed();
+    const actualSeed = PuzzleCore.normalizeSeed(seed);
 
     // Easter egg classic seeds on hard
     if (difficulty === 'hard' && (actualSeed === 'MONEY' || actualSeed === 'CLASSIC')) {

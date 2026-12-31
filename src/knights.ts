@@ -140,7 +140,7 @@ namespace Knights {
   }
 
   export function generate(difficulty: Difficulty, seed?: string): KnightsPuzzle {
-    const actualSeed = seed || PuzzleCore.randomSeed();
+    const actualSeed = PuzzleCore.normalizeSeed(seed);
     const rng = PuzzleCore.createRng(`knights:${difficulty}:${actualSeed}`);
     const cfg = CONFIG[difficulty];
     const n = cfg.count;

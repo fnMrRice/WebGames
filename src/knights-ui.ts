@@ -125,7 +125,7 @@ const knightsGame = (): Game => {
     go.className = 'primary';
     go.textContent = m.start;
     go.onclick = () => {
-      initFor(Knights.generate(chosenDiff, PuzzleCore.normalizeSeed(input.value)));
+      initFor(Knights.generate(chosenDiff, input.value));
       persist();
       get<HTMLDialogElement>('dialog').close();
       renderView();

@@ -149,8 +149,7 @@ const cluesGame = (): Game => {
     go.className = 'primary';
     go.textContent = m.start;
     go.onclick = () => {
-      const seed = PuzzleCore.normalizeSeed(input.value);
-      initForPuzzle(Clues.generate(chosenDiff, seed));
+      initForPuzzle(Clues.generate(chosenDiff, input.value));
       persist();
       get<HTMLDialogElement>('dialog').close();
       renderView();

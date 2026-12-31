@@ -179,7 +179,7 @@ namespace Zebra {
   }
 
   export function generate(difficulty: Difficulty, seed?: string): ZebraPuzzle {
-    const actualSeed = seed || PuzzleCore.randomSeed();
+    const actualSeed = PuzzleCore.normalizeSeed(seed);
     const rng = PuzzleCore.createRng(`zebra:${difficulty}:${actualSeed}`);
     const { houses, categories } = CONFIG[difficulty];
 
