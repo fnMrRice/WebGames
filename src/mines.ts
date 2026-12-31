@@ -244,6 +244,7 @@ namespace Mines {
       this.flags.clear();
       this.hit = -1;
       this.guessed = false;
+      this.lossLayout = undefined;
       // Replaying the original opening is not a guess against an empty board.
       if (first !== undefined) this.board.expand(this.layout, this.open, [first], this.flags, this.lastOpened);
     }
@@ -253,6 +254,8 @@ namespace Mines {
     readonly lastOpened: number[] = [];
     readonly flags = new Set<number>();
     layout = new Set<number>();
+    // A counterexample explains a lost guess, but is not the generated board.
+    private lossLayout: Set<number> | undefined;
     hit = -1;
     guessed = false;
     toJSON() {
@@ -286,7 +289,7 @@ namespace Mines {
     }
     get won() { return this.open.size === this.board.cells.length - this.board.total; }
     get over() { return this.hit >= 0 || this.won; }
-    clue(i: number) { return this.board.count(this.layout, i); }
+    clue(i: number) { return this.board.count(this.lossLayout ?? this.layout, i); }
 
     flag(i: number) {
       if (this.over || this.open.has(i)) return;
@@ -312,7 +315,7 @@ namespace Mines {
             : this.layout.has(j) ? this.layout : null;
           if (losing) {
             this.guessed = !this.layout.has(j);
-            this.layout = losing;
+            this.lossLayout = losing;
             this.hit = j;
             return;
           }
@@ -326,7 +329,7 @@ namespace Mines {
     get flagCount() { return this.flags.size; }
     isOpen(i: number) { return this.open.has(i); }
     isFlag(i: number) { return this.flags.has(i); }
-    isMine(i: number) { return this.layout.has(i); }
+    isMine(i: number) { return (this.lossLayout ?? this.layout).has(i); }
   }
 
   export interface LargeSnapshot {

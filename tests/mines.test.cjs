@@ -198,10 +198,27 @@ test('normal allows a lucky move, expert changes it into a mine without altering
   const clues = [...game.open].map(i => game.clue(i));
   game.reveal(55);
   assert.equal(game.hit, 55);
-  assert.ok(game.guessed && game.layout.has(55));
-  assert.equal(game.layout.size, 16);
+  assert.ok(game.guessed && game.isMine(55));
+  assert.equal(game.board.cells.filter(i => game.isMine(i)).length, 16);
   assert.deepEqual([...game.open].map(i => game.clue(i)), clues);
-  for (const i of game.open) assert.ok(!game.layout.has(i));
+  for (const i of game.open) assert.ok(!game.isMine(i));
+});
+
+test('an expert counterexample cannot replace the board on restart or reload', () => {
+  const game = new M.Game('expert', 10, 'medium', '2');
+  assert.equal(M.openSeeded(game), 27);
+  const initial = game.toJSON();
+  game.reveal(0);
+  assert.ok(game.guessed && game.isMine(0));
+  assert.deepEqual(game.toJSON().layout, initial.layout);
+  game.restart();
+  assert.equal(game.isMine(0), false);
+  assert.deepEqual(game.toJSON(), initial);
+  game.flag(initial.layout[0]);
+  const restored = M.Game.restore(JSON.parse(JSON.stringify(game)));
+  assert.deepEqual(restored.toJSON(), game.toJSON());
+  assert.equal(restored.benchmark, game.benchmark);
+  finish(restored);
 });
 
 test('expert accepts overlapping deductions even without flags', () => {
