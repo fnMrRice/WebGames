@@ -587,12 +587,7 @@ function sudokuGames(): Game[] {
       if (opts.seed && opts.state) {
         next.applyProgress(opts.state);
       }
-      if (opts.notes) {
-        for (let i = 0; i < 81; i++) {
-          next.step.notes[i] = next.step.values[i] ? 0 : next.candidateMask(i);
-        }
-        next.started = true;
-      }
+      if (opts.notes) next.autoNotes(standings.autoAssist());
       sessions[id] = next;
       if (variant === id) game = next;
       suggestion = null;
