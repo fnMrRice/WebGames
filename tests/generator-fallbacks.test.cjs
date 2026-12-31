@@ -91,3 +91,8 @@ testFallback('Towers', (game, p) => {
   assert.ok(p.givens.includes(0));
   checkUnique(game, [p.size, p.top, p.bottom, p.left, p.right, p.givens], game.evaluate(p, p.solution));
 });
+
+testFallback('Unequal', (game, p) => {
+  assert.ok(p.givens.includes(0));
+  checkUnique(game, [p.size, p.givens, p.hSigns, p.vSigns], game.evaluate(p, p.solution));
+});

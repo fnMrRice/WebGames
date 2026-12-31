@@ -182,13 +182,13 @@ namespace Unequal {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 30): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const cfg = SIZES[difficulty];
     const n = cfg.n;
     const rng = PuzzleCore.createRng(`unequal:${difficulty}:${seed}`);
 
-    for (let attempt = 0; attempt < 30; attempt++) {
+    for (let attempt = 0; attempt <= maxAttempts; attempt++) {
       const solution = PuzzleCore.generateLatinSquare(n, rng);
       const givens = new Array<number>(n * n).fill(0);
       const hSigns = new Array<Sign>(n * (n - 1)).fill(0);
@@ -208,13 +208,21 @@ namespace Unequal {
       // Seed a few givens first
       const cellOrder = Array.from({ length: n * n }, (_, i) => i);
       PuzzleCore.shuffle(cellOrder, rng);
-      for (let i = 0; i < cfg.givenKeep; i++) {
+      // On the reserve board, reveal further cells only until the solver
+      // proves uniqueness. Keep the normal clue budget on random attempts.
+      const limit = attempt === maxAttempts ? cellOrder.length : cfg.givenKeep;
+      let unique = false;
+      for (let i = 0; i < limit; i++) {
         const idx = cellOrder[i]!;
         givens[idx] = solution[idx]!;
+        if (i + 1 < cfg.givenKeep) continue;
+        const check = countSolutions(n, givens, hSigns, vSigns, 2, 16000);
+        if (check.count === 1 && !check.truncated) {
+          unique = true;
+          break;
+        }
       }
-
-      const initial = countSolutions(n, givens, hSigns, vSigns, 2, 16000);
-      if (initial.count !== 1 || initial.truncated) continue;
+      if (!unique) continue;
 
       // Prune signs while keeping unique solution
       const signRefs: { arr: Sign[]; i: number }[] = [];
@@ -239,18 +247,7 @@ namespace Unequal {
       return { size: n, difficulty, seed, givens, hSigns, vSigns, solution };
     }
 
-    // Fallback
-    const solution = PuzzleCore.generateLatinSquare(n, rng);
-    const hSigns: Sign[] = [];
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n - 1; c++) hSigns.push(solution[r * n + c]! < solution[r * n + c + 1]! ? -1 : 1);
-    }
-    const vSigns: Sign[] = [];
-    for (let r = 0; r < n - 1; r++) {
-      for (let c = 0; c < n; c++) vSigns.push(solution[r * n + c]! < solution[(r + 1) * n + c]! ? -1 : 1);
-    }
-    const givens = solution.map((v, i) => (i < n ? v : 0));
-    return { size: n, difficulty, seed, givens, hSigns, vSigns, solution };
+    throw new Error('Could not verify a unique Unequal puzzle');
   }
 
   export function evaluate(puzzle: Puzzle, values: readonly number[]): Status {
