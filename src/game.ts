@@ -37,9 +37,10 @@ function sudokuGames(): Game[] {
   function loadGame(id: Variant) {
     return Session.restore(read(id + '.v2'), id) ?? Session.fresh(1, undefined, id);
   }
-  const sessions = { sudoku: loadGame('sudoku'), jigsaw: loadGame('jigsaw') };
+  const sessions: Partial<Record<Variant, Session>> = {};
+  const sessionFor = (id: Variant) => sessions[id] ??= loadGame(id);
   let variant: Variant = 'sudoku';
-  let game = sessions[variant];
+  let game: Session;
   let suggestion: Deduction | null = null;
   let alternatives: Deduction[] = [];
   let stage = 0;
@@ -55,7 +56,7 @@ function sudokuGames(): Game[] {
   const clockText = () => formatDuration(game.elapsed);
   function tick() {
     const now = performance.now();
-    if (!root.hidden && !root.inert && game.started && !game.won && !dialog.open && !document.hidden) {
+    if (active && !root.hidden && !root.inert && game.started && !game.won && !dialog.open && !document.hidden) {
       game.elapsed += now - last;
       displayTime(timer, clockText());
     }
@@ -528,6 +529,7 @@ function sudokuGames(): Game[] {
   };
   button('erase').onclick = () => input(0);
   document.addEventListener('keydown', event => {
+    if (!active) return;
     if (root.inert && event.key === ' ' && !dialog.open && !event.repeat) {
       event.preventDefault();
       button('roundTimer').click();
@@ -573,17 +575,17 @@ function sudokuGames(): Game[] {
   return variants.map(id => ({
     id, view: 'sudoku', newGame: chooseGame, title: () => id === 'jigsaw' ? t.jigsaw : t.title, category: () => t.category,
     description: () => id === 'jigsaw' ? t.jigsawIntro : t.intro,
-    resumable: () => sessions[id].resumable,
-    preview: () => preview(sessions[id]),
+    resumable: () => sessions[id]?.resumable ?? hasSavedProgress(id + '.v2'),
+    preview: () => sessions[id] ? preview(sessions[id]) : svgPreviewById(id),
     launch: (opts: LaunchOptions) => {
       const diffMap: Record<LaunchDifficulty, Level> = { easy: 0, medium: 1, hard: 2 };
-      const diff = opts.difficulty ? diffMap[opts.difficulty] : difficultyOf(sessions[id].entry);
+      const diff = () => opts.difficulty ? diffMap[opts.difficulty] : difficultyOf(sessionFor(id).entry);
       const shouldReset = opts.seed !== undefined || opts.difficulty !== undefined || opts.fresh;
       const next = opts.seed
-        ? (Session.fromSeed(opts.seed, id) ?? Session.fresh(diff, undefined, id))
+        ? (Session.fromSeed(opts.seed, id) ?? Session.fresh(diff(), undefined, id))
         : shouldReset
-          ? Session.fresh(diff, undefined, id)
-          : sessions[id];
+          ? Session.fresh(diff(), undefined, id)
+          : sessionFor(id);
       if (opts.seed && opts.state) {
         next.applyProgress(opts.state);
       }
@@ -597,7 +599,7 @@ function sudokuGames(): Game[] {
     },
     render: () => {
       variant = id;
-      game = sessions[id];
+      game = sessionFor(id);
       highlightedNote = 0;
       lastNoteClick = null;
       if (!active && game.won) { game = sessions[id] = Session.fresh(level(),game.entry); persist(); }
