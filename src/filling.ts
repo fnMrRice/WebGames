@@ -124,6 +124,14 @@ namespace Filling {
     return sol;
   }
 
+  function neighborLists(w: number, h: number): number[][] {
+    return Array.from({ length: w * h }, (_, i) => DIRS.flatMap(([dr, dc]) => {
+      const r = Math.floor(i / w) + dr;
+      const c = i % w + dc;
+      return r >= 0 && r < h && c >= 0 && c < w ? [r * w + c] : [];
+    }));
+  }
+
   export function countSolutions(
     w: number,
     h: number,
@@ -138,61 +146,60 @@ namespace Filling {
     let sample: number[] | null = null;
     let nodes = 0;
 
+    const neighbors = neighborLists(w, h);
     const compId = new Int32Array(n);
     const compSize = new Int32Array(n);
+    const members = new Int32Array(n);
     const seen = new Uint8Array(n);
     const q = new Int32Array(n);
 
+    // A propagation step may ask about the same empty cell for several
+    // components and digits. Sum neighboring sizes just once per cell.
+    const adjacentSize = Array.from({ length: n }, () => new Int32Array(maxDigit + 1));
+    const computed = new Uint8Array(n);
+    const lastCell = new Int32Array(n);
+
     function computeComponents(g: Int8Array): number {
       compId.fill(-1);
+      computed.fill(0);
+      lastCell.fill(-1);
       let cid = 0;
+      let tail = 0;
       for (let i = 0; i < n; i++) {
         const d = g[i]!;
         if (d === 0 || compId[i] !== -1) continue;
-        let head = 0;
-        let tail = 0;
-        q[tail++] = i;
+        // Keep each component's BFS queue in a contiguous range, so the
+        // reachability check can reuse it without scanning the grid again.
+        const start = tail;
+        members[tail++] = i;
         compId[i] = cid;
-        while (head < tail) {
-          const u = q[head++]!;
-          const ur = Math.floor(u / w);
-          const uc = u % w;
-          for (const [dr, dc] of DIRS) {
-            const nr = ur + dr;
-            const nc = uc + dc;
-            if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;
-            const ni = nr * w + nc;
+        for (let head = start; head < tail; head++) {
+          for (const ni of neighbors[members[head]!]!) {
             if (compId[ni] === -1 && g[ni] === d) {
               compId[ni] = cid;
-              q[tail++] = ni;
+              members[tail++] = ni;
             }
           }
         }
-        compSize[cid] = tail;
-        cid++;
+        compSize[cid++] = tail - start;
       }
       return cid;
     }
 
     function canPlace(g: Int8Array, idx: number, d: number): boolean {
-      const r = Math.floor(idx / w);
-      const c = idx % w;
-      let total = 1;
-      const seenCids: number[] = [];
-      for (const [dr, dc] of DIRS) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;
-        const ni = nr * w + nc;
-        if (g[ni] === d) {
+      const sizes = adjacentSize[idx]!;
+      if (!computed[idx]) {
+        computed[idx] = 1;
+        sizes.fill(0);
+        for (const ni of neighbors[idx]!) {
           const cid = compId[ni]!;
-          if (!seenCids.includes(cid)) {
-            seenCids.push(cid);
-            total += compSize[cid]!;
-          }
+          // A component can wrap around this cell. Count it only once.
+          if (cid < 0 || lastCell[cid] === idx) continue;
+          lastCell[cid] = idx;
+          sizes[g[ni]!]! += compSize[cid]!;
         }
       }
-      return total <= d;
+      return sizes[d]! < d;
     }
 
     function propagate(g: Int8Array): boolean {
@@ -201,64 +208,48 @@ namespace Filling {
         changed = false;
         const numC = computeComponents(g);
 
-        // Check component sizes and forced expansions
-        const checkedComp = new Uint8Array(numC);
-        for (let i = 0; i < n; i++) {
-          const d = g[i]!;
-          if (d === 0) continue;
-          const cid = compId[i]!;
-          if (checkedComp[cid]) continue;
-          checkedComp[cid] = 1;
+        let offset = 0;
+        for (let cid = 0; cid < numC; cid++) {
+          const start = offset;
           const sz = compSize[cid]!;
+          offset += sz;
+          const d = g[members[start]!]!;
           if (sz > d) return false;
           if (sz === d) continue;
 
-          // BFS reachable cells for this incomplete component
           seen.fill(0);
           let head = 0;
           let tail = 0;
-          // Seed with all cells in this component
-          for (let k = 0; k < n; k++) {
-            if (compId[k] === cid) {
-              seen[k] = 1;
-              q[tail++] = k;
-            }
+          for (let k = start; k < offset; k++) {
+            const i = members[k]!;
+            seen[i] = 1;
+            q[tail++] = i;
           }
-          const emptyFound: number[] = [];
-          while (head < tail && tail <= d + 1) {
+          while (head < tail && tail <= d) {
             const u = q[head++]!;
-            const ur = Math.floor(u / w);
-            const uc = u % w;
-            for (const [dr, dc] of DIRS) {
-              const nr = ur + dr;
-              const nc = uc + dc;
-              if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;
-              const ni = nr * w + nc;
+            for (const ni of neighbors[u]!) {
               if (seen[ni]) continue;
               const nv = g[ni]!;
               if (nv === d) {
-                const ncid = compId[ni]!;
-                if (compSize[ncid]! + sz <= d) {
-                  seen[ni] = 1;
-                  q[tail++] = ni;
-                }
-              } else if (nv === 0 && canPlace(g, ni, d)) {
-                seen[ni] = 1;
-                q[tail++] = ni;
-                emptyFound.push(ni);
+                if (compSize[compId[ni]!]! + sz > d) continue;
+              } else if (nv !== 0 || !canPlace(g, ni, d)) {
+                continue;
               }
+              seen[ni] = 1;
+              q[tail++] = ni;
             }
           }
           if (tail < d) return false;
-          if (tail === d && emptyFound.length > 0) {
-            for (const ei of emptyFound) g[ei] = d;
+          if (tail === d) {
+            // No spare space. Every reachable blank belongs to this group.
+            for (let k = sz; k < tail; k++) g[q[k]!] = d;
             changed = true;
             break;
           }
         }
         if (changed) continue;
 
-        // Check single-candidate empty cells
+        // Check single-candidate empty cells.
         for (let i = 0; i < n; i++) {
           if (g[i] !== 0) continue;
           let only = 0;
@@ -286,62 +277,43 @@ namespace Filling {
       nodes++;
       if (!propagate(g)) return;
 
-      // Pick MRV empty cell, preferring cells adjacent to incomplete components
-      computeComponents(g);
+      // Propagation left the component and candidate caches up to date.
+      // Prefer cells beside nearly complete groups, then fewer candidates.
       let bestIdx = -1;
-      let bestScore = 1e9;
-      let bestCands: number[] = [];
-
+      let bestScore = Infinity;
       for (let i = 0; i < n; i++) {
         if (g[i] !== 0) continue;
-        const r = Math.floor(i / w);
-        const c = i % w;
-        const cands: number[] = [];
-        const preferred: number[] = [];
         let minSlack = 99;
-
-        for (const [dr, dc] of DIRS) {
-          const nr = r + dr;
-          const nc = c + dc;
-          if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;
-          const ni = nr * w + nc;
-          const nd = g[ni]!;
-          if (nd > 0) {
-            const slack = nd - compSize[compId[ni]!]!;
-            if (slack > 0 && slack < minSlack) minSlack = slack;
-            if (slack > 0 && !preferred.includes(nd)) preferred.push(nd);
-          }
+        for (const ni of neighbors[i]!) {
+          if (!g[ni]) continue;
+          const slack = g[ni]! - compSize[compId[ni]!]!;
+          if (slack > 0 && slack < minSlack) minSlack = slack;
         }
-
-        for (let d = 1; d <= maxDigit; d++) {
-          if (canPlace(g, i, d)) cands.push(d);
-        }
-        if (cands.length === 0) return;
-
-        // Order preferred digits first
-        const ordered = [
-          ...preferred.filter(d => cands.includes(d)),
-          ...cands.filter(d => !preferred.includes(d)),
-        ];
-
-        const score = (minSlack < 99 ? minSlack * 10 : 500) + cands.length;
+        let count = 0;
+        for (let d = 1; d <= maxDigit; d++) if (canPlace(g, i, d)) count++;
+        const score = (minSlack < 99 ? minSlack * 10 : 500) + count;
         if (score < bestScore) {
           bestScore = score;
           bestIdx = i;
-          bestCands = ordered;
         }
       }
 
       if (bestIdx < 0) {
-        // Verify all components match their digit
-        for (let i = 0; i < n; i++) {
-          if (compSize[compId[i]!]! !== g[i]!) return;
-        }
         solutions++;
         if (!sample) sample = Array.from(g);
         return;
       }
 
+      // Only order candidates for the selected cell. Keep adjacent digits
+      // first and capture the list before recursion overwrites the caches.
+      const bestCands: number[] = [];
+      for (const ni of neighbors[bestIdx]!) {
+        const d = g[ni]!;
+        if (d && canPlace(g, bestIdx, d) && !bestCands.includes(d)) bestCands.push(d);
+      }
+      for (let d = 1; d <= maxDigit; d++) {
+        if (canPlace(g, bestIdx, d) && !bestCands.includes(d)) bestCands.push(d);
+      }
       for (const d of bestCands) {
         if (solutions >= limit || nodes >= nodeLimit) return;
         const next = g.slice();
@@ -464,11 +436,7 @@ namespace Filling {
     const preface = wrong < 0 ? '' : hintText(
       '现有填写无法组成合规区域。从已知数字重新推导。\n', '現有填寫無法組成合規區域。從已知數字重新推導。\n',
       'The entries cannot form valid groups. Rebuild from the givens.\n', '記入に矛盾があります。与えられた数字から再計算します。\n');
-    const neighbors = board.map((_, i) => DIRS.flatMap(([dr, dc]) => {
-      const r = Math.floor(i / w) + dr;
-      const c = i % w + dc;
-      return r >= 0 && r < h && c >= 0 && c < w ? [r * w + c] : [];
-    }));
+    const neighbors = neighborLists(w, h);
     const cell = (i: number): string => NumberHints.coord(i, w);
     const component = (i: number, includeBlanks: boolean): Set<number> => {
       const found = new Set([i]);

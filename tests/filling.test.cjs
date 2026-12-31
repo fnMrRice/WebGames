@@ -9,6 +9,25 @@ const env = { console };
 vm.runInNewContext(js + '\nthis.Filling = Filling; this.PuzzleCore = PuzzleCore;', env);
 const { Filling } = env;
 
+test('Filling: count and sample match exhaustive play on every 3x2 clue grid', () => {
+  const board = { width: 3, height: 2 };
+  const complete = [];
+  for (let i = 0; i < 3 ** 6; i++) {
+    const values = Array.from({ length: 6 }, (_, j) => 1 + Math.floor(i / 3 ** j) % 3);
+    if (Filling.validate(board, values).solved) complete.push(values);
+  }
+  assert.equal(complete.length, 16);
+  for (let i = 0; i < 4 ** 6; i++) {
+    const givens = Array.from({ length: 6 }, (_, j) => Math.floor(i / 4 ** j) % 4);
+    const matching = complete.filter(values => givens.every((d, k) => !d || d === values[k]));
+    const result = Filling.countSolutions(3, 2, givens, 3, complete.length + 1);
+    assert.equal(result.truncated, false);
+    assert.equal(result.count, matching.length, givens.join(''));
+    if (!matching.length) assert.equal(result.sample, null);
+    else assert.ok(matching.some(values => values.every((d, k) => result.sample[k] === d)));
+  }
+});
+
 test('Filling: generates unique solvable puzzles for all difficulties', () => {
   for (const diff of ['easy', 'medium', 'hard']) {
     const p = Filling.generate(diff, 'FIL42');
