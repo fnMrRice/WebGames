@@ -557,6 +557,8 @@ namespace Clues {
 
           const forced = forcedFromWorlds(n, nextW, nextLen, revealedMask);
           const fCount = forced.length;
+          // Without a new speaker there would be nowhere to place the next clue.
+          if (openSlots.length === 1 && fCount === 0) continue;
           const reduction = 1 - nextLen / wLen;
 
           let score = 0;

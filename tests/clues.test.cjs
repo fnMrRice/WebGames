@@ -9,6 +9,16 @@ const env = { console };
 vm.runInNewContext(js.split('const prefs =')[0] + '\nthis.Clues = Clues; this.cluesText = cluesText; this.PuzzleCore = PuzzleCore;', env);
 const { Clues, cluesText } = env;
 
+test('Clues: easy seeds produce varied cases that remain solvable without guessing', () => {
+  const cases = new Set();
+  for (let i = 0; i < 12; i++) {
+    const puzzle = Clues.generate('easy', 'CASE' + i);
+    assert.ok(Clues.verifyNoGuess(puzzle));
+    cases.add(JSON.stringify([puzzle.solutionMask, puzzle.initialRevealed, puzzle.clues]));
+  }
+  assert.ok(cases.size >= 6, 'easy generation should not collapse to the fixed fallback');
+});
+
 test('Clues: generates 100% no-guess logically solvable cases across all difficulties', () => {
   for (const diff of ['easy', 'medium', 'hard']) {
     const p = Clues.generate(diff, 'CASE42');
