@@ -4,11 +4,8 @@ const knightsGame = (): Game => {
   let puzzle: Knights.KnightsPuzzle;
   let guesses: Knights.RoleGuess[] = [];
   let history: Knights.RoleGuess[][] = [];
-  let elapsed = 0;
+  const clock = Deduction.createClock('#knightsView', 'knTime', persist);
   let hint: Knights.Hint | null = null;
-  let timerHandle = 0;
-  let lastTick = 0;
-  let mounted = false;
 
   const tx = (): KnightsMessages => {
     const lang = document.documentElement.lang as Locale;
@@ -19,10 +16,7 @@ const knightsGame = (): Game => {
     puzzle = p;
     guesses = new Array(p.count).fill(0);
     history = [];
-    elapsed = 0;
-    lastTick = performance.now();
-    const view = get('#knightsView');
-    if (view.inert) pauseRound(view, false);
+    clock.reset();
     hint = null;
   }
 
@@ -30,43 +24,17 @@ const knightsGame = (): Game => {
     if (!Array.isArray(raw.guesses)) return;
     if (raw.guesses.length !== p.count) return;
     guesses = raw.guesses.map(v => (v === 1 || v === 2 ? v : 0));
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+    clock.reset(raw.elapsed);
   }
 
   const resumable = () => !puzzle ? hasSavedProgress(SAVE_KEY) : !Knights.validate(puzzle, guesses).solved && guesses.some(g => g !== 0);
 
   function persist() {
-    save(SAVE_KEY, { resumable: resumable(), difficulty: puzzle.difficulty, seed: puzzle.seed, guesses, elapsed });
+    save(SAVE_KEY, { resumable: resumable(), difficulty: puzzle.difficulty, seed: puzzle.seed, guesses, elapsed: clock.elapsedMs() });
   }
 
   function launch(opts: LaunchOptions = {}) {
     Deduction.prepare(SAVE_KEY, puzzle, opts, Knights.generate, initFor, restore, persist);
-  }
-
-  function formatTime(ms: number): string {
-    const sec = Math.max(0, Math.floor(ms / 1000));
-    return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-  }
-
-  function startTimer() {
-    stopTimer();
-    lastTick = performance.now();
-    timerHandle = window.setInterval(() => {
-      if (!mounted || Knights.validate(puzzle, guesses).solved) return;
-      const now = performance.now();
-      if (dialog.open || get('#knightsView').inert) { lastTick = now; return; }
-      elapsed += Math.min(2000, now - lastTick);
-      lastTick = now;
-      const el = document.getElementById('knTime');
-      if (el) displayTime(el, formatTime(elapsed));
-    }, 500);
-  }
-
-  function stopTimer() {
-    if (timerHandle) {
-      window.clearInterval(timerHandle);
-      timerHandle = 0;
-    }
   }
 
   function openSetupDialog() {
@@ -143,6 +111,7 @@ const knightsGame = (): Game => {
     const names = m.names.split(',');
     const v = Knights.validate(puzzle, guesses);
 
+    clock.render(v.solved);
     root.innerHTML = '';
 
     const list = document.createElement('div');
@@ -274,7 +243,7 @@ const knightsGame = (): Game => {
     stats.innerHTML = `
       <div class="cl-stat-item"><b>${v.assignedCount}/${puzzle.count}</b><span>${m.assignedStat}</span></div>
       <div class="cl-stat-item"><b>${v.conflictCount}</b><span>${m.conflictStat}</span></div>
-      <time id="knTime">${formatTime(elapsed)}</time>
+      <time id="knTime">${clock.time()}</time>
     `;
     topPanel.appendChild(stats);
     side.appendChild(topPanel);
@@ -288,7 +257,7 @@ const knightsGame = (): Game => {
     h2.textContent = v.solved ? m.won : m.ready;
     const pEl = document.createElement('p');
     pEl.textContent = v.solved
-      ? m.wonSub.replace('{time}', formatTime(elapsed))
+      ? m.wonSub.replace('{time}', clock.time())
       : v.conflictCount > 0
         ? m.checkConflict
         : m.readySub;
@@ -322,8 +291,8 @@ const knightsGame = (): Game => {
 
     side.appendChild(msgPanel);
     root.appendChild(side);
-    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), v.solved,
-      () => { lastTick = performance.now(); },
+    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, clock.time(), v.solved,
+      clock.sync,
       () => { initFor(puzzle); persist(); renderView(); },
       openSetupDialog, () => newBtn.click());
   }
@@ -339,14 +308,10 @@ const knightsGame = (): Game => {
     launch,
     render: () => {
       launch();
-      mounted = true;
       renderView();
-      startTimer();
     },
     leave: () => {
-      mounted = false;
-      stopTimer();
-      persist();
+      clock.leave();
     },
     help: () => {
       const m = tx();

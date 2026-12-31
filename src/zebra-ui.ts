@@ -5,12 +5,9 @@ const zebraGame = (): Game => {
   let grid: Zebra.GridMark[][] = [];
   let crossedClues: boolean[] = [];
   let history: Zebra.GridMark[][][] = [];
-  let elapsed = 0;
+  const clock = Deduction.createClock('#zebraView', 'zbTime', persist);
   let hint: Zebra.Hint | null = null;
   let hintStage = 0;
-  let timerHandle = 0;
-  let lastTick = 0;
-  let mounted = false;
 
   const tx = (): ZebraMessages => {
     const lang = document.documentElement.lang as Locale;
@@ -30,10 +27,7 @@ const zebraGame = (): Game => {
     grid = emptyGrid(p);
     crossedClues = new Array<boolean>(p.clues.length).fill(false);
     history = [];
-    elapsed = 0;
-    lastTick = performance.now();
-    const view = get('#zebraView');
-    if (view.inert) pauseRound(view, false);
+    clock.reset();
     hint = null;
   }
 
@@ -50,7 +44,7 @@ const zebraGame = (): Game => {
     crossedClues = Array.isArray(raw.crossedClues) && raw.crossedClues.length === p.clues.length
       ? raw.crossedClues.map(Boolean)
       : new Array<boolean>(p.clues.length).fill(false);
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+    clock.reset(raw.elapsed);
   }
 
   const resumable = () => !puzzle ? hasSavedProgress(SAVE_KEY) : !Zebra.validate(puzzle, grid).solved && grid.some(r => r.some(v => v !== 0));
@@ -62,38 +56,12 @@ const zebraGame = (): Game => {
       seed: puzzle.seed,
       grid,
       crossedClues,
-      elapsed,
+      elapsed: clock.elapsedMs(),
     });
   }
 
   function launch(opts: LaunchOptions = {}) {
     Deduction.prepare(SAVE_KEY, puzzle, opts, Zebra.generate, initFor, restore, persist);
-  }
-
-  function formatTime(ms: number): string {
-    const sec = Math.max(0, Math.floor(ms / 1000));
-    return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-  }
-
-  function startTimer() {
-    stopTimer();
-    lastTick = performance.now();
-    timerHandle = window.setInterval(() => {
-      if (!mounted || Zebra.validate(puzzle, grid).solved) return;
-      const now = performance.now();
-      if (dialog.open || get('#zebraView').inert) { lastTick = now; return; }
-      elapsed += Math.min(2000, now - lastTick);
-      lastTick = now;
-      const el = document.getElementById('zbTime');
-      if (el) displayTime(el, formatTime(elapsed));
-    }, 500);
-  }
-
-  function stopTimer() {
-    if (timerHandle) {
-      window.clearInterval(timerHandle);
-      timerHandle = 0;
-    }
   }
 
   function openSetupDialog() {
@@ -198,7 +166,7 @@ const zebraGame = (): Game => {
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (!mounted || dialog.open || get('#zebraView').inert || e.defaultPrevented ||
+    if (!clock.active || dialog.open || get('#zebraView').inert || e.defaultPrevented ||
         e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea, select'))) return;
     if (e.key === 'Escape' && hint) closeHint();
@@ -215,6 +183,7 @@ const zebraGame = (): Game => {
     const pages = hint ? Zebra.hintPages(puzzle, hint, m) : [];
     const revealed = hintStage === pages.length - 1 ? hint : null;
 
+    clock.render(v.solved);
     root.innerHTML = '';
 
     // Left main column: House summary + Elimination Matrix
@@ -380,7 +349,7 @@ const zebraGame = (): Game => {
     stats.innerHTML = `
       <div class="cl-stat-item"><b>${v.matchedCount}/${v.totalSlots}</b><span>${m.assignedStat}</span></div>
       <div class="cl-stat-item"><b>${v.conflictCount}</b><span>${m.conflictStat}</span></div>
-      <time id="zbTime">${formatTime(elapsed)}</time>
+      <time id="zbTime">${clock.time()}</time>
     `;
     topPanel.appendChild(stats);
 
@@ -389,7 +358,7 @@ const zebraGame = (): Game => {
     const h2 = document.createElement('h2');
     h2.textContent = v.solved ? m.won : m.ready;
     const pEl = document.createElement('p');
-    pEl.textContent = v.solved ? m.wonSub.replace('{time}', formatTime(elapsed)) : m.readySub;
+    pEl.textContent = v.solved ? m.wonSub.replace('{time}', clock.time()) : m.readySub;
     msgBox.appendChild(h2);
     msgBox.appendChild(pEl);
     topPanel.appendChild(msgBox);
@@ -449,8 +418,8 @@ const zebraGame = (): Game => {
     side.appendChild(cluesPanel);
 
     root.appendChild(side);
-    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), v.solved,
-      () => { lastTick = performance.now(); },
+    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, clock.time(), v.solved,
+      clock.sync,
       () => { initFor(puzzle); persist(); renderView(); },
       openSetupDialog, () => newBtn.click());
   }
@@ -466,17 +435,13 @@ const zebraGame = (): Game => {
     launch,
     render: () => {
       launch();
-      mounted = true;
       window.addEventListener('keydown', onKeyDown);
       renderView();
-      startTimer();
     },
     leave: () => {
-      mounted = false;
       window.removeEventListener('keydown', onKeyDown);
       hint = null;
-      stopTimer();
-      persist();
+      clock.leave();
     },
     help: () => {
       const m = tx();

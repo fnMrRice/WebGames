@@ -5,11 +5,8 @@ const cryptarithmGame = (): Game => {
   let mapping: Record<string, number> = {};
   let history: Record<string, number>[] = [];
   let selectedLetter = '';
-  let elapsed = 0;
+  const clock = Deduction.createClock('#cryptarithmView', 'crTime', persist);
   let hint: { proof: Cryptarithm.Hint; stage: number; total: number } | null = null;
-  let timerHandle = 0;
-  let lastTick = 0;
-  let mounted = false;
 
   const tx = (): CryptarithmMessages => {
     const lang = document.documentElement.lang as Locale;
@@ -21,10 +18,7 @@ const cryptarithmGame = (): Game => {
     mapping = {};
     history = [];
     selectedLetter = p.letters[0] ?? '';
-    elapsed = 0;
-    lastTick = performance.now();
-    const view = get('#cryptarithmView');
-    if (view.inert) pauseRound(view, false);
+    clock.reset();
     hint = null;
   }
 
@@ -35,43 +29,17 @@ const cryptarithmGame = (): Game => {
       if (typeof v === 'number' && v >= 0 && v <= 9) mapping[ch] = v;
     }
     selectedLetter = p.letters.find(ch => mapping[ch] === undefined) ?? p.letters[0] ?? '';
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+    clock.reset(raw.elapsed);
   }
 
   const resumable = () => !puzzle ? hasSavedProgress(SAVE_KEY) : !Cryptarithm.validate(puzzle, mapping).solved && Object.keys(mapping).length > 0;
 
   function persist() {
-    save(SAVE_KEY, { resumable: resumable(), difficulty: puzzle.difficulty, seed: puzzle.seed, mapping, elapsed });
+    save(SAVE_KEY, { resumable: resumable(), difficulty: puzzle.difficulty, seed: puzzle.seed, mapping, elapsed: clock.elapsedMs() });
   }
 
   function launch(opts: LaunchOptions = {}) {
     Deduction.prepare(SAVE_KEY, puzzle, opts, Cryptarithm.generate, initFor, restore, persist);
-  }
-
-  function formatTime(ms: number): string {
-    const sec = Math.max(0, Math.floor(ms / 1000));
-    return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-  }
-
-  function startTimer() {
-    stopTimer();
-    lastTick = performance.now();
-    timerHandle = window.setInterval(() => {
-      if (!mounted || Cryptarithm.validate(puzzle, mapping).solved) return;
-      const now = performance.now();
-      if (dialog.open || get('#cryptarithmView').inert) { lastTick = now; return; }
-      elapsed += Math.min(2000, now - lastTick);
-      lastTick = now;
-      const el = document.getElementById('crTime');
-      if (el) displayTime(el, formatTime(elapsed));
-    }, 500);
-  }
-
-  function stopTimer() {
-    if (timerHandle) {
-      window.clearInterval(timerHandle);
-      timerHandle = 0;
-    }
   }
 
   function revealedHint() {
@@ -121,7 +89,7 @@ const cryptarithmGame = (): Game => {
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (!mounted || dialog.open || get('#cryptarithmView').inert || e.defaultPrevented ||
+    if (!clock.active || dialog.open || get('#cryptarithmView').inert || e.defaultPrevented ||
         e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea, select'))) return;
     if (e.key === 'Escape' && hint) {
@@ -213,6 +181,7 @@ const cryptarithmGame = (): Game => {
     const revealed = revealedHint();
     const selected = revealed?.letter ?? selectedLetter;
 
+    clock.render(v.solved);
     root.innerHTML = '';
 
     // Main equation & keypad panel
@@ -362,7 +331,7 @@ const cryptarithmGame = (): Game => {
     stats.innerHTML = `
       <div class="cl-stat-item"><b>${v.assignedCount}/${v.totalLetters}</b><span>${m.assignedStat}</span></div>
       <div class="cl-stat-item"><b>${v.conflictCount}</b><span>${m.conflictStat}</span></div>
-      <time id="crTime">${formatTime(elapsed)}</time>
+      <time id="crTime">${clock.time()}</time>
     `;
     topPanel.appendChild(stats);
     side.appendChild(topPanel);
@@ -375,7 +344,7 @@ const cryptarithmGame = (): Game => {
     const h2 = document.createElement('h2');
     h2.textContent = v.solved ? m.won : m.ready;
     const pEl = document.createElement('p');
-    if (v.solved) pEl.textContent = m.wonSub.replace('{time}', formatTime(elapsed));
+    if (v.solved) pEl.textContent = m.wonSub.replace('{time}', clock.time());
     else if (v.leadZeroLetters.length > 0) pEl.textContent = m.leadZeroErr;
     else if (v.dupLetters.length > 0) pEl.textContent = m.dupErr;
     else if (v.sumMismatch) pEl.textContent = m.sumErr;
@@ -414,8 +383,8 @@ const cryptarithmGame = (): Game => {
 
     side.appendChild(msgPanel);
     root.appendChild(side);
-    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), v.solved,
-      () => { lastTick = performance.now(); },
+    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, clock.time(), v.solved,
+      clock.sync,
       () => { initFor(puzzle); persist(); renderView(); },
       openSetupDialog, () => newBtn.click());
   }
@@ -432,15 +401,11 @@ const cryptarithmGame = (): Game => {
     launch,
     render: () => {
       launch();
-      mounted = true;
       renderView();
-      startTimer();
     },
     leave: () => {
-      mounted = false;
       hint = null;
-      stopTimer();
-      persist();
+      clock.leave();
     },
     help: () => {
       const m = tx();

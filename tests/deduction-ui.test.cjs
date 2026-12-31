@@ -8,6 +8,8 @@ const readBundle = id => fs.readFileSync(require.resolve('../dist/games/' + id +
 
 function openGame(id, saved) {
   class Element {
+    events = {};
+    addEventListener(name, fn) { this.events[name] = fn; }
     children = [];
     style = { setProperty() {} };
     dataset = {};
@@ -25,20 +27,27 @@ function openGame(id, saved) {
     return elements.get(selector);
   }
   const calls = [];
-  let factory;
+  const events = {}, intervals = new Set();
+  let factory, controls, now = 0;
   const env = vm.createContext({
-    HTMLElement: Element, get, t: {}, dialog: get('dialog'), performance,
-    document: { documentElement: { lang: 'en' }, createElement: () => new Element() },
-    window: { setInterval: () => 1, clearInterval() {}, addEventListener() {}, removeEventListener() {} },
+    HTMLElement: Element, get, t: {}, dialog: get('dialog'), performance: { now: () => now },
+    document: { documentElement: { lang: 'en' }, createElement: () => new Element(),
+      addEventListener(name, fn) { events[name] = fn; } },
+    window: {
+      setInterval(fn) { intervals.add(fn); return fn; },
+      clearInterval(fn) { intervals.delete(fn); },
+      addEventListener(name, fn) { events[name] = fn; }, removeEventListener() {},
+    },
     registerBundle(_, fn) { factory = fn; },
     read: () => saved, save(_, value) { saved = structuredClone(value); },
     hasSavedProgress: () => !!saved?.resumable, isObject: o => !!o && typeof o === 'object',
-    setDifficultyLabel() {}, roundControls() {},
+    setDifficultyLabel() {}, roundControls(_, options) { controls = options; },
   });
   for (const name of ['puzzle-core', 'deduction-shell', id]) vm.runInContext(readBundle(name), env);
   const engine = env[engines[id]], generate = engine.generate;
   engine.generate = (...args) => { calls.push(args); return generate(...args); };
-  return { game: factory()[0], calls, saved: () => saved };
+  return { game: factory()[0], calls, saved: () => saved, events, env, intervals, get,
+    sync: () => controls.sync(), advance(ms) { now += ms; } };
 }
 
 for (const id of Object.keys(engines)) {
@@ -69,3 +78,42 @@ for (const id of Object.keys(engines)) {
     assert.equal(linked.saved().elapsed, 0);
   });
 }
+
+test('deduction clock counts only foreground play and saves the final fraction of a second', () => {
+  const ui = openGame('knights');
+  const { game, intervals, advance, events, env } = ui;
+  game.render();
+  game.render();
+  assert.equal(intervals.size, 1);
+  advance(1350);
+  env.document.hidden = true;
+  events.visibilitychange();
+  assert.equal(ui.saved().elapsed, 1350);
+  assert.equal(intervals.size, 0);
+  advance(10000);
+  env.document.hidden = false;
+  events.visibilitychange();
+  advance(300);
+  env.dialog.open = true;
+  env.dialog.events.toggle();
+  advance(20000);
+  env.dialog.open = false;
+  env.dialog.events.toggle();
+  advance(100);
+  ui.get('#knightsView').inert = true;
+  ui.sync();
+  advance(30000);
+  ui.get('#knightsView').inert = false;
+  ui.sync();
+  advance(250);
+  events.pagehide();
+  assert.equal(ui.saved().elapsed, 2000);
+  advance(4000);
+  events.pageshow();
+  advance(50);
+  game.leave();
+  assert.equal(ui.saved().elapsed, 2050);
+  assert.equal(intervals.size, 0);
+  events.pageshow();
+  assert.equal(intervals.size, 0);
+});

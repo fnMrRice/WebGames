@@ -5,12 +5,9 @@ const cluesGame = (): Game => {
   let revealed: boolean[] = [];
   let dimmed: boolean[] = [];
   let mistakes = 0;
-  let elapsed = 0;
+  const clock = Deduction.createClock('#cluesView', 'clTime', persist);
   let feedback: { text: string; kind: 'warn' | 'err' } | { proof: Clues.Hint; kind: 'hint' } | null = null;
   let shakeIdx = -1;
-  let timerHandle = 0;
-  let lastTick = 0;
-  let mounted = false;
 
   const tx = (): CluesMessages => {
     const lang = document.documentElement.lang as Locale;
@@ -24,10 +21,7 @@ const cluesGame = (): Game => {
     dimmed = new Array<boolean>(n).fill(false);
     for (const idx of p.initialRevealed) revealed[idx] = true;
     mistakes = 0;
-    elapsed = 0;
-    lastTick = performance.now();
-    const view = get('#cluesView');
-    if (view.inert) pauseRound(view, false);
+    clock.reset();
     feedback = null;
     shakeIdx = -1;
   }
@@ -41,7 +35,7 @@ const cluesGame = (): Game => {
     dimmed = Array.isArray(raw.dimmed) && raw.dimmed.length === n
       ? raw.dimmed.map(Boolean) : new Array<boolean>(n).fill(false);
     mistakes = typeof raw.mistakes === 'number' && Number.isFinite(raw.mistakes) ? Math.max(0, raw.mistakes) : 0;
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
+    clock.reset(raw.elapsed);
   }
 
   const resumable = () => !puzzle ? hasSavedProgress(SAVE_KEY) : !isWon() && revealed.filter(Boolean).length > puzzle.initialRevealed.length;
@@ -54,7 +48,7 @@ const cluesGame = (): Game => {
       revealed,
       dimmed,
       mistakes,
-      elapsed,
+      elapsed: clock.elapsedMs(),
     });
   }
 
@@ -62,36 +56,8 @@ const cluesGame = (): Game => {
     Deduction.prepare(SAVE_KEY, puzzle, opts, Clues.generate, initForPuzzle, restore, persist);
   }
 
-  function formatTime(ms: number): string {
-    const sec = Math.max(0, Math.floor(ms / 1000));
-    const m = String(Math.floor(sec / 60)).padStart(2, '0');
-    const s = String(sec % 60).padStart(2, '0');
-    return `${m}:${s}`;
-  }
-
   function isWon(): boolean {
     return revealed.length > 0 && revealed.every(Boolean);
-  }
-
-  function startTimer() {
-    stopTimer();
-    lastTick = performance.now();
-    timerHandle = window.setInterval(() => {
-      if (!mounted || isWon()) return;
-      const now = performance.now();
-      if (dialog.open || get('#cluesView').inert) { lastTick = now; return; }
-      elapsed += Math.min(2000, now - lastTick);
-      lastTick = now;
-      const el = document.getElementById('clTime');
-      if (el) displayTime(el, formatTime(elapsed));
-    }, 500);
-  }
-
-  function stopTimer() {
-    if (timerHandle) {
-      window.clearInterval(timerHandle);
-      timerHandle = 0;
-    }
   }
 
   function openSetupDialog() {
@@ -193,6 +159,7 @@ const cluesGame = (): Game => {
     const revCount = revealed.filter(Boolean).length;
     const won = revCount === n;
 
+    clock.render(won);
     root.innerHTML = '';
 
     // Board panel
@@ -347,7 +314,7 @@ const cluesGame = (): Game => {
     stats.innerHTML = `
       <div class="cl-stat-item"><b>${revCount}/${n}</b><span>${m.revealedStat}</span></div>
       <div class="cl-stat-item"><b>${mistakes}</b><span>${m.mistakesStat}</span></div>
-      <time id="clTime">${formatTime(elapsed)}</time>
+      <time id="clTime">${clock.time()}</time>
     `;
     topPanel.appendChild(stats);
     side.appendChild(topPanel);
@@ -360,7 +327,7 @@ const cluesGame = (): Game => {
     const h2 = document.createElement('h2');
     h2.textContent = won ? m.won : m.ready;
     const pEl = document.createElement('p');
-    pEl.textContent = won ? m.wonSub.replace('{time}', formatTime(elapsed)) : m.readySub;
+    pEl.textContent = won ? m.wonSub.replace('{time}', clock.time()) : m.readySub;
     msgBox.appendChild(h2);
     msgBox.appendChild(pEl);
     msgPanel.appendChild(msgBox);
@@ -391,8 +358,8 @@ const cluesGame = (): Game => {
 
     side.appendChild(msgPanel);
     root.appendChild(side);
-    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, formatTime(elapsed), won,
-      () => { lastTick = performance.now(); },
+    deductionControls(root, stats, t[puzzle.difficulty], puzzle.seed, clock.time(), won,
+      clock.sync,
       () => { initForPuzzle(puzzle); persist(); renderView(); },
       openSetupDialog, () => newBtn.click());
     shakeIdx = -1;
@@ -409,14 +376,10 @@ const cluesGame = (): Game => {
     launch,
     render: () => {
       launch();
-      mounted = true;
       renderView();
-      startTimer();
     },
     leave: () => {
-      mounted = false;
-      stopTimer();
-      persist();
+      clock.leave();
     },
     help: () => {
       const m = tx();
