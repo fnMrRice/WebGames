@@ -21,7 +21,8 @@ function openPage(route, saves = new Map()) {
     children = [];
     dataset = {};
     style = { setProperty() {} };
-    classList = { toggle() {}, remove() {} };
+    classList = { toggle() {}, remove() {}, add() {} };
+    appendChild(item) { this.append(item); return item; }
     append(...items) { this.children.push(...items); }
     replaceChildren(...items) { this.children = items; }
     setAttribute(key, value) { this[key] = value; }
@@ -52,11 +53,21 @@ function openPage(route, saves = new Map()) {
     HTMLElement: Element, performance, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     localStorage: { getItem: key => saves.get(key) ?? null, setItem: (key, value) => saves.set(key, value) },
     matchMedia: () => ({ addEventListener() {} }),
-    window: { scrollTo() {}, addEventListener: (name, callback) => { events[name] = callback; } },
+    window: { scrollTo() {}, setInterval() { return 1; }, clearInterval() {},
+      addEventListener: (name, callback) => { events[name] = callback; } },
     console: { error() {} },
   });
   const { registerBundle, messages, catalog } = vm.runInContext(core + '\n({ registerBundle, messages, catalog: createCatalog() })', context);
-  const keyDown = (key, options = {}) => keys.forEach(fn => fn({ key, preventDefault() {}, ...options }));
+  const keyDown = (key, options = {}) => {
+    const event = { key, preventDefault() { this.defaultPrevented = true; }, ...options };
+    keys.forEach(fn => fn(event));
+  };
+  async function loadGame(id) {
+    const { styles, scripts } = catalog.find(entry => entry.id === id);
+    for (const style of styles) assets.find(asset => asset.href === style).onload();
+    await settle();
+    await loadAssets(...scripts);
+  }
   async function loadAssets(...paths) {
     for (const path of paths) {
       const asset = assets.at(-1);
@@ -82,8 +93,25 @@ function openPage(route, saves = new Map()) {
     assets.at(-1).onload();
     await settle();
   }
-  return { get, location, writes, assets, calls, navigate, load, loadAssets, keyDown, messages: messages.en };
+  return { get, location, writes, assets, calls, navigate, load, loadAssets, loadGame, keyDown, messages: messages.en };
 }
+
+test('the active equation consumes M before the global mute shortcut', async () => {
+  const saves = new Map();
+  const page = openPage('#cryptarithm?difficulty=hard&seed=MONEY', saves);
+  await page.loadGame('cryptarithm');
+  assert.equal(page.get('#cryptarithmView').hidden, false);
+  page.keyDown('M');
+  page.keyDown('1');
+  assert.deepEqual(JSON.parse(saves.get('mountain.puzzle.cryptarithm.v1')).mapping, { M: 1 });
+  const sound = () => !!JSON.parse(saves.get('mountain.settings') ?? '{}').sound;
+  assert.equal(sound(), false);
+  page.navigate('#');
+  page.keyDown('M', { isComposing: true });
+  assert.equal(sound(), false);
+  page.keyDown('M');
+  assert.equal(sound(), true);
+});
 
 test('each canvas game loads its explanation with the lazy kit and leaves saves untouched', async () => {
   const games = [

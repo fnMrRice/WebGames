@@ -143,6 +143,7 @@ const cryptarithmGame = (): Game => {
     } else if (e.key.length === 1) {
       const up = e.key.toUpperCase();
       if (puzzle.letters.includes(up)) {
+        e.preventDefault();
         selectLetter(up);
       } else if (up === 'H' && !e.repeat) {
         e.preventDefault();
@@ -429,6 +430,7 @@ const cryptarithmGame = (): Game => {
   return {
     id: 'cryptarithm', newGame: openSetupDialog,
     view: 'cryptarithmView',
+    onKeyDown,
     title: () => tx().title,
     category: () => t.catDeduction,
     description: () => tx().intro,
@@ -448,14 +450,12 @@ const cryptarithmGame = (): Game => {
       if (!selectedLetter) {
         if (!loadSave()) initFor(Cryptarithm.generate('easy'));
       }
-      window.addEventListener('keydown', onKeyDown);
       renderView();
       startTimer();
     },
     leave: () => {
       mounted = false;
       hint = null;
-      window.removeEventListener('keydown', onKeyDown);
       stopTimer();
       persist();
     },

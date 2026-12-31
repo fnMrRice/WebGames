@@ -193,7 +193,9 @@ function toggleVibration() {
   saveSettings();
 }
 button('audio').onclick = toggleSound;
+let gameKeyHandler: Game['onKeyDown'];
 document.addEventListener('keydown', event => {
+  gameKeyHandler?.(event);
   if (event.key.toLowerCase() !== 'm' || event.repeat || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
   if (event.target instanceof HTMLElement &&
@@ -387,6 +389,7 @@ interface Game {
   preview: () => HTMLElement;
   resumable: () => boolean;
   launch?: (options: LaunchOptions) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
   render: () => void;
   leave: () => void;
   help: () => void;
@@ -655,6 +658,7 @@ function launch(entries: readonly GameEntry[]) {
     const token = ++routeToken;
     const isCurrent = () => token === routeToken && routedUrl === location.href;
     closeModal();
+    gameKeyHandler = undefined;
     current?.leave();
     roundBar.hidden = true;
     document.querySelectorAll<HTMLElement>('main.round-paused').forEach(root => pauseRound(root, false));
@@ -693,6 +697,7 @@ function launch(entries: readonly GameEntry[]) {
       notice.hidden = true;
       if (!startNew && hasLaunchSetup(launchOptions)) game.launch?.(launchOptions);
       current = game;
+      gameKeyHandler = game.onKeyDown;
       const view = game.view ?? game.id;
       for (const id of allViews) get('#' + id).hidden = id !== view;
       render();
