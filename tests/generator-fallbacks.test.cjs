@@ -54,3 +54,12 @@ testFallback('Pearl', (game, p) => {
   assert.equal(game.isSingleClosedLoop(p.width, p.height, p.solution), true);
   checkUnique(game, [p.width, p.height, p.pearls], game.evaluate(p, p.solution.map(on => on ? 1 : 0)));
 });
+
+testFallback('Dominosa', (game, p) => {
+  const partner = new Array(p.grid.length).fill(-1);
+  for (const { a, b } of p.solution) {
+    partner[a] = b;
+    partner[b] = a;
+  }
+  checkUnique(game, [p.maxNum, p.width, p.height, p.grid], game.evaluate(p, partner));
+});

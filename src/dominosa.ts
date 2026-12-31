@@ -216,7 +216,14 @@ namespace Dominosa {
     return { count: solutions, solution: firstSol, truncated: nodes >= nodeLimit && solutions < limit };
   }
 
-  export function generate(difficulty: Difficulty, rawSeed?: string): Puzzle {
+  // Each board contains exactly one tiling with the full set of dominoes.
+  const RESERVE_GRID: Record<Difficulty, string> = {
+    easy: '30300330321221210112',
+    medium: '414303430102224334221240101103',
+    hard: '554355232341403202010132453241254051300411',
+  };
+
+  export function generate(difficulty: Difficulty, rawSeed?: string, maxAttempts = 800): Puzzle {
     const seed = PuzzleCore.normalizeSeed(rawSeed);
     const maxNum = SIZES[difficulty].maxNum;
     const w = maxNum + 2;
@@ -228,7 +235,7 @@ namespace Dominosa {
       for (let b = a; b <= maxNum; b++) allDominoes.push([a, b]);
     }
 
-    for (let attempt = 0; attempt < 800; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const pairs = randomTiling(w, h, rng);
       const deck = PuzzleCore.shuffle(allDominoes.slice(), rng);
       const grid = new Array<number>(w * h).fill(0);
@@ -244,15 +251,14 @@ namespace Dominosa {
       }
     }
 
-    // Fallback: re-attempt with slightly higher node budget
-    const pairs = randomTiling(w, h, rng);
-    const grid = new Array<number>(w * h).fill(0);
-    for (let i = 0; i < pairs.length; i++) {
-      const pair = pairs[i]!;
-      const [d1, d2] = allDominoes[i]!;
-      grid[pair.a] = d1; grid[pair.b] = d2;
+    // A permutation of the digits also permutes the set of required dominoes.
+    const digits = PuzzleCore.shuffle(Array.from({ length: maxNum + 1 }, (_, i) => i), rng);
+    const grid = Array.from(RESERVE_GRID[difficulty], d => digits[Number(d)]!);
+    const check = countSolutions(maxNum, w, h, grid, 2, 16000);
+    if (check.count !== 1 || check.truncated || !check.solution) {
+      throw new Error('Invalid Dominosa reserve grid');
     }
-    return { maxNum, width: w, height: h, difficulty, seed, grid, solution: pairs };
+    return { maxNum, width: w, height: h, difficulty, seed, grid, solution: check.solution };
   }
 
   export function evaluate(puzzle: Puzzle, partner: readonly number[]): Status {
