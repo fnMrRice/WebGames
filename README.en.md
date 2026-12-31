@@ -132,6 +132,7 @@ Click the trophy **Records** button beside the board to view local leaderboards 
 
 | Action | Impact on Current Game |
 | --- | --- |
+| Imported progress | Excluded from the rankings until reset |
 | Manual notes, undo, pause | Does not mark as assisted |
 | Viewing a hint (even step 1) | Marks as assisted permanently for this run |
 | Auto Notes | Counts as assisted by default (toggleable in **Records → Record Settings**) |

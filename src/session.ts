@@ -44,6 +44,7 @@ class Session {
   // These belong to the attempt, outside the undo history.
   assisted = false;
   recorded = false;
+  imported = false;
 
   constructor(entry: Entry, seed: string) {
     this.entry = entry;
@@ -93,13 +94,14 @@ class Session {
     session.pencil = data.pencil === true;
     session.assisted = data.assisted === true || (data.assisted === undefined &&
       [session.step, ...session.history].some(step => step.excluded?.some(Boolean)));
+    session.imported = data.imported === true;
     session.recorded = data.recorded === true || session.won;
     return session;
   }
 
   toJSON() {
-    const { step, history, elapsed, started, pencil, assisted, recorded } = this;
-    return { resumable: this.resumable, id: this.entry[0], regions: this.entry[4], seed: this.seed, step, history, elapsed, started, pencil, assisted, recorded };
+    const { step, history, elapsed, started, pencil, assisted, recorded, imported } = this;
+    return { resumable: this.resumable, id: this.entry[0], regions: this.entry[4], seed: this.seed, step, history, elapsed, started, pencil, assisted, recorded, imported };
   }
 
   get resumable() { return this.started && !this.won; }
@@ -339,6 +341,7 @@ class Session {
     const firstEmpty = values.indexOf(0);
     this.step.selected = firstEmpty >= 0 ? firstEmpty : 0;
     this.history = [];
+    this.imported = true;
     this.started = true;
     return true;
   }

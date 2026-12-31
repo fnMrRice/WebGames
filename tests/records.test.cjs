@@ -20,6 +20,28 @@ function solve(game,elapsed) {
   return game;
 }
 
+test('imported Sudoku progress stays unranked across undo and reload until reset', () => {
+  for (const variant of ['sudoku', 'jigsaw']) {
+    const records = new SudokuRecords();
+    const source = Session.fromSeed('demo1', variant);
+    source.requestHints();
+    source.elapsed = 500000;
+    const last = source.clues.indexOf(0);
+    source.step.values = [...source.solution];
+    source.step.values[last] = 0;
+    const target = source.reset();
+    assert.equal(target.applyProgress('!'), false);
+    assert.equal(target.imported, false);
+    assert.ok(target.applyProgress(source.encodeProgress()));
+    target.input(target.solution[last]);
+    target.undo();
+    const restored = Session.restore(saved(target), variant);
+    assert.equal(records.finish(solve(restored, 1)), undefined);
+    assert.deepEqual(saved(records).boards, {});
+    assert.equal(records.finish(solve(restored.reset(), 500)).rank, 1);
+  }
+});
+
 test('assistance is per attempt and survives undo and reload in both variants', () => {
   for (const variant of ['sudoku','jigsaw']) {
     const s = Session.fresh(0,undefined,variant);

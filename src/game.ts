@@ -162,7 +162,8 @@ function sudokuGames(): Game[] {
       tone(840, .13);
       modal(t.won);
       const rank = finish?.rank ? ' · ' + t.rank + ' #' + finish.rank : '';
-      paragraph((game.assisted ? t.aidedWin : t.clearWin) + ' · ' + t[levels[level()]] + rank);
+      const result = game.imported ? t.importedWin : game.assisted ? t.aidedWin : t.clearWin;
+      paragraph(result + ' · ' + t[levels[level()]] + rank);
       paragraph(t.time + '  ' + formatDuration(game.elapsed,true));
       showSeed();
       paragraph(ratingText());

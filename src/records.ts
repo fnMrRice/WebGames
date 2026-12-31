@@ -47,7 +47,7 @@ class SudokuRecords {
 
   // An undo after winning must not submit the same attempt again.
   finish(game: Session, now = Date.now()) {
-    if (!game.won || game.recorded) return;
+    if (!game.won || game.recorded || game.imported) return;
     const board = this.standings(variantOf(game.entry),difficultyOf(game.entry),game.assisted);
     const result: Finish = { seed: game.seed, elapsed: Math.floor(game.elapsed), finishedAt: now };
     board.count++;
