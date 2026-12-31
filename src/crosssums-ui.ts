@@ -1,11 +1,11 @@
-const crosssumsGame = (): Game => {
+const crosssumsGame = (opts: LaunchOptions): Game => {
   const SAVE_KEY = 'puzzle.crosssums.v1';
 
-  let puzzle: CrossSums.CrossSumsPuzzle = CrossSums.generate('easy');
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(SAVE_KEY));
+  let puzzle = CrossSums.generate(difficulty, seed);
   let values: number[] = new Array(puzzle.width * puzzle.height).fill(0);
   let notes: number[] = new Array(puzzle.width * puzzle.height).fill(0);
   let history: { values: number[]; notes: number[] }[] = [];
-  let selected = -1;
   let elapsed = 0;
   let hintCell = -1;
   let hintTimer = 0;
@@ -22,26 +22,15 @@ const crosssumsGame = (): Game => {
     hintCell = -1;
   }
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.values) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = CrossSums.generate(diff, raw.seed);
-    if (raw.values.length !== p.width * p.height) return false;
-    puzzle = p;
-    values = raw.values.map((v, i) => (p.solid[i] ? 0 : (typeof v === 'number' && v >= 0 && v <= 9 ? v : 0)));
-    notes = Array.isArray(raw.notes) && raw.notes.length === p.width * p.height
-      ? raw.notes.map(v => Number(v) || 0)
-      : new Array(p.width * p.height).fill(0);
-    history = [];
-    selected = firstWhite(p);
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintCell = -1;
-    return true;
+  if (saved && Array.isArray(saved.values) && saved.values.length === puzzle.width * puzzle.height) {
+    values = saved.values.map((v, i) => (puzzle.solid[i] ? 0 : (typeof v === 'number' && v >= 0 && v <= 9 ? v : 0)));
+    notes = Array.isArray(saved.notes) && saved.notes.length === puzzle.width * puzzle.height
+      ? saved.notes.map(v => Number(v) || 0)
+      : new Array(puzzle.width * puzzle.height).fill(0);
+    elapsed = PuzzleCore.savedTime(saved);
   }
 
-  if (!loadSave()) selected = firstWhite(puzzle);
+  let selected = firstWhite(puzzle);
 
   function cellAt(x: number, y: number, w: number, h: number): number {
     const pad = 16;
@@ -281,7 +270,7 @@ const crosssumsGame = (): Game => {
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, values, notes }),
   };
 
-  return puzzleShell.register(controller);
+  return puzzleShell.register(controller, opts);
 };
 
-registerBundle('crosssums', () => [crosssumsGame()]);
+registerBundle('crosssums', opts => [crosssumsGame(opts)]);

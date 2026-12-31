@@ -1,30 +1,18 @@
-const palisadeGame = (): Game => {
+const palisadeGame = (opts: LaunchOptions): Game => {
   const SAVE_KEY = 'puzzle.palisade.v1';
 
-  let puzzle: Palisade.PalisadePuzzle = Palisade.generate('easy');
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(SAVE_KEY));
+  let puzzle = Palisade.generate(difficulty, seed);
   let marks: Palisade.EdgeMark[] = new Array(Palisade.totalEdgeCount(puzzle.width, puzzle.height)).fill(0);
   let history: Palisade.EdgeMark[][] = [];
   let elapsed = 0;
   let hintEdge = -1;
   let hintTimer = 0;
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.marks) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Palisade.generate(diff, raw.seed);
-    const eCount = Palisade.totalEdgeCount(p.width, p.height);
-    if (raw.marks.length !== eCount) return false;
-    puzzle = p;
-    marks = raw.marks.map(v => (v === 1 || v === 2 ? v : 0));
-    history = [];
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintEdge = -1;
-    return true;
+  if (saved && Array.isArray(saved.marks) && saved.marks.length === marks.length) {
+    marks = saved.marks.map(v => (v === 1 || v === 2 ? v : 0));
+    elapsed = PuzzleCore.savedTime(saved);
   }
-
-  loadSave();
 
   function layout(w: number, h: number) {
     const pad = 18;
@@ -242,7 +230,7 @@ const palisadeGame = (): Game => {
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, marks }),
   };
 
-  return puzzleShell.register(controller);
+  return puzzleShell.register(controller, opts);
 };
 
-registerBundle('palisade', () => [palisadeGame()]);
+registerBundle('palisade', opts => [palisadeGame(opts)]);

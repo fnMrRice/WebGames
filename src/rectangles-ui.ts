@@ -1,12 +1,6 @@
-function rectanglesGame(): Game {
+function rectanglesGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.rectangles.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Rectangles.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Rectangles.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Rectangles.Game);
 
   let dragStart: { r: number; c: number } | null = null;
   let dragCur: { r: number; c: number } | null = null;
@@ -233,7 +227,7 @@ function rectanglesGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('rectangles', () => [rectanglesGame()]);
+registerBundle('rectangles', opts => [rectanglesGame(opts)]);

@@ -1,12 +1,6 @@
-function flipGame(): Game {
+function flipGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.flip.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Flip.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Flip.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Flip.Game);
   let hoverIdx = -1;
   let hintIdx = -1;
   let hintAt = 0;
@@ -159,7 +153,7 @@ function flipGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('flip', () => [flipGame()]);
+registerBundle('flip', opts => [flipGame(opts)]);

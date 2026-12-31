@@ -1,12 +1,6 @@
-function unrulyGame(): Game {
+function unrulyGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.unruly.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Unruly.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Unruly.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Unruly.Game);
   let hoverIdx = -1;
   let hintIdx = -1;
   let hintAt = 0;
@@ -243,7 +237,7 @@ function unrulyGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('unruly', () => [unrulyGame()]);
+registerBundle('unruly', opts => [unrulyGame(opts)]);

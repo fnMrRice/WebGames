@@ -1,12 +1,6 @@
-function lightupGame(): Game {
+function lightupGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.lightup.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? LightUp.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new LightUp.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), LightUp.Game);
   let hoverIdx = -1;
   let hintIdx = -1;
   let hintAt = 0;
@@ -234,7 +228,7 @@ function lightupGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('lightup', () => [lightupGame()]);
+registerBundle('lightup', opts => [lightupGame(opts)]);

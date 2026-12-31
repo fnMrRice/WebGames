@@ -1,38 +1,28 @@
-const fifteenGame = (): Game => {
+const fifteenGame = (opts: LaunchOptions): Game => {
   const SAVE_KEY = 'puzzle.fifteen.v1';
   const HISTORY_LIMIT = 300;
 
-  let puzzle: Fifteen.FifteenPuzzle = Fifteen.generate('easy');
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(SAVE_KEY));
+  let puzzle = Fifteen.generate(difficulty, seed);
   let board: number[] = puzzle.initial.slice();
   let history: number[][] = [];
   let elapsed = 0;
   let hintTile = -1;
   let hintTimer = 0;
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.board) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Fifteen.generate(diff, raw.seed);
-    const validBoard = (value: unknown): value is number[] =>
-      Array.isArray(value) && value.length === p.size * p.size &&
-      value.every(tile => Number.isInteger(tile) && tile >= 0 && tile < value.length) &&
-      new Set(value).size === value.length && Fifteen.isSolvable(p.size, value);
-    if (!validBoard(raw.board)) return false;
-    puzzle = p;
-    board = raw.board;
-    history = Array.isArray(raw.history) ? raw.history.slice(-HISTORY_LIMIT).filter(validBoard) : [];
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintTile = -1;
-    return true;
+  const validBoard = (value: unknown): value is number[] =>
+    Array.isArray(value) && value.length === puzzle.size * puzzle.size &&
+    value.every(tile => Number.isInteger(tile) && tile >= 0 && tile < value.length) &&
+    new Set(value).size === value.length && Fifteen.isSolvable(puzzle.size, value);
+  if (saved && validBoard(saved.board)) {
+    board = saved.board;
+    history = Array.isArray(saved.history) ? saved.history.slice(-HISTORY_LIMIT).filter(validBoard) : [];
+    elapsed = PuzzleCore.savedTime(saved);
   }
 
   function resumable() {
     return !status() && board.some((tile, i) => tile !== puzzle.initial[i]);
   }
-
-  loadSave();
 
   function rememberBoard() {
     history.push(board);
@@ -186,7 +176,7 @@ const fifteenGame = (): Game => {
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, board, history }),
   };
 
-  return puzzleShell.register(controller);
+  return puzzleShell.register(controller, opts);
 };
 
-registerBundle('fifteen', () => [fifteenGame()]);
+registerBundle('fifteen', opts => [fifteenGame(opts)]);

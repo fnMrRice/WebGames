@@ -1,12 +1,6 @@
-function magnetsGame(): Game {
+function magnetsGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.magnets.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Magnets.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Magnets.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Magnets.Game);
   let hoverSlot = -1;
   let hintSlot = -1;
   let hintAt = 0;
@@ -199,7 +193,7 @@ function magnetsGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('magnets', () => [magnetsGame()]);
+registerBundle('magnets', opts => [magnetsGame(opts)]);

@@ -1,12 +1,6 @@
-function signpostGame(): Game {
+function signpostGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.signpost.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Signpost.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Signpost.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Signpost.Game);
 
   let dragFrom = -1;
   let dragX = 0;
@@ -266,7 +260,7 @@ function signpostGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('signpost', () => [signpostGame()]);
+registerBundle('signpost', opts => [signpostGame(opts)]);

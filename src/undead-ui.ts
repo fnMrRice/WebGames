@@ -1,10 +1,10 @@
-const undeadGame = (): Game => {
+const undeadGame = (opts: LaunchOptions): Game => {
   const SAVE_KEY = 'puzzle.undead.v1';
 
-  let puzzle: Undead.UndeadPuzzle = Undead.generate('easy');
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(SAVE_KEY));
+  let puzzle = Undead.generate(difficulty, seed);
   let values: Undead.Monster[] = new Array(puzzle.width * puzzle.height).fill(0);
   let history: Undead.Monster[][] = [];
-  let selected = -1;
   let elapsed = 0;
   let hintCell = -1;
   let hintTimer = 0;
@@ -13,23 +13,12 @@ const undeadGame = (): Game => {
     return p.mirrors.findIndex(m => m === 0);
   }
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.values) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Undead.generate(diff, raw.seed);
-    if (raw.values.length !== p.width * p.height) return false;
-    puzzle = p;
-    values = raw.values.map((v, i) => (p.mirrors[i] !== 0 ? 0 : (v === 1 || v === 2 || v === 3 ? v : 0)));
-    history = [];
-    selected = firstSlot(p);
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintCell = -1;
-    return true;
+  if (saved && Array.isArray(saved.values) && saved.values.length === puzzle.width * puzzle.height) {
+    values = saved.values.map((v, i) => (puzzle.mirrors[i] !== 0 ? 0 : (v === 1 || v === 2 || v === 3 ? v : 0)));
+    elapsed = PuzzleCore.savedTime(saved);
   }
 
-  if (!loadSave()) selected = firstSlot(puzzle);
+  let selected = firstSlot(puzzle);
 
   function layout(w: number, h: number) {
     const headerH = 30;
@@ -289,7 +278,7 @@ const undeadGame = (): Game => {
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, values }),
   };
 
-  return puzzleShell.register(controller);
+  return puzzleShell.register(controller, opts);
 };
 
-registerBundle('undead', () => [undeadGame()]);
+registerBundle('undead', opts => [undeadGame(opts)]);

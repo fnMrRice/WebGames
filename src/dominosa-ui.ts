@@ -1,12 +1,6 @@
-function dominosaGame(): Game {
+function dominosaGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.dominosa.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Dominosa.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Dominosa.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Dominosa.Game);
 
   let hoverEdge: { a: number; b: number } | null = null;
   let hintEdge: { a: number; b: number } | null = null;
@@ -261,7 +255,7 @@ function dominosaGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('dominosa', () => [dominosaGame()]);
+registerBundle('dominosa', opts => [dominosaGame(opts)]);

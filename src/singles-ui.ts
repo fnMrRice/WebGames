@@ -1,12 +1,6 @@
-function singlesGame(): Game {
+function singlesGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.singles.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Singles.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Singles.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Singles.Game);
   let hoverIdx = -1;
   let hintIdx = -1;
   let hintAt = 0;
@@ -177,7 +171,7 @@ function singlesGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('singles', () => [singlesGame()]);
+registerBundle('singles', opts => [singlesGame(opts)]);

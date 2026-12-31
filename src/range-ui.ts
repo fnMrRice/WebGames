@@ -1,7 +1,8 @@
-const rangeGame = (): Game => {
+const rangeGame = (opts: LaunchOptions): Game => {
   const SAVE_KEY = 'puzzle.range.v1';
 
-  let puzzle: RangePuzzle.RangePuzzle = RangePuzzle.generate('easy');
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(SAVE_KEY));
+  let puzzle = RangePuzzle.generate(difficulty, seed);
   let marks: RangePuzzle.CellMark[] = new Array(puzzle.width * puzzle.height).fill(0);
   let history: RangePuzzle.CellMark[][] = [];
   let elapsed = 0;
@@ -10,22 +11,10 @@ const rangeGame = (): Game => {
   let dragMode: RangePuzzle.CellMark | null = null;
   let preDragSnap: RangePuzzle.CellMark[] | null = null;
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.marks) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = RangePuzzle.generate(diff, raw.seed);
-    if (raw.marks.length !== p.width * p.height) return false;
-    puzzle = p;
-    marks = raw.marks.map((v, i) => (p.clues[i]! > 0 ? 0 : (v === 1 || v === 2 ? v : 0)));
-    history = [];
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintCell = -1;
-    return true;
+  if (saved && Array.isArray(saved.marks) && saved.marks.length === puzzle.width * puzzle.height) {
+    marks = saved.marks.map((v, i) => (puzzle.clues[i]! > 0 ? 0 : (v === 1 || v === 2 ? v : 0)));
+    elapsed = PuzzleCore.savedTime(saved);
   }
-
-  loadSave();
 
   function cellAt(x: number, y: number, w: number, h: number): number {
     const pad = 16;
@@ -213,7 +202,7 @@ const rangeGame = (): Game => {
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, marks }),
   };
 
-  return puzzleShell.register(controller);
+  return puzzleShell.register(controller, opts);
 };
 
-registerBundle('range', () => [rangeGame()]);
+registerBundle('range', opts => [rangeGame(opts)]);

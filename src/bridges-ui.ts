@@ -1,12 +1,6 @@
-function bridgesGame(): Game {
+function bridgesGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.bridges.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Bridges.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Bridges.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Bridges.Game);
 
   let hoverEdge = -1;
   let dragFromIsland = -1;
@@ -316,7 +310,7 @@ function bridgesGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('bridges', () => [bridgesGame()]);
+registerBundle('bridges', opts => [bridgesGame(opts)]);

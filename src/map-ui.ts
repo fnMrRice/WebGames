@@ -1,34 +1,23 @@
-const mapGame = (): Game => {
+const mapGame = (opts: LaunchOptions): Game => {
   const SAVE_KEY = 'puzzle.map.v1';
 
   const PALETTE_LIGHT = ['', '#ef4444', '#f59e0b', '#10b981', '#3b82f6'];
   const PALETTE_DARK = ['', '#dc2626', '#d97706', '#059669', '#2563eb'];
 
-  let puzzle: MapPuzzle.MapData = MapPuzzle.generate('easy');
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(SAVE_KEY));
+  let puzzle = MapPuzzle.generate(difficulty, seed);
   let regionColors: number[] = puzzle.givens.slice();
   let history: number[][] = [];
-  let selected = -1;
   let elapsed = 0;
   let hintRegion = -1;
   let hintTimer = 0;
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.colors) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = MapPuzzle.generate(diff, raw.seed);
-    if (raw.colors.length !== p.regionCount) return false;
-    puzzle = p;
-    regionColors = raw.colors.map((v, i) => (p.givens[i]! > 0 ? p.givens[i]! : (typeof v === 'number' && v >= 0 && v <= 4 ? v : 0)));
-    history = [];
-    selected = regionColors.findIndex(c => c === 0);
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintRegion = -1;
-    return true;
+  if (saved && Array.isArray(saved.colors) && saved.colors.length === puzzle.regionCount) {
+    regionColors = saved.colors.map((v, i) => (puzzle.givens[i]! > 0 ? puzzle.givens[i]! : (typeof v === 'number' && v >= 0 && v <= 4 ? v : 0)));
+    elapsed = PuzzleCore.savedTime(saved);
   }
 
-  if (!loadSave()) selected = regionColors.findIndex(c => c === 0);
+  let selected = regionColors.findIndex(c => c === 0);
 
   function regionAt(x: number, y: number, w: number, h: number): number {
     const pad = 16;
@@ -214,7 +203,7 @@ const mapGame = (): Game => {
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, colors: regionColors }),
   };
 
-  return puzzleShell.register(controller);
+  return puzzleShell.register(controller, opts);
 };
 
-registerBundle('map', () => [mapGame()]);
+registerBundle('map', opts => [mapGame(opts)]);

@@ -1,12 +1,6 @@
-function galaxiesGame(): Game {
+function galaxiesGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.galaxies.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Galaxies.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Galaxies.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Galaxies.Game);
 
   let hoverEdge = -1;
   let hintEdge = -1;
@@ -222,7 +216,7 @@ function galaxiesGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('galaxies', () => [galaxiesGame()]);
+registerBundle('galaxies', opts => [galaxiesGame(opts)]);

@@ -1,12 +1,6 @@
-function unequalGame(): Game {
+function unequalGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.unequal.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Unequal.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Unequal.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Unequal.Game);
   let selected = 0;
   let hintIdx = -1;
   let hintAt = 0;
@@ -255,7 +249,7 @@ function unequalGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('unequal', () => [unequalGame()]);
+registerBundle('unequal', opts => [unequalGame(opts)]);

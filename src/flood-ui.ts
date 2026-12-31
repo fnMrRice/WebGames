@@ -1,33 +1,23 @@
-const floodGame = (): Game => {
+const floodGame = (opts: LaunchOptions): Game => {
   const SAVE_KEY = 'puzzle.flood.v1';
 
   const PALETTE = ['', '#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899'];
 
-  let puzzle: Flood.FloodPuzzle = Flood.generate('easy');
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(SAVE_KEY));
+  let puzzle = Flood.generate(difficulty, seed);
   let grid: number[] = puzzle.initial.slice();
   let history: number[][] = [];
   let elapsed = 0;
   let hintColor = -1;
   let hintTimer = 0;
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.grid) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Flood.generate(diff, raw.seed);
-    if (raw.grid.length !== p.width * p.height) return false;
-    puzzle = p;
-    grid = raw.grid.map(v => (typeof v === 'number' && v >= 1 && v <= p.numColors ? v : 1));
-    history = Array.isArray(raw.history)
-      ? raw.history.filter(h => Array.isArray(h) && h.length === p.width * p.height) as number[][]
+  if (saved && Array.isArray(saved.grid) && saved.grid.length === puzzle.width * puzzle.height) {
+    grid = saved.grid.map(v => (typeof v === 'number' && v >= 1 && v <= puzzle.numColors ? v : 1));
+    history = Array.isArray(saved.history)
+      ? saved.history.filter(h => Array.isArray(h) && h.length === puzzle.width * puzzle.height) as number[][]
       : [];
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintColor = -1;
-    return true;
+    elapsed = PuzzleCore.savedTime(saved);
   }
-
-  loadSave();
 
   function pickColor(color: number): boolean {
     if (color < 1 || color > puzzle.numColors) return false;
@@ -193,7 +183,7 @@ const floodGame = (): Game => {
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, grid, history }),
   };
 
-  return puzzleShell.register(controller);
+  return puzzleShell.register(controller, opts);
 };
 
-registerBundle('flood', () => [floodGame()]);
+registerBundle('flood', opts => [floodGame(opts)]);

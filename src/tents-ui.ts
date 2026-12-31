@@ -1,12 +1,6 @@
-function tentsGame(): Game {
+function tentsGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.tents.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Tents.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Tents.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Tents.Game);
   let hoverIdx = -1;
   let hintIdx = -1;
   let hintAt = 0;
@@ -260,7 +254,7 @@ function tentsGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('tents', () => [tentsGame()]);
+registerBundle('tents', opts => [tentsGame(opts)]);

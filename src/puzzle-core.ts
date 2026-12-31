@@ -12,6 +12,37 @@ namespace PuzzleCore {
   export type Difficulty = 'easy' | 'medium' | 'hard';
   export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];
 
+  // Class-based puzzles keep the board descriptor in game. The other
+  // controllers store it alongside their marks, notes and elapsed time.
+  export function initialBoard(opts: LaunchOptions, saved: unknown) {
+    const record = (value: unknown): value is Record<string, unknown> =>
+      !!value && typeof value === 'object' && !Array.isArray(value);
+    const state = record(saved) ? saved : null;
+    const board = record(state?.game) ? state.game : state;
+    const difficulty = opts.difficulty ?? DIFFICULTIES.find(d => d === board?.difficulty) ?? 'easy';
+    const fresh = opts.fresh || opts.difficulty !== undefined || opts.seed !== undefined;
+    if (fresh || typeof board?.seed !== 'string' || !board.seed.trim()) {
+      return { difficulty, seed: opts.seed, saved: null };
+    }
+    return { difficulty, seed: board.seed, saved: state };
+  }
+
+  export function savedTime(state: Record<string, unknown>) {
+    return typeof state.elapsed === 'number' && Number.isFinite(state.elapsed) ? Math.max(0, state.elapsed) : 0;
+  }
+
+  export function openGame<T>(opts: LaunchOptions, saved: unknown, Engine: {
+    new (difficulty: Difficulty, seed?: string): T;
+    restore(value: unknown): T | null;
+  }) {
+    const initial = initialBoard(opts, saved);
+    if (initial.saved) {
+      const game = Engine.restore(initial.saved.game);
+      if (game) return { game, elapsed: savedTime(initial.saved) };
+    }
+    return { game: new Engine(initial.difficulty, initial.seed), elapsed: 0 };
+  }
+
   export function hashSeed(seed: string): number {
     let h = 2166136261 >>> 0;
     for (let i = 0; i < seed.length; i++) {

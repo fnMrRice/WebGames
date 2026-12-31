@@ -1,7 +1,8 @@
-const untangleGame = (): Game => {
+const untangleGame = (opts: LaunchOptions): Game => {
   const SAVE_KEY = 'puzzle.untangle.v1';
 
-  let puzzle: Untangle.UntanglePuzzle = Untangle.generate('easy');
+  const { difficulty, seed, saved } = PuzzleCore.initialBoard(opts, read(SAVE_KEY));
+  let puzzle = Untangle.generate(difficulty, seed);
   let points: Untangle.Point[] = puzzle.initial.map(p => ({ x: p.x, y: p.y }));
   let history: Untangle.Point[][] = [];
   let dragging = -1;
@@ -10,36 +11,19 @@ const untangleGame = (): Game => {
   let hintNode = -1;
   let hintTimer = 0;
 
-  function loadSave(): boolean {
-    const raw = read(SAVE_KEY);
-    if (!isObject(raw) || !Array.isArray(raw.points) || typeof raw.seed !== 'string') return false;
-    const diff = raw.difficulty === 'easy' || raw.difficulty === 'medium' || raw.difficulty === 'hard'
-      ? raw.difficulty : 'easy';
-    const p = Untangle.generate(diff, raw.seed);
-    if (raw.points.length !== p.nodeCount) return false;
-    const parsed: Untangle.Point[] = [];
-    for (const item of raw.points) {
-      if (!isObject(item) || typeof item.x !== 'number' || typeof item.y !== 'number') return false;
-      parsed.push({
-        x: Math.max(0.05, Math.min(0.95, item.x)),
-        y: Math.max(0.05, Math.min(0.95, item.y)),
-      });
-    }
-    puzzle = p;
-    points = parsed;
-    history = [];
-    dragging = -1;
-    elapsed = typeof raw.elapsed === 'number' && Number.isFinite(raw.elapsed) ? Math.max(0, raw.elapsed) : 0;
-    hintNode = -1;
-    return true;
+  if (saved && Array.isArray(saved.points) && saved.points.length === puzzle.nodeCount &&
+      saved.points.every(p => isObject(p) && Number.isFinite(p.x) && Number.isFinite(p.y))) {
+    points = saved.points.map(p => ({
+      x: Math.max(0.05, Math.min(0.95, p.x)),
+      y: Math.max(0.05, Math.min(0.95, p.y)),
+    }));
+    elapsed = PuzzleCore.savedTime(saved);
   }
 
   function resumable() {
     return points.some((p, i) => p.x !== puzzle.initial[i]!.x || p.y !== puzzle.initial[i]!.y)
       && !status().solved;
   }
-
-  loadSave();
 
   function toCanvas(p: Untangle.Point, w: number, h: number): [number, number] {
     const pad = 16;
@@ -240,7 +224,7 @@ const untangleGame = (): Game => {
     snapshot: () => ({ difficulty: puzzle.difficulty, seed: puzzle.seed, points }),
   };
 
-  return puzzleShell.register(controller);
+  return puzzleShell.register(controller, opts);
 };
 
-registerBundle('untangle', () => [untangleGame()]);
+registerBundle('untangle', opts => [untangleGame(opts)]);

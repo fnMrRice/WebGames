@@ -1,12 +1,6 @@
-function pearlGame(): Game {
+function pearlGame(opts: LaunchOptions): Game {
   const storageKey = 'puzzle.pearl.v1';
-  const saved = read(storageKey);
-  const savedObj = isObject(saved) ? saved : null;
-  const restored = savedObj ? Pearl.Game.restore(savedObj.game) : null;
-
-  let game = restored ?? new Pearl.Game('easy');
-  let elapsed = restored && savedObj && typeof savedObj.elapsed === 'number' && Number.isFinite(savedObj.elapsed)
-    ? Math.max(0, savedObj.elapsed) : 0;
+  let { game, elapsed } = PuzzleCore.openGame(opts, read(storageKey), Pearl.Game);
 
   let hoverEdge = -1;
   let dragCell = -1;
@@ -284,7 +278,7 @@ function pearlGame(): Game {
     setElapsed: ms => { elapsed = ms; },
     storageKey,
     snapshot: () => ({ game: game.toJSON() }),
-  });
+  }, opts);
 }
 
-registerBundle('pearl', () => [pearlGame()]);
+registerBundle('pearl', opts => [pearlGame(opts)]);
