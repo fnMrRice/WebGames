@@ -780,9 +780,12 @@ namespace Nonogram {
       for (const v of grid) counts[v]!++;
       for (let color = 1; color <= colorCount; color++) {
         if (counts[color] === 0) {
-          // Pick a filled cell (preferring most abundant color) to recolor
-          const idx = Math.floor(rand() * grid.length);
+          // Never take the last square of another color.
+          const donors = grid.flatMap((v, i) => v === 0 || counts[v]! > 1 ? [i] : []);
+          const idx = donors[Math.floor(rand() * donors.length)]!;
+          counts[grid[idx]!]!--;
           grid[idx] = color;
+          counts[color] = 1;
         }
       }
     }

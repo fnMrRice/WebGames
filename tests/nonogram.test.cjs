@@ -219,6 +219,7 @@ test('random nonogram generator produces valid deterministic mono and color puzz
     { mode: 'mono', size: 5, density: 'light', seed: 101 },
     { mode: 'mono', size: 10, density: 'medium', seed: 202 },
     { mode: 'mono', size: 15, density: 'dense', seed: 303 },
+    { mode: 'color', size: 5, colorCount: 5, density: 'light', seed: 45 },
     { mode: 'color', size: 5, colorCount: 2, density: 'light', seed: 404 },
     { mode: 'color', size: 10, colorCount: 4, density: 'medium', seed: 505 },
     { mode: 'color', size: 15, colorCount: 5, density: 'dense', seed: 606 },
